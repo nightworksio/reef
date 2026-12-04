@@ -1,0 +1,7 @@
+# The binary is the application: it owns argv, the environment, the files and
+# the processes the other crates are kept from, so the workspace's bans are not
+# repeated here.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true

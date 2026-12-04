@@ -147,6 +147,23 @@ reef-cli        the binary
 reef-arch       architecture tests
 ```
 
+A crate names only crates of a lower layer, never one of its own. `reef-arch`
+fails the build otherwise, and its table (`crates/reef-arch/src/table.rs`) is
+this list as code:
+
+| Layer | Crates |
+|---|---|
+| binary | `cli` |
+| surfaces | `store`, `server`, `auth`, `editor`, `mcp` |
+| work | `scan`, `checks`, `engines`, `context`, `workflow`, `typed` |
+| files | `config`, `formats`, `memory` |
+| model | `model` |
+
+`model`, `formats`, `checks` and `workflow` are **core** crates: they reach no
+async runtime and build for wasm32, because the Worker runs them. What two
+crates of a layer share, such as a port and its types, moves into a lower one,
+and `cli` and the Worker put the pieces together.
+
 Lunarlight components used: `secret`, `clock`, `rand`, `http`, `problem`,
 `redact`, `egress`, `testkit`, `cassette`, `doctor`, `webhook` (forge push
 hooks), plus four new ones Reef needs (§6): `store`, `messageformat`,

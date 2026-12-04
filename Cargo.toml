@@ -14,6 +14,12 @@ publish = false
 # Every dependency is declared here, and a crate names what it uses with
 # `workspace = true`. A Lunarlight component is a path dependency on the
 # checkout beside this one: `{ path = "../lunarlight/crates/lunarlight-…" }`.
+[workspace.dependencies]
+# The dependency graph as cargo resolves it, for the architecture rules.
+cargo_metadata = "0.23"
+# The compiler's own token rules, so the architecture rules read a source the
+# way rustc does. `span-locations` gives each token its line, for the message.
+proc-macro2 = { version = "1", features = ["span-locations"] }
 
 # What every crate inherits with `[lints] workspace = true`.
 [workspace.lints.rust]

@@ -3,7 +3,7 @@ default:
     @just --list
 
 # Everything that must pass before a pull request, stopping at the first failure.
-ci: fmt clippy test coverage msrv wasm deny audit typos links markdown lines secrets signed-off scripts
+ci: fmt clippy test coverage msrv wasm worker deny audit typos links markdown lines secrets signed-off scripts workflows
 
 # Formatting, checked and not rewritten.
 fmt:
@@ -33,6 +33,10 @@ msrv:
 # Every core crate, built for wasm32-unknown-unknown and wasm32-wasip2.
 wasm:
     .github/scripts/wasm.sh
+
+# reef-server, built as the module a Worker is deployed with. Needs node and jq.
+worker:
+    .github/scripts/worker.sh
 
 # Licences, advisories, bans and sources of every dependency.
 deny:
@@ -66,9 +70,15 @@ secrets:
 signed-off:
     .github/scripts/signed-off.sh
 
-# The scripts.
+# The scripts, and the tests of the one that decides something.
 scripts:
     shellcheck .github/scripts/*.sh
+    python3 -m unittest discover .github/scripts
+
+# The workflows.
+workflows:
+    actionlint
+    zizmor --offline .
 
 # Not part of `ci`: it takes longer than everything else together.
 

@@ -1,0 +1,150 @@
+# The gate. `just ci` runs the same steps locally, all but the mutants, which
+# take longer than everything else together: `just mutants` runs them.
+#
+# A Lunarlight component is a path dependency on `../lunarlight`, so the jobs
+# that run cargo check both repositories out side by side. Lunarlight is at its
+# default branch, whichever commit that is.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # A run started by hand mutates the whole workspace.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  # Formatting, clippy, the suite with the architecture tests in it, and 100%
+  # of lines.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: &in-reef
+      run:
+        working-directory: reef
+    steps:
+      - &reef
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: reef
+          persist-credentials: false
+      - &lunarlight
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: nightworksio/lunarlight
+          path: lunarlight
+          persist-credentials: false
+      - run: .github/scripts/install-tool.sh cargo-nextest
+      - run: .github/scripts/install-tool.sh cargo-llvm-cov
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - run: cargo nextest run --workspace --all-features --locked --profile ci
+      - run: cargo test --doc --workspace --all-features --locked
+      - run: .github/scripts/coverage.sh
+
+  # The oldest toolchain the workspace promises. RUSTUP_TOOLCHAIN takes
+  # precedence over rust-toolchain.toml.
+  msrv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults: *in-reef
+    steps:
+      - *reef
+      - *lunarlight
+      - run: |
+          set -euo pipefail
+          declared="$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)"
+          rustup toolchain install "$declared" --profile minimal
+          RUSTUP_TOOLCHAIN="$declared" cargo test --workspace --all-features --locked
+
+  # Every core crate for both wasm32 targets, and reef-server as a Worker.
+  wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults: *in-reef
+    steps:
+      - *reef
+      - *lunarlight
+      - run: .github/scripts/wasm.sh
+      - run: .github/scripts/worker.sh
+
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: *in-reef
+    steps:
+      - *reef
+      - *lunarlight
+      - run: .github/scripts/install-tool.sh cargo-deny
+      - run: .github/scripts/install-tool.sh cargo-audit
+      - run: cargo deny --locked check
+      - run: .github/scripts/audit.sh Cargo.lock
+
+  # Spelling, links, Markdown, the line cap, secrets, the sign-offs, the
+  # scripts and the workflows.
+  hygiene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge commit GitHub makes of a pull request has no author to
+          # sign it off, so the pull request is read at its head.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: crate-ci/typos@276087d9a4f06398b3e04825487805e2d7375888 # v1.52.2
+      - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          args: --no-progress --config lychee.toml .
+          fail: true
+          failIfEmpty: true
+      - uses: DavidAnson/markdownlint-cli2-action@696eb3f2509270d7b882d2aa68347bc676e7af34 # v25.0.0
+        with:
+          globs: "**/*.md"
+      - run: .github/scripts/line-cap.sh
+      - run: .github/scripts/signed-off.sh
+      - run: .github/scripts/install-tool.sh gitleaks
+      - run: gitleaks git --no-banner --redact --exit-code 1 .
+      - run: python3 -m unittest discover .github/scripts
+      - run: shellcheck .github/scripts/*.sh
+      - run: .github/scripts/install-tool.sh actionlint
+      - run: actionlint
+      - run: .github/scripts/install-tool.sh zizmor
+      - run: zizmor --offline .
+
+  # A pull request mutates what its diff touches. A push to main mutates
+  # nothing, its pull request having done it.
+  mutants:
+    if: ${{ github.event_name != 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    defaults: *in-reef
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: reef
+          fetch-depth: 0
+          persist-credentials: false
+      - *lunarlight
+      - run: .github/scripts/install-tool.sh cargo-nextest
+      - run: .github/scripts/install-tool.sh cargo-mutants
+      - if: ${{ github.event_name == 'pull_request' }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff "$BASE"...HEAD > "$RUNNER_TEMP/change.diff"
+          cargo mutants --workspace --no-shuffle --in-diff "$RUNNER_TEMP/change.diff"
+      - if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: cargo mutants --workspace --no-shuffle

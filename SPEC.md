@@ -1,7 +1,7 @@
 # Reef — specification
 
-Status: **planned**, nothing built. Private (`github.com/nightworksio/reef`,
-private) until decided otherwise. Written 2026-12-04 from a planning session.
+Status: **being built**; [TODO.md](TODO.md) says what exists. Private
+(`github.com/nightworksio/reef`) until decided otherwise. Written 2026-12-04 from a planning session.
 Where this and the code later differ, the code is what is, and this file is
 updated in the same PR.
 

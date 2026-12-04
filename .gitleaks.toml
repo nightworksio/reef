@@ -1,0 +1,4 @@
+# gitleaks, for `just secrets`: the default rules, over every commit. What has
+# to be allowed is added here by its path and its shape, with the reason.
+[extend]
+useDefault = true

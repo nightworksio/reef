@@ -1,0 +1,15 @@
+# Link checking, for `just links`.
+
+# Hidden files are read, so the decision records under `.docs` are checked.
+hidden = true
+exclude_path = [".git", "target"]
+exclude_loopback = true
+# This repository is private, so its own pages answer 404 to anyone who is not
+# signed in.
+exclude = ['^https://github\.com/nightworksio/reef']
+max_retries = 3
+retry_wait_time = 3
+
+# A partial response, a host asking to be asked less often, or a host that is
+# unwell says nothing about the link. A wrong link answers 404 or 410.
+accept = ["200", "206", "429", "500..=599"]

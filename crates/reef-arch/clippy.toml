@@ -1,0 +1,6 @@
+# The architecture rules read the workspace's manifests and sources from disk,
+# so the workspace's bans are not repeated here.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true

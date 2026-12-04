@@ -3,7 +3,7 @@ default:
     @just --list
 
 # Everything that must pass before a pull request, stopping at the first failure.
-ci: fmt clippy test coverage msrv deny audit typos links markdown lines secrets signed-off scripts
+ci: fmt clippy test coverage msrv wasm deny audit typos links markdown lines secrets signed-off scripts
 
 # Formatting, checked and not rewritten.
 fmt:
@@ -29,6 +29,10 @@ msrv:
     declared="$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)"
     echo "msrv: ${declared}"
     RUSTUP_TOOLCHAIN="${declared}" cargo test --workspace --all-features --locked --target-dir target/msrv
+
+# Every core crate, built for wasm32-unknown-unknown and wasm32-wasip2.
+wasm:
+    .github/scripts/wasm.sh
 
 # Licences, advisories, bans and sources of every dependency.
 deny:
@@ -65,3 +69,9 @@ signed-off:
 # The scripts.
 scripts:
     shellcheck .github/scripts/*.sh
+
+# Not part of `ci`: it takes longer than everything else together.
+
+# Every mutant of the workspace, or of one crate, noticed by a test.
+mutants *ARGS:
+    cargo mutants --no-shuffle {{ARGS}}

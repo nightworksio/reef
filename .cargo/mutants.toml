@@ -1,0 +1,34 @@
+# cargo-mutants, for `just mutants`. A mutant no test notices fails the run, and
+# so does one whose tests time out. Every skip is written here with its reason.
+test_tool = "nextest"
+all_features = true
+
+# The architecture tooling reads a source as tokens, by an index it moves
+# forward itself. Each mutant below answers an index that is behind the one
+# it was asked from, or stops one from moving, so the reading never ends and
+# the tests time out rather than fail. No assertion can be made of a scan
+# that does not return. A column is named where the function has another
+# `+` that a test does judge, so that one is still mutated.
+# The `.` in `Scanner<._>` stands for the quote of the lifetime, which a
+# literal string cannot hold.
+exclude_re = [
+    # `at += 1` as `at *= 1` leaves the reader on the token it just read.
+    'reef-arch/src/source\.rs:\d+:\d+: replace \+= with \*= in Scanner<._>::level$',
+    # `at += 1` as `at -= 1` or `at *= 1` walks back over, or stays on, a
+    # token that is no field's name.
+    'reef-arch/src/source\.rs:\d+:\d+: replace \+= with [-*]= in Scanner<._>::fields$',
+    # Where reading goes on after an attribute, after an item's attributes
+    # and visibility, after an item and after a field's type: the start of
+    # the tokens, or the token after it, is behind every attribute but the
+    # first.
+    'reef-arch/src/source\.rs:\d+:\d+: replace Scanner<._>::attribute -> usize with [01]$',
+    'reef-arch/src/source\.rs:\d+:\d+: replace after_prelude -> usize with 0$',
+    'reef-arch/src/source\.rs:\d+:\d+: replace item_end -> Option<usize> with Some\([01]\)$',
+    'reef-arch/src/source\.rs:\d+:\d+: replace type_end -> usize with [01]$',
+    # `bracket + 1`, the token after an attribute, as `bracket - 1`: the `#`
+    # the attribute began with.
+    'reef-arch/src/source\.rs:\d+:27: replace \+ with - in Attribute::at$',
+    # `start + length`, the end of an item, as `start - length`: before the
+    # item began.
+    'reef-arch/src/source\.rs:\d+:16: replace \+ with - in item_end$',
+]

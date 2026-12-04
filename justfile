@@ -1,0 +1,67 @@
+# Reef's tasks. `just` lists them.
+default:
+    @just --list
+
+# Everything that must pass before a pull request, stopping at the first failure.
+ci: fmt clippy test coverage msrv deny audit typos links markdown lines secrets signed-off scripts
+
+# Formatting, checked and not rewritten.
+fmt:
+    cargo fmt --all --check
+
+# Clippy, pedantic, with every warning an error.
+clippy:
+    cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+# The suite. nextest runs no doctest, so cargo test runs those beside it.
+test:
+    cargo nextest run --workspace --all-features --locked --profile ci
+    cargo test --doc --workspace --all-features --locked
+
+# Every line is run by the suite. `just coverage -p reef-model` measures one crate.
+coverage *ARGS:
+    .github/scripts/coverage.sh {{ARGS}}
+
+# The suite on the oldest toolchain, `rust-version` in Cargo.toml.
+msrv:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    declared="$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)"
+    echo "msrv: ${declared}"
+    RUSTUP_TOOLCHAIN="${declared}" cargo test --workspace --all-features --locked --target-dir target/msrv
+
+# Licences, advisories, bans and sources of every dependency.
+deny:
+    cargo deny --locked check
+
+# The advisories a second time, by cargo audit.
+audit:
+    .github/scripts/audit.sh Cargo.lock
+
+# Spelling.
+typos:
+    typos
+
+# Every link in the Markdown. It asks the network.
+links:
+    lychee --no-progress --config lychee.toml .
+
+# The Markdown, dot-directories included.
+markdown:
+    markdownlint-cli2 '**/*.md' '!target/**' '!.claude/**' '!.planning/**'
+
+# No tracked file is longer than 1000 lines.
+lines:
+    .github/scripts/line-cap.sh
+
+# No secret in any commit.
+secrets:
+    gitleaks git --no-banner --redact --exit-code 1 .
+
+# Every commit ends with its author's sign-off.
+signed-off:
+    .github/scripts/signed-off.sh
+
+# The scripts.
+scripts:
+    shellcheck .github/scripts/*.sh

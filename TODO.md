@@ -20,7 +20,7 @@ landed, take another package; don't write a private copy.
       scan/checks/engines/context/workflow ← store/server/auth ← cli), no runtime in
       model/formats/checks/workflow (they build for wasm32, because the Worker
       runs them), and the Lunarlight code rules.
-- [ ] **R0.3** CI incl. wasm32 builds and a Workers build of `reef-server`
+- [x] **R0.3** CI incl. wasm32 builds and a Workers build of `reef-server`
       (as Herald's serverless target). ADRs: 0001 lossless formats, 0002 layers,
       0003 truth modes, 0004 nothing unredacted to an outside engine.
 

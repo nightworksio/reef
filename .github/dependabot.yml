@@ -1,0 +1,39 @@
+# In every ecosystem a release waits seven days before it is offered, so a
+# revision pulled shortly after publication is one somebody else has already
+# run. Security updates are never held by a cooldown.
+
+version: 2
+
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    groups:
+      cargo:
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+    commit-message:
+      prefix: build
+      include: scope
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: daily
+      time: "05:00"
+      timezone: Europe/Amsterdam
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
+        # Majors left out, so each arrives on its own.
+        update-types: ['minor', 'patch']
+    commit-message:
+      prefix: build
+      include: scope

@@ -5,6 +5,7 @@ here because the Lunarlight session was mid-work when they were decided; that
 session folds them in.
 
 ## L1 `lunarlight-locale`
+
 - BCP-47 language tags: parse, canonicalise, and validate against the IANA
   registry subset.
 - Negotiation (requested × available → best match, RFC 4647 lookup and
@@ -13,6 +14,7 @@ session folds them in.
 - No runtime; wasm32. PHP + TS twins.
 
 ## L2 `lunarlight-messageformat` (Rust + PHP ext + wasm)
+
 - Parse, validate and format **ICU MessageFormat 1** and **Unicode
   MessageFormat 2**, with one AST and one validator for both.
 - CLDR plural and ordinal rules for every locale (data from ICU4X; check the
@@ -26,6 +28,7 @@ session folds them in.
   message-format-wg repository, plus ICU MF1 cases.
 
 ## L3 `lunarlight-store` (+ backend adapter crates)
+
 - Extract from Herald: `herald-ports/src/{store,kv,sql,markers}.rs`, the
   `dyn_store` and erased wrappers, and the backends
   `herald-store-{sqlite,postgres,d1,deno-kv,dynamodb,durable-object,fastly-kv,
@@ -38,6 +41,7 @@ session folds them in.
 - Backends as `lunarlight-store-<backend>` crates; the core stays wasm-safe.
 
 ## L2 `lunarlight-facts`
+
 - Source-code facts, parsed in Rust: **Mago** for PHP (first confirm its
   parser crates can be used as a library and pin a version; fall back to
   tree-sitter-php and record why), **oxc** for TS/JS, **syn** for Rust.
@@ -50,6 +54,7 @@ session folds them in.
 - Benchmark target: a full facts pass over Euclid in under 5 s on a laptop.
 
 ## TODO entries to add
+
 - P2.4 `messageformat` (agent: `lunarlight-extractor`, or a new
   `lunarlight-messageformat` agent)
 - P2.5 `facts` (agent: `lunarlight-extractor`)

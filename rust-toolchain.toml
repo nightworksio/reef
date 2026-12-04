@@ -1,0 +1,7 @@
+# Pinned, so that a new lint arrives in a commit and not on a date. The oldest
+# toolchain the workspace promises is `rust-version` in Cargo.toml.
+[toolchain]
+channel = "1.99.1"
+components = ["rustfmt", "clippy", "llvm-tools-preview"]
+# Every core crate builds for both (AGENTS.md, rule 6).
+targets = ["wasm32-unknown-unknown", "wasm32-wasip2"]

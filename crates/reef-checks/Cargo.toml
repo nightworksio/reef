@@ -1,0 +1,13 @@
+[package]
+name = "reef-checks"
+description = "The rules of the gate, configured per locale"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

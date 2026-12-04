@@ -1,0 +1,9 @@
+# Local agent installs, copied from agents/ (AGENTS.md).
+/.claude/
+/.planning/
+
+/target/
+/mutants.out*/
+/coverage.txt
+__pycache__/
+.DS_Store

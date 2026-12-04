@@ -14,7 +14,7 @@ landed, take another package; don't write a private copy.
 
 ## R0 — Skeleton (agent: `reef-architect`)
 
-- [ ] **R0.1** Workspace per SPEC §4.1, hygiene files from `nightworksio/herald`,
+- [x] **R0.1** Workspace per SPEC §4.1, hygiene files from `nightworksio/herald`,
       a `justfile`, `LICENSE` = all rights reserved (private).
 - [ ] **R0.2** `reef-arch` tests: layering (model ← config/formats/memory ←
       scan/checks/engines/context/workflow ← store/server/auth ← cli), no runtime in

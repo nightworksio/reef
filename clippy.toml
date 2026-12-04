@@ -1,0 +1,52 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+# Names that are written in prose as their owners write them.
+doc-valid-idents = ["NightWorks", "LibreTranslate", "MessageFormat", "DeepL", "OpenAI", ".."]
+
+# A crate is handed what it reads: the time, a secret and the network come
+# through a port, which is what lets every core crate build for wasm32. A crate
+# whose purpose is one of these carries a clippy.toml of its own without the
+# bans, with the reason.
+disallowed-methods = [
+  { path = "std::env::args", reason = "argv belongs to the application" },
+  { path = "std::env::args_os", reason = "argv belongs to the application" },
+  { path = "std::env::var", reason = "the environment is read through Secrets" },
+  { path = "std::env::var_os", reason = "the environment is read through Secrets" },
+  { path = "std::env::vars", reason = "the environment is read through Secrets" },
+  { path = "std::env::vars_os", reason = "the environment is read through Secrets" },
+  { path = "std::env::set_var", reason = "the environment belongs to the application" },
+  { path = "std::env::remove_var", reason = "the environment belongs to the application" },
+  { path = "std::env::current_dir", reason = "the working directory belongs to the application" },
+  { path = "std::env::set_current_dir", reason = "the working directory belongs to the application" },
+  { path = "std::env::temp_dir", reason = "files are read through a port" },
+  { path = "std::fs::read", reason = "files are read through a port" },
+  { path = "std::fs::read_to_string", reason = "files are read through a port" },
+  { path = "std::fs::write", reason = "files are read through a port" },
+  { path = "std::fs::copy", reason = "files are read through a port" },
+  { path = "std::fs::create_dir", reason = "files are read through a port" },
+  { path = "std::fs::create_dir_all", reason = "files are read through a port" },
+  { path = "std::fs::metadata", reason = "files are read through a port" },
+  { path = "std::fs::read_dir", reason = "files are read through a port" },
+  { path = "std::fs::remove_dir", reason = "files are read through a port" },
+  { path = "std::fs::remove_dir_all", reason = "files are read through a port" },
+  { path = "std::fs::remove_file", reason = "files are read through a port" },
+  { path = "std::fs::rename", reason = "files are read through a port" },
+  { path = "std::net::ToSocketAddrs::to_socket_addrs", reason = "the network is reached through lunarlight-egress" },
+  { path = "std::process::exit", reason = "a library never ends the process" },
+  { path = "std::process::abort", reason = "a library never ends the process" },
+  { path = "std::thread::sleep", reason = "waiting is done through Timer" },
+  { path = "std::thread::spawn", reason = "a library starts no thread" },
+  { path = "std::time::Instant::now", reason = "time is read through Clock" },
+  { path = "std::time::Instant::elapsed", reason = "time is read through Clock" },
+  { path = "std::time::SystemTime::now", reason = "time is read through Clock" },
+]
+disallowed-types = [
+  { path = "std::fs::File", reason = "files are read through a port" },
+  { path = "std::fs::OpenOptions", reason = "files are read through a port" },
+  { path = "std::net::TcpListener", reason = "the network is reached through lunarlight-egress" },
+  { path = "std::net::TcpStream", reason = "the network is reached through lunarlight-egress" },
+  { path = "std::net::UdpSocket", reason = "the network is reached through lunarlight-egress" },
+  { path = "std::process::Command", reason = "a library spawns no process" },
+]

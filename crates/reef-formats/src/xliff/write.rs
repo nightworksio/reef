@@ -313,14 +313,17 @@ impl Write<'_> {
         let first = unit.segments.first();
         match (document.version, unit.notes) {
             (Version::One, _) => {
-                let Some(source) = first.and_then(|segment| segment.source) else {
-                    return;
-                };
-                let target = first.and_then(|segment| segment.target);
-                let last = target.filter(|target| target.start.start > source.start.start);
-                let space = self.space(unit.element, source);
-                let end = last.unwrap_or(source).whole().end;
-                self.edit(end..end, format!("{space}{note}"));
+                // After the source and the target, whichever is last.
+                let last = first
+                    .into_iter()
+                    .flat_map(|segment| [segment.source, segment.target])
+                    .flatten()
+                    .max_by_key(|element| element.start.start);
+                if let Some(last) = last {
+                    let space = self.space(unit.element, last);
+                    let end = last.whole().end;
+                    self.edit(end..end, format!("{space}{note}"));
+                }
             }
             (Version::Two, Some(holder)) => {
                 let space = self.space(unit.element, holder);

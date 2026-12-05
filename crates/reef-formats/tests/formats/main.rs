@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 mod golden;
+mod i18next;
 mod icu_json;
 mod json;
 mod places;

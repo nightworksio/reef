@@ -55,6 +55,10 @@ pub enum FormatId {
     Android,
     /// Apple's String Catalogs.
     Xcstrings,
+    /// Apple's `.strings`, which Reef reads and does not write.
+    Strings,
+    /// Apple's `.stringsdict`, which Reef reads and does not write.
+    Stringsdict,
     /// Flutter's ARB.
     Arb,
     /// Markdown and MDX.

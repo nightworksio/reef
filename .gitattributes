@@ -2,3 +2,6 @@
 
 *.md diff=markdown
 *.rs diff=rust
+
+# The golden files keep the line endings they were found with.
+crates/reef-formats/tests/corpus/** -text

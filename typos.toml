@@ -3,7 +3,8 @@
 [files]
 # Hidden files are read, so `.docs` and `.github` are checked.
 ignore-hidden = false
-extend-exclude = [".git/", "target/", "Cargo.lock"]
+# The golden files are real files, in every language, and never corrected.
+extend-exclude = [".git/", "target/", "Cargo.lock", "crates/reef-formats/tests/corpus/"]
 
 [default]
 # A commit's hash is hex, not a word.

@@ -29,7 +29,7 @@ landed, take another package; don't write a private copy.
 - [x] **R1.1** `reef-model` + `reef-config` (SPEC §2, §4.2) with presets,
       `deny_unknown_fields`, errors that name the line and the fix, and
       `reef init` detection.
-- [ ] **R1.2** CST + lossless writer framework, with the golden-test harness
+- [x] **R1.2** CST + lossless writer framework, with the golden-test harness
       (read → write unchanged = same bytes).
 - [ ] **R1.3** `laravel-php` (Mago via `lunarlight-facts`) + `laravel-json`.
       Golden corpus: every lang file in `beatrax-app/beatrax` (`lang/` and

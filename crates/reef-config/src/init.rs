@@ -274,13 +274,7 @@ fn android(directories: &[&str]) -> Option<Place> {
     let (last, parents) = directories.split_last()?;
     let locale = match last.strip_prefix("values")? {
         "" => locale("en"),
-        qualifier => locale(
-            &qualifier
-                .trim_start_matches("-b+")
-                .trim_start_matches('-')
-                .replace("-r", "-")
-                .replace('+', "-"),
-        ),
+        qualifier => locale(qualifier.strip_prefix('-')?),
     }?;
     let mut path = owned(parents);
     path.extend(["values-{locale}".to_owned(), "strings.xml".to_owned()]);
@@ -300,7 +294,7 @@ fn is_laravel_lang(directories: &[&str]) -> bool {
 /// The language a file or directory is named after. Three letters are not
 /// taken as one: `app`, `lib` and `src` are languages too.
 fn locale(name: &str) -> Option<Locale> {
-    let locale: Locale = name.replace('_', "-").parse().ok()?;
+    let locale = reef_model::spelled(name)?;
     (locale.language()?.len() == 2 && locale.validate().is_ok()).then_some(locale)
 }
 

@@ -128,7 +128,7 @@ msgctxt "menu"
 msgid "Open"
 msgstr ""
 "Open"
-"en"
+"maken"
 
 msgid "file"
 msgid_plural "files"
@@ -153,7 +153,7 @@ fn a_message_says_its_key_text_comments_and_state() {
     let open = Entry {
         description: Some("Use the polite form.".to_owned()),
         state: Some(State::new("machine")),
-        ..entry("menu\u{4}Open", "Openen")
+        ..entry("menu\u{4}Open", "Openmaken")
     };
     let file = Entry {
         state: Some(State::new("approved")),
@@ -172,7 +172,8 @@ fn approved(entry: Entry) -> Entry {
 #[test]
 fn a_file_has_one_catalog_and_its_first_message_of_a_key() {
     let format = reef_formats::format(FormatId::Po).expect("it is a format");
-    let text = "msgid \"a\"\nmsgstr \"b\"\n\nmsgid \"a\"\nmsgstr \"c\"\n";
+    let text = "msgid \"x\"\nmsgstr \"\"\n\nmsgid \"x\"\nmsgstr \"y\"\n\n\
+                msgid \"a\"\nmsgstr \"b\"\n\nmsgid \"a\"\nmsgstr \"c\"\n";
     let catalogs = file(&catalog("po/{locale}.po"), "nl", text, |file| {
         format.read(file)
     });
@@ -259,12 +260,15 @@ fn a_changed_text_changes_no_more_than_it_must() {
         &[put(&Entry {
             description: Some("Use the polite form.".to_owned()),
             state: Some(State::new("machine")),
-            ..entry("menu\u{4}Open", "Openen!")
+            ..entry("menu\u{4}Open", "Openmaken!")
         })],
     );
     assert_eq!(
         changed,
-        DUTCH.replace("\"en\"\n\nmsgid \"file\"", "\"en!\"\n\nmsgid \"file\"")
+        DUTCH.replace(
+            "\"maken\"\n\nmsgid \"file\"",
+            "\"maken!\"\n\nmsgid \"file\""
+        )
     );
     let escaped = write(
         DUTCH,
@@ -390,7 +394,7 @@ fn a_description_is_the_codes_comments_or_else_the_translators() {
         put(&Entry {
             description: Some(description.to_owned()),
             state: Some(State::new("machine")),
-            ..entry("menu\u{4}Open", "Openen")
+            ..entry("menu\u{4}Open", "Openmaken")
         })
     };
     assert_eq!(
@@ -651,7 +655,7 @@ fn a_message_is_taken_out_with_the_blank_lines_before_it() {
     assert_eq!(
         write(DUTCH, &[remove("menu\u{4}Open")]),
         DUTCH.replace(
-            "\n\n# Use the polite form.\n#, fuzzy\nmsgctxt \"menu\"\nmsgid \"Open\"\nmsgstr \"\"\n\"Open\"\n\"en\"",
+            "\n\n# Use the polite form.\n#, fuzzy\nmsgctxt \"menu\"\nmsgid \"Open\"\nmsgstr \"\"\n\"Open\"\n\"maken\"",
             ""
         )
     );

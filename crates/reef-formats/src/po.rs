@@ -55,8 +55,9 @@ impl Format for Po {
             .units
             .iter()
             .filter(|unit| is_message(unit))
+            // A key's first message is its message, translated or not.
+            .filter(|unit| seen.insert(key_of(unit)))
             .filter_map(|unit| read.entry(unit))
-            .filter(|entry| seen.insert(entry.key.clone()))
             .collect();
         Ok(vec![Catalog {
             path: file.place.path.clone(),

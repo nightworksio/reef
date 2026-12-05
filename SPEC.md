@@ -180,13 +180,20 @@ layer = "actions"          # actions | serverless | container
 
 [[catalog]]
 format = "laravel-php"     # laravel-php | laravel-json | i18next | vue-i18n | icu-json
-                           # | po | xliff | android | xcstrings | arb | markdown | fastlane
+                           # | po | xliff | android | xcstrings | arb | markdown | email
+                           # | fastlane
 path = "Modules/*/Resources/lang/{locale}/*.php"
 
 [[catalog]]
 format = "vue-i18n"
 path = "resources/js/locales/{locale}.json"
 syntax = "icu"             # plain | icu | mf2
+
+[[catalog]]
+format = "markdown"        # and email: a document is a catalog
+path = "docs/**/*.md"      # the source's files
+layout = "directory"       # directory: docs/{locale}/… · suffix: x.{locale}.md
+front_matter = ["title", "description"]
 
 [scan]
 roots = ["Modules", "app", "resources"]
@@ -248,6 +255,14 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   project does not have is passed over. Only a String Catalog has no
   `{locale}`. Where the source language is kept elsewhere, as Android's is, the
   catalog names that file as `source`.
+- A document (`markdown`, `email`) may name its source's files and a
+  `layout` in place of `{locale}`: `directory` (the preset) puts each
+  language in a directory after the path's fixed directories
+  (`docs/**/*.md` → `docs/{locale}/**/*.md`), and `suffix` before the
+  extension (`x.md` → `x.{locale}.md`). `front_matter` names the fields of a
+  Markdown document's front matter that are translated, `a.b` for a nested
+  one; its preset is `title`, `description`, `summary`, `sidebar_label` and
+  `linkTitle`.
 - `secret` is the name of an environment variable, never the key.
 - Without a `[route]`, the first engine translates, or people do when there is
   none.
@@ -280,14 +295,45 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   `translatable="false"`, escaping), **xcstrings** (String Catalogs, with
   variations by plural and device; legacy `.strings`/`.stringsdict` read-only)
   and **arb** (with `@key` metadata as context).
-- **Content**: **markdown/mdx** segmented by block, with front-matter fields
-  you choose; **email templates** as Blade/MJML text segments.
-- **fastlane**: `metadata/<locale>/*.txt` for App Store and Play listings,
-  with per-field length budgets (title 30, subtitle 30, keywords 100, …) as
-  checks.
+- **Content**: a document is a catalog whose messages are its blocks, keyed
+  by place; a translation starts as a copy of its source
+  (`Format::start`), and its blocks are written in place. What is never
+  translated (inline code, a link's address, a tag, a template's
+  `{{ name }}`) is a placeholder `{1}`, `{2}`, … in the message and is put
+  back from the file. A new text is laid out as the block was (one line, a
+  sentence a line, or wrapped at its width, with each line's `>` and
+  indentation), read again, and refused if it would not read back as itself
+  or would change the blocks around it. A block is not added or taken out
+  alone.
+  - **markdown/mdx** (`markdown-rs`: `CommonMark` + GFM, MDX for `.mdx`).
+    Messages are headings, paragraphs and table cells, in lists, quotes,
+    footnotes and JSX too, keyed `<section>.<n>` under the heading (`1`, or
+    `#id` for `{#id}`/`[#id]`), and the front-matter fields named
+    (YAML or TOML, written in the value's own quoting). Code, HTML and JSX
+    blocks, imports and exports, definitions, VitePress/Docusaurus container
+    lines (`::: tip`, but for their title) and `<<<` includes are kept.
+  - **email**: MJML (`lunarlight-xml`), with `title` (`mj-title`),
+    `preheader` (`mj-preview`), each block of `mj-text`, `mj-button` and the
+    like, and each `mj-image` `alt`; and plain text, with `Subject:` and
+    `Preheader:` lines and a message per paragraph. `{{ }}`, `{!! !!}`,
+    `{% %}`, `{# #}`, `<% %>`, `*| |*` and Blade's `@directive (…)` are
+    placeholders. HTML templates are not read yet: that needs an HTML reader
+    that keeps every byte.
+- **fastlane**: `metadata/<locale>/*.txt` (App Store) and
+  `metadata/android/<locale>/{title,short_description,full_description}.txt`
+  and `changelogs/<n>.txt` (Play), a message per file, keyed by its name
+  (`changelogs.100`); its line ends and byte-order mark are kept, and a web
+  address is no message. A store's folder names (`nl-NL`, `pt-BR`,
+  `zh-Hans`, `iw-IL`) map to the project's languages, and back. Each field's
+  limit (`Format::limit`: name 30, subtitle 30, promotional text 170,
+  keywords 100 bytes, description and release notes 4000; title 30, short
+  description 80, full description 4000, changelog 500) is for the `length`
+  check to hold.
 - Formats are plugins behind a `Format` trait; built-in for v0.1. It reads a
   file into catalogs, one for each language in it, and answers the file's text
   with a list of changes made. All are made or none is.
+- Every reader is fuzzed: damaged real files are read or refused, never end
+  the process, and what is read is written back the same.
 
 ### 4.4 Scan
 

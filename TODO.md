@@ -37,7 +37,7 @@ landed, take another package; don't write a private copy.
 - [ ] **R1.4** `i18next`, `vue-i18n`, `icu-json`.
 - [ ] **R1.5** `po` + `xliff` (1.2, 2.x), with state mapping.
 - [ ] **R1.6** `android`, `xcstrings` (+ read-only `.strings`/`.stringsdict`), `arb`.
-- [ ] **R1.7** `markdown`/`mdx`, email templates, `fastlane` metadata.
+- [x] **R1.7** `markdown`/`mdx`, email templates, `fastlane` metadata.
       Fuzz every reader.
 
 ## R2 — Scan and checks (agent: `reef-scan`)

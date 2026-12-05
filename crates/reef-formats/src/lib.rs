@@ -20,6 +20,7 @@ mod format;
 mod icu_json;
 pub mod json;
 mod places;
+mod strings;
 mod xcstrings;
 
 pub use edits::Edits;
@@ -37,6 +38,7 @@ pub const FORMATS: &[(FormatId, &dyn Format)] = &[
     // Mobile.
     (FormatId::Xcstrings, &xcstrings::Xcstrings),
     (FormatId::Arb, &arb::Arb),
+    (FormatId::Strings, &strings::Strings),
     // Content and store listings.
 ];
 

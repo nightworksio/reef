@@ -18,10 +18,13 @@ mod edits;
 mod format;
 mod icu_json;
 pub mod json;
+mod laravel;
+mod laravel_json;
+mod laravel_php;
 mod places;
 
 pub use edits::Edits;
-pub use format::{Change, Error, File, Format};
+pub use format::{Change, Error, File, Format, Kept};
 pub use places::{Place, places};
 use reef_model::FormatId;
 
@@ -29,6 +32,8 @@ use reef_model::FormatId;
 /// added side by side do not touch each other's lines.
 pub const FORMATS: &[(FormatId, &dyn Format)] = &[
     // Laravel.
+    (FormatId::LaravelPhp, &laravel_php::LaravelPhp),
+    (FormatId::LaravelJson, &laravel_json::LaravelJson),
     // JavaScript.
     (FormatId::IcuJson, &icu_json::IcuJson),
     // gettext and XLIFF.

@@ -12,6 +12,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "bumpalo"
+version = "3.20.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
+
+[[package]]
 name = "camino"
 version = "1.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -131,6 +137,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-facts"
+version = "0.0.0"
+dependencies = [
+ "php-ast",
+ "php-lexer",
+ "php-rs-parser",
+]
+
+[[package]]
 name = "lunarlight-locale"
 version = "0.0.0"
 
@@ -147,6 +162,38 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
+name = "php-ast"
+version = "0.30.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9160c99745be11a136078d28393243d307ae34d3e113ce5af6f8f8ef388d5de5"
+dependencies = [
+ "bumpalo",
+]
+
+[[package]]
+name = "php-lexer"
+version = "0.30.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "24111304be958981392610bb6db2850b1f8fe4ad4a8d08a8e7a35173a4930669"
+dependencies = [
+ "memchr",
+ "php-ast",
+]
+
+[[package]]
+name = "php-rs-parser"
+version = "0.30.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d25611cce803d8f4de9cd90358cbb64c522e31ed2c9e316072668677271208d4"
+dependencies = [
+ "bumpalo",
+ "memchr",
+ "php-ast",
+ "php-lexer",
+ "thiserror",
+]
 
 [[package]]
 name = "proc-macro2"
@@ -216,6 +263,7 @@ version = "0.0.0"
 name = "reef-formats"
 version = "0.0.0"
 dependencies = [
+ "lunarlight-facts",
  "reef-model",
  "serde",
  "serde_json",

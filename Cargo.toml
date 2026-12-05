@@ -18,6 +18,8 @@ publish = false
 reef-config = { path = "crates/reef-config" }
 reef-model = { path = "crates/reef-model" }
 lunarlight-doctor = { path = "../lunarlight/crates/lunarlight-doctor" }
+# PHP only: a format reads no TypeScript and no Rust.
+lunarlight-facts = { path = "../lunarlight/crates/lunarlight-facts", default-features = false, features = ["php"] }
 lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
 
 serde = { version = "1", features = ["derive"] }
@@ -53,3 +55,17 @@ unimplemented = "deny"
 
 [profile.dev]
 debug = "line-tables-only"
+
+# The golden tests read real PHP files many times over. The parser is optimised
+# in every build, so that they take seconds and not minutes.
+[profile.dev.package.php-rs-parser]
+opt-level = 3
+
+[profile.dev.package.php-lexer]
+opt-level = 3
+
+[profile.dev.package.php-ast]
+opt-level = 3
+
+[profile.dev.package.lunarlight-facts]
+opt-level = 3

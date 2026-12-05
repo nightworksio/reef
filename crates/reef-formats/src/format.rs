@@ -33,6 +33,28 @@ pub trait Format: Sync {
     /// When the text is not in this format, or when one of the changes cannot
     /// be written. Then none is.
     fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error>;
+
+    /// What the file holds that is not read as a message, and that a write
+    /// keeps as it is, for a check to name. Nothing, for most formats.
+    ///
+    /// # Errors
+    ///
+    /// When the text is not in this format.
+    fn kept(&self, file: &File<'_>) -> Result<Vec<Kept>, Error> {
+        self.read(file).map(|_| Vec::new())
+    }
+}
+
+/// Something in a file that is no message, and that Reef keeps as it is: a
+/// value that PHP works out when it runs, or a key that is written twice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Kept {
+    /// The line it is on, counted from one.
+    pub line: usize,
+    /// The key it is at, where it has one.
+    pub key: Option<Key>,
+    /// What it is, and why it is not read.
+    pub what: String,
 }
 
 /// One file of a `[[catalog]]`, and all that is known about it.

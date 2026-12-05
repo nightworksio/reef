@@ -2,6 +2,7 @@
 
 #![cfg(test)]
 
+mod android;
 mod apple;
 mod arb;
 mod golden;

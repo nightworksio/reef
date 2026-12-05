@@ -263,15 +263,30 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   (comments, whitespace, quoting, key order), or by a parser that says where in
   the text each message is, so a write touches only the messages that changed.
   Golden tests prove it: reading and writing an unchanged file gives
-  byte-identical output.
+  byte-identical output. The golden files in the repository are public. A
+  project's own catalogs are held to the same tests where they are, with
+  `just corpus <directory>`, and are never copied into Reef.
 - A new message is written in the file's own style, and in its order if its
   keys are sorted.
 - The keys of a Laravel module start with its name (`tax::page.title`), or those
   of two modules would be the same.
-- **laravel-php**: parsed with Mago (via `lunarlight-facts`). Nested arrays,
-  `:placeholder` and `{0}`/`[2,*]` pluralisation (`trans_choice`) mapped to
-  variants. New keys are written in the file's own style.
-- **laravel-json**, **i18next** (namespaces, `_one`/`_other` plural
+- **laravel-php**: parsed by `lunarlight-facts`, which says where each key and
+  value is. A key is the file's name and the keys of the nested arrays that lead
+  to a text (`auth.failed`), with a module's or a package's name before it
+  (`tax::page.title`, from `Modules/Tax/Resources/lang/` or
+  `lang/vendor/tax/`). A value that PHP works out when it runs (a call, a
+  constant, texts joined with `.`) and a key written twice are kept as they are
+  and named, never read as a message. A new key is written in the file's own
+  quotes, indent, `=>` alignment, `[…]` or `array(…)` and trailing comma; a key
+  that is taken out takes its lines and its doc comment with it.
+- A Laravel text with a `|` has a variant for each part. A part with a count,
+  `{0}` or `[2,*]`, is a count; any other is the plural that Laravel's
+  `MessageSelector` gives its place in the language (`one`, `other` in Dutch;
+  `one`, `few`, `many` in Polish). A part beyond them is one more `other`.
+  `:placeholder` stays in the text as it is written.
+- **laravel-json**: `lang/nl.json`, whose keys are the source texts, as they
+  are, without a namespace. A value that is not a text is kept.
+- **i18next** (namespaces, `_one`/`_other` plural
   suffixes, context suffixes), **vue-i18n** (nested and flat, pipe plurals,
   linked messages), **icu-json**.
 - **po** (msgctxt, plural forms, translator comments, `#:` references updated
@@ -287,7 +302,9 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   checks.
 - Formats are plugins behind a `Format` trait; built-in for v0.1. It reads a
   file into catalogs, one for each language in it, and answers the file's text
-  with a list of changes made. All are made or none is.
+  with a list of changes made. All are made or none is. What a file holds that
+  is no message, such as PHP that is worked out when it runs, it names, for a
+  check to report.
 
 ### 4.4 Scan
 
@@ -470,8 +487,9 @@ Lunarlight's rules apply: no `unsafe`, no `unwrap` in `src`, no `#[allow]`,
 architecture tests, nextest, deny, typos. In addition:
 
 - **Lossless round-trip** golden corpus per format, from real files:
-  Beatrax's 26 locales of Laravel lang files, Android/iOS samples, PO/XLIFF
-  from open projects with compatible licences.
+  Laravel, Android/iOS samples, PO/XLIFF from open projects with compatible
+  licences. A private project's catalogs are run with `just corpus
+  <directory>`, from where they are.
 - Fuzz every format reader and the Blade/Vue template scanners.
 - Property tests for the three-way merge (merge(a, a, a) = a; it never loses
   a non-conflicting change).

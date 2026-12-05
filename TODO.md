@@ -31,9 +31,9 @@ landed, take another package; don't write a private copy.
       `reef init` detection.
 - [x] **R1.2** CST + lossless writer framework, with the golden-test harness
       (read → write unchanged = same bytes).
-- [ ] **R1.3** `laravel-php` (Mago via `lunarlight-facts`) + `laravel-json`.
+- [x] **R1.3** `laravel-php` (via `lunarlight-facts`) + `laravel-json`.
       Golden corpus: every lang file in `beatrax-app/beatrax` (`lang/` and
-      `Modules/*/Resources/lang/`).
+      `Modules/*/Resources/lang/`), with `just corpus`, never copied.
 - [ ] **R1.4** `i18next`, `vue-i18n`, `icu-json`.
 - [ ] **R1.5** `po` + `xliff` (1.2, 2.x), with state mapping.
 - [ ] **R1.6** `android`, `xcstrings` (+ read-only `.strings`/`.stringsdict`), `arb`.

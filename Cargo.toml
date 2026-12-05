@@ -19,6 +19,7 @@ reef-config = { path = "crates/reef-config" }
 reef-model = { path = "crates/reef-model" }
 lunarlight-doctor = { path = "../lunarlight/crates/lunarlight-doctor" }
 lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
+lunarlight-xml = { path = "../lunarlight/crates/lunarlight-xml" }
 
 serde = { version = "1", features = ["derive"] }
 # Reading catalogs and manifests while `reef init` looks around.

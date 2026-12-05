@@ -2,10 +2,10 @@
 
 use std::ops::Range;
 
+use lunarlight_xml::{Element, LineEnd, Quote};
 use reef_model::{Entry, Message, StateMap};
 
 use super::{Document, Unit, Version};
-use crate::xml::{self, Element};
 use crate::{Change, Edits, Error, File};
 
 /// The text of `document` with `change` made, or none when it changes nothing.
@@ -37,7 +37,11 @@ pub(super) fn change(
         text,
         edits: Edits::default(),
         changed: false,
-        line: if text.contains("\r\n") { "\r\n" } else { "\n" },
+        line: if text.contains("\r\n") {
+            LineEnd::CrLf
+        } else {
+            LineEnd::Lf
+        },
     };
     let done = match (change, unit) {
         (Change::Remove { .. }, None) => Ok(()),
@@ -66,7 +70,7 @@ struct Write<'d> {
     /// Whether there is any edit.
     changed: bool,
     /// What ends a line.
-    line: &'static str,
+    line: LineEnd,
 }
 
 impl Write<'_> {
@@ -78,18 +82,17 @@ impl Write<'_> {
     /// `text` as the file writes text.
     fn escape(&self, text: &str) -> String {
         let greater = self.text.contains("&gt;");
-        xml::escape(text, self.line, greater, super::inline)
+        escape::text(text, self.line, greater)
     }
 
     /// The space before `child` in `parent`, where there is only space.
-    fn gap(&self, parent: &Element, child: &Element) -> Range<usize> {
-        let start = child.start.start;
+    fn gap(&self, parent: &Element<'_>, child: &Element<'_>) -> Range<usize> {
+        let start = child.outer().start;
         let before = parent
-            .children
-            .iter()
-            .take_while(|other| other.start.start < start)
+            .children()
+            .take_while(|other| other.outer().start < start)
             .last()
-            .map_or(parent.start.end, |before| before.whole().end);
+            .map_or(parent.start_tag().end, |before| before.outer().end);
         let between = self.text.get(before..start).unwrap_or_default();
         if between.trim().is_empty() {
             before..start
@@ -98,22 +101,22 @@ impl Write<'_> {
         }
     }
 
-    fn space(&self, parent: &Element, child: &Element) -> String {
+    fn space(&self, parent: &Element<'_>, child: &Element<'_>) -> String {
         let gap = self.gap(parent, child);
         self.text.get(gap).unwrap_or_default().to_owned()
     }
 
     /// Takes `child` out of `parent`, with the space before it.
-    fn take_out(&mut self, parent: &Element, child: &Element) {
+    fn take_out(&mut self, parent: &Element<'_>, child: &Element<'_>) {
         let gap = self.gap(parent, child);
-        self.edit(gap.start..child.whole().end, "");
+        self.edit(gap.start..child.outer().end, "");
     }
 
     /// What one level of the file's elements is indented by more than the one
     /// it is in.
     fn step(&self) -> String {
         let root = &self.document.root;
-        let first = root.children.first();
+        let first = root.children().next();
         let space = first
             .map(|first| self.space(root, first))
             .unwrap_or_default();
@@ -132,17 +135,17 @@ impl Write<'_> {
     }
 
     /// Makes `element` say `text`.
-    fn content(&mut self, element: &Element, text: &str) {
+    fn content(&mut self, element: &Element<'_>, text: &str) {
         let escaped = self.escape(text);
-        if element.end.is_none() {
-            let open = self.text.get(element.start.start..element.start.end - 2);
-            let open = open.unwrap_or_default().trim_end();
-            let name = self.text.get(element.name.clone()).unwrap_or_default();
-            self.edit(element.whole(), format!("{open}>{escaped}</{name}>"));
+        if element.is_self_closing() {
+            let open = self.text.get(element.start_tag()).unwrap_or_default();
+            let open = open.trim_end_matches("/>").trim_end();
+            let name = element.name();
+            self.edit(element.outer(), format!("{open}>{escaped}</{name}>"));
             return;
         }
         let pieces = crate::pieces::Pieces {
-            pieces: element.pieces(self.text, 0),
+            pieces: self.document.within(element, 0),
             empty: element.inner().start,
         };
         if let Ok(Some(replace)) = pieces.replace(text) {
@@ -153,7 +156,7 @@ impl Write<'_> {
 
     /// Makes the sources, or the targets, of a unit's segments say `text`,
     /// changing no more than it must. A change in several segments is refused.
-    fn fill(&mut self, elements: &[Option<&Element>], text: &str) -> Result<(), String> {
+    fn fill(&mut self, elements: &[Option<&Element<'_>>], text: &str) -> Result<(), String> {
         let pieces = self.document.pieces(elements.iter().copied());
         if pieces.pieces.is_empty() {
             if let Some(first) = elements.iter().flatten().next() {
@@ -171,15 +174,15 @@ impl Write<'_> {
         Ok(())
     }
 
-    fn sources<'u>(unit: &Unit<'u>) -> Vec<Option<&'u Element>> {
+    fn sources<'u>(unit: &Unit<'u>) -> Vec<Option<&'u Element<'u>>> {
         unit.segments.iter().map(|segment| segment.source).collect()
     }
 
-    fn targets<'u>(unit: &Unit<'u>) -> Vec<Option<&'u Element>> {
+    fn targets<'u>(unit: &Unit<'u>) -> Vec<Option<&'u Element<'u>>> {
         unit.segments.iter().map(|segment| segment.target).collect()
     }
 
-    fn said(&self, elements: &[Option<&Element>]) -> bool {
+    fn said(&self, elements: &[Option<&Element<'_>>]) -> bool {
         !self
             .document
             .pieces(elements.iter().copied())
@@ -194,7 +197,7 @@ impl Write<'_> {
             return;
         }
         for source in unit.segments.iter().filter_map(|segment| segment.source) {
-            if source.end.is_some() && !source.inner().is_empty() {
+            if !source.inner().is_empty() {
                 self.edit(source.inner(), "");
             }
         }
@@ -258,12 +261,15 @@ impl Write<'_> {
             let mut open = "<target".to_owned();
             if let Some(state) = state {
                 match document.version {
-                    Version::One => open = format!("{open} state=\"{}\"", xml::attribute(state)),
+                    Version::One => {
+                        let state = escape::value(state, Quote::Double);
+                        open = format!("{open} state=\"{state}\"");
+                    }
                     Version::Two => self.attribute(segment.element, "state", state),
                 }
             }
             let escaped = self.escape(text);
-            let end = source.whole().end;
+            let end = source.outer().end;
             self.edit(end..end, format!("{space}{open}>{escaped}</target>"));
         }
         self.describe(unit, entry.description.as_deref());
@@ -271,16 +277,17 @@ impl Write<'_> {
     }
 
     /// Sets the attribute `name` of `element` to `value`.
-    fn attribute(&mut self, element: &Element, name: &str, value: &str) {
-        let value = xml::attribute(value);
-        if let Some(attribute) = element.attribute(self.text, name) {
-            self.edit(attribute.value.clone(), value);
+    fn attribute(&mut self, element: &Element<'_>, name: &str, value: &str) {
+        if let Some(attribute) = element.attribute(name) {
+            let value = escape::value(value, attribute.quote());
+            self.edit(attribute.value_span(), value);
             return;
         }
+        let value = escape::value(value, Quote::Double);
         let after = element
-            .attributes
+            .attributes()
             .last()
-            .map_or(element.name.end, |last| last.value.end + 1);
+            .map_or(element.name_span().end, |last| last.outer().end);
         self.edit(after..after, format!(" {name}=\"{value}\""));
     }
 
@@ -290,7 +297,7 @@ impl Write<'_> {
         if document.description(unit).as_deref() == description {
             return;
         }
-        let notes = document.notes(unit);
+        let notes = unit.notes();
         let Some(description) = description else {
             match (document.version, unit.notes) {
                 (Version::Two, Some(holder)) => self.take_out(unit.element, holder),
@@ -318,10 +325,10 @@ impl Write<'_> {
                     .into_iter()
                     .flat_map(|segment| [segment.source, segment.target])
                     .flatten()
-                    .max_by_key(|element| element.start.start);
+                    .max_by_key(|element| element.outer().start);
                 if let Some(last) = last {
                     let space = self.space(unit.element, last);
-                    let end = last.whole().end;
+                    let end = last.outer().end;
                     self.edit(end..end, format!("{space}{note}"));
                 }
             }
@@ -337,13 +344,10 @@ impl Write<'_> {
                 } else {
                     String::new()
                 };
-                let open = self
-                    .text
-                    .get(holder.start.start..holder.start.end)
-                    .unwrap_or_default();
+                let open = self.text.get(holder.start_tag()).unwrap_or_default();
                 let open = open.trim_end_matches('>').trim_end_matches('/').trim_end();
                 self.edit(
-                    holder.whole(),
+                    holder.outer(),
                     format!("{open}>{inner}{note}{close}</notes>"),
                 );
             }
@@ -355,7 +359,7 @@ impl Write<'_> {
                 } else {
                     String::new()
                 };
-                let at = segment.element.start.start;
+                let at = segment.element.outer().start;
                 self.edit(
                     at..at,
                     format!("<notes>{inner}{note}{space}</notes>{space}"),
@@ -381,18 +385,18 @@ impl Write<'_> {
         if let Some(next) = next {
             let space = self.space(next.parent, next.element);
             let unit = self.unit(units, key, text, entry.description.as_deref(), &space);
-            let at = next.element.start.start;
+            let at = next.element.outer().start;
             self.edit(at..at, format!("{unit}{space}"));
         } else if let Some(last) = units.last() {
             let space = self.space(last.parent, last.element);
             let unit = self.unit(units, key, text, entry.description.as_deref(), &space);
-            let at = last.element.whole().end;
+            let at = last.element.outer().end;
             self.edit(at..at, format!("{space}{unit}"));
         } else {
             let container = self
                 .container()
                 .ok_or_else(|| "the file has nowhere to put a unit".to_owned())?;
-            if container.end.is_none() {
+            if container.is_self_closing() {
                 return Err("the file has nowhere to put a unit".to_owned());
             }
             let inside = self.text.get(container.inner()).unwrap_or_default();
@@ -409,11 +413,10 @@ impl Write<'_> {
     }
 
     /// Where the first unit of a file without units goes.
-    fn container(&self) -> Option<&Element> {
-        let text = self.text;
-        let file = self.document.root.child(text, "file")?;
+    fn container(&self) -> Option<&Element<'_>> {
+        let file = self.document.root.child("file")?;
         match self.document.version {
-            Version::One => file.child(text, "body"),
+            Version::One => file.child("body"),
             Version::Two => Some(file),
         }
     }
@@ -441,11 +444,11 @@ impl Write<'_> {
         let source = format!("<source>{}</source>", self.escape(text));
         let note =
             description.map(|description| format!("<note>{}</note>", self.escape(description)));
-        let attribute = xml::attribute(key);
+        let attribute = escape::value(key, Quote::Double);
         let named = |name: &str| {
             units
                 .iter()
-                .any(|unit| unit.element.attribute(self.text, name).is_some())
+                .any(|unit| unit.element.attribute(name).is_some())
         };
         match self.document.version {
             Version::One => {
@@ -471,7 +474,7 @@ impl Write<'_> {
                 } else {
                     let ids: Vec<&str> = units
                         .iter()
-                        .filter_map(|unit| unit.element.value(self.text, "id"))
+                        .filter_map(|unit| unit.element.value("id"))
                         .collect();
                     // One of as many numbers as there are units, and one more,
                     // is free.
@@ -489,5 +492,25 @@ impl Write<'_> {
                 )
             }
         }
+    }
+}
+
+/// How the writer escapes what it writes. Every escape goes through here.
+mod escape {
+    use lunarlight_xml::{Escape, LineEnd, Quote};
+
+    /// `text` as the text of an element, with `line` for a line's end, `>`
+    /// escaped throughout where `greater` says so, and XLIFF's inline markup
+    /// kept as it is written.
+    pub(super) fn text(text: &str, line: LineEnd, greater: bool) -> String {
+        Escape::new()
+            .line(line)
+            .greater(greater)
+            .text_keeping(text, super::super::inline)
+    }
+
+    /// `value` as an attribute's value between `quote`s.
+    pub(super) fn value(value: &str, quote: Quote) -> String {
+        Escape::new().attribute(value, quote).into_owned()
     }
 }

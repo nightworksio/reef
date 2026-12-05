@@ -298,6 +298,46 @@ fn a_changed_text_changes_no_more_than_it_must() {
 }
 
 #[test]
+fn a_text_is_read_as_xml_reads_it() {
+    let marked = ONE.replace(
+        "<source>New</source>",
+        "<source>N<!--c--><?p?><![CDATA[<&>]]>&#x263A;&apos;\r\nw</source>",
+    );
+    let (english, _) = read(&marked);
+    let said = "N<!--c--><?p?><&>\u{263a}'\nw";
+    assert_eq!(english[2], entry("new", said));
+    // The comment, the instruction, the CDATA and the references are kept as
+    // they are written.
+    assert_eq!(
+        write(
+            &marked,
+            &[put("en", &entry("new", &said.replace('w', "W")))]
+        ),
+        marked.replace("\nw</source>", "\nW</source>")
+    );
+}
+
+#[test]
+fn elements_are_nested_no_deeper_than_the_stack_allows() {
+    let nested = |depth: usize| {
+        format!(
+            "<xliff version=\"1.2\">{}<x/>{}</xliff>",
+            "<a>".repeat(depth),
+            "</a>".repeat(depth)
+        )
+    };
+    // The root, 127 elements in it and an empty one in those: 129.
+    let deepest = read_as("nl", &nested(127)).expect("it is deep enough");
+    assert!(deepest.iter().all(|catalog| catalog.entries.is_empty()));
+    for depth in [128, 1_000_000] {
+        assert_eq!(
+            read_as("nl", &nested(depth)).map_err(|error| error.to_string()),
+            Err("line 1: elements are nested deeper than 129".to_owned())
+        );
+    }
+}
+
+#[test]
 fn a_new_translation_is_put_after_its_source() {
     let new = with(entry("new", "Nieuw"), None, Some("approved"));
     assert_eq!(
@@ -666,7 +706,16 @@ fn what_is_no_xliff_is_an_error() {
         ("<xliff version=\"3.0\"/>", "line 1: XLIFF 3.0 is not read"),
         (
             "<xliff version=\"1.2\">",
-            "line 1: an element has no end tag",
+            "line 1: the text ends with an element open",
+        ),
+        // Nothing a document type declares is expanded.
+        (
+            "<!DOCTYPE xliff [<!ENTITY e \"x\">]><xliff version=\"1.2\"/>",
+            "line 1: a document type is not read",
+        ),
+        (
+            "<xliff version=\"1.2\">&e;</xliff>",
+            "line 1: an entity is not one of the five XML defines",
         ),
     ];
     for (text, error) in cases {

@@ -22,7 +22,6 @@ mod pieces;
 mod places;
 mod po;
 mod xliff;
-mod xml;
 
 pub use edits::Edits;
 pub use format::{Change, Error, File, Format};

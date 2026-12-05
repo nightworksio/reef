@@ -9,12 +9,19 @@
 mod write;
 
 use std::collections::BTreeSet;
+use std::ops::Range;
 
+use lunarlight_xml::{Element, Node, Options};
 use reef_model::{Catalog, Entry, Key, Locale, Message, StateMap};
 
-use crate::pieces::Pieces;
-use crate::xml::{self, Element};
+use crate::pieces::{Piece, Pieces};
 use crate::{Change, Error, File, Format};
+
+/// The most elements open within each other, the root counted as one and an
+/// empty element as one more than its parent. An element owns the ones in it,
+/// so letting one go goes one call deeper for each, and a file nested without
+/// end would overflow the stack.
+const DEEPEST: usize = 129;
 
 /// XLIFF 1.2 and 2.
 pub(crate) struct Xliff;
@@ -142,37 +149,51 @@ impl Format for Xliff {
 struct Document<'t> {
     text: &'t str,
     version: Version,
-    root: Element,
+    root: Element<'t>,
 }
 
 /// One unit, and where its parts are.
 struct Unit<'e> {
-    element: &'e Element,
+    element: &'e Element<'e>,
     /// The element it is in.
-    parent: &'e Element,
+    parent: &'e Element<'e>,
     key: String,
     /// Its segments in 2, each with its source and its target. In 1.2 it is
     /// its own segment.
     segments: Vec<Segment<'e>>,
     /// The element its notes are in: itself in 1.2, and `notes` in 2.
-    notes: Option<&'e Element>,
+    notes: Option<&'e Element<'e>>,
+}
+
+impl<'e> Unit<'e> {
+    /// Its notes, as `note` elements.
+    fn notes(&self) -> Vec<&'e Element<'e>> {
+        self.notes
+            .map(|notes| notes.children_named("note").collect())
+            .unwrap_or_default()
+    }
 }
 
 /// A segment of a unit.
 struct Segment<'e> {
-    element: &'e Element,
-    source: Option<&'e Element>,
-    target: Option<&'e Element>,
+    element: &'e Element<'e>,
+    source: Option<&'e Element<'e>>,
+    target: Option<&'e Element<'e>>,
 }
 
 impl<'t> Document<'t> {
     fn parse(text: &'t str) -> Result<Self, Error> {
-        let root = xml::parse(text)?;
-        let wrong = |what: &str| Error::at(text, root.start.start, what);
-        if root.local(text) != "xliff" {
+        let root = lunarlight_xml::parse(text, Options::new(DEEPEST))
+            .map_err(|error| Error::Syntax {
+                line: error.line(),
+                what: error.kind().to_string(),
+            })?
+            .into_root();
+        let wrong = |what: &str| Error::at(text, root.start_tag().start, what);
+        if root.local() != "xliff" {
             return Err(wrong("the root is not `xliff`"));
         }
-        let version = match root.value(text, "version") {
+        let version = match root.value("version") {
             Some("1.0" | "1.1" | "1.2") => Version::One,
             Some("2.0" | "2.1" | "2.2") => Version::Two,
             Some(version) => return Err(wrong(&format!("XLIFF {version} is not read"))),
@@ -187,46 +208,45 @@ impl<'t> Document<'t> {
 
     /// Every unit, in the file's order.
     fn units(&self) -> Vec<Unit<'_>> {
-        let text = self.text;
         let (unit, containers): (&str, &[&str]) = match self.version {
             Version::One => ("trans-unit", &["file", "body", "group"]),
             Version::Two => ("unit", &["file", "group"]),
         };
         let mut units = Vec::new();
         // An element and the one it is in, the next to look at last.
-        let mut next: Vec<(&Element, &Element)> = self
-            .root
-            .children
-            .iter()
-            .rev()
-            .map(|child| (child, &self.root))
-            .collect();
+        let mut next: Vec<(&Element<'_>, &Element<'_>)> = Vec::new();
+        let within = |element| {
+            let children: Vec<_> = Element::children(element).collect();
+            children
+                .into_iter()
+                .rev()
+                .map(move |child| (child, element))
+        };
+        next.extend(within(&self.root));
         while let Some((element, parent)) = next.pop() {
-            let name = element.local(text);
+            let name = element.local();
             if name == unit {
                 units.extend(self.unit(element, parent));
             } else if containers.contains(&name) {
-                next.extend(element.children.iter().rev().map(|child| (child, element)));
+                next.extend(within(element));
             }
         }
         units
     }
 
-    fn unit<'e>(&self, element: &'e Element, parent: &'e Element) -> Option<Unit<'e>> {
-        let text = self.text;
+    fn unit<'e>(&self, element: &'e Element<'e>, parent: &'e Element<'e>) -> Option<Unit<'e>> {
         let (name, segments, notes) = match self.version {
             Version::One => ("resname", vec![element], Some(element)),
             Version::Two => (
                 "name",
                 element
-                    .children
-                    .iter()
-                    .filter(|child| ["segment", "ignorable"].contains(&child.local(text)))
+                    .children()
+                    .filter(|child| ["segment", "ignorable"].contains(&child.local()))
                     .collect(),
-                element.child(text, "notes"),
+                element.child("notes"),
             ),
         };
-        let key = element.value(text, name).or(element.value(text, "id"))?;
+        let key = element.value(name).or(element.value("id"))?;
         Some(Unit {
             element,
             parent,
@@ -235,8 +255,8 @@ impl<'t> Document<'t> {
                 .into_iter()
                 .map(|segment| Segment {
                     element: segment,
-                    source: segment.child(text, "source"),
-                    target: segment.child(text, "target"),
+                    source: segment.child("source"),
+                    target: segment.child("target"),
                 })
                 .collect(),
             notes,
@@ -282,14 +302,51 @@ impl<'t> Document<'t> {
     }
 
     /// The text of one element of each segment, each segment a place.
-    fn pieces<'e>(&self, elements: impl Iterator<Item = Option<&'e Element>>) -> Pieces {
+    fn pieces<'e>(&self, elements: impl Iterator<Item = Option<&'e Element<'e>>>) -> Pieces {
         let mut pieces = Pieces::default();
         for (place, element) in elements.enumerate() {
             let Some(element) = element else { continue };
             if pieces.pieces.is_empty() {
                 pieces.empty = element.inner().start;
             }
-            pieces.pieces.extend(element.pieces(self.text, place));
+            pieces.pieces.extend(self.within(element, place));
+        }
+        pieces
+    }
+
+    /// The pieces of what is between the tags of `element`, in `place`: each
+    /// character of its text and of its CDATA, and each tag, comment and
+    /// instruction within it as it is written.
+    fn within(&self, element: &Element<'_>, place: usize) -> Vec<Piece> {
+        let mut pieces = Vec::new();
+        let mut push = |at: Range<usize>, said: String| {
+            pieces.push(Piece {
+                at,
+                text: said,
+                place,
+            });
+        };
+        // What is still to be read, the next last. The walk keeps its own
+        // list, so a deep element takes no more stack than a shallow one.
+        let mut next: Vec<Part<'_, '_>> = element.content().iter().rev().map(Part::Node).collect();
+        while let Some(part) = next.pop() {
+            let at = match part {
+                Part::Node(Node::Text(text) | Node::CData(text)) => {
+                    for (at, char) in text.chars() {
+                        push(at, char.to_string());
+                    }
+                    continue;
+                }
+                Part::Node(Node::Element(inner)) => {
+                    next.extend(inner.end_tag().map(Part::End));
+                    next.extend(inner.content().iter().rev().map(Part::Node));
+                    inner.start_tag()
+                }
+                Part::Node(node) => node.outer(),
+                Part::End(end) => end,
+            };
+            let said = self.text.get(at.clone()).unwrap_or_default().to_owned();
+            push(at, said);
         }
         pieces
     }
@@ -301,30 +358,16 @@ impl<'t> Document<'t> {
             Version::One => first.target?,
             Version::Two => first.element,
         };
-        element.value(self.text, "state")
-    }
-
-    /// Its notes, as `note` elements.
-    fn notes<'e>(&self, unit: &Unit<'e>) -> Vec<&'e Element> {
-        let text = self.text;
-        unit.notes
-            .map(|notes| {
-                notes
-                    .children
-                    .iter()
-                    .filter(|child| child.local(text) == "note")
-                    .collect()
-            })
-            .unwrap_or_default()
+        element.value("state")
     }
 
     /// What its notes say, a line apart.
     fn description(&self, unit: &Unit<'_>) -> Option<String> {
-        let notes: Vec<String> = self
-            .notes(unit)
+        let notes: Vec<String> = unit
+            .notes()
             .into_iter()
             .map(|note| {
-                note.pieces(self.text, 0)
+                self.within(note, 0)
                     .into_iter()
                     .map(|piece| piece.text)
                     .collect()
@@ -340,6 +383,14 @@ impl<'t> Document<'t> {
             Version::Two => TWO.contains(&state),
         }
     }
+}
+
+/// A part of an element's content, as its pieces are read.
+enum Part<'n, 't> {
+    /// A node, read whole.
+    Node(&'n Node<'t>),
+    /// The end tag of an element whose content is read.
+    End(Range<usize>),
 }
 
 /// Whether `tag` is inline markup, and not text.

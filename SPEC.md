@@ -91,10 +91,10 @@ that does not want a translation SaaS.
 | Term | Meaning |
 |---|---|
 | **Project** | One app: its source locale, target locales, catalogs, code roots. Configured in `reef.toml`. |
-| **Catalog** | One translation file in one format, for one locale (and namespace/module). |
-| **Key** | A message id. Namespaced where the format has namespaces (Laravel `auth.failed`, i18next `ns:key`). |
-| **Message** | The text, parsed as plain text, ICU MessageFormat 1 or MessageFormat 2, with **variants** for plurals and selects. |
-| **Fingerprint** | A hash of the source message + its context hash. A translation is *outdated* when the source fingerprint moves. |
+| **Catalog** | What one translation file holds for one locale (and namespace/module). A file with several locales, such as an `.xcstrings`, is several catalogs. |
+| **Key** | A message id, written as code asks for it. Namespaced where the format has namespaces (Laravel `auth.failed`, i18next `ns:key`). Unique within its catalog, not in the project. |
+| **Message** | The text, written as plain text, ICU MessageFormat 1 or MessageFormat 2, with **variants** for the plurals and selects the catalog keeps apart. Those inside an ICU or MF2 text stay in it. |
+| **Fingerprint** | A hash of the source message and of what its catalog says about it (a comment or a description). Context from code is not in it, so a refactoring outdates nothing. A translation is *outdated* when the source fingerprint moves. |
 | **State** | Where a translation stands in the workflow (configurable). |
 | **Usage** | Where a key is used in code: file:line, framework call, component, variables passed. |
 | **Context** | What a translator or engine is given, by level (0–3). |
@@ -239,8 +239,22 @@ file = ".reef/glossary.toml"
 auth = ["magic-link", "invite", "github", "oidc"]
 ```
 
-Presets keep a small project to a few lines. `reef init` detects frameworks
-and catalogs and writes them in.
+Everything but `project.source` has a default, so a small project is a few
+lines: `source`, `locales` and a `[[catalog]]`. `reef init` detects frameworks
+and catalogs and writes them in. It never overwrites a `reef.toml`.
+
+- In a catalog's `path`, `{locale}` is the language as the format spells it,
+  `*` any part of a name and `**` any directories. Only a String Catalog has no
+  `{locale}`. Where the source language is kept elsewhere, as Android's is, the
+  catalog names that file as `source`.
+- `secret` is the name of an environment variable, never the key.
+- Without a `[route]`, the first engine translates, or people do when there is
+  none.
+- A check is a severity, or a table with a `default` and a severity per
+  `locale`: `plurals = { default = "error", locale = { nl = "warn" } }`. The
+  checks are `missing`, `unused`, `orphans`, `outdated`, `placeholders`,
+  `markup`, `syntax`, `plurals`, `glossary`, `formality`, `length` and
+  `hardcoded`.
 
 ### 4.3 Formats (lossless)
 
@@ -373,9 +387,9 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
   editor's conflict queue and is never overwritten silently.
 
 Workflow state lives in a sidecar per locale, `.reef/state/<locale>.json`
-(key → state, fingerprint, by, at), in `files` mode, and in the store
-otherwise. Most catalog formats cannot hold state themselves. XLIFF and PO
-states are mapped both ways where the format has them.
+(catalog → key → state, fingerprint, by, at), in `files` mode, and in the
+store otherwise. Most catalog formats cannot hold state themselves. XLIFF and
+PO states are mapped both ways where the format has them.
 
 ### 4.10 Workflow
 
@@ -383,7 +397,12 @@ states are mapped both ways where the format has them.
   `[[workflow.state]] id = "reviewed"`,
   `[[workflow.transition]] from = "machine" to = "reviewed" role = "reviewer"`.
 - Presets: `simple` (missing → done), `standard` (missing → machine →
-  reviewed → approved), `strict` (adds a second reviewer).
+  reviewed → approved), `strict` (adds a second review, `reviewed-twice`).
+  A project's states and transitions add to the preset it names, and a
+  transition replaces the preset's between the same two states. A project that
+  names states and no preset has only its own.
+- `missing` and `outdated` are in every workflow. A transition without a `role`
+  is open to anyone, and to an engine.
 - A source change moves every translation of that key to `outdated`,
   which keeps its old text as a suggestion.
 - Ship rules per environment (`[workflow.ship]`). The gate fails a build

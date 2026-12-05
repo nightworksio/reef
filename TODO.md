@@ -26,7 +26,7 @@ landed, take another package; don't write a private copy.
 
 ## R1 — Model, config, formats (agents: `reef-architect`, then `reef-formats`)
 
-- [ ] **R1.1** `reef-model` + `reef-config` (SPEC §2, §4.2) with presets,
+- [x] **R1.1** `reef-model` + `reef-config` (SPEC §2, §4.2) with presets,
       `deny_unknown_fields`, errors that name the line and the fix, and
       `reef init` detection.
 - [ ] **R1.2** CST + lossless writer framework, with the golden-test harness

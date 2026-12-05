@@ -9,5 +9,14 @@ repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[dependencies]
+jiff.workspace = true
+lunarlight-doctor.workspace = true
+reef-config.workspace = true
+reef-model.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
 [lints]
 workspace = true

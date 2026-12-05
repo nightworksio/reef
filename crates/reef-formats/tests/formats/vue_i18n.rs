@@ -93,7 +93,10 @@ fn pipes_part_plural_forms() {
   "many": "a | b | c | d",
   "link": "@:car is {'|'} \\| {a|b}",
   "list": ["x | y"],
-  "nested": {"deep": "Hallo @.lower:car"}
+  "nested": {"deep": "Hallo @.lower:car"},
+  "quoted": "{'{'} | {'}|'} | b",
+  "outside": "it's {a|b}",
+  "escape": "{a\\} | b"
 }"#;
     let plain = Syntax::Plain;
     assert_eq!(
@@ -113,6 +116,13 @@ fn pipes_part_plural_forms() {
             entry("link", plain, &[(vec![], r"@:car is {'|'} \| {a|b}")]),
             entry("list.0", plain, &[(count(1), "x"), (vec![], "y")]),
             entry("nested.deep", plain, &[(vec![], "Hallo @.lower:car")]),
+            entry(
+                "quoted",
+                plain,
+                &[(count(0), "{'{'}"), (count(1), "{'}|'}"), (vec![], "b")]
+            ),
+            entry("outside", plain, &[(vec![], "it's {a|b}")]),
+            entry("escape", plain, &[(count(1), r"{a\}"), (vec![], "b")]),
         ]
     );
     // In ICU, a pipe is a pipe.

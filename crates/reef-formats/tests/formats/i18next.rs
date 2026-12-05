@@ -311,3 +311,22 @@ fn a_catalog_is_its_file() {
         }])
     );
 }
+
+#[test]
+fn an_ordinal_is_written_beside_its_kin_in_its_object() {
+    let ordinal = |category: &str| When::Ordinal(category.to_owned());
+    let place = entry(
+        "menu.place",
+        &[(&[ordinal("one")], "x"), (&[ordinal("other")], "y")],
+    );
+    assert_eq!(
+        written(r#"{"menu": {"a": "b"}}"#, &[put(place)]),
+        r#"{"menu": {"a": "b","place_ordinal_one": "x","place_ordinal_other": "y"}}"#
+    );
+    // `box_one` beside it would be its form.
+    let refused = write(
+        r#"{"menu": {"box_one": "x"}}"#,
+        &[put(entry("menu.box", &[(&[plural("other")], "y")]))],
+    );
+    assert!(matches!(refused, Err(Error::Refused { .. })));
+}

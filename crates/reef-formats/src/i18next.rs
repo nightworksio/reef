@@ -71,7 +71,7 @@ impl Format for I18next {
             .any(|name| name.contains('.'));
         // Where each message is: the names that lead to its object, its own,
         // and those of its forms.
-        let mut places: BTreeMap<String, Place> = BTreeMap::new();
+        let mut places: BTreeMap<String, Spot> = BTreeMap::new();
         for group in found {
             let names = group.forms.iter().map(|(name, ..)| name.clone()).collect();
             places
@@ -144,7 +144,7 @@ impl Format for I18next {
 
 /// The names that lead to a message's object, its own name, and the names of
 /// its forms.
-type Place = (Vec<String>, String, Vec<String>);
+type Spot = (Vec<String>, String, Vec<String>);
 
 /// The forms of one message, beside each other in one object.
 struct Group {

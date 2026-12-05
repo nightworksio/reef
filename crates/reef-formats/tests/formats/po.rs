@@ -744,3 +744,13 @@ fn obsolete_messages_and_lone_comments_are_kept_as_they_are() {
     );
     assert_eq!(write(text, &[remove("x")]), text);
 }
+
+#[test]
+fn a_format_says_how_its_states_are_mapped() {
+    let states = |format| reef_formats::format(format).and_then(reef_formats::Format::states);
+    let po = states(FormatId::Po).expect("PO keeps states");
+    assert_eq!(po.read("fuzzy"), Some(&State::new("machine")));
+    let xliff = states(FormatId::Xliff).expect("XLIFF keeps states");
+    assert_eq!(xliff.read("signed-off"), Some(&State::new("reviewed")));
+    assert_eq!(states(FormatId::IcuJson), None);
+}

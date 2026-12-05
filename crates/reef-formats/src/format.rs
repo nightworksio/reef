@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use reef_model::{Catalog, CatalogFiles, Entry, Key, Locale};
+use reef_model::{Catalog, CatalogFiles, Entry, Key, Locale, StateMap};
 
 use crate::Place;
 
@@ -33,6 +33,12 @@ pub trait Format: Sync {
     /// When the text is not in this format, or when one of the changes cannot
     /// be written. Then none is.
     fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error>;
+
+    /// How the states the format keeps are mapped to the workflow's, unless a
+    /// catalog sets its own. None for a format that keeps no state.
+    fn states(&self) -> Option<StateMap> {
+        None
+    }
 }
 
 /// One file of a `[[catalog]]`, and all that is known about it.

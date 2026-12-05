@@ -112,6 +112,10 @@ impl Format for Xliff {
         )
     }
 
+    fn states(&self) -> Option<StateMap> {
+        Some(states())
+    }
+
     fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error> {
         let mut text = file.text.to_owned();
         let mut left = changes;

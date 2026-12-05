@@ -79,6 +79,10 @@ impl Format for Po {
         header + &forms.unwrap_or_default()
     }
 
+    fn states(&self) -> Option<StateMap> {
+        Some(states())
+    }
+
     fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error> {
         let mut po = parse::Po::parse(file.text)?;
         // Only a message is changed, never the header, so what it says holds

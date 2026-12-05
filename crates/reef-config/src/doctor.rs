@@ -1,0 +1,55 @@
+//! What `reef doctor` says about `reef.toml`.
+
+use std::collections::BTreeSet;
+
+use lunarlight_doctor::{Finding, Location, Report};
+
+use crate::{Config, Proposer, read};
+
+/// Adds to `report` what there is to say about the config `text`, read from
+/// the file named `file`. Answers the config when it is one, for the checks
+/// that come after.
+pub fn check(file: &str, text: &str, report: &mut Report) -> Option<Config> {
+    let mut add = |finding| report.push("config", "The configuration", finding);
+    let config = match read(file, text) {
+        Ok(config) => config,
+        Err(errors) => {
+            for error in errors.errors {
+                let place = Location::at_column(file, error.line, error.column);
+                let means = "Reef cannot use this configuration.";
+                add(Finding::fail(error.what, means, error.fix).at(place));
+            }
+            return None;
+        }
+    };
+    let mut warn = |what: String, means, todo| {
+        add(Finding::warn(what, means, todo).at(Location::in_file(file)));
+    };
+    if config.project.catalogs.is_empty() {
+        warn(
+            "the project has no catalog".to_owned(),
+            "Reef has nothing to check or translate.",
+            "add a `[[catalog]]` with its `format` and `path`",
+        );
+    }
+    if config.project.locales.is_empty() {
+        warn(
+            "the project has no locale but its source".to_owned(),
+            "Reef has nothing to translate into.",
+            "add the languages to `locales` in `[project]`",
+        );
+    }
+    let chains = config.route.locales.values().chain([&config.route.default]);
+    let asked: BTreeSet<&Proposer> = chains.flatten().collect();
+    for id in config.engines.keys() {
+        if !asked.contains(&Proposer::Engine(id.clone())) {
+            warn(
+                format!("no route leads to the engine `{id}`"),
+                "It is never asked for a translation.",
+                "name it in `[route]`, or remove it",
+            );
+        }
+    }
+    add(Finding::ok(format!("{file} can be read")));
+    Some(config)
+}

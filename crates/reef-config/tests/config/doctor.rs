@@ -1,0 +1,55 @@
+//! What a doctor's report says about a config.
+
+use lunarlight_doctor::{Report, Status};
+
+use crate::LEAST;
+
+/// Each finding, as its status, place and first sentence.
+fn found(text: &str) -> (bool, Vec<String>) {
+    let mut report = Report::new("reef doctor");
+    let read = reef_config::check("reef.toml", text, &mut report).is_some();
+    let lines = report.checks().iter().map(|checked| {
+        let finding = checked.finding();
+        let place = finding
+            .location()
+            .map(ToString::to_string)
+            .unwrap_or_default();
+        format!("{} {place} {}", finding.status(), finding.what())
+    });
+    (read, lines.collect())
+}
+
+#[test]
+fn a_config_that_can_be_read_holds() {
+    assert_eq!(
+        found(LEAST),
+        (true, vec!["ok  reef.toml can be read".to_owned()])
+    );
+}
+
+#[test]
+fn every_mistake_is_a_failure_where_it_is() {
+    let text = format!("{LEAST}[route]\nnl = \"a\"\nde = \"a\"\n");
+    let failures = [
+        "fail reef.toml:8:1 there is no engine `a`",
+        "fail reef.toml:9:1 there is no engine `a`",
+    ];
+    assert_eq!(found(&text), (false, failures.map(str::to_owned).to_vec()));
+}
+
+#[test]
+fn what_leaves_nothing_to_do_is_a_warning() {
+    let engine =
+        |id: &str| format!("[[engine]]\nid = \"{id}\"\nkind = \"deepl\"\nsecret = \"KEY\"\n");
+    let text = format!("[project]\nsource = \"en\"\n{}{}", engine("a"), engine("b"));
+    let warnings = [
+        "warn reef.toml the project has no catalog",
+        "warn reef.toml the project has no locale but its source",
+        "warn reef.toml no route leads to the engine `b`",
+        "ok  reef.toml can be read",
+    ];
+    assert_eq!(found(&text), (true, warnings.map(str::to_owned).to_vec()));
+    let mut report = Report::new("reef doctor");
+    reef_config::check("reef.toml", &text, &mut report);
+    assert_eq!(report.status(), Status::Warn);
+}

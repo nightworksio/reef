@@ -1,0 +1,211 @@
+//! Every mistake names its line and its fix.
+
+use crate::LEAST;
+
+fn errors(text: &str) -> String {
+    reef_config::read("reef.toml", text)
+        .expect_err("a mistake")
+        .to_string()
+}
+
+/// The mistakes in what follows the least a project writes, which is six lines.
+#[track_caller]
+fn refused(more: &str, expected: &str) {
+    assert_eq!(errors(&format!("{LEAST}{more}")), expected, "{more}");
+}
+
+#[test]
+fn a_mistake_in_how_the_file_is_written() {
+    for (text, expected) in [
+        ("", "reef.toml:1:1: `project` is missing; add `project`"),
+        (
+            "\n[project]\n",
+            "reef.toml:2:1: `source` is missing; add `source`",
+        ),
+        (
+            "[project]\nsource = \"en\"\nlocale = []\n",
+            "reef.toml:3:1: unknown field `locale`; write one of `source`, `locales`, `truth`, `layer`",
+        ),
+        (
+            "[project]\nsource = \"en\"\ntruth = \"git\"\n",
+            "reef.toml:3:9: unknown variant `git`; write one of `files`, `store`, `hybrid`",
+        ),
+        (
+            "[project]\nsource = 5\n",
+            "reef.toml:2:10: invalid type: integer `5`; write a BCP 47 tag, such as `nl` or `pt-BR`",
+        ),
+        (
+            "[project]\nsource = \"en\"\nsource = \"nl\"\n",
+            "reef.toml:3:1: duplicate key; write it as `name = value`, once, with text in quotes",
+        ),
+        (
+            "[project]\nsource = \"en\"\nlocales = [\"pt_BR\"]\n",
+            "reef.toml:3:12: \"pt_BR\" cannot be where it is in a language tag; write `pt-BR`",
+        ),
+        (
+            "[project]\nsource = \"xx\"\n",
+            "reef.toml:2:10: \"xx\" is not in the registry of language subtags; write a BCP 47 tag, such as `nl` or `pt-BR`",
+        ),
+    ] {
+        assert_eq!(errors(text), expected);
+    }
+}
+
+#[test]
+fn a_mistake_in_a_list_is_on_its_own_line() {
+    assert_eq!(
+        errors("[project]\nsource = \"en\"\nlocales = [\n  \"nl\",\n  \"é\",\n]\n"),
+        "reef.toml:5:3: \"é\" cannot be where it is in a language tag; write a BCP 47 tag, such as `nl` or `pt-BR`"
+    );
+    assert_eq!(
+        errors("[project]\nsource = \"en\"\nlocales = [5]\n"),
+        "reef.toml:3:12: invalid type: integer `5`; write a BCP 47 tag, such as `nl` or `pt-BR`"
+    );
+    refused(
+        "[editor]\nauth = [\n  \"oidc\",\n  \"saml\",\n]\n",
+        "reef.toml:10:3: unknown variant `saml`; write one of `magic-link`, `invite`, `github`, `gitlab`, `forgejo`, `oidc`",
+    );
+}
+
+#[test]
+fn a_column_is_counted_in_characters() {
+    refused(
+        "[workflow]\nship = { \"é\" = [\"x\"], \"ü\" = [\"approved\"] }\n[[workflow.state]]\nid = \"y\"\n",
+        "reef.toml:8:17: there is no state `x`; write one of `missing`, `outdated`, `y`, or add a `[[workflow.state]]`\n\
+         reef.toml:8:30: there is no state `approved`; write one of `missing`, `outdated`, `y`, or add a `[[workflow.state]]`",
+    );
+}
+
+#[test]
+fn a_setting_written_short_or_in_full() {
+    refused(
+        "[checks]\nplurals = \"fatal\"\n",
+        "reef.toml:8:11: unknown variant `fatal`; write one of `off`, `warn`, `error`",
+    );
+    refused(
+        "[checks]\nplurals = 5\n",
+        "reef.toml:8:11: invalid type: integer `5`; write `off`, `warn`, `error` or a table",
+    );
+    refused(
+        "[checks]\nplurals = { min = 5 }\n",
+        "reef.toml:8:13: unknown field `min`; write one of `default`, `locale`, `max_ratio`",
+    );
+    refused(
+        "[route]\nnl = 5\n",
+        "reef.toml:8:6: invalid type: integer `5`; write the id of an engine, or several in a list",
+    );
+    refused(
+        "[context]\nlevel = 4\n",
+        "reef.toml:8:9: there is no context level 4; write 0, 1, 2 or 3",
+    );
+}
+
+#[test]
+fn a_locale_that_is_not_the_projects() {
+    let no = |place: &str| {
+        format!(
+            "reef.toml:{place}: the project has no locale `fr`; add it to `locales` in `[project]`, or remove it here"
+        )
+    };
+    refused("[context.locale.fr]\nlevel = 1\n", &no("7:17"));
+    refused("[route]\nfr = \"human\"\n", &no("8:1"));
+    refused(
+        "[checks]\nplurals = { locale = { fr = \"off\" } }\n",
+        &no("8:24"),
+    );
+}
+
+#[test]
+fn a_locale_that_is_there_already() {
+    assert_eq!(
+        errors("[project]\nsource = \"en\"\nlocales = [\"nl\", \"en\",\n  \"nl\"]\n"),
+        "reef.toml:3:18: `en` is the source, which is not translated; remove it\n\
+         reef.toml:4:3: `nl` is here twice; remove it"
+    );
+}
+
+#[test]
+fn a_catalog_that_cannot_be_found() {
+    refused(
+        "[[catalog]]\nformat = \"po\"\npath = \"po/nl.po\"\n",
+        "reef.toml:9:1: the path does not say where the language is; write `{locale}` there, as in `lang/{locale}/*.php`",
+    );
+    let out = "the path leads out of the project; write it from the directory `reef.toml` is in";
+    refused(
+        "[[catalog]]\nformat = \"po\"\npath = \"/po/{locale}.po\"\nsource = \"a/../../b.pot\"\n",
+        &format!("reef.toml:9:1: {out}\nreef.toml:10:1: {out}"),
+    );
+}
+
+#[test]
+fn an_engine_that_cannot_be_asked() {
+    refused(
+        "[[engine]]\nid = \"a\"\nkind = \"llm\"\n",
+        "reef.toml:7:1: the engine has no `provider`; add `provider`\n\
+         reef.toml:7:1: the engine has no `model`; add `model`\n\
+         reef.toml:7:1: the engine has no `secret`; add `secret`",
+    );
+    refused(
+        "[[engine]]\nid = \"a\"\nkind = \"libretranslate\"\nmodel = \"b\"\n",
+        "reef.toml:7:1: the engine has no `url`; add `url`\n\
+         reef.toml:10:1: the engine takes no `model`; remove `model`",
+    );
+    let one = "[[engine]]\nkind = \"deepl\"\nsecret = \"KEY\"\n";
+    refused(
+        &format!("{one}id = \"a\"\n{one}id = \"a\"\n{one}id = \"human\"\n"),
+        "reef.toml:14:1: there is already a `a`; give this engine another id\n\
+         reef.toml:18:1: there is already a `human`; give this engine another id",
+    );
+}
+
+#[test]
+fn a_key_where_its_name_belongs_is_not_repeated() {
+    for key in ["sk-ant-1", "0A", "ABCdef", "A-B", ""] {
+        refused(
+            &format!("[[engine]]\nid = \"a\"\nkind = \"deepl\"\nsecret = \"{key}\"\n"),
+            "reef.toml:10:1: `secret` is not the name of an environment variable; write the name the key is kept under, such as `DEEPL_KEY`, and never the key",
+        );
+    }
+}
+
+#[test]
+fn a_route_that_leads_nowhere() {
+    refused(
+        "[route]\ndefault = []\nnl = [\"human\",\n \"deepl\"]\nde = \"deepl\"\n",
+        "reef.toml:8:1: nobody translates here; write an engine's id, or `human`\n\
+         reef.toml:10:2: there is no engine `deepl`; write the id of an `[[engine]]`, or `human`\n\
+         reef.toml:11:1: there is no engine `deepl`; write the id of an `[[engine]]`, or `human`",
+    );
+}
+
+#[test]
+fn a_state_that_is_not_there_or_is_there_twice() {
+    let known = "write one of `missing`, `outdated`, `done`, or add a `[[workflow.state]]`";
+    refused(
+        "[workflow]\npreset = \"simple\"\n[workflow.ship]\nlive = [\"done\", \"approved\"]\n\
+         [[workflow.transition]]\nfrom = \"a\"\nto = \"b\"\n",
+        &format!(
+            "reef.toml:10:17: there is no state `approved`; {known}\n\
+             reef.toml:12:1: there is no state `a`; {known}\n\
+             reef.toml:13:1: there is no state `b`; {known}"
+        ),
+    );
+    refused(
+        "[[workflow.state]]\nid = \"missing\"\n",
+        "reef.toml:8:1: there is already a state `missing`; remove this one, or give it another id",
+    );
+}
+
+#[test]
+fn a_length_that_means_nothing() {
+    refused(
+        "[checks]\nplurals = { max_ratio = 2.0 }\n",
+        "reef.toml:8:13: `plurals` has no `max_ratio`; set it on `length`",
+    );
+    for ratio in ["0.0", "-1.0", "inf", "nan"] {
+        refused(
+            &format!("[checks]\nlength = {{ max_ratio = {ratio} }}\n"),
+            "reef.toml:8:12: no text is that long; write a number above 0, such as 1.4",
+        );
+    }
+}

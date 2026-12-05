@@ -24,6 +24,7 @@ pub mod json;
 mod markup;
 mod places;
 mod strings;
+mod stringsdict;
 mod xcstrings;
 
 pub use edits::Edits;
@@ -43,6 +44,7 @@ pub const FORMATS: &[(FormatId, &dyn Format)] = &[
     (FormatId::Xcstrings, &xcstrings::Xcstrings),
     (FormatId::Arb, &arb::Arb),
     (FormatId::Strings, &strings::Strings),
+    (FormatId::Stringsdict, &stringsdict::Stringsdict),
     // Content and store listings.
 ];
 

@@ -1,4 +1,4 @@
-//! The `.strings` files that String Catalogs replace, which Reef only reads.
+//! The files that String Catalogs replace, which Reef only reads.
 
 use reef_formats::{Error, File, places};
 use reef_model::{CatalogFiles, Entry, FormatId, Key, Message, Project, Syntax, Variant, When};
@@ -60,9 +60,20 @@ fn text(key: &str, text: &str, description: Option<&str>) -> Entry {
     entry(key, vec![(vec![], text)], description)
 }
 
+fn is(what: &str, value: &str) -> When {
+    When::Is {
+        what: what.to_owned(),
+        value: value.to_owned(),
+    }
+}
+
 #[test]
 fn real_files_are_read() {
     golden::check(&catalog(FormatId::Strings, "**/{locale}.lproj/*.strings"));
+    golden::check(&catalog(
+        FormatId::Stringsdict,
+        "**/{locale}.lproj/*.stringsdict",
+    ));
 }
 
 #[test]
@@ -103,11 +114,91 @@ fn what_is_not_a_strings_file_is_an_error() {
 }
 
 #[test]
-fn a_new_file_is_empty() {
-    let reader = reef_formats::format(FormatId::Strings).expect("it is a format");
-    let locale = "nl".parse().expect("it is a tag");
+fn a_stringsdict_is_read_as_a_string_catalog_tells_its_variants() {
+    let file = r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@ &amp; more</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d file</string>
+			<key>other</key>
+			<string>%d files</string>
+		</dict>
+		<key>other</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringOtherRuleType</string>
+		</dict>
+	</dict>
+	<key>tap</key>
+	<dict>
+		<key>NSStringDeviceSpecificRuleType</key>
+		<dict>
+			<key>iphone</key>
+			<string>Tap</string>
+			<key>mac</key>
+			<integer>1</integer>
+		</dict>
+	</dict>
+	<key>title</key>
+	<dict>
+		<key>NSStringVariableWidthRuleType</key>
+		<dict>
+			<key>20</key>
+			<string>Short</string>
+		</dict>
+	</dict>
+	<key>none</key>
+	<string>Not a rule</string>
+	<key>empty</key>
+	<dict/>
+</dict>
+</plist>
+"#;
     assert_eq!(
-        read(FormatId::Strings, &reader.empty(&locale, &locale)),
-        Ok(vec![])
+        read(FormatId::Stringsdict, file),
+        Ok(vec![
+            entry(
+                "files",
+                vec![
+                    (vec![], "%#@n@ & more"),
+                    (
+                        vec![is("substitution", "n"), When::Plural("one".to_owned())],
+                        "%d file"
+                    ),
+                    (
+                        vec![is("substitution", "n"), When::Plural("other".to_owned())],
+                        "%d files"
+                    ),
+                ],
+                None
+            ),
+            entry("tap", vec![(vec![is("device", "iphone")], "Tap")], None),
+            entry("title", vec![(vec![is("width", "20")], "Short")], None),
+        ])
     );
+    assert_eq!(read(FormatId::Stringsdict, "<plist/>"), Ok(vec![]));
+    assert_eq!(
+        read(FormatId::Stringsdict, "<dict/>").map_err(|error| error.to_string()),
+        Err("line 1: the root element is not `<plist>`".to_owned())
+    );
+}
+
+#[test]
+fn a_new_file_is_empty() {
+    for format in [FormatId::Strings, FormatId::Stringsdict] {
+        let reader = reef_formats::format(format).expect("it is a format");
+        let locale = "nl".parse().expect("it is a tag");
+        assert_eq!(read(format, &reader.empty(&locale, &locale)), Ok(vec![]));
+    }
 }

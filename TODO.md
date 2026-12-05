@@ -58,7 +58,7 @@ landed, take another package; don't write a private copy.
 
 - [x] **R3.1** `reef-memory`: TM jsonl, glossary, style guides, fuzzy match
       with placeholder abstraction, TMX import/export.
-- [ ] **R3.2** Context levels 0–2, assembled per engine, with budgets and
+- [x] **R3.2** Context levels 0–2, assembled per engine, with budgets and
       redaction.
 - [ ] **R3.3** Engines: LLM (anthropic, openai, mistral, openai-compatible
       incl. Ollama) with structured output and validate-then-retry-once; DeepL

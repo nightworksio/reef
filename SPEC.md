@@ -159,7 +159,7 @@ this list as code:
 | files | `config`, `formats`, `memory` |
 | model | `model` |
 
-`model`, `formats`, `memory`, `checks` and `workflow` are **core** crates: they
+`model`, `formats`, `memory`, `checks`, `context` and `workflow` are **core** crates: they
 reach no async runtime and build for wasm32, because the Worker runs them. What two
 crates of a layer share, such as a port and its types, moves into a lower one,
 and `cli` and the Worker put the pieces together.
@@ -195,9 +195,13 @@ hardcoded = { enabled = true, ignore = ["**/DevMode/**"] }
 
 [context]
 level = 2                  # 0 none · 1 glossary+TM · 2 + code usage · 3 + screenshots
+preset = "standard"        # lean | standard | rich: how much one request carries
 budget = { tokens = 400_000, per = "run" }
   [context.locale.uk]
   level = 3
+  [context.engine.deepl]   # the most this engine is told, and what a request carries
+  level = 1
+  request = { chars = 2_000 }
 
 [[engine]]
 id = "claude"
@@ -364,10 +368,40 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
 
 | Level | Adds | Cost |
 |---|---|---|
-| 0 | nothing (source text only) | — |
-| 1 | glossary hits, style guide, top-3 TM matches | small |
-| 2 | code usage: snippet around each usage, component name, variable names, sibling strings in the same view | medium |
+| 0 | the message alone: its texts, each placeholder and tag to keep (with what an ICU or MF2 argument takes), and the plural categories the target language needs | — |
+| 1 | key, catalog file, description, length limit, what its plurals and selects choose by, glossary terms, style guide, top-3 TM matches | small |
+| 2 | code usage: snippet around each usage, component name, variable names; the messages beside it, first those the same files use, then those near it in its catalog, with their translations | medium |
 | 3 | a screenshot of the string in the running app, highlighted | needs the container layer |
+
+- `reef-context` reads no file. It is handed the catalogs, the memory, the
+  glossary and the style guide, and the code through a `Code` port that a
+  scan result and the files it names fill. Level 3 comes through a `Screens`
+  port that the capture fills.
+- **Per engine and locale**: the level is the locale's (`[context] level`,
+  `[context.locale.<tag>] level`), and no more than an engine's
+  `[context.engine.<id>] level`. A preset (`lean`, `standard`, `rich`) sets
+  what one request carries; `request`, `suggestions`, `usages`, `lines` and
+  `neighbours` set each part of it, in `[context]` or for one engine. An
+  engine's own value comes first, then its preset, then `[context]`'s value
+  and preset.
+
+  | Preset | LLM request | MT request | TM | Usages | Lines each side | Neighbours |
+  |---|---|---|---|---|---|---|
+  | `lean` | 1 500 tokens | 1 000 chars | 1 | 1 | 2 | 2 |
+  | `standard` | 4 000 tokens | 2 000 chars | 3 | 3 | 3 | 6 |
+  | `rich` | 12 000 tokens | 5 000 chars | 5 | 5 | 6 | 12 |
+
+- **Budget**: a payload is weighed as it is sent (an LLM's as the longer of
+  its text and JSON renderings, an MT API's as its texts and context), with
+  tokens estimated as one per four bytes of ASCII and one per other
+  character. While it is over, the piece of lowest value goes first, one at a
+  time: neighbours (farthest first), code snippets (the usage stays), the
+  style guide's free text, TM matches (lowest score first), style rules,
+  usages, the tone, the file. The message, its placeholders and forms, the
+  key, the description, the length, the glossary and the formality are never
+  dropped; a payload over the budget with those alone says so. The same input
+  gives the same bytes, and the payload's hash is the context hash the engine
+  cache keys on.
 
 - **Screenshots** (level 3, container): Reef generates a **pseudo-locale**
   where every message is wrapped in invisible zero-width markers that encode
@@ -378,10 +412,17 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
   optional) or in the store.
 - The **pseudo-locale** is also a feature on its own (`reef pseudo`):
   accented and expanded text (+40%) for layout testing.
-- Context is assembled per engine. LLMs get text plus, at level 3, images. MT
-  engines get only what their API takes, which is glossaries where supported
-  (DeepL).
-- Everything sent to an outside engine passes `lunarlight-redact` first.
+- Context is assembled per engine, as engine-neutral structured data that is
+  rendered as text or JSON for an LLM. LLMs get text plus, at level 3, images.
+  MT engines get only what their API takes: DeepL the key, description and
+  neighbours as `context`, the glossary and the formality; Google the
+  glossary; Azure and LibreTranslate the text alone.
+- Everything sent to an outside engine passes `lunarlight-redact` first. Every
+  text of a payload is a `Clean`, which only the redactor makes while the
+  payload is assembled, and a payload cannot be built outside `reef-context`.
+  A snippet is redacted as one text, so a key over several lines is found.
+  What was removed is reported by rule, without values, and whether the
+  message itself lost something, so the caller can hand it to a person.
 
 ### 4.8 Engines
 

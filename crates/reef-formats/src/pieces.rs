@@ -130,6 +130,23 @@ mod tests {
         let pieces = pieces();
         assert_eq!(replace(&pieces, "a&bbc"), Some((7..7, "b".to_owned())));
         assert_eq!(replace(&pieces, "aa&bc"), Some((1..1, "a".to_owned())));
+        let twice = Pieces {
+            pieces: vec![
+                Piece {
+                    at: 0..1,
+                    text: "a".to_owned(),
+                    place: 0,
+                },
+                Piece {
+                    at: 1..2,
+                    text: "a".to_owned(),
+                    place: 0,
+                },
+            ],
+            empty: 0,
+        };
+        // The piece that ends it is not also the one that starts it.
+        assert_eq!(replace(&twice, "a"), Some((1..2, String::new())));
     }
 
     #[test]

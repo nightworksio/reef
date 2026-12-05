@@ -1,26 +1,17 @@
 //! What the tests share.
 
 use jiff::Timestamp;
-use lunarlight_clock::Clock;
+use lunarlight_testkit::FakeClock;
 use reef_model::{Locale, Message, Syntax, Variant, When};
-
-/// A clock that stands still. `lunarlight-testkit` has none yet.
-pub(crate) struct Still(pub(crate) Timestamp);
-
-impl Clock for Still {
-    fn now(&self) -> Timestamp {
-        self.0
-    }
-}
 
 /// The instant `text`, in RFC 3339.
 pub(crate) fn instant(text: &str) -> Timestamp {
     text.parse().unwrap()
 }
 
-/// A clock at `text`.
-pub(crate) fn still(text: &str) -> Still {
-    Still(instant(text))
+/// A clock that stands still at `text`.
+pub(crate) fn still(text: &str) -> FakeClock {
+    FakeClock::at(instant(text))
 }
 
 pub(crate) fn locale(tag: &str) -> Locale {
@@ -44,10 +35,4 @@ pub(crate) fn plurals(syntax: Syntax, texts: &[(&str, &str)]) -> Message {
             })
             .collect(),
     }
-}
-
-#[test]
-fn a_still_clock_tells_one_time() {
-    let clock = still("2026-12-05T10:00:00Z");
-    assert_eq!(clock.now(), clock.now());
 }

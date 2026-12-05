@@ -21,6 +21,9 @@ lunarlight-clock = { path = "../lunarlight/crates/lunarlight-clock" }
 lunarlight-doctor = { path = "../lunarlight/crates/lunarlight-doctor" }
 lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
 lunarlight-messageformat = { path = "../lunarlight/crates/lunarlight-messageformat" }
+# The fakes of Lunarlight's ports, for tests. Each crate turns on the fakes it
+# uses.
+lunarlight-testkit = { path = "../lunarlight/crates/lunarlight-testkit", default-features = false }
 
 serde = { version = "1", features = ["derive"] }
 # Reading catalogs and manifests while `reef init` looks around.

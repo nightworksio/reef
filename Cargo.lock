@@ -352,6 +352,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-testkit"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "lunarlight-clock",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -525,6 +533,7 @@ dependencies = [
  "jiff",
  "lunarlight-clock",
  "lunarlight-messageformat",
+ "lunarlight-testkit",
  "proptest",
  "quick-xml",
  "reef-model",

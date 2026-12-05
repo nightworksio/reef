@@ -244,7 +244,8 @@ lines: `source`, `locales` and a `[[catalog]]`. `reef init` detects frameworks
 and catalogs and writes them in. It never overwrites a `reef.toml`.
 
 - In a catalog's `path`, `{locale}` is the language as the format spells it,
-  `*` any part of a name and `**` any directories. Only a String Catalog has no
+  `*` any part of a name and `**` any directories. A file in a language the
+  project does not have is passed over. Only a String Catalog has no
   `{locale}`. Where the source language is kept elsewhere, as Android's is, the
   catalog names that file as `source`.
 - `secret` is the name of an environment variable, never the key.
@@ -259,9 +260,14 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
 ### 4.3 Formats (lossless)
 
 - Every format is parsed into a **concrete syntax tree** that keeps trivia
-  (comments, whitespace, quoting, key order), so a write touches only the
-  messages that changed. Golden tests prove it: reading and writing an
-  unchanged file gives byte-identical output.
+  (comments, whitespace, quoting, key order), or by a parser that says where in
+  the text each message is, so a write touches only the messages that changed.
+  Golden tests prove it: reading and writing an unchanged file gives
+  byte-identical output.
+- A new message is written in the file's own style, and in its order if its
+  keys are sorted.
+- The keys of a Laravel module start with its name (`tax::page.title`), or those
+  of two modules would be the same.
 - **laravel-php**: parsed with Mago (via `lunarlight-facts`). Nested arrays,
   `:placeholder` and `{0}`/`[2,*]` pluralisation (`trans_choice`) mapped to
   variants. New keys are written in the file's own style.
@@ -279,7 +285,9 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
 - **fastlane**: `metadata/<locale>/*.txt` for App Store and Play listings,
   with per-field length budgets (title 30, subtitle 30, keywords 100, …) as
   checks.
-- Formats are plugins behind a `Format` trait; built-in for v0.1.
+- Formats are plugins behind a `Format` trait; built-in for v0.1. It reads a
+  file into catalogs, one for each language in it, and answers the file's text
+  with a list of changes made. All are made or none is.
 
 ### 4.4 Scan
 

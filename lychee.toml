@@ -2,7 +2,7 @@
 
 # Hidden files are read, so the decision records under `.docs` are checked.
 hidden = true
-exclude_path = [".git", "target"]
+exclude_path = [".git", "target", "crates/reef-formats/tests/corpus"]
 exclude_loopback = true
 # This repository is private, so its own pages answer 404 to anyone who is not
 # signed in.

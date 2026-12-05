@@ -112,7 +112,9 @@ jobs:
           failIfEmpty: true
       - uses: DavidAnson/markdownlint-cli2-action@696eb3f2509270d7b882d2aa68347bc676e7af34 # v25.0.0
         with:
-          globs: "**/*.md"
+          globs: |
+            **/*.md
+            !crates/reef-formats/tests/corpus/**
       - run: .github/scripts/line-cap.sh
       - run: .github/scripts/signed-off.sh
       - run: .github/scripts/install-tool.sh gitleaks
@@ -131,6 +133,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     defaults: *in-reef
+    # cargo-mutants copies the workspace into the temporary directory and
+    # builds the copy there. Its `../lunarlight` has to be the checkout beside
+    # Reef, so the copy is made beside it.
+    env:
+      TMPDIR: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

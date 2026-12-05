@@ -1,0 +1,309 @@
+//! `reef.toml` as it is written. `read` turns it into a [`Config`](crate::Config).
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::marker::PhantomData;
+
+use reef_model::{ContextLevel, FormatId, Locale, State, Syntax};
+use serde::de::value::{MapAccessDeserializer, SeqAccessDeserializer};
+use serde::de::{self, DeserializeOwned, IntoDeserializer, MapAccess, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer};
+
+use crate::config::{Check, Framework, Hardcoded, Layer, Severity, SignIn, Truth};
+use crate::workflow::{Preset, Transition};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct File {
+    pub(crate) project: Project,
+    #[serde(default)]
+    pub(crate) catalog: Vec<Catalog>,
+    #[serde(default)]
+    pub(crate) scan: Scan,
+    #[serde(default)]
+    pub(crate) context: Context,
+    #[serde(default)]
+    pub(crate) engine: Vec<Engine>,
+    #[serde(default)]
+    pub(crate) route: BTreeMap<RouteKey, Or<Vec<String>>>,
+    #[serde(default)]
+    pub(crate) workflow: Workflow,
+    #[serde(default)]
+    pub(crate) checks: BTreeMap<Check, Or<Rule>>,
+    #[serde(default)]
+    pub(crate) glossary: Glossary,
+    #[serde(default)]
+    pub(crate) editor: Editor,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Project {
+    pub(crate) source: Language,
+    #[serde(default)]
+    pub(crate) locales: Vec<Language>,
+    #[serde(default)]
+    pub(crate) truth: Truth,
+    #[serde(default)]
+    pub(crate) layer: Layer,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Catalog {
+    pub(crate) format: FormatId,
+    pub(crate) path: String,
+    pub(crate) source: Option<String>,
+    pub(crate) syntax: Option<Syntax>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub(crate) struct Scan {
+    pub(crate) roots: Vec<String>,
+    pub(crate) frameworks: Vec<Framework>,
+    pub(crate) hardcoded: Hardcoded,
+}
+
+impl Default for Scan {
+    fn default() -> Self {
+        Self {
+            roots: vec![".".to_owned()],
+            frameworks: Framework::ALL.to_vec(),
+            hardcoded: Hardcoded::default(),
+        }
+    }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, default)]
+pub(crate) struct Context {
+    pub(crate) level: Option<ContextLevel>,
+    pub(crate) budget: Option<Budget>,
+    pub(crate) locale: BTreeMap<Language, LocaleContext>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LocaleContext {
+    pub(crate) level: ContextLevel,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Budget {
+    pub(crate) tokens: u64,
+    /// `run` is the only one there is, and it may be left out.
+    #[serde(rename = "per")]
+    pub(crate) _per: Option<Per>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Per {
+    Run,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Engine {
+    pub(crate) id: String,
+    pub(crate) kind: Kind,
+    pub(crate) provider: Option<Provider>,
+    pub(crate) model: Option<String>,
+    pub(crate) secret: Option<String>,
+    pub(crate) url: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Kind {
+    Llm,
+    Deepl,
+    Google,
+    Azure,
+    Libretranslate,
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Provider {
+    Anthropic,
+    Openai,
+    Mistral,
+    OpenaiCompatible,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, default)]
+pub(crate) struct Workflow {
+    pub(crate) preset: Option<Preset>,
+    pub(crate) state: Vec<NamedState>,
+    pub(crate) transition: Vec<Transition>,
+    pub(crate) ship: BTreeMap<String, Vec<State>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct NamedState {
+    pub(crate) id: State,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub(crate) struct Glossary {
+    pub(crate) file: String,
+}
+
+impl Default for Glossary {
+    fn default() -> Self {
+        Self {
+            file: ".reef/glossary.toml".to_owned(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub(crate) struct Editor {
+    pub(crate) auth: Vec<SignIn>,
+}
+
+impl Default for Editor {
+    /// An invite link is the one way that needs no other service.
+    fn default() -> Self {
+        Self {
+            auth: vec![SignIn::Invite],
+        }
+    }
+}
+
+/// A language that exists.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Language(pub(crate) Locale);
+
+/// Read by a visitor, because serde's `try_from` fails after the value was
+/// read, when the parser no longer knows which item of a list it was.
+impl<'de> Deserialize<'de> for Language {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_str(LanguageVisitor)
+    }
+}
+
+struct LanguageVisitor;
+
+impl Visitor<'_> for LanguageVisitor {
+    type Value = Language;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("a BCP 47 tag, such as `nl` or `pt-BR`")
+    }
+
+    fn visit_str<E: de::Error>(self, text: &str) -> Result<Language, E> {
+        let locale = |text: &str| {
+            text.parse::<Locale>()
+                .and_then(|locale| locale.validate().map(|()| locale))
+        };
+        locale(text).map(Language).map_err(|error| {
+            let meant = locale(&text.replace('_', "-")).map(|meant| format!("`{meant}`"));
+            let expected: &dyn de::Expected = &self;
+            E::custom(format!(
+                "{error}, expected {}",
+                meant.unwrap_or_else(|_| expected.to_string())
+            ))
+        })
+    }
+}
+
+/// A key of `[route]`.
+#[derive(Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(try_from = "String")]
+pub(crate) enum RouteKey {
+    Default,
+    Locale(Language),
+}
+
+impl TryFrom<String> for RouteKey {
+    type Error = de::value::Error;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        if text == "default" {
+            return Ok(Self::Default);
+        }
+        Language::deserialize(text.into_deserializer()).map(Self::Locale)
+    }
+}
+
+/// What one check is set to.
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, default)]
+pub(crate) struct Rule {
+    pub(crate) default: Option<Severity>,
+    pub(crate) locale: BTreeMap<Language, Severity>,
+    pub(crate) max_ratio: Option<f64>,
+}
+
+/// A setting that may be written as one text when that is all it says.
+pub(crate) trait Short: DeserializeOwned {
+    /// What that text is read as.
+    type One: DeserializeOwned;
+    /// What it may be written as.
+    const EXPECTED: &str;
+    fn from_one(one: Self::One) -> Self;
+}
+
+impl Short for Rule {
+    type One = Severity;
+    const EXPECTED: &str = "`off`, `warn`, `error` or a table";
+
+    fn from_one(severity: Severity) -> Self {
+        Self {
+            default: Some(severity),
+            ..Self::default()
+        }
+    }
+}
+
+/// Who translates, in turn.
+impl Short for Vec<String> {
+    type One = String;
+    const EXPECTED: &str = "the id of an engine, or several in a list";
+
+    fn from_one(name: String) -> Self {
+        vec![name]
+    }
+}
+
+/// A [`Short`], written either way. An untagged enum would take both too, but
+/// its errors say neither where nor what.
+pub(crate) struct Or<T>(pub(crate) T);
+
+impl<'de, T: Short> Deserialize<'de> for Or<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer
+            .deserialize_any(OrVisitor(PhantomData))
+            .map(Self)
+    }
+}
+
+struct OrVisitor<T>(PhantomData<T>);
+
+impl<'de, T: Short> Visitor<'de> for OrVisitor<T> {
+    type Value = T;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(T::EXPECTED)
+    }
+
+    fn visit_str<E: de::Error>(self, text: &str) -> Result<T, E> {
+        T::One::deserialize(text.into_deserializer()).map(T::from_one)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, list: A) -> Result<T, A::Error> {
+        T::deserialize(SeqAccessDeserializer::new(list))
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, table: A) -> Result<T, A::Error> {
+        T::deserialize(MapAccessDeserializer::new(table))
+    }
+}

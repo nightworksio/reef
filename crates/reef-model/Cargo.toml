@@ -9,5 +9,10 @@ repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[dependencies]
+lunarlight-locale.workspace = true
+serde.workspace = true
+sha2.workspace = true
+
 [lints]
 workspace = true

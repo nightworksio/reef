@@ -19,6 +19,7 @@ mod format;
 mod icu_json;
 pub mod json;
 mod places;
+mod vue_i18n;
 
 pub use edits::Edits;
 pub use format::{Change, Error, File, Format};
@@ -30,6 +31,7 @@ use reef_model::FormatId;
 pub const FORMATS: &[(FormatId, &dyn Format)] = &[
     // Laravel.
     // JavaScript.
+    (FormatId::VueI18n, &vue_i18n::VueI18n),
     (FormatId::IcuJson, &icu_json::IcuJson),
     // gettext and XLIFF.
     // Mobile.

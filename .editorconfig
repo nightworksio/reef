@@ -13,3 +13,10 @@ trim_trailing_whitespace = false
 
 [*.{yml,yaml,json,toml}]
 indent_size = 2
+
+# The golden files are kept as they were found.
+[crates/reef-formats/tests/corpus/**]
+charset = unset
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset

@@ -14,6 +14,7 @@
 
 #![forbid(unsafe_code)]
 
+mod arb;
 mod edits;
 mod format;
 mod icu_json;
@@ -35,6 +36,7 @@ pub const FORMATS: &[(FormatId, &dyn Format)] = &[
     // gettext and XLIFF.
     // Mobile.
     (FormatId::Xcstrings, &xcstrings::Xcstrings),
+    (FormatId::Arb, &arb::Arb),
     // Content and store listings.
 ];
 

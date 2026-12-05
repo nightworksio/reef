@@ -2,6 +2,7 @@
 
 #![cfg(test)]
 
+mod arb;
 mod golden;
 mod icu_json;
 mod json;

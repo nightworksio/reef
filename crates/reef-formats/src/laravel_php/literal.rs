@@ -153,23 +153,35 @@ fn pieces(written: &str, quote: Quote) -> Option<(Range<usize>, Pieces)> {
     let mut rest = inside;
     while let Some(character) = rest.chars().next() {
         let at = start + inside.len() - rest.len();
-        let (length, text) = match (quote, character, rest.chars().nth(1)) {
+        let next = rest.chars().nth(1);
+        // A quote would end the literal, and a backslash last would take the
+        // closing quote as its own.
+        let ends = character == mark || (character == '\\' && next.is_none());
+        // PHP works out `$name`, `{$…}` and `${…}`, and runs what is inside.
+        let works_out = quote == Quote::Double
+            && match (character, next) {
+                ('$', Some(next)) => interpolates(next),
+                ('{', Some(next)) => next == '$',
+                _ => false,
+            };
+        if ends || works_out {
+            return None;
+        }
+        let (length, text) = match (quote, character, next) {
             (Quote::Single, '\\', Some(next @ ('\\' | '\''))) => (2, next.to_string()),
             (Quote::Double, '\\', Some(next)) => escape(rest, next)?,
-            // It would end the literal, or put a variable in it.
-            (_, quote, _) if quote == mark => return None,
-            (Quote::Double, '$', Some(next))
-                if next == '_' || next.is_alphabetic() || !next.is_ascii() =>
-            {
-                return None;
-            }
-            (Quote::Double, '{', Some('$')) => return None,
             _ => (character.len_utf8(), character.to_string()),
         };
         pieces.push((at..at + length, text));
         rest = rest.get(length..)?;
     }
     Some((start..end, pieces))
+}
+
+/// Whether PHP reads a `$` before `next` in double quotes as the start of
+/// something it works out: a variable, or `${…}`.
+fn interpolates(next: char) -> bool {
+    next == '{' || next == '_' || next.is_alphabetic() || !next.is_ascii()
 }
 
 /// How long the escape at the start of `rest` is, whose second character is
@@ -217,5 +229,97 @@ fn escape(rest: &str, next: char) -> Option<(usize, String)> {
                 .then(|| (length, char::from(byte).to_string()))
         }
         None => Some((1, "\\".to_owned())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A small, fixed source of numbers, so that a failure is found again.
+    struct Random(u64);
+
+    impl Random {
+        fn below(&mut self, bound: usize) -> usize {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            usize::try_from(self.0 % u64::try_from(bound).unwrap()).unwrap()
+        }
+
+        fn text(&mut self, pieces: &[&str]) -> String {
+            let length = self.below(9);
+            (0..length)
+                .map(|_| pieces[self.below(pieces.len())])
+                .collect()
+        }
+    }
+
+    /// Whether PHP would read `literal` otherwise than as the plain text
+    /// between its quotes, found without [`pieces`]: a quote or a backslash
+    /// that ends it early, or what PHP works out in double quotes.
+    fn unsafe_in(literal: &str, quote: Quote) -> bool {
+        let mark = if quote == Quote::Single { '\'' } else { '"' };
+        let inside = literal
+            .strip_prefix(mark)
+            .and_then(|inside| inside.strip_suffix(mark));
+        let mut characters = inside.expect("it is quoted").chars().peekable();
+        let mut found = false;
+        while let Some(character) = characters.next() {
+            let next = characters.peek().copied();
+            let escape = character == '\\' && characters.next().is_some();
+            let variable = next.is_some_and(|next| {
+                next == '{' || next == '_' || next.is_alphabetic() || !next.is_ascii()
+            });
+            let works_out =
+                (character == '$' && variable) || (character == '{' && next == Some('$'));
+            found |=
+                !escape && (character == '\\' || character == mark || (mark == '"' && works_out));
+        }
+        found
+    }
+
+    #[test]
+    fn a_changed_literal_says_the_new_text_and_nothing_else() {
+        let written = [
+            "a", "b", "_", " ", "$", "{", "}", "é", "\\\\", "\\$", "\\\"", "\\'", "\\n", "\\q",
+            "\\x41", "\\101", "\\u{e9}", "'", "\"",
+        ];
+        let said = [
+            "a", "_", " ", "$", "{", "}", "é", "\\", "\"", "'", "\n", "1", "x", "q",
+        ];
+        let mut random = Random(0x5afe_5afe_5afe_5afe);
+        let mut tried = 0;
+        while tried < 20_000 {
+            let quote = if random.below(2) == 0 {
+                Quote::Single
+            } else {
+                Quote::Double
+            };
+            let mark = if quote == Quote::Single { '\'' } else { '"' };
+            let literal = format!("{mark}{}{mark}", random.text(&written));
+            // Only what a file could hold, which the reader and the scanner
+            // agree on.
+            let read = pieces(&literal, quote);
+            assert_eq!(read.is_none(), unsafe_in(&literal, quote), "{literal}");
+            let Some((_, pieces)) = read else {
+                continue;
+            };
+            tried += 1;
+            let old = super::said(&pieces);
+            let new = random.text(&said);
+            let quoting = Quoting {
+                double: false,
+                apostrophes: false,
+            };
+            let made = changed(&literal, quote, &old, &new, quoting);
+            assert!(!unsafe_in(&made, quote), "{literal} to {new:?} made {made}");
+            let read = super::pieces(&made, quote).map(|(_, pieces)| super::said(&pieces));
+            assert_eq!(
+                read.as_deref(),
+                Some(new.as_str()),
+                "{literal} to {new:?} made {made}"
+            );
+        }
     }
 }

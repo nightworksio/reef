@@ -802,3 +802,67 @@ fn changes_are_made_in_turn() {
         Ok("<?php return [\n    'b' => 'C',\n];\n".to_owned())
     );
 }
+
+/// Whether PHP works anything out in the double-quoted texts of `php`: a `$`
+/// before `{`, `_` or a letter, or a `{` before `$`, with no backslash before.
+fn interpolates(php: &str) -> bool {
+    let mut characters = php.chars().peekable();
+    while let Some(character) = characters.next() {
+        match (character, characters.peek().copied()) {
+            ('\\', Some(_)) => {
+                characters.next();
+            }
+            ('$', Some(next)) if next == '{' || next == '_' || next.is_alphabetic() => return true,
+            ('{', Some('$')) => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+#[test]
+fn a_changed_text_never_has_php_work_something_out() {
+    let changed = |text: &str, new: &str| {
+        let written = write("lang/nl/a.php", text, &[put("a.k", new)]).expect("it is written");
+        assert!(!interpolates(&written), "{written}");
+        assert_eq!(texts("lang/nl/a.php", &written), [format!("a.k = {new}")]);
+        written
+    };
+    // The `{` after a `$` the file keeps.
+    assert_eq!(
+        changed(
+            "<?php return ['k' => \"Pay $ now\"];",
+            "Pay ${system('id')}"
+        ),
+        "<?php return ['k' => \"Pay \\${system('id')}\"];"
+    );
+    // The `{` a kept part of the text starts with, after a kept `$`.
+    assert_eq!(
+        changed("<?php return ['k' => \"x$ {y}\"];", "x${y}"),
+        "<?php return ['k' => \"x\\${y}\"];"
+    );
+    // A kept `{` before a kept `$`.
+    assert_eq!(
+        changed("<?php return ['k' => \"{ $5\"];", "{$5"),
+        "<?php return ['k' => \"{\\$5\"];"
+    );
+    // A backslash the file kept, which would end up before the quote.
+    assert_eq!(
+        changed("<?php return ['k' => \"a\\q\"];", "a\\"),
+        "<?php return ['k' => \"a\\\\\"];"
+    );
+}
+
+#[test]
+fn a_text_php_works_out_is_no_message() {
+    for value in ["\"x ${y}\"", "\"x {$y}\"", "\"x $y\""] {
+        let text = format!("<?php return ['k' => {value}];");
+        assert_eq!(
+            texts("lang/nl/a.php", &text),
+            Vec::<String>::new(),
+            "{value}"
+        );
+        let kept = file("lang/nl/a.php", &text, |file| format().kept(file)).expect("it is read");
+        assert_eq!(kept[0].what, "a text with PHP in it", "{value}");
+    }
+}

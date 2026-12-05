@@ -21,6 +21,7 @@ fn catalog(format: FormatId, path: &str) -> CatalogFiles {
         path: path.to_owned(),
         source: None,
         syntax: Syntax::Plain,
+        states: None,
     }
 }
 

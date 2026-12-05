@@ -23,6 +23,7 @@ impl Format for IcuJson {
             message: Message::new(file.files.syntax, text),
             description: None,
             state: None,
+            references: Vec::new(),
         });
         Ok(vec![Catalog {
             path: file.place.path.clone(),

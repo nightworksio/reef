@@ -225,6 +225,7 @@ impl Reader<'_> {
                 FormatId::IcuJson | FormatId::Arb => Syntax::Icu,
                 _ => Syntax::Plain,
             }),
+            states: None,
         }
     }
 

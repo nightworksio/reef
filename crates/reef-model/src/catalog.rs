@@ -31,4 +31,12 @@ pub struct Entry {
     pub description: Option<String>,
     /// Its state, where the format keeps one (PO, XLIFF).
     pub state: Option<State>,
+    /// Where the code used it when the catalog was last made, as the catalog
+    /// records it: each of PO's `#:` references, such as `src/main.c:12`.
+    ///
+    /// A scan writes them anew. They are not in the [`Fingerprint`], because a
+    /// refactoring moves them and outdates nothing.
+    ///
+    /// [`Fingerprint`]: crate::Fingerprint
+    pub references: Vec<String>,
 }

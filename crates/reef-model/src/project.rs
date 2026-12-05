@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Locale, Syntax};
+use crate::{Locale, StateMap, Syntax};
 
 /// One app, as `reef.toml` describes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +31,9 @@ pub struct CatalogFiles {
     pub source: Option<String>,
     /// How their messages are written.
     pub syntax: Syntax,
+    /// How the states their format keeps are mapped to the workflow's, where it
+    /// keeps any. Without one, the format's own map is used.
+    pub states: Option<StateMap>,
 }
 
 /// The formats Reef reads and writes, by the name `reef.toml` gives them.

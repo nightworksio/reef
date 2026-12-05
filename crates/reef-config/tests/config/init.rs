@@ -66,6 +66,8 @@ fn a_laravel_app_in_modules() {
         ("Modules/Sync/Resources/lang/.gitkeep", ""),
         ("Modules/Sync/Providers/SyncServiceProvider.php", ""),
         ("lang/pt_BR/auth.php", ""),
+        ("lang/vendor/courier/nl/mail.php", ""),
+        ("lang/vendor/courier/LICENSE.php", ""),
         ("app/Rules/Nl/Iban.php", ""),
         ("README", ""),
     ]);
@@ -78,6 +80,10 @@ locales = ["nl", "pt-BR"]
 [[catalog]]
 format = "laravel-php"
 path = "Modules/*/Resources/lang/{locale}/*.php"
+
+[[catalog]]
+format = "laravel-php"
+path = "lang/vendor/*/{locale}/*.php"
 
 [[catalog]]
 format = "laravel-php"

@@ -118,9 +118,9 @@ impl Found {
         };
         let catalogs = CATALOG_DIRECTORIES;
         let placed = match extension {
-            "php" => {
-                by_directory(directories, &["lang"], extension).map(|at| (FormatId::LaravelPhp, at))
-            }
+            "php" => by_directory(directories, &["lang"], extension)
+                .or_else(|| vendor(directories, extension))
+                .map(|at| (FormatId::LaravelPhp, at)),
             "txt" if directories.contains(&"fastlane") => {
                 by_directory(directories, &["metadata", "android"], extension)
                     .map(|at| (FormatId::Fastlane, at))
@@ -252,6 +252,18 @@ fn by_directory(directories: &[&str], parents: &[&str], extension: &str) -> Opti
     path.splice(at..=at, ["{locale}".to_owned()]);
     path.push(format!("*.{extension}"));
     Some((locale, path))
+}
+
+/// The place of a file in which an app writes a package's texts its own way:
+/// `lang/vendor/<package>/<language>/`.
+fn vendor(directories: &[&str], extension: &str) -> Option<Place> {
+    let [before @ .., "lang", "vendor", _, name] = directories else {
+        return None;
+    };
+    let mut path = owned(before);
+    path.extend(["lang", "vendor", "*", "{locale}"].map(str::to_owned));
+    path.push(format!("*.{extension}"));
+    Some((locale(name)?, path))
 }
 
 /// The place of a file whose name ends with its language: `nl`, `messages.nl`

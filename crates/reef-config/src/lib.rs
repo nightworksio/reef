@@ -18,4 +18,4 @@ pub use doctor::check;
 pub use error::{ConfigError, Errors};
 pub use init::init;
 pub use read::read;
-pub use workflow::{Role, Transition, Workflow};
+pub use workflow::{Transition, Workflow};

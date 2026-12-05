@@ -1,10 +1,9 @@
 //! What a config says, and what it says when it says nothing.
 
 use reef_config::{
-    Budget, Check, Engine, Framework, Layer, Proposer, Provider, Role, Service, Severity, SignIn,
-    Truth,
+    Budget, Check, Engine, Framework, Layer, Proposer, Provider, Service, Severity, SignIn, Truth,
 };
-use reef_model::{CatalogFiles, ContextLevel, FormatId, State, Syntax};
+use reef_model::{CatalogFiles, ContextLevel, FormatId, Role, State, Syntax};
 
 use crate::{LEAST, config, locale};
 
@@ -87,7 +86,10 @@ fn the_example_of_the_spec_is_a_config() {
         config.route.get(&locale("de")),
         &[engine("deepl"), engine("claude")]
     );
-    assert_eq!(config.workflow.ship["production"], [State::new("approved")]);
+    assert_eq!(
+        config.workflow.default.ship["production"],
+        [State::new("approved")]
+    );
     assert!((config.checks.max_ratio - 1.4).abs() < f64::EPSILON);
     assert_eq!(
         config.checks.severity(Check::Length, &locale("nl")),
@@ -222,15 +224,15 @@ fn every_check_has_the_name_it_is_set_by() {
 
 /// The workflow's states and transitions, written short.
 fn workflow(written: &str) -> (Vec<String>, Vec<String>) {
-    let workflow = config(&format!("{LEAST}{written}")).workflow;
+    let workflow = config(&format!("{LEAST}{written}")).workflow.default;
     let transitions = workflow.transitions.iter().map(|way| {
-        let role = match way.role {
-            None => "anyone",
-            Some(Role::Translator) => "translator",
-            Some(Role::Reviewer) => "reviewer",
-            Some(Role::Admin) => "admin",
+        let role = way.role.as_ref().map_or("anyone", Role::as_str);
+        let other = if way.someone_else {
+            ", someone else"
+        } else {
+            ""
         };
-        format!("{} > {}: {role}", way.from, way.to)
+        format!("{} > {}: {role}{other}", way.from, way.to)
     });
     (
         workflow.states.iter().map(ToString::to_string).collect(),
@@ -275,8 +277,8 @@ fn each_preset_is_a_whole_workflow() {
     assert_eq!(
         ways[5..],
         [
-            "reviewed > reviewed-twice: reviewer",
-            "reviewed-twice > approved: reviewer"
+            "reviewed > reviewed-twice: reviewer, someone else",
+            "reviewed-twice > approved: reviewer, someone else"
         ]
     );
 }
@@ -290,17 +292,23 @@ id = "legal"
 from = "missing"
 to = "legal"
 role = "admin"
+[[workflow.transition]]
+from = "outdated"
+to = "legal"
+role = "admin"
 "#;
     assert_eq!(
         workflow(own),
         (
             ["missing", "outdated", "legal"].map(str::to_owned).to_vec(),
-            vec!["missing > legal: admin".to_owned()]
+            ["missing > legal: admin", "outdated > legal: admin"]
+                .map(str::to_owned)
+                .to_vec()
         )
     );
     let (states, ways) = workflow(&format!("[workflow]\npreset = \"simple\"\n{own}"));
     assert_eq!(states, ["missing", "outdated", "done", "legal"]);
-    assert_eq!(ways.len(), 3);
+    assert_eq!(ways.len(), 4);
 }
 
 #[test]

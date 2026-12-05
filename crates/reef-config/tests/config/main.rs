@@ -6,6 +6,7 @@ mod doctor;
 mod errors;
 mod init;
 mod values;
+mod workflow;
 
 use reef_config::Config;
 use reef_model::Locale;

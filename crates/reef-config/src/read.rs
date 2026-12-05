@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use reef_model::{CatalogFiles, ContextLevel, FormatId, Locale, Project, State, Syntax};
+use reef_model::{CatalogFiles, ContextLevel, FormatId, Locale, Project, Syntax};
 use serde::Deserialize;
 use toml::Spanned;
 use toml::de::{DeTable, DeValue, Deserializer};
@@ -12,7 +12,8 @@ use crate::config::{
 };
 use crate::error::{ConfigError, Errors};
 use crate::file::{self, File, Kind, Language, Or, RouteKey, Rule};
-use crate::workflow::{Preset, Workflow};
+
+mod workflow;
 
 /// The name a person goes by in `[route]`.
 const HUMAN: &str = "human";
@@ -24,7 +25,15 @@ const HUMAN: &str = "human";
 /// Every mistake, with its line and the fix. A mistake in how the file is
 /// written hides the ones in what it says, so it comes alone.
 pub fn read(file: &str, text: &str) -> Result<Config, Errors> {
-    checked(text).map_err(|mut errors| {
+    checked(text).map_err(|found| {
+        // A locale's workflow starts from the project's, and finds its
+        // mistakes again.
+        let mut errors = Vec::with_capacity(found.len());
+        for error in found {
+            if !errors.contains(&error) {
+                errors.push(error);
+            }
+        }
         errors.sort_by_key(|error| (error.line, error.column));
         Errors {
             file: file.to_owned(),
@@ -371,66 +380,6 @@ impl Reader<'_> {
         PerLocale {
             default,
             locales: self.locales("route", locales.into_iter()),
-        }
-    }
-
-    /// The preset, with what the project adds to it. A project that names
-    /// states and no preset has only its own.
-    fn workflow(&mut self, written: file::Workflow) -> Workflow {
-        let own = !written.state.is_empty();
-        let preset = written.preset.or((!own).then_some(Preset::Standard));
-        let mut states = vec![State::new(State::MISSING), State::new(State::OUTDATED)];
-        states.extend(preset.map(Preset::states).unwrap_or_default());
-        for (index, file::NamedState { id }) in written.state.into_iter().enumerate() {
-            if states.contains(&id) {
-                self.wrong(
-                    &format!("workflow/state/{index}/id"),
-                    format!("there is already a state `{id}`"),
-                    "remove this one, or give it another id",
-                );
-            }
-            states.push(id);
-        }
-        let mut transitions = preset.map(Preset::transitions).unwrap_or_default();
-        for (index, transition) in written.transition.into_iter().enumerate() {
-            for (key, state) in [("from", &transition.from), ("to", &transition.to)] {
-                self.state(
-                    &format!("workflow/transition/{index}/{key}"),
-                    state,
-                    &states,
-                );
-            }
-            transitions
-                .retain(|other| (&other.from, &other.to) != (&transition.from, &transition.to));
-            transitions.push(transition);
-        }
-        for (environment, shipped) in &written.ship {
-            for (index, state) in shipped.iter().enumerate() {
-                self.state(
-                    &format!("workflow/ship/{environment}/{index}"),
-                    state,
-                    &states,
-                );
-            }
-        }
-        Workflow {
-            states,
-            transitions,
-            ship: written.ship,
-        }
-    }
-
-    fn state(&mut self, path: &str, state: &State, states: &[State]) {
-        if !states.contains(state) {
-            let known: Vec<String> = states.iter().map(|state| format!("`{state}`")).collect();
-            self.wrong(
-                path,
-                format!("there is no state `{state}`"),
-                format!(
-                    "write one of {}, or add a `[[workflow.state]]`",
-                    known.join(", ")
-                ),
-            );
         }
     }
 

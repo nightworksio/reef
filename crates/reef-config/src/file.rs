@@ -9,7 +9,8 @@ use serde::de::value::{MapAccessDeserializer, SeqAccessDeserializer};
 use serde::de::{self, DeserializeOwned, IntoDeserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
-use crate::config::{Check, Framework, Hardcoded, Layer, Severity, SignIn, Truth};
+use crate::Callee;
+use crate::config::{Check, Framework, Hardcoded, IgnorePreset, Layer, Severity, SignIn, Truth};
 use crate::workflow::{Preset, Transition};
 
 #[derive(Deserialize)]
@@ -64,16 +65,38 @@ pub(crate) struct Scan {
     pub(crate) roots: Vec<String>,
     pub(crate) frameworks: Vec<Framework>,
     pub(crate) hardcoded: Hardcoded,
+    pub(crate) ignore: Vec<String>,
+    pub(crate) ignore_presets: Vec<IgnorePreset>,
+    pub(crate) dynamic: Vec<String>,
+    pub(crate) dynamic_presets: bool,
+    pub(crate) call: Vec<Call>,
+    pub(crate) mentions: bool,
 }
 
 impl Default for Scan {
     fn default() -> Self {
+        let preset = crate::Scan::default();
         Self {
             roots: vec![".".to_owned()],
             frameworks: Framework::ALL.to_vec(),
             hardcoded: Hardcoded::default(),
+            ignore: preset.ignore,
+            ignore_presets: preset.ignore_presets,
+            dynamic: preset.dynamic,
+            dynamic_presets: preset.dynamic_presets,
+            call: Vec::new(),
+            mentions: preset.mentions,
         }
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Call {
+    pub(crate) framework: Framework,
+    pub(crate) name: Callee,
+    #[serde(default)]
+    pub(crate) key: usize,
 }
 
 #[derive(Deserialize, Default)]

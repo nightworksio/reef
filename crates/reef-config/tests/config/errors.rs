@@ -101,6 +101,26 @@ fn a_setting_written_short_or_in_full() {
 }
 
 #[test]
+fn a_scan_that_cannot_be_done() {
+    refused(
+        "[scan]\ndynamic = [\"a.*\", \"**\"]\nignore_presets = [\"cache\"]\n",
+        "reef.toml:9:19: unknown variant `cache`; write one of `vendor`, `node-modules`, `build`, `hidden`, `tests`",
+    );
+    refused(
+        "[scan]\ndynamic = [\"a.*\", \"**\"]\n",
+        "reef.toml:8:19: the pattern is no part of a key, so every key would count as used; write the part that is always there, as in `errors.*`",
+    );
+    refused(
+        "[[scan.call]]\nframework = \"laravel\"\nname = \"t(\"\n",
+        "reef.toml:9:8: `t(` is not something code calls; write a function such as `__`, a static call such as `Lang::get`, a method such as `i18n.t`, a macro such as `t!`, or an element and its attribute such as `<Trans i18nKey>`",
+    );
+    refused(
+        "[scan]\nframeworks = [\"laravel\"]\n[[scan.call]]\nframework = \"vue-i18n\"\nname = \"tt\"\n",
+        "reef.toml:10:1: the project does not use `vue-i18n`; add `vue-i18n` to `frameworks` in `[scan]`, or remove this call",
+    );
+}
+
+#[test]
 fn a_locale_that_is_not_the_projects() {
     let no = |place: &str| {
         format!(

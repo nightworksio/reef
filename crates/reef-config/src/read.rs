@@ -8,7 +8,8 @@ use toml::Spanned;
 use toml::de::{DeTable, DeValue, Deserializer};
 
 use crate::config::{
-    Budget, Check, Checks, Config, Engine, PerLocale, Proposer, Provider, Service,
+    Budget, Call, Check, Checks, Config, Engine, Framework, PerLocale, Proposer, Provider, Scan,
+    Service,
 };
 use crate::error::{ConfigError, Errors};
 use crate::file::{self, File, Kind, Language, Or, RouteKey, Rule};
@@ -131,6 +132,7 @@ impl Reader<'_> {
         let catalogs = catalogs
             .map(|(index, catalog)| self.catalog(index, catalog))
             .collect();
+        let scan = self.scan(&file.scan);
         let project = self.project(&file.project, catalogs, file.scan.roots);
         let first = file.engine.first().map(|engine| engine.id.clone());
         let engines = self.engines(file.engine);
@@ -145,6 +147,7 @@ impl Reader<'_> {
             layer: file.project.layer,
             frameworks: file.scan.frameworks,
             hardcoded: file.scan.hardcoded,
+            scan,
             context: PerLocale {
                 default: file.context.level.unwrap_or(ContextLevel::Code),
                 locales: self.locales("context/locale", levels),
@@ -354,6 +357,43 @@ impl Reader<'_> {
         }
     }
 
+    /// How the code is read. Every pattern holds a part of a key that is
+    /// written out, and every call is of a framework the project uses.
+    fn scan(&mut self, written: &file::Scan) -> Scan {
+        for (index, pattern) in written.dynamic.iter().enumerate() {
+            if pattern.chars().all(|character| character == '*') {
+                self.wrong(
+                    &format!("scan/dynamic/{index}"),
+                    "the pattern is no part of a key, so every key would count as used",
+                    "write the part that is always there, as in `errors.*`",
+                );
+            }
+        }
+        let calls = written.call.iter().enumerate().map(|(index, call)| {
+            if !written.frameworks.contains(&call.framework) {
+                let name = framework(call.framework);
+                self.wrong(
+                    &format!("scan/call/{index}/framework"),
+                    format!("the project does not use `{name}`"),
+                    format!("add `{name}` to `frameworks` in `[scan]`, or remove this call"),
+                );
+            }
+            Call {
+                framework: call.framework,
+                callee: call.name.clone(),
+                key: call.key,
+            }
+        });
+        Scan {
+            calls: calls.collect(),
+            ignore: written.ignore.clone(),
+            ignore_presets: written.ignore_presets.clone(),
+            dynamic: written.dynamic.clone(),
+            dynamic_presets: written.dynamic_presets,
+            mentions: written.mentions,
+        }
+    }
+
     fn route(
         &mut self,
         written: BTreeMap<RouteKey, Or<Vec<String>>>,
@@ -499,6 +539,14 @@ fn entry<'a, 't>(table: &'a DeTable<'t>, key: &str) -> Option<(usize, &'a Spanne
         .iter()
         .find(|(written, _)| written.get_ref() == key)
         .map(|(written, value)| (written.span().start, value))
+}
+
+/// The name `reef.toml` gives `framework`.
+fn framework(framework: Framework) -> String {
+    toml::Value::try_from(framework)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
 }
 
 /// Whether `name` is written as environment variables are, and keys are not.

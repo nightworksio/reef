@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use reef_model::{ContextLevel, Locale, Project};
 use serde::{Deserialize, Serialize};
 
-use crate::Workflow;
+use crate::{Callee, Workflow};
 
 /// A project's whole configuration.
 #[derive(Debug, Clone, PartialEq)]
@@ -20,6 +20,8 @@ pub struct Config {
     pub frameworks: Vec<Framework>,
     /// How text in the code itself is looked for.
     pub hardcoded: Hardcoded,
+    /// How the code is read for the keys it uses.
+    pub scan: Scan,
     /// How much a translator or an engine is told.
     pub context: PerLocale<ContextLevel>,
     /// What a run may cost. Without one, it stops when it is done.
@@ -129,6 +131,82 @@ impl Default for Hardcoded {
             ignore: Vec::new(),
         }
     }
+}
+
+/// How the code is read for the keys it uses.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Scan {
+    /// The files that are passed over, as globs from the project's root, beside
+    /// those of the presets. `*` is any part of a name and `**` any
+    /// directories.
+    pub ignore: Vec<String>,
+    /// The kinds of files that are passed over without naming them.
+    pub ignore_presets: Vec<IgnorePreset>,
+    /// The keys code builds when it runs, which count as used. `*` in one is
+    /// any text: `errors.*`.
+    pub dynamic: Vec<String>,
+    /// Whether the keys a framework looks up itself count as used, such as
+    /// Laravel's `validation.*`.
+    pub dynamic_presets: bool,
+    /// What else takes a key, beside what each framework is known to call.
+    pub calls: Vec<Call>,
+    /// Whether a text in code that has the shape of a key, outside a call
+    /// that takes one, counts as a use of it: a key handed to a helper, or
+    /// kept in an array, before it is looked up.
+    pub mentions: bool,
+}
+
+impl Default for Scan {
+    fn default() -> Self {
+        Self {
+            ignore: Vec::new(),
+            ignore_presets: IgnorePreset::ALL.to_vec(),
+            dynamic: Vec::new(),
+            dynamic_presets: true,
+            calls: Vec::new(),
+            mentions: true,
+        }
+    }
+}
+
+/// A kind of file whose keys are not the app's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum IgnorePreset {
+    /// What Composer installs: `vendor/`.
+    Vendor,
+    /// What npm installs: `node_modules/`.
+    NodeModules,
+    /// What a build writes: `dist/`, `build/`, `target/`, `public/build/`,
+    /// compiled views and minified scripts.
+    Build,
+    /// What is in a directory whose name starts with a dot, such as `.git/`.
+    Hidden,
+    /// Tests: `tests/`, `__tests__/`, `*.test.*`, `*.spec.*` and `*Test.php`.
+    /// A key a test names is not one the app shows.
+    Tests,
+}
+
+impl IgnorePreset {
+    /// Every preset.
+    pub const ALL: [Self; 5] = [
+        Self::Vendor,
+        Self::NodeModules,
+        Self::Build,
+        Self::Hidden,
+        Self::Tests,
+    ];
+}
+
+/// Something more that code calls with a key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Call {
+    /// The framework whose keys it looks up.
+    pub framework: Framework,
+    /// What is called.
+    pub callee: Callee,
+    /// Which argument is the key, from 0. An element's is its attribute.
+    pub key: usize,
 }
 
 /// What one run may cost, in tokens. It stops cleanly when that is spent.

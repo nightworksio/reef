@@ -1,8 +1,8 @@
 //! What a config says, and what it says when it says nothing.
 
 use reef_config::{
-    Budget, Check, Engine, Framework, Layer, Proposer, Provider, Role, Service, Severity, SignIn,
-    Truth,
+    Budget, Call, Callee, Check, Engine, Framework, IgnorePreset, Layer, Proposer, Provider, Role,
+    Scan, Service, Severity, SignIn, Truth,
 };
 use reef_model::{CatalogFiles, ContextLevel, FormatId, State, Syntax};
 
@@ -37,6 +37,9 @@ fn a_few_lines_are_a_project() {
     assert_eq!((config.truth, config.layer), (Truth::Files, Layer::Actions));
     assert_eq!(config.frameworks, Framework::ALL);
     assert!(config.hardcoded.enabled);
+    assert_eq!(config.scan, Scan::default());
+    assert_eq!(config.scan.ignore_presets, IgnorePreset::ALL);
+    assert!(config.scan.dynamic_presets);
     assert_eq!(config.context.default, ContextLevel::Code);
     assert_eq!(config.budget, None);
     assert_eq!(config.route.default, human());
@@ -111,6 +114,61 @@ fn the_example_of_the_spec_is_a_config() {
         Severity::Warn
     );
     assert_eq!(config.auth.len(), 4);
+}
+
+#[test]
+fn the_scan_is_set_beside_its_presets() {
+    let config = config(&format!(
+        r#"{LEAST}[scan]
+frameworks = ["laravel", "i18next", "rust-i18n"]
+ignore = ["**/DevMode/**"]
+ignore_presets = ["vendor"]
+dynamic = ["errors.*"]
+dynamic_presets = false
+mentions = false
+[[scan.call]]
+framework = "laravel"
+name = "trans_db"
+[[scan.call]]
+framework = "i18next"
+name = "<Translate id>"
+[[scan.call]]
+framework = "rust-i18n"
+name = "tr!"
+key = 1
+"#
+    ));
+    let call = |framework, callee, key| Call {
+        framework,
+        callee,
+        key,
+    };
+    assert_eq!(
+        config.scan,
+        Scan {
+            ignore: vec!["**/DevMode/**".to_owned()],
+            ignore_presets: vec![IgnorePreset::Vendor],
+            dynamic: vec!["errors.*".to_owned()],
+            dynamic_presets: false,
+            mentions: false,
+            calls: vec![
+                call(
+                    Framework::Laravel,
+                    Callee::Function("trans_db".to_owned()),
+                    0
+                ),
+                call(
+                    Framework::I18next,
+                    Callee::Element {
+                        name: Some("Translate".to_owned()),
+                        attribute: "id".to_owned()
+                    },
+                    0
+                ),
+                call(Framework::RustI18n, Callee::Macro("tr".to_owned()), 1),
+            ],
+        }
+    );
 }
 
 #[test]

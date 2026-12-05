@@ -56,7 +56,7 @@ links:
 
 # The Markdown, dot-directories included.
 markdown:
-    markdownlint-cli2 '**/*.md' '!target/**' '!.claude/**' '!.planning/**'
+    markdownlint-cli2 '**/*.md' '!target/**' '!.claude/**' '!.planning/**' '!crates/reef-formats/tests/corpus/**'
 
 # No tracked file is longer than 1000 lines.
 lines:

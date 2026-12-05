@@ -8,6 +8,7 @@ mod fingerprint;
 mod key;
 mod message;
 mod project;
+mod spelling;
 
 pub use catalog::{Catalog, Entry};
 pub use context::{ContextLevel, Usage};
@@ -17,3 +18,4 @@ pub use key::{Key, State};
 pub use lunarlight_locale::Tag as Locale;
 pub use message::{Message, Syntax, Variant, When};
 pub use project::{CatalogFiles, FormatId, Project};
+pub use spelling::spelled;

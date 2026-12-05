@@ -86,6 +86,14 @@ impl<'t> Json<'t> {
         path.len() <= DEEPEST && self.root.set(path, text, &self.style, &self.style.line)
     }
 
+    /// Puts the names that are added in order wherever the names already
+    /// there are, even where there is one or none, which say nothing of their
+    /// own. For a format whose files are always written sorted, as Xcode
+    /// writes a String Catalog.
+    pub fn keep_sorted(&mut self) {
+        self.style.sorted = true;
+    }
+
     /// Takes out what is at `path`, and the objects that leaves empty.
     pub fn remove(&mut self, path: &[&str]) {
         self.root.remove(path);
@@ -161,8 +169,9 @@ impl<'t> Object<'t> {
         if self.members.is_empty() {
             self.end = style.end(around).to_owned().into();
         }
-        // One name is in any order.
-        let sorted = self.members.len() > 1 && self.members.is_sorted_by_key(|member| &member.name);
+        // One name is in any order, unless the file is known to be sorted.
+        let sorted = (self.members.len() > 1 || style.sorted)
+            && self.members.is_sorted_by_key(|member| &member.name);
         let place = self
             .members
             .binary_search_by_key(&name, |member| &member.name);

@@ -16,6 +16,8 @@ pub(super) struct Style {
     ascii: bool,
     /// Whether a slash is, as PHP does too.
     slashes: bool,
+    /// Whether names are added in order wherever they are in order.
+    pub(super) sorted: bool,
 }
 
 impl Style {
@@ -35,6 +37,7 @@ impl Style {
             colon: colon.unwrap_or(": ").to_owned(),
             ascii: text.is_ascii() && text.contains("\\u"),
             slashes: text.contains("\\/"),
+            sorted: false,
         }
     }
 

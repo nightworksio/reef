@@ -268,8 +268,10 @@ pub struct Place {
 pub struct Snippet {
     /// The number of its first line.
     pub from: u32,
-    /// The lines, with a line break between each two. They are redacted as
-    /// one text, so a credential written over several lines is found.
+    /// The lines, with a line break between each two. They are cut from
+    /// the file after all of it was redacted, so a credential that begins
+    /// before them or ends after them is found. Lines it took up are empty,
+    /// so each line keeps its number.
     pub code: Clean,
 }
 

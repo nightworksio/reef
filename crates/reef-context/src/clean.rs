@@ -42,7 +42,8 @@ impl fmt::Display for Clean {
 /// values: the rules that fired, and whether one fired in the message itself.
 ///
 /// It counts the parts the budget dropped afterwards too, because they were
-/// redacted before they were weighed.
+/// redacted before they were weighed, and what was found in the whole of a
+/// file a snippet was cut from.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Redactions {
     /// Which rule fired, and how often.
@@ -84,10 +85,69 @@ impl<'r> Redaction<'r> {
         clean
     }
 
+    /// `text`, the whole of a file, redacted whole, so that a credential that
+    /// begins before a snippet or ends after it is found all the same.
+    pub(crate) fn file(&mut self, text: &str) -> CleanFile {
+        let redacted = self.redactor.text_reported(text, &mut self.found.report);
+        CleanFile {
+            lines: numbered(text, &redacted),
+        }
+    }
+
     /// What was removed.
     pub(crate) fn finish(self) -> Redactions {
         self.found
     }
+}
+
+/// A file after the redactor read all of it, by the lines of the file as it
+/// was. A snippet is only ever cut from this.
+pub(crate) struct CleanFile {
+    /// One text per line of the original file. Where the redactor took out
+    /// several lines, the first holds what is left of them and the others are
+    /// empty, so that every line keeps its number.
+    lines: Vec<String>,
+}
+
+impl CleanFile {
+    /// The lines `from` to `to`, both counted from one, as far as the file
+    /// has them, with the number of the first. `None` where it has none.
+    pub(crate) fn window(&self, from: u32, to: u32) -> Option<(u32, Clean)> {
+        let numbered = (1..).zip(&self.lines);
+        let shown: Vec<(u32, &String)> = numbered
+            .filter(|(number, _)| (from..=to).contains(number))
+            .collect();
+        let (first, _) = shown.first()?;
+        let lines: Vec<&str> = shown.iter().map(|(_, line)| line.as_str()).collect();
+        Some((*first, Clean(lines.join("\n"))))
+    }
+}
+
+/// The lines of `redacted` set against those of `original`, which it is with
+/// some spans replaced by a marker. A line that is unchanged is itself; a
+/// changed one stands for the original lines up to the next line the two
+/// share again, and those after its first are left empty.
+///
+/// The numbers can only be wrong, never the text: every line comes from
+/// `redacted`.
+fn numbered(original: &str, redacted: &str) -> Vec<String> {
+    let original: Vec<&str> = original.lines().collect();
+    let redacted: Vec<&str> = redacted.lines().collect();
+    let mut lines = vec![String::new(); original.len()];
+    let mut at = 0;
+    for (index, line) in redacted.iter().enumerate() {
+        if let Some(slot) = lines.get_mut(at) {
+            (*line).clone_into(slot);
+        }
+        if original.get(at) == Some(line) {
+            at += 1;
+            continue;
+        }
+        let next = redacted.get(index + 1);
+        let rejoined = (at + 1..original.len()).find(|later| original.get(*later) == next);
+        at = rejoined.unwrap_or(at + 1);
+    }
+    lines
 }
 
 /// Text for an engine, written out from a [`Payload`](crate::Payload) by

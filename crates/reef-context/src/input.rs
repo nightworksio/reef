@@ -48,9 +48,10 @@ pub trait Code {
     /// The keys the code uses in `file`, in the order of their lines.
     fn keys_in(&self, file: &str) -> Vec<Key>;
 
-    /// The lines `from` to `to` of `file`, both counted from one and
-    /// included, as far as the file has them.
-    fn lines(&self, file: &str, from: u32, to: u32) -> Vec<String>;
+    /// The whole text of `file`, where it was read. The whole of it is
+    /// redacted before a snippet is cut from it, so that a credential that
+    /// begins before the snippet or ends after it is found all the same.
+    fn text(&self, file: &str) -> Option<String>;
 }
 
 /// A scan's usages and the text of the files they are in: the [`Code`] a
@@ -85,13 +86,8 @@ impl Code for Scanned {
         keys
     }
 
-    fn lines(&self, file: &str, from: u32, to: u32) -> Vec<String> {
-        let text = self.files.get(file).map_or("", String::as_str);
-        let numbered = (1..).zip(text.lines());
-        numbered
-            .filter(|(number, _)| (from..=to).contains(number))
-            .map(|(_, line)| line.to_owned())
-            .collect()
+    fn text(&self, file: &str) -> Option<String> {
+        self.files.get(file).cloned()
     }
 }
 

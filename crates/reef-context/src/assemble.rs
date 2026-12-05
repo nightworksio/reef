@@ -1,11 +1,13 @@
 //! Gathering what a plan asks for, redacted as it is taken.
 
+use std::collections::BTreeMap;
+
 use lunarlight_messageformat as mf;
 use lunarlight_redact::Redactor;
 use reef_memory::{Abstracted, Lookup, SlotKind};
 use reef_model::{ContextLevel, Key, Locale, Message, Syntax, Usage, Variant, When};
 
-use crate::clean::Redaction;
+use crate::clean::{CleanFile, Redaction};
 use crate::fit::fit;
 use crate::input::{Material, Subject};
 use crate::payload::{
@@ -111,9 +113,10 @@ fn gathered(
     if !audience.llm() {
         return payload;
     }
+    let mut files = BTreeMap::new();
     payload.usages = places
         .iter()
-        .map(|usage| place(usage, material, plan, redaction))
+        .map(|usage| place(usage, material, plan, &mut files, redaction))
         .collect();
     if level == ContextLevel::Screenshots {
         let shot = material
@@ -409,18 +412,24 @@ fn remembered(
         .collect()
 }
 
-/// A usage, with the code around it.
+/// A usage, with the code around it. The code is cut from its file after
+/// the whole file was redacted, once for every usage in it, in `files`.
 fn place(
     usage: &Usage,
     material: &Material<'_>,
     plan: &Plan,
+    files: &mut BTreeMap<String, Option<CleanFile>>,
     redaction: &mut Redaction<'_>,
 ) -> Place {
     let from = usage.line.saturating_sub(plan.lines).max(1);
     let to = usage.line.saturating_add(plan.lines);
-    let lines = match material.code {
-        Some(code) if plan.lines > 0 => code.lines(&usage.file, from, to),
-        _ => Vec::new(),
+    let snippet = match material.code {
+        Some(code) if plan.lines > 0 => files
+            .entry(usage.file.clone())
+            .or_insert_with(|| code.text(&usage.file).map(|text| redaction.file(&text)))
+            .as_ref()
+            .and_then(|file| file.window(from, to)),
+        _ => None,
     };
     Place {
         file: redaction.clean(&usage.file),
@@ -435,10 +444,7 @@ fn place(
             .iter()
             .map(|variable| redaction.clean(variable))
             .collect(),
-        snippet: (!lines.is_empty()).then(|| Snippet {
-            from,
-            code: redaction.clean(&lines.join("\n")),
-        }),
+        snippet: snippet.map(|(from, code)| Snippet { from, code }),
     }
 }
 

@@ -420,7 +420,9 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
 - Everything sent to an outside engine passes `lunarlight-redact` first. Every
   text of a payload is a `Clean`, which only the redactor makes while the
   payload is assembled, and a payload cannot be built outside `reef-context`.
-  A snippet is redacted as one text, so a key over several lines is found.
+  A file is redacted whole before a snippet is cut from it, once per
+  assembly, so a key that begins before the snippet or ends after it is
+  found; the lines it took up are left empty, so the others keep their numbers.
   What was removed is reported by rule, without values, and whether the
   message itself lost something, so the caller can hand it to a person.
 

@@ -19,6 +19,7 @@ mod format;
 mod icu_json;
 pub mod json;
 mod places;
+mod xcstrings;
 
 pub use edits::Edits;
 pub use format::{Change, Error, File, Format};
@@ -33,6 +34,7 @@ pub const FORMATS: &[(FormatId, &dyn Format)] = &[
     (FormatId::IcuJson, &icu_json::IcuJson),
     // gettext and XLIFF.
     // Mobile.
+    (FormatId::Xcstrings, &xcstrings::Xcstrings),
     // Content and store listings.
 ];
 

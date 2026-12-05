@@ -6,3 +6,4 @@ mod golden;
 mod icu_json;
 mod json;
 mod places;
+mod xcstrings;

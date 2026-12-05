@@ -17,8 +17,10 @@ publish = false
 [workspace.dependencies]
 reef-config = { path = "crates/reef-config" }
 reef-model = { path = "crates/reef-model" }
+lunarlight-clock = { path = "../lunarlight/crates/lunarlight-clock" }
 lunarlight-doctor = { path = "../lunarlight/crates/lunarlight-doctor" }
 lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
+lunarlight-messageformat = { path = "../lunarlight/crates/lunarlight-messageformat" }
 
 serde = { version = "1", features = ["derive"] }
 # Reading catalogs and manifests while `reef init` looks around.
@@ -26,6 +28,15 @@ serde_json = "1"
 # The hash a fingerprint is. Without default features, so a core crate carries
 # the hash and nothing else.
 sha2 = { version = "0.11", default-features = false }
+# The instant a translation was remembered, as `lunarlight-clock` hands it over.
+jiff = { version = "0.2", default-features = false, features = ["std"] }
+# Reading and writing TMX. Without default features it has no encoding tables
+# and no serde, as in `lunarlight-statement`, and no entity a document declares
+# is resolved.
+quick-xml = { version = "0.42", default-features = false }
+# Properties that hold for every input, such as an abstracted text that reads
+# back as itself. Without default features it forks nothing and writes no file.
+proptest = { version = "1", default-features = false, features = ["std"] }
 # `reef.toml`, read with the place of every value, for the errors.
 toml = "1"
 # The dependency graph as cargo resolves it, for the architecture rules.

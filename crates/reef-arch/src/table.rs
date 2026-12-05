@@ -69,7 +69,8 @@ pub const CRATES: &[Crate] = &[
     core("reef-model", Layer::Model),
     native("reef-config", Layer::Files),
     core("reef-formats", Layer::Files),
-    native("reef-memory", Layer::Files),
+    // The deployed editor shows memory and glossary hits from the Worker.
+    core("reef-memory", Layer::Files),
     native("reef-scan", Layer::Work),
     core("reef-checks", Layer::Work),
     native("reef-engines", Layer::Work),
@@ -135,7 +136,13 @@ mod tests {
         let core: Vec<&str> = core_crates().collect();
         assert_eq!(
             core,
-            ["reef-model", "reef-formats", "reef-checks", "reef-workflow"]
+            [
+                "reef-model",
+                "reef-formats",
+                "reef-memory",
+                "reef-checks",
+                "reef-workflow"
+            ]
         );
     }
 

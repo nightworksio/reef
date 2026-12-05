@@ -10,18 +10,26 @@
 //!    `reef.toml`, and give `golden::check` the path that leads to them.
 //!
 //! What formats share is in [`json`], which is JSON that keeps every byte, and
-//! [`Edits`], for a parser that says where in the text things are.
+//! [`Edits`], for a parser that says where in the text things are. Documents,
+//! whose messages are their blocks, share how a block is read as a message
+//! with what is kept in it, and how a new text is laid out and read again.
 
 #![forbid(unsafe_code)]
 
+mod document;
 mod edits;
+mod email;
+mod fastlane;
 mod format;
+mod front;
 mod icu_json;
 pub mod json;
+mod markdown;
 mod places;
+mod segment;
 
 pub use edits::Edits;
-pub use format::{Change, Error, File, Format};
+pub use format::{Change, Counted, Error, File, Format, Limit};
 pub use places::{Place, places};
 use reef_model::FormatId;
 
@@ -34,6 +42,9 @@ pub const FORMATS: &[(FormatId, &dyn Format)] = &[
     // gettext and XLIFF.
     // Mobile.
     // Content and store listings.
+    (FormatId::Markdown, &markdown::Markdown),
+    (FormatId::Email, &email::Email),
+    (FormatId::Fastlane, &fastlane::Fastlane),
 ];
 
 /// The format that `reef.toml` calls `id`, once Reef reads it.

@@ -19,6 +19,7 @@ reef-config = { path = "crates/reef-config" }
 reef-model = { path = "crates/reef-model" }
 lunarlight-doctor = { path = "../lunarlight/crates/lunarlight-doctor" }
 lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
+lunarlight-xml = { path = "../lunarlight/crates/lunarlight-xml" }
 
 serde = { version = "1", features = ["derive"] }
 # Reading catalogs and manifests while `reef init` looks around.
@@ -28,6 +29,12 @@ serde_json = "1"
 sha2 = { version = "0.11", default-features = false }
 # `reef.toml`, read with the place of every value, for the errors.
 toml = "1"
+# Markdown and MDX, as CommonMark and GitHub read them, with where each node
+# is written. Pure Rust without a dependency that needs a runtime, so it
+# builds for wasm32 as a core crate must.
+markdown = "1.0.0"
+# YAML front matter, with where each value is written.
+saphyr-parser = "0.4.1"
 # The dependency graph as cargo resolves it, for the architecture rules.
 cargo_metadata = "0.23"
 # The compiler's own token rules, so the architecture rules read a source the
@@ -53,3 +60,9 @@ unimplemented = "deny"
 
 [profile.dev]
 debug = "line-tables-only"
+
+# The golden tests read real documents many times over, and every write reads
+# what it wrote again. The Markdown parser is optimised in every build, so that
+# they take seconds and not minutes.
+[profile.dev.package.markdown]
+opt-level = 3

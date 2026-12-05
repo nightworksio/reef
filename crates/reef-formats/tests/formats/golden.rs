@@ -29,7 +29,9 @@ const MARK: &str = "Zqx";
 ///   message as it was.
 /// - Changing, adding or taking out one message leaves every other as it was.
 ///   Where the text of a changed one is in the file as it is, no byte outside
-///   it changes. Taking out an added one gives the same bytes again.
+///   it changes. Taking out an added one gives the same bytes again. A file
+///   that has only the messages its format knows, as a document has its
+///   blocks, may refuse to add or take out one.
 /// - A damaged file is an error, or is still written with the same bytes. It
 ///   never ends the process.
 ///
@@ -180,8 +182,13 @@ impl Golden<'_> {
             assert_eq!(written.replacen(MARK, "", 1), text, "{at}: changed");
         }
 
-        let written = self.write(text, &[remove(locale, &entry.key)]);
-        assert_eq!(self.read(&written), Ok(with(None)), "{at}: taken out");
+        match self.format.write(&self.file, &[remove(locale, &entry.key)]) {
+            Err(Error::Refused { .. }) => {}
+            written => {
+                let written = written.expect("a message can be taken out");
+                assert_eq!(self.read(&written), Ok(with(None)), "{at}: taken out");
+            }
+        }
 
         let mut added = entry.clone();
         added.key = Key::new(format!("{}{MARK}", entry.key));

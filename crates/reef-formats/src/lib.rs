@@ -18,7 +18,9 @@ mod edits;
 mod format;
 mod icu_json;
 pub mod json;
+mod pieces;
 mod places;
+mod xml;
 
 pub use edits::Edits;
 pub use format::{Change, Error, File, Format};

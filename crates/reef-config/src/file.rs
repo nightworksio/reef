@@ -9,7 +9,7 @@ use serde::de::value::{MapAccessDeserializer, SeqAccessDeserializer};
 use serde::de::{self, DeserializeOwned, IntoDeserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
-use crate::config::{Check, Framework, Hardcoded, Layer, Severity, SignIn, Truth};
+use crate::config::{Check, ContextPreset, Framework, Hardcoded, Layer, Severity, SignIn, Truth};
 use crate::workflow::{Preset, Transition};
 
 #[derive(Deserialize)]
@@ -75,18 +75,48 @@ impl Default for Scan {
     }
 }
 
+/// `[context]`. What it shares with `[context.engine.<id>]` is written out in
+/// both, because serde refuses unknown fields only where nothing is flattened.
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields, default)]
 pub(crate) struct Context {
     pub(crate) level: Option<ContextLevel>,
     pub(crate) budget: Option<Budget>,
     pub(crate) locale: BTreeMap<Language, LocaleContext>,
+    pub(crate) engine: BTreeMap<String, EngineContext>,
+    pub(crate) preset: Option<ContextPreset>,
+    pub(crate) request: Option<Request>,
+    pub(crate) suggestions: Option<u32>,
+    pub(crate) usages: Option<u32>,
+    pub(crate) lines: Option<u32>,
+    pub(crate) neighbours: Option<u32>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct LocaleContext {
     pub(crate) level: ContextLevel,
+}
+
+/// `[context.engine.<id>]`.
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, default)]
+pub(crate) struct EngineContext {
+    pub(crate) level: Option<ContextLevel>,
+    pub(crate) preset: Option<ContextPreset>,
+    pub(crate) request: Option<Request>,
+    pub(crate) suggestions: Option<u32>,
+    pub(crate) usages: Option<u32>,
+    pub(crate) lines: Option<u32>,
+    pub(crate) neighbours: Option<u32>,
+}
+
+/// What one request may carry: `{ tokens = 4000 }` or `{ chars = 2000 }`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Request {
+    pub(crate) tokens: Option<u32>,
+    pub(crate) chars: Option<u32>,
 }
 
 #[derive(Deserialize)]

@@ -1,8 +1,8 @@
 //! What a config says, and what it says when it says nothing.
 
 use reef_config::{
-    Budget, Check, Engine, Framework, Layer, Proposer, Provider, Role, Service, Severity, SignIn,
-    Truth,
+    Budget, Check, ContextPreset, Engine, EngineContext, Framework, Layer, Limits, PerRequest,
+    Proposer, Provider, Role, Service, Severity, SignIn, Truth,
 };
 use reef_model::{CatalogFiles, ContextLevel, FormatId, State, Syntax};
 
@@ -36,7 +36,9 @@ fn a_few_lines_are_a_project() {
     assert_eq!((config.truth, config.layer), (Truth::Files, Layer::Actions));
     assert_eq!(config.frameworks, Framework::ALL);
     assert!(config.hardcoded.enabled);
-    assert_eq!(config.context.default, ContextLevel::Code);
+    assert_eq!(config.context.levels.default, ContextLevel::Code);
+    assert_eq!(config.context.limits, Limits::default());
+    assert!(config.context.engines.is_empty());
     assert_eq!(config.budget, None);
     assert_eq!(config.route.default, human());
     assert_eq!(config.glossary, ".reef/glossary.toml");
@@ -66,10 +68,24 @@ fn the_example_of_the_spec_is_a_config() {
     );
     assert_eq!(config.hardcoded.ignore, ["**/DevMode/**"]);
     assert_eq!(
-        config.context.get(&locale("uk")),
+        config.context.levels.get(&locale("uk")),
         &ContextLevel::Screenshots
     );
-    assert_eq!(config.context.get(&locale("nl")), &ContextLevel::Code);
+    assert_eq!(
+        config.context.levels.get(&locale("nl")),
+        &ContextLevel::Code
+    );
+    assert_eq!(config.context.limits.preset, Some(ContextPreset::Standard));
+    assert_eq!(
+        config.context.engines["deepl"],
+        EngineContext {
+            level: Some(ContextLevel::Memory),
+            limits: Limits {
+                request: Some(PerRequest::Chars(2_000)),
+                ..Limits::default()
+            },
+        }
+    );
     assert_eq!(config.budget, Some(Budget { per_run: 400_000 }));
     assert_eq!(
         config.engines["claude"],
@@ -310,4 +326,39 @@ fn a_transition_replaces_the_one_of_the_preset() {
     );
     assert_eq!(ways.len(), 6);
     assert_eq!(ways[5], "reviewed > approved: admin");
+}
+
+#[test]
+fn context_is_set_for_every_engine_and_for_one() {
+    let config = config(&format!(
+        "{LEAST}[[engine]]\nid = \"claude\"\nkind = \"llm\"\nprovider = \"anthropic\"\nmodel = \"m\"\nsecret = \"KEY\"\n\
+         [context]\npreset = \"lean\"\nrequest = {{ tokens = 3_000 }}\nsuggestions = 2\nusages = 4\nlines = 5\nneighbours = 6\n\
+         [context.engine.claude]\npreset = \"rich\"\nlevel = 2\nsuggestions = 1\nusages = 2\nlines = 3\nneighbours = 4\n"
+    ));
+    assert_eq!(
+        config.context.limits,
+        Limits {
+            preset: Some(ContextPreset::Lean),
+            request: Some(PerRequest::Tokens(3_000)),
+            suggestions: Some(2),
+            usages: Some(4),
+            lines: Some(5),
+            neighbours: Some(6),
+        }
+    );
+    assert_eq!(
+        config.context.engines["claude"],
+        EngineContext {
+            level: Some(ContextLevel::Code),
+            limits: Limits {
+                preset: Some(ContextPreset::Rich),
+                request: None,
+                suggestions: Some(1),
+                usages: Some(2),
+                lines: Some(3),
+                neighbours: Some(4),
+            },
+        }
+    );
+    assert_eq!(ContextPreset::default(), ContextPreset::Standard);
 }

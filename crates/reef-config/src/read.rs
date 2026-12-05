@@ -8,7 +8,8 @@ use toml::Spanned;
 use toml::de::{DeTable, DeValue, Deserializer};
 
 use crate::config::{
-    Budget, Check, Checks, Config, Engine, PerLocale, Proposer, Provider, Service,
+    Budget, Check, Checks, Config, Context, Engine, EngineContext, Limits, PerLocale, PerRequest,
+    Proposer, Provider, Service,
 };
 use crate::error::{ConfigError, Errors};
 use crate::file::{self, File, Kind, Language, Or, RouteKey, Rule};
@@ -134,24 +135,18 @@ impl Reader<'_> {
         let project = self.project(&file.project, catalogs, file.scan.roots);
         let first = file.engine.first().map(|engine| engine.id.clone());
         let engines = self.engines(file.engine);
-        let levels = file
-            .context
-            .locale
-            .into_iter()
-            .map(|(language, of)| (language, of.level));
+        let budget = file.context.budget.as_ref().map(|budget| Budget {
+            per_run: budget.tokens,
+        });
+        let context = self.context(file.context, &engines);
         Config {
             project,
             truth: file.project.truth,
             layer: file.project.layer,
             frameworks: file.scan.frameworks,
             hardcoded: file.scan.hardcoded,
-            context: PerLocale {
-                default: file.context.level.unwrap_or(ContextLevel::Code),
-                locales: self.locales("context/locale", levels),
-            },
-            budget: file.context.budget.map(|budget| Budget {
-                per_run: budget.tokens,
-            }),
+            context,
+            budget,
             route: self.route(file.route, first, &engines),
             engines,
             workflow: self.workflow(file.workflow),
@@ -247,6 +242,85 @@ impl Reader<'_> {
             }
         }
         settings
+    }
+
+    fn context(&mut self, written: file::Context, engines: &BTreeMap<String, Engine>) -> Context {
+        let levels = written
+            .locale
+            .into_iter()
+            .map(|(language, of)| (language, of.level));
+        let limits = Limits {
+            preset: written.preset,
+            request: self.request("context/request", written.request),
+            suggestions: written.suggestions,
+            usages: written.usages,
+            lines: written.lines,
+            neighbours: written.neighbours,
+        };
+        let mut each = BTreeMap::new();
+        for (id, engine) in written.engine {
+            let path = format!("context/engine/{id}");
+            if !engines.contains_key(&id) {
+                self.wrong(
+                    &path,
+                    format!("there is no engine `{id}`"),
+                    "write the id of an `[[engine]]`, or remove it here",
+                );
+            }
+            let limits = Limits {
+                preset: engine.preset,
+                request: self.request(&format!("{path}/request"), engine.request),
+                suggestions: engine.suggestions,
+                usages: engine.usages,
+                lines: engine.lines,
+                neighbours: engine.neighbours,
+            };
+            let level = engine.level;
+            each.insert(id, EngineContext { level, limits });
+        }
+        Context {
+            levels: PerLocale {
+                default: written.level.unwrap_or(ContextLevel::Code),
+                locales: self.locales("context/locale", levels),
+            },
+            limits,
+            engines: each,
+        }
+    }
+
+    /// What one request may carry, counted one way, and more than nothing.
+    fn request(&mut self, path: &str, written: Option<file::Request>) -> Option<PerRequest> {
+        let request = match written? {
+            file::Request {
+                tokens: Some(tokens),
+                chars: None,
+            } => PerRequest::Tokens(tokens),
+            file::Request {
+                tokens: None,
+                chars: Some(chars),
+            } => PerRequest::Chars(chars),
+            file::Request { tokens, .. } => {
+                let what = if tokens.is_some() {
+                    "`request` is counted in `tokens` and in `chars`"
+                } else {
+                    "`request` says neither `tokens` nor `chars`"
+                };
+                self.wrong(
+                    path,
+                    what,
+                    "write `{ tokens = 4000 }` or `{ chars = 2000 }`",
+                );
+                return None;
+            }
+        };
+        if matches!(request, PerRequest::Tokens(0) | PerRequest::Chars(0)) {
+            self.wrong(
+                path,
+                "a request of nothing carries not even the message",
+                "write a number above 0",
+            );
+        }
+        Some(request)
     }
 
     fn engines(&mut self, written: Vec<file::Engine>) -> BTreeMap<String, Engine> {

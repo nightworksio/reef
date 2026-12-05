@@ -20,8 +20,9 @@ pub struct Config {
     pub frameworks: Vec<Framework>,
     /// How text in the code itself is looked for.
     pub hardcoded: Hardcoded,
-    /// How much a translator or an engine is told.
-    pub context: PerLocale<ContextLevel>,
+    /// How much a translator or an engine is told, and how much one request
+    /// may carry.
+    pub context: Context,
     /// What a run may cost. Without one, it stops when it is done.
     pub budget: Option<Budget>,
     /// The engines, by their ids.
@@ -129,6 +130,67 @@ impl Default for Hardcoded {
             ignore: Vec::new(),
         }
     }
+}
+
+/// How much a translator or an engine is told, and how much one request may
+/// carry. `reef-context` turns it into the plan for one engine and one locale.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Context {
+    /// The level, by locale.
+    pub levels: PerLocale<ContextLevel>,
+    /// What `[context]` sets for every engine.
+    pub limits: Limits,
+    /// What `[context.engine.<id>]` sets for one engine, by its id.
+    pub engines: BTreeMap<String, EngineContext>,
+}
+
+/// What one engine is told.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct EngineContext {
+    /// The most it is told, whatever a locale asks for.
+    pub level: Option<ContextLevel>,
+    /// What it sets of the limits. What it leaves out, `[context]` says.
+    pub limits: Limits,
+}
+
+/// How much context one request carries. Each that is not set comes from
+/// the preset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Limits {
+    /// The preset the rest comes from.
+    pub preset: Option<ContextPreset>,
+    /// What one request may carry.
+    pub request: Option<PerRequest>,
+    /// The most suggestions from the memory.
+    pub suggestions: Option<u32>,
+    /// The most places in the code.
+    pub usages: Option<u32>,
+    /// The lines of code shown on each side of a usage.
+    pub lines: Option<u32>,
+    /// The most other messages shown beside it.
+    pub neighbours: Option<u32>,
+}
+
+/// How much context a request carries when nothing else is said.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ContextPreset {
+    /// Little: what matters most, for a cheap engine or a tight budget.
+    Lean,
+    /// The preset.
+    #[default]
+    Standard,
+    /// Much: every suggestion, usage and neighbour that helps.
+    Rich,
+}
+
+/// What one request may carry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PerRequest {
+    /// So many tokens, as a language model counts them.
+    Tokens(u32),
+    /// So many characters, as a translation API bills them.
+    Chars(u32),
 }
 
 /// What one run may cost, in tokens. It stops cleanly when that is spent.

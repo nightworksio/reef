@@ -101,6 +101,44 @@ fn a_setting_written_short_or_in_full() {
 }
 
 #[test]
+fn what_one_request_may_carry_is_counted_one_way() {
+    let fix = "write `{ tokens = 4000 }` or `{ chars = 2000 }`";
+    refused(
+        "[context]\nrequest = {}\n",
+        &format!("reef.toml:8:1: `request` says neither `tokens` nor `chars`; {fix}"),
+    );
+    refused(
+        "[context]\nrequest = { tokens = 1, chars = 1 }\n",
+        &format!("reef.toml:8:1: `request` is counted in `tokens` and in `chars`; {fix}"),
+    );
+    refused(
+        "[context]\nrequest = { chars = 0 }\n",
+        "reef.toml:8:1: a request of nothing carries not even the message; write a number above 0",
+    );
+    refused(
+        "[context]\nrequest = { words = 5 }\n",
+        "reef.toml:8:13: unknown field `words`; write `tokens` or `chars`",
+    );
+    refused(
+        "[context]\npreset = \"huge\"\n",
+        "reef.toml:8:10: unknown variant `huge`; write one of `lean`, `standard`, `rich`",
+    );
+}
+
+#[test]
+fn context_for_an_engine_that_is_not_there() {
+    refused(
+        "[context.engine.deepl]\nlevel = 1\nrequest = { tokens = 0 }\n",
+        "reef.toml:7:17: there is no engine `deepl`; write the id of an `[[engine]]`, or remove it here\n\
+         reef.toml:9:1: a request of nothing carries not even the message; write a number above 0",
+    );
+    refused(
+        "[context.engine.deepl]\nsnippets = 1\n",
+        "reef.toml:8:1: unknown field `snippets`; write one of `level`, `preset`, `request`, `suggestions`, `usages`, `lines`, `neighbours`",
+    );
+}
+
+#[test]
 fn a_locale_that_is_not_the_projects() {
     let no = |place: &str| {
         format!(

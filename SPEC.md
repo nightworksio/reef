@@ -184,6 +184,11 @@ format = "laravel-php"     # laravel-php | laravel-json | i18next | vue-i18n | i
 path = "Modules/*/Resources/lang/{locale}/*.php"
 
 [[catalog]]
+format = "laravel-php"
+path = "packages/billing/lang/{locale}/*.php"
+namespace = "invoices"     # as its service provider registers it
+
+[[catalog]]
 format = "vue-i18n"
 path = "resources/js/locales/{locale}.json"
 syntax = "icu"             # plain | icu | mf2
@@ -248,6 +253,15 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   project does not have is passed over. Only a String Catalog has no
   `{locale}`. Where the source language is kept elsewhere, as Android's is, the
   catalog names that file as `source`.
+- `namespace` is what Laravel puts before `::` in a `laravel-php` catalog's
+  keys: the name its service provider gives `loadTranslationsFrom`. Without
+  it, a module's is its directory's name in lower case, as nwidart registers
+  it, and a package's in `lang/vendor/` is its directory's. `reef init` writes
+  the one each provider registers, where the provider's code says it without
+  being run (a text, `__DIR__`, Laravel's helpers for paths, `module_path`, a
+  property of the provider). It writes a catalog of its own for every module
+  whose namespace is not its directory's, or that it had to guess, and names
+  the guesses, so that their `namespace` is set by hand.
 - `secret` is the name of an environment variable, never the key.
 - Without a `[route]`, the first engine translates, or people do when there is
   none.
@@ -268,13 +282,13 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   `just corpus <directory>`, and are never copied into Reef.
 - A new message is written in the file's own style, and in its order if its
   keys are sorted.
-- The keys of a Laravel module start with its name (`tax::page.title`), or those
-  of two modules would be the same.
+- The keys of a Laravel module start with its namespace (`tax::page.title`), or
+  those of two modules would be the same.
 - **laravel-php**: parsed by `lunarlight-facts`, which says where each key and
   value is. A key is the file's name and the keys of the nested arrays that lead
-  to a text (`auth.failed`), with a module's or a package's name before it
+  to a text (`auth.failed`), with a module's or a package's namespace before it
   (`tax::page.title`, from `Modules/Tax/Resources/lang/` or
-  `lang/vendor/tax/`). A value that PHP works out when it runs (a call, a
+  `lang/vendor/tax/`, or as the catalog's `namespace` says). A value that PHP works out when it runs (a call, a
   constant, texts joined with `.`) and a key written twice are kept as they are
   and named, never read as a message. A new key is written in the file's own
   quotes, indent, `=>` alignment, `[…]` or `array(…)` and trailing comma; a key

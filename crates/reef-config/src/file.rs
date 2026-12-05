@@ -55,6 +55,7 @@ pub(crate) struct Catalog {
     pub(crate) path: String,
     pub(crate) source: Option<String>,
     pub(crate) syntax: Option<Syntax>,
+    pub(crate) namespace: Option<String>,
 }
 
 #[derive(Deserialize)]

@@ -11,6 +11,7 @@ fn catalog(path: &str) -> CatalogFiles {
         path: path.to_owned(),
         source: None,
         syntax: Syntax::Plain,
+        namespace: None,
     }
 }
 
@@ -875,4 +876,47 @@ fn a_text_php_works_out_is_no_message() {
         let kept = file("lang/nl/a.php", &text, |file| format().kept(file)).expect("it is read");
         assert_eq!(kept[0].what, "a text with PHP in it", "{value}");
     }
+}
+
+#[test]
+fn a_catalog_names_its_namespace_where_its_directory_does_not() {
+    let path = "Modules/DriftAlerts/Resources/lang/nl/alert.php";
+    let text = "<?php\n\nreturn [\n    'title' => 'Afwijking',\n    'n' => strtoupper('x'),\n];\n";
+    let files = CatalogFiles {
+        namespace: Some("drift-alerts".to_owned()),
+        ..catalog("Modules/DriftAlerts/Resources/lang/{locale}/*.php")
+    };
+    let project = Project {
+        source: tag("nl"),
+        locales: vec![],
+        catalogs: vec![],
+        roots: vec![],
+    };
+    let places = places(&project, &files, &[path.to_owned()]);
+    let file = File {
+        files: &files,
+        place: &places[0],
+        source: &project.source,
+        text,
+    };
+    let catalogs = format().read(&file).expect("it is read");
+    let keys: Vec<&str> = catalogs[0]
+        .entries
+        .iter()
+        .map(|entry| entry.key.as_str())
+        .collect();
+    assert_eq!(keys, ["drift-alerts::alert.title"]);
+    assert_eq!(
+        catalogs[0].namespace.as_deref(),
+        Some("drift-alerts::alert")
+    );
+    let kept = format().kept(&file).expect("it is read");
+    assert_eq!(kept[0].key, Some(Key::new("drift-alerts::alert.n")));
+    let written = format()
+        .write(&file, &[put("drift-alerts::alert.body", "Melding")])
+        .expect("it is written");
+    assert!(written.contains("    'body' => 'Melding',\n"), "{written}");
+    // The directory's own name is no key of this catalog.
+    let refused = format().write(&file, &[put("driftalerts::alert.body", "Melding")]);
+    assert!(refused.is_err(), "{refused:?}");
 }

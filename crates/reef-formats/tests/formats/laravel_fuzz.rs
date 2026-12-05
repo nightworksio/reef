@@ -103,6 +103,7 @@ fn fuzz(format: FormatId, path: &str, pattern: &str, seeds: &[&str]) {
         path: pattern.to_owned(),
         source: None,
         syntax: Syntax::Plain,
+        namespace: None,
     };
     let format = reef_formats::format(format).expect("it is a format");
     let project = Project {

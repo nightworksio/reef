@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use reef_model::{CatalogFiles, Locale, Project, spelled};
+use reef_model::{CatalogFiles, Locale, Project, module_namespace, spelled};
 
 /// What stands for something else in a path. `**/` is before `**`, which is
 /// how it starts.
@@ -10,9 +10,6 @@ const WILD: [&str; 4] = [LOCALE, DIRECTORIES, "**", "*"];
 const LOCALE: &str = "{locale}";
 /// Any directories, or none.
 const DIRECTORIES: &str = "**/";
-
-/// The directories that hold modules, each with catalogs of its own.
-const MODULES: [&str; 4] = ["app-modules", "modules", "packages", "vendor"];
 
 /// One file of a `[[catalog]]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,20 +82,21 @@ impl Place {
         Some(file.rsplit_once('.').map_or(file, |(name, _)| name))
     }
 
-    /// The module whose catalog this is, in lower case, as Laravel's modules
-    /// are registered: `tax` for `Modules/Tax/Resources/lang/en/page.php`.
-    ///
-    /// It is the part before `::` in the namespace of `laravel-php`. Without
-    /// it, the keys of two modules are the same.
+    /// The module or the package whose catalog this is, by its directory:
+    /// `tax` for `Modules/Tax/Resources/lang/en/page.php`, and `courier` for
+    /// `lang/vendor/courier/en/mail.php`. See [`module_namespace`].
     #[must_use]
     pub fn module(&self) -> Option<String> {
-        let (before, _) = self.around_language()?;
-        let is = |name: &str, names: &[&str]| names.contains(&name.to_lowercase().as_str());
-        let mut directories = before
-            .rsplit('/')
-            .skip_while(|name| is(name, &["", "lang", "resources"]));
-        let module = directories.next()?.to_lowercase();
-        is(directories.next()?, &MODULES).then_some(module)
+        module_namespace(self.around_language()?.0)
+    }
+
+    /// What Laravel puts before `::` in the keys of this file of `catalog`:
+    /// the namespace the catalog sets, or else [`module`](Self::module). It is
+    /// the part before `::` in the namespace of `laravel-php`. Without it, the
+    /// keys of two modules are the same.
+    #[must_use]
+    pub fn namespace(&self, catalog: &CatalogFiles) -> Option<String> {
+        catalog.module(self.around_language().map_or("", |(before, _)| before))
     }
 
     /// What is before the directory of its language, and what is after it.

@@ -2,11 +2,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use reef_model::{FormatId, Locale};
+use reef_model::{FormatId, Locale, module_namespace};
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::config::Framework;
+use crate::providers::{is_provider, normal, registered};
 
 /// The directories apps keep their catalogs in, by language.
 const CATALOG_DIRECTORIES: &[&str] = &[
@@ -37,9 +38,26 @@ const FRAMEWORKS: &[(&str, &str, &[Framework])] = &[
 /// The dependencies that show ICU messages.
 const ICU: &[&str] = &["\"next-intl\"", "\"react-intl\"", "\"@formatjs/intl\""];
 
+/// What `reef init` writes, and what it is not sure of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Init {
+    /// The `reef.toml`.
+    pub toml: String,
+    /// The `[[catalog]]`s of a module whose namespace is a guess from its
+    /// directory, as no service provider was found to say it: the path of
+    /// each, and the namespace its keys get. Where its provider registers
+    /// another, that goes in its `namespace`.
+    pub guessed: Vec<(String, String)>,
+}
+
 /// The `reef.toml` for a project with these `files`, named from its root with
 /// `/` between the parts. `read` answers what a file holds, and is asked for
-/// manifests and String Catalogs alone.
+/// manifests, String Catalogs and Laravel's service providers alone.
+///
+/// A module's catalog gets the namespace its service provider gives
+/// `loadTranslationsFrom`, where the provider's code says it without being
+/// run: with a text, `__DIR__`, Laravel's helpers for paths, nwidart's
+/// `module_path` and the properties of the provider.
 ///
 /// # Errors
 ///
@@ -47,7 +65,7 @@ const ICU: &[&str] = &["\"next-intl\"", "\"react-intl\"", "\"@formatjs/intl\""];
 pub fn init(
     files: &[String],
     read: &dyn Fn(&str) -> Option<String>,
-) -> Result<String, toml::ser::Error> {
+) -> Result<Init, toml::ser::Error> {
     let manifests = manifests(files, read);
     let has = |file: &str, needle: &str| {
         manifests
@@ -73,7 +91,16 @@ pub fn init(
     for file in files {
         found.file(file, json, frameworks.contains(&Framework::Laravel), read);
     }
-    toml::to_string(&found.written(frameworks))
+    let providers = files.iter().filter(|file| is_provider(file));
+    let registered: Vec<(String, String)> = providers
+        .filter_map(|file| Some(registered(file, &read(file)?)))
+        .flatten()
+        .collect();
+    let (written, guessed) = found.written(frameworks, &registered);
+    Ok(Init {
+        toml: toml::to_string(&written)?,
+        guessed,
+    })
 }
 
 /// What every manifest holds, by its file name.
@@ -94,7 +121,7 @@ fn manifests<'f>(
 #[derive(Default)]
 struct Found {
     /// The parts of each path, by the format of the files it leads to.
-    paths: BTreeSet<(FormatId, Vec<String>)>,
+    paths: BTreeSet<Path>,
     locales: BTreeSet<Locale>,
     /// The source language, where a file says it.
     source: Option<Locale>,
@@ -174,7 +201,14 @@ impl Found {
         }
     }
 
-    fn written(mut self, frameworks: BTreeSet<Framework>) -> Written {
+    /// What is written, and the catalogs whose namespace is guessed.
+    /// `registered` is the namespace of each directory a service provider
+    /// loads catalogs from.
+    fn written(
+        mut self,
+        frameworks: BTreeSet<Framework>,
+        registered: &[(String, String)],
+    ) -> (Written, Vec<(String, String)>) {
         // Most projects write their texts in English first. Where one does
         // not, whoever runs `reef init` sees it in the first lines.
         let english = |locale: &&Locale| locale.language() == Some("en");
@@ -184,39 +218,96 @@ impl Found {
             .or_else(|| self.locales.first().cloned())
             .map_or_else(|| "en".to_owned(), |locale| locale.to_string());
         let locales = self.locales.iter().map(ToString::to_string);
-        Written {
+        let named = self.paths.into_iter().map(|path| {
+            let naming = naming(&path, registered);
+            (path, naming)
+        });
+        let catalogs = merged(named.collect());
+        let guessed = catalogs
+            .iter()
+            .filter_map(|((_, parts), naming)| match naming {
+                Naming::Guessed(namespace) => Some((parts.join("/"), namespace.clone())),
+                _ => None,
+            });
+        let guessed = guessed.collect();
+        let written = Written {
             project: WrittenProject {
                 locales: locales.filter(|locale| *locale != source).collect(),
                 source,
             },
-            catalog: merged(self.paths)
+            catalog: catalogs
                 .into_iter()
-                .map(|(format, parts)| {
+                .map(|((format, parts), naming)| {
                     let path = parts.join("/");
                     WrittenCatalog {
                         source: (format == FormatId::Android)
                             .then(|| path.replace("values-{locale}", "values")),
                         format,
                         path,
+                        namespace: match naming {
+                            Naming::Registered(namespace) => Some(namespace),
+                            Naming::Directory | Naming::Guessed(_) => None,
+                        },
                     }
                 })
                 .collect(),
             scan: (!frameworks.is_empty()).then_some(WrittenScan { frameworks }),
+        };
+        (written, guessed)
+    }
+}
+
+/// The format of a catalog's files, and the parts of the path to them.
+type Path = (FormatId, Vec<String>);
+
+/// How a catalog's namespace is known.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Naming {
+    /// Its directory says it, or it has none.
+    Directory,
+    /// A service provider loads it under this, which its directory does not
+    /// say.
+    Registered(String),
+    /// Its directory says this, and no service provider was found to.
+    Guessed(String),
+}
+
+/// How the namespace of the catalog at `path` is known, of those `registered`
+/// by a directory.
+fn naming((format, parts): &Path, registered: &[(String, String)]) -> Naming {
+    let Some(at) = parts.iter().position(|part| part == "{locale}") else {
+        return Naming::Directory;
+    };
+    let directory = parts.get(..at).unwrap_or_default().join("/");
+    let guessed = module_namespace(&directory);
+    let directory = normal(&directory).unwrap_or_default();
+    let found = registered
+        .iter()
+        .find(|(registered, _)| registered.eq_ignore_ascii_case(&directory));
+    // Laravel looks for a package's own in the directory of its namespace.
+    let package = directory.rsplit('/').nth(1) == Some("vendor");
+    match (found, guessed) {
+        _ if *format != FormatId::LaravelPhp || package => Naming::Directory,
+        (Some((_, namespace)), guessed) if guessed.as_ref() != Some(namespace) => {
+            Naming::Registered(namespace.clone())
         }
+        (None, Some(guessed)) => Naming::Guessed(guessed),
+        _ => Naming::Directory,
     }
 }
 
 /// `paths`, with those that differ in one directory written as one with a `*`
-/// there.
-fn merged(mut paths: BTreeSet<(FormatId, Vec<String>)>) -> BTreeSet<(FormatId, Vec<String>)> {
+/// there. Only those their directories name are: one `*` would take in a
+/// catalog with a namespace of its own, or one that may need it.
+fn merged(mut paths: BTreeMap<Path, Naming>) -> BTreeMap<Path, Naming> {
     let longest = paths
-        .iter()
+        .keys()
         .map(|(_, parts)| parts.len())
         .max()
         .unwrap_or_default();
     for at in 0..longest {
         let mut alike: BTreeMap<_, Vec<_>> = BTreeMap::new();
-        for (format, parts) in paths {
+        for ((format, parts), naming) in paths {
             let mut wide = parts.clone();
             // Not the file's name: the language may be in it.
             if let Some(directory) = wide.split_last_mut().and_then(|(_, them)| them.get_mut(at)) {
@@ -225,11 +316,20 @@ fn merged(mut paths: BTreeSet<(FormatId, Vec<String>)>) -> BTreeSet<(FormatId, V
             alike
                 .entry((format, wide))
                 .or_default()
-                .push((format, parts));
+                .push(((format, parts), naming));
         }
         paths = alike
             .into_iter()
-            .flat_map(|(wide, narrow)| if narrow.len() > 1 { vec![wide] } else { narrow })
+            .flat_map(|(wide, narrow)| {
+                let plain = narrow
+                    .iter()
+                    .all(|(_, naming)| *naming == Naming::Directory);
+                if narrow.len() > 1 && plain {
+                    vec![(wide, Naming::Directory)]
+                } else {
+                    narrow
+                }
+            })
             .collect();
     }
     paths
@@ -336,6 +436,8 @@ struct WrittenCatalog {
     path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    namespace: Option<String>,
 }
 
 #[derive(Serialize)]

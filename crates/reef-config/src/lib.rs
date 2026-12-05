@@ -7,6 +7,7 @@ mod doctor;
 mod error;
 mod file;
 mod init;
+mod providers;
 mod read;
 mod workflow;
 
@@ -16,6 +17,6 @@ pub use config::{
 };
 pub use doctor::check;
 pub use error::{ConfigError, Errors};
-pub use init::init;
+pub use init::{Init, init};
 pub use read::read;
 pub use workflow::{Role, Transition, Workflow};

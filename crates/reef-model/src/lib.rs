@@ -17,5 +17,5 @@ pub use key::{Key, State};
 /// A language, as a BCP 47 tag.
 pub use lunarlight_locale::Tag as Locale;
 pub use message::{Message, Syntax, Variant, When};
-pub use project::{CatalogFiles, FormatId, Project};
+pub use project::{CatalogFiles, FormatId, Project, module_namespace};
 pub use spelling::spelled;

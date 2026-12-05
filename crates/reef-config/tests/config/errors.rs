@@ -138,6 +138,24 @@ fn a_catalog_that_cannot_be_found() {
 }
 
 #[test]
+fn a_namespace_that_cannot_be_one() {
+    refused(
+        "[[catalog]]\nformat = \"po\"\npath = \"po/{locale}.po\"\nnamespace = \"x\"\n",
+        "reef.toml:10:1: only Laravel's PHP files have a namespace; remove it, or set `format = \"laravel-php\"`",
+    );
+    let fix = "write the one the service provider gives `loadTranslationsFrom`, as `billing`";
+    for namespace in ["", "tax::x", "drift alerts"] {
+        refused(
+            &format!(
+                "[[catalog]]\nformat = \"laravel-php\"\npath = \"Modules/X/lang/{{locale}}/*.php\"\n\
+                 namespace = \"{namespace}\"\n"
+            ),
+            &format!("reef.toml:10:1: `{namespace}` is no namespace; {fix}"),
+        );
+    }
+}
+
+#[test]
 fn an_engine_that_cannot_be_asked() {
     refused(
         "[[engine]]\nid = \"a\"\nkind = \"llm\"\n",

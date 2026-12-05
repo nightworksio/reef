@@ -30,6 +30,7 @@ fn a_few_lines_are_a_project() {
             path: "lang/{locale}/*.php".to_owned(),
             source: None,
             syntax: Syntax::Plain,
+            namespace: None,
         }]
     );
     assert_eq!(config.project.roots, ["."]);
@@ -52,13 +53,29 @@ fn a_few_lines_are_a_project() {
 }
 
 #[test]
+fn a_catalog_has_the_namespace_it_is_given() {
+    let config = config(&format!(
+        "{LEAST}[[catalog]]\nformat = \"laravel-php\"\n\
+         path = \"Modules/DriftAlerts/lang/{{locale}}/*.php\"\nnamespace = \"drift-alerts\"\n"
+    ));
+    let namespaces = config
+        .project
+        .catalogs
+        .iter()
+        .map(|catalog| catalog.namespace.as_deref());
+    assert_eq!(namespaces.collect::<Vec<_>>(), [None, Some("drift-alerts")]);
+}
+
+#[test]
 fn the_example_of_the_spec_is_a_config() {
     let (_, example) = SPEC
         .split_once("### 4.2 `reef.toml`\n\n```toml\n")
         .expect("the example");
     let (example, _) = example.split_once("```").expect("its end");
     let config = config(example);
-    assert_eq!(config.project.catalogs[1].syntax, Syntax::Icu);
+    let catalogs = &config.project.catalogs;
+    assert_eq!(catalogs[1].namespace.as_deref(), Some("invoices"));
+    assert_eq!(catalogs[2].syntax, Syntax::Icu);
     assert_eq!(config.project.roots, ["Modules", "app", "resources"]);
     assert_eq!(
         config.frameworks,

@@ -9,6 +9,7 @@ fn catalog(path: &str) -> CatalogFiles {
         path: path.to_owned(),
         source: None,
         syntax: Syntax::Plain,
+        namespace: None,
     }
 }
 

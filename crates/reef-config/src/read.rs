@@ -197,6 +197,7 @@ impl Reader<'_> {
             path,
             source,
             syntax,
+            namespace,
         } = written;
         // A String Catalog holds every language.
         if format != FormatId::Xcstrings && !path.contains("{locale}") {
@@ -217,6 +218,9 @@ impl Reader<'_> {
                 );
             }
         }
+        if let Some(namespace) = &namespace {
+            self.namespace(index, format, namespace);
+        }
         CatalogFiles {
             format,
             path,
@@ -225,6 +229,29 @@ impl Reader<'_> {
                 FormatId::IcuJson | FormatId::Arb => Syntax::Icu,
                 _ => Syntax::Plain,
             }),
+            namespace,
+        }
+    }
+
+    /// Whether a catalog of `format` can have `namespace` before the keys
+    /// code asks for, as Laravel does.
+    fn namespace(&mut self, index: usize, format: FormatId, namespace: &str) {
+        let at = format!("catalog/{index}/namespace");
+        if format != FormatId::LaravelPhp {
+            self.wrong(
+                &at,
+                "only Laravel's PHP files have a namespace",
+                "remove it, or set `format = \"laravel-php\"`",
+            );
+        } else if namespace.is_empty()
+            || namespace.contains("::")
+            || namespace.contains(char::is_whitespace)
+        {
+            self.wrong(
+                &at,
+                format!("`{namespace}` is no namespace"),
+                "write the one the service provider gives `loadTranslationsFrom`, as `billing`",
+            );
         }
     }
 

@@ -241,6 +241,7 @@ name = "reef-config"
 version = "0.0.0"
 dependencies = [
  "lunarlight-doctor",
+ "lunarlight-facts",
  "reef-model",
  "serde",
  "serde_json",

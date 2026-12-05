@@ -13,7 +13,8 @@ const OTHERS: &[&str] = &["build", "dist", "node_modules", "target", "vendor"];
 pub(crate) fn init(root: &Path) -> Result<String, Box<dyn Error>> {
     let mut files = Vec::new();
     list(root, "", &mut files);
-    let text = reef_config::init(&files, &|file| fs::read_to_string(root.join(file)).ok())?;
+    let init = reef_config::init(&files, &|file| fs::read_to_string(root.join(file)).ok())?;
+    let text = init.toml;
     // `create_new` leaves no moment between looking for the file and writing it.
     let written = File::create_new(root.join("reef.toml"))
         .and_then(|mut file| file.write_all(text.as_bytes()));
@@ -23,9 +24,26 @@ pub(crate) fn init(root: &Path) -> Result<String, Box<dyn Error>> {
         }
         Err(error) => Err(format!("reef.toml cannot be written: {error}").into()),
         Ok(()) => Ok(format!(
-            "{text}\nWritten to reef.toml. Check the source and the locales."
+            "{text}\nWritten to reef.toml. Check the source and the locales.{}",
+            guessed(&init.guessed)
         )),
     }
+}
+
+/// What to say of the catalogs whose namespace is a guess.
+fn guessed(catalogs: &[(String, String)]) -> String {
+    if catalogs.is_empty() {
+        return String::new();
+    }
+    let each = catalogs
+        .iter()
+        .map(|(path, namespace)| format!("\n  {path}: {namespace}"));
+    let each: String = each.collect();
+    format!(
+        "\n\nNo service provider was found to say the namespace of these catalogs, so each \
+         has that of its directory. Where `loadTranslationsFrom` gives another, set `namespace` \
+         in its [[catalog]]:{each}"
+    )
 }
 
 /// Adds every file under `directory` to `files`, with `before` in front of its

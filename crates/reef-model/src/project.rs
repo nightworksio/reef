@@ -31,6 +31,45 @@ pub struct CatalogFiles {
     pub source: Option<String>,
     /// How their messages are written.
     pub syntax: Syntax,
+    /// What Laravel puts before `::` in their keys, as the service provider
+    /// that loads them registers it. Without it, [`module_namespace`] says.
+    pub namespace: Option<String>,
+}
+
+impl CatalogFiles {
+    /// What is before `::` in the keys of a file whose language's directory
+    /// is in `directory`: this catalog's own namespace, or that of the
+    /// directory.
+    #[must_use]
+    pub fn module(&self, directory: &str) -> Option<String> {
+        self.namespace
+            .clone()
+            .or_else(|| module_namespace(directory))
+    }
+}
+
+/// The directories that hold modules, each with catalogs of its own.
+const MODULES: [&str; 4] = ["app-modules", "modules", "packages", "vendor"];
+
+/// The namespace that the directory a language's directory is in gives its
+/// files, where that is a module's or a package's own.
+///
+/// A module's is its name in lower case, as nwidart's modules register it:
+/// `tax` for `Modules/Tax/Resources/lang`. That is a guess where the module
+/// registers its own. A package's, in `lang/vendor/courier`, is the name of its
+/// directory as it is written, which is where Laravel looks for it.
+#[must_use]
+pub fn module_namespace(directory: &str) -> Option<String> {
+    let is = |name: &str, names: &[&str]| names.contains(&name.to_lowercase().as_str());
+    let mut directories = directory
+        .rsplit('/')
+        .skip_while(|name| is(name, &["", "lang", "resources"]));
+    let module = directories.next()?;
+    let parent = directories.next()?;
+    if parent == "vendor" {
+        return Some(module.to_owned());
+    }
+    is(parent, &MODULES).then(|| module.to_lowercase())
 }
 
 /// The formats Reef reads and writes, by the name `reef.toml` gives them.

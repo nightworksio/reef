@@ -14,7 +14,7 @@ use reef_model::{Catalog, Entry, Key, Locale};
 
 use self::layout::Style;
 use self::tree::{Node, Source};
-use crate::{Change, Edits, Error, File, Format, Kept, Place, laravel};
+use crate::{Change, Edits, Error, File, Format, Kept, laravel};
 
 /// The most names a key may lead through. `lunarlight-facts` reads no file
 /// whose arrays are deeper.
@@ -31,7 +31,7 @@ pub(crate) struct LaravelPhp;
 impl Format for LaravelPhp {
     fn read(&self, file: &File<'_>) -> Result<Vec<Catalog>, Error> {
         let source = Source::parse(file.text)?;
-        let names = Names::of(file.place);
+        let names = Names::of(file);
         let mut seen = BTreeSet::new();
         let found = source.messages();
         let entries = found.messages.into_iter().map(|(path, text)| Entry {
@@ -55,7 +55,7 @@ impl Format for LaravelPhp {
     }
 
     fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error> {
-        let names = Names::of(file.place);
+        let names = Names::of(file);
         let mut text = file.text.to_owned();
         let mut source = Source::parse(&text)?;
         for change in changes {
@@ -101,7 +101,7 @@ impl Format for LaravelPhp {
 
     fn kept(&self, file: &File<'_>) -> Result<Vec<Kept>, Error> {
         let source = Source::parse(file.text)?;
-        let names = Names::of(file.place);
+        let names = Names::of(file);
         let kept = source.messages().kept.into_iter().map(|unread| Kept {
             line: line(file.text, unread.at),
             key: unread.path.map(|path| names.key(&path)),
@@ -120,9 +120,9 @@ struct Names {
 }
 
 impl Names {
-    fn of(place: &Place) -> Self {
-        let group = place.group();
-        let namespace = match (place.module(), group) {
+    fn of(file: &File<'_>) -> Self {
+        let group = file.place.group();
+        let namespace = match (file.place.namespace(file.files), group) {
             (Some(module), Some(group)) => Some(format!("{module}::{group}")),
             (_, group) => group.map(str::to_owned),
         };

@@ -181,6 +181,7 @@ layer = "actions"          # actions | serverless | container
 [[catalog]]
 format = "laravel-php"     # laravel-php | laravel-json | i18next | vue-i18n | icu-json
                            # | po | xliff | android | xcstrings | arb | markdown | fastlane
+                           # | strings | stringsdict (read only)
 path = "Modules/*/Resources/lang/{locale}/*.php"
 
 [[catalog]]
@@ -278,8 +279,15 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   from scan) and **xliff** 1.2 and 2.x (notes, states mapped to the workflow).
 - **android** (`<string>`, `<plurals>`, `<string-array>`,
   `translatable="false"`, escaping), **xcstrings** (String Catalogs, with
-  variations by plural and device; legacy `.strings`/`.stringsdict` read-only)
-  and **arb** (with `@key` metadata as context).
+  variations by plural and device; legacy **strings** and **stringsdict**
+  read-only) and **arb** (with `@key` metadata as context).
+  - A String Catalog's variants are told by `plural`, `device` and, for a
+    `%#@name@` substitution, `substitution` = `name`. Its states map `new`
+    to `missing` and `stale` to `outdated`, and its `comment` is the
+    description. A key without a text in the source language has no source
+    entry; Xcode shows the key itself.
+    `shouldTranslate: false` is no message. A new substitution is refused, as
+    Reef does not know its argument's number and format.
 - **Content**: **markdown/mdx** segmented by block, with front-matter fields
   you choose; **email templates** as Blade/MJML text segments.
 - **fastlane**: `metadata/<locale>/*.txt` for App Store and Play listings,

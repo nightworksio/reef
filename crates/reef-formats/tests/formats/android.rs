@@ -384,7 +384,7 @@ fn what_is_not_resources_is_an_error() {
         ("<layout/>", "line 1: the root element is not `<resources>`"),
         (
             "<resources>\n<string>",
-            "line 2: the file ends before `</string>`",
+            "line 2: the text ends with an element open",
         ),
     ] {
         assert_eq!(read(text).expect_err(text).to_string(), error);

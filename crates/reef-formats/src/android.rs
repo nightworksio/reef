@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 
 use reef_model::{Catalog, Entry, Key, Locale, Message, Variant, When};
 
-use crate::markup::{self, Element};
-use crate::{Change, Edits, Error, File, Format};
+use lunarlight_xml::{Doctype, Element};
+
+use crate::{Change, Edits, Error, File, Format, xml};
 use layout::Layout;
 
 /// Android's resources: a `<string>` is a message, `<plurals>` one with a
@@ -70,10 +71,10 @@ struct Resources<'t> {
 
 impl<'t> Resources<'t> {
     fn parse(text: &'t str) -> Result<Self, Error> {
-        let root = markup::parse(text)?;
-        if root.name != "resources" {
+        let root = xml::root(text, Doctype::Refused)?;
+        if root.name() != "resources" {
             let what = "the root element is not `<resources>`";
-            return Err(Error::at(text, root.outer.start, what));
+            return Err(Error::at(text, root.outer().start, what));
         }
         Ok(Self { text, root })
     }
@@ -83,11 +84,10 @@ impl<'t> Resources<'t> {
     fn resources(&self) -> BTreeMap<&str, Resource<'_, 't>> {
         let mut resources = BTreeMap::new();
         for element in self.root.children() {
-            let (Some(kind), Some(name)) = (Kind::of(element.name), element.attribute("name"))
-            else {
+            let (Some(kind), Some(name)) = (Kind::of(element.name()), element.value("name")) else {
                 continue;
             };
-            let fixed = if element.attribute("translatable") == Some("false") {
+            let fixed = if element.value("translatable") == Some("false") {
                 Some("it is marked `translatable=\"false\"`")
             } else if texts(element, kind).any(|item| escape::is_reference(self.text, item)) {
                 Some("it stands for another resource")
@@ -109,7 +109,7 @@ impl<'t> Resources<'t> {
         let variant = |(at, element): (usize, &Element<'_>)| {
             let when = match resource.kind {
                 Kind::String => vec![],
-                Kind::Plurals => vec![When::Plural(element.attribute("quantity")?.to_owned())],
+                Kind::Plurals => vec![When::Plural(element.value("quantity")?.to_owned())],
                 Kind::Array => vec![When::Is {
                     what: INDEX.to_owned(),
                     value: at.to_string(),
@@ -136,15 +136,15 @@ fn texts<'d, 't>(
             // before it has, is left as it is.
             let mut seen = Vec::new();
             Box::new(element.children().filter(move |item| {
-                let quantity = item.attribute("quantity").unwrap_or_default();
-                let new = item.name == "item"
+                let quantity = item.value("quantity").unwrap_or_default();
+                let new = item.name() == "item"
                     && CATEGORIES.contains(&quantity)
                     && !seen.contains(&quantity);
                 seen.push(quantity);
                 new
             }))
         }
-        Kind::Array => Box::new(element.children().filter(|item| item.name == "item")),
+        Kind::Array => Box::new(element.children().filter(|item| item.name() == "item")),
     }
 }
 
@@ -157,7 +157,7 @@ impl Format for Android {
             .filter(|(_, resource)| resource.fixed.is_none())
             .map(|(name, resource)| (resource, *name))
             .collect();
-        messages.sort_by_key(|(resource, _)| resource.element.outer.start);
+        messages.sort_by_key(|(resource, _)| resource.element.outer().start);
         let entries = messages.into_iter().filter_map(|(resource, name)| {
             let variants = resources.variants(resource);
             (!variants.is_empty()).then(|| Entry {
@@ -213,7 +213,7 @@ impl Format for Android {
             let resource = found.get(key.as_str());
             match (resource, wanted.get(key).copied().flatten()) {
                 (Some(resource), None) => {
-                    edits.replace(layout.line(resource.element.outer.clone()), "");
+                    edits.replace(layout.line(resource.element.outer()), "");
                 }
                 (Some(resource), Some(entry)) => {
                     layout.update(resource, &wanted_texts(entry)?, &mut edits)?;

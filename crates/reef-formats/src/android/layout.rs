@@ -5,8 +5,9 @@ use std::ops::Range;
 
 use reef_model::Key;
 
+use lunarlight_xml::{Attribute, Element, Quote};
+
 use super::{CATEGORIES, Kind, Resource, Resources, Texts, escape, refused, texts};
-use crate::markup::Element;
 use crate::{Edits, Error};
 
 /// The way a file is written.
@@ -20,7 +21,7 @@ pub(super) struct Layout<'d, 't> {
     /// What an item is indented by within its resource.
     step: String,
     /// The quote around a value of an attribute.
-    quote: char,
+    quote: Quote,
 }
 
 impl<'d, 't> Layout<'d, 't> {
@@ -29,26 +30,22 @@ impl<'d, 't> Layout<'d, 't> {
         let root = &resources.root;
         let first = root.children().next();
         let indent = first
-            .and_then(|first| leading(text, first.outer.start))
+            .and_then(|first| leading(text, first.outer().start))
             .filter(|indent| !indent.is_empty())
             .unwrap_or("    ");
         let step = root
             .children()
-            .filter(|child| matches!(Kind::of(child.name), Some(Kind::Plurals | Kind::Array)))
+            .filter(|child| matches!(Kind::of(child.name()), Some(Kind::Plurals | Kind::Array)))
             .find_map(|resource| {
                 let item = resource.children().next()?;
-                leading(text, item.outer.start)?.strip_prefix(leading(text, resource.outer.start)?)
+                leading(text, item.outer().start)?
+                    .strip_prefix(leading(text, resource.outer().start)?)
             })
             .filter(|step| !step.is_empty())
             .unwrap_or(indent);
         let quote = first
-            .and_then(|first| {
-                let tag = text.get(first.outer.clone())?;
-                let (_, after) = tag.split_once("name=")?;
-                after.chars().next()
-            })
-            .filter(|quote| *quote == '\'')
-            .unwrap_or('"');
+            .and_then(|first| first.attribute("name"))
+            .map_or(Quote::Double, Attribute::quote);
         Self {
             text,
             root,
@@ -99,7 +96,7 @@ impl<'d, 't> Layout<'d, 't> {
             ),
             Kind::Plurals => {
                 let quantity =
-                    |item: &Element<'_>| item.attribute("quantity").unwrap_or_default().to_owned();
+                    |item: &Element<'_>| item.value("quantity").unwrap_or_default().to_owned();
                 for (category, text) in &wanted.each {
                     let found = items
                         .iter()
@@ -119,41 +116,39 @@ impl<'d, 't> Layout<'d, 't> {
                 }
             }
         }
-        let is_empty = |element: &Element<'_>| element.inner.start == element.outer.end;
         // The first item kept, in the file's order, unless the resource is
         // written anew: when no item is kept, or one has no text to change.
         let first = kept
             .iter()
             .map(|(item, ..)| *item)
-            .min_by_key(|item| item.outer.start)
-            .filter(|_| !kept.iter().any(|(item, ..)| is_empty(item)) && !is_empty(element));
+            .min_by_key(|item| item.outer().start)
+            .filter(|_| {
+                !kept.iter().any(|(item, ..)| item.is_self_closing()) && !element.is_self_closing()
+            });
         let Some(first) = first else {
-            let indent = leading(self.text, element.outer.start).unwrap_or(&self.indent);
-            let tag = self
-                .text
-                .get(element.outer.start..element.inner.start)
-                .unwrap_or_default();
+            let indent = leading(self.text, element.outer().start).unwrap_or(&self.indent);
+            let tag = self.text.get(element.start_tag()).unwrap_or_default();
             let open = format!(
                 "{}>",
                 tag.trim_end_matches("/>").trim_end_matches('>').trim_end()
             );
             let fresh = self.element(&open, wanted, indent)?;
-            edits.replace(element.outer.clone(), fresh);
+            edits.replace(element.outer(), fresh);
             return Ok(());
         };
         for item in &items {
             if !kept.iter().any(|(kept, ..)| std::ptr::eq(*kept, *item)) {
-                edits.replace(self.line(item.outer.clone()), "");
+                edits.replace(self.line(item.outer()), "");
             }
         }
         for (item, _, text) in &kept {
             if escape::text(self.text, item) != *text {
                 let written = held(wanted.key, self.written(item, text))?;
-                edits.replace(item.inner.clone(), written);
+                edits.replace(item.inner(), written);
             }
         }
         // Each new item goes beside those kept, as they are in the file.
-        kept.sort_by_key(|(item, ..)| item.outer.start);
+        kept.sort_by_key(|(item, ..)| item.outer().start);
         for (category, text) in new {
             let rank = |category: &str| CATEGORIES.iter().position(|named| *named == category);
             let wanted_rank = category.and_then(rank);
@@ -162,7 +157,7 @@ impl<'d, 't> Layout<'d, 't> {
                 .rfind(|(_, kept, _)| rank(kept) < wanted_rank || category.is_none());
             let item = held(wanted.key, self.item(category, text))?;
             let indent = |item: &Element<'_>| {
-                leading(self.text, item.outer.start)
+                leading(self.text, item.outer().start)
                     .map_or_else(|| self.step.clone(), str::to_owned)
             };
             // After the last kept item of an earlier category, or else before
@@ -170,9 +165,9 @@ impl<'d, 't> Layout<'d, 't> {
             let (beside, after) = before.map_or((first, false), |(kept, ..)| (*kept, true));
             let indent = indent(beside);
             let (at, written) = if after {
-                (beside.outer.end, format!("{}{indent}{item}", self.nl))
+                (beside.outer().end, format!("{}{indent}{item}", self.nl))
             } else {
-                (beside.outer.start, format!("{item}{}{indent}", self.nl))
+                (beside.outer().start, format!("{item}{}{indent}", self.nl))
             };
             edits.replace(at..at, written);
         }
@@ -214,19 +209,19 @@ impl<'d, 't> Layout<'d, 't> {
     /// the last element.
     pub(super) fn add(&self, added: &str, edits: &mut Edits) {
         let root = self.root;
-        if root.inner.start == root.outer.end {
-            let tag = self.text.get(root.outer.clone()).unwrap_or_default();
+        if root.is_self_closing() {
+            let tag = self.text.get(root.outer()).unwrap_or_default();
             let open = tag.trim_end_matches("/>").trim_end();
             edits.replace(
-                root.outer.clone(),
-                format!("{open}>{added}{}</{}>", self.nl, root.name),
+                root.outer(),
+                format!("{open}>{added}{}</{}>", self.nl, root.name()),
             );
             return;
         }
         let at = root
             .children()
             .last()
-            .map_or(root.inner.start, |last| last.outer.end);
+            .map_or(root.inner().start, |last| last.outer().end);
         edits.replace(at..at, added);
     }
 
@@ -241,7 +236,7 @@ impl<'d, 't> Layout<'d, 't> {
     /// The text of an element, written in its own style, with the space that
     /// was around it.
     fn written(&self, element: &Element<'_>, text: &str) -> Option<String> {
-        let inner = self.text.get(element.inner.clone()).unwrap_or_default();
+        let inner = self.text.get(element.inner()).unwrap_or_default();
         let trimmed = inner.trim_start();
         let before = inner.get(..inner.len() - trimmed.len()).unwrap_or_default();
         let after = trimmed.get(trimmed.trim_end().len()..).unwrap_or_default();
@@ -253,7 +248,7 @@ impl<'d, 't> Layout<'d, 't> {
     /// A value of an attribute, in quotes. The names Android allows and
     /// CLDR's categories have nothing XML escapes.
     fn quoted(&self, value: &str) -> String {
-        format!("{quote}{value}{quote}", quote = self.quote)
+        format!("{quote}{value}{quote}", quote = self.quote.char())
     }
 }
 

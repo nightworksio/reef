@@ -10,7 +10,9 @@
 
 use std::fmt::Write;
 
-use crate::markup::{self, Content, Element};
+use lunarlight_xml::{Doctype, Element, Node};
+
+use crate::xml;
 
 /// One part of a string as aapt reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,15 +53,15 @@ pub(super) fn is_reference(file: &str, element: &Element<'_>) -> bool {
 /// How the element's text is written: the style of its own, which is kept
 /// when it is changed.
 pub(super) fn style(file: &str, element: &Element<'_>) -> Style {
-    let written: Vec<&Content<'_>> = element
-        .content
+    let written: Vec<&Node<'_>> = element
+        .content()
         .iter()
-        .filter(|content| !matches!(content, Content::Text(text) if text.trim().is_empty()))
+        .filter(|node| !matches!(node, Node::Text(text) if text.as_str().trim().is_empty()))
         .collect();
-    if let [Content::CData(_)] = written.as_slice() {
+    if let [Node::CData(_)] = written.as_slice() {
         return Style::CData;
     }
-    let inner = file.get(element.inner.clone()).unwrap_or_default().trim();
+    let inner = file.get(element.inner()).unwrap_or_default().trim();
     if inner.len() > 1 && inner.starts_with('"') && inner.ends_with('"') {
         Style::Quoted
     } else {
@@ -85,7 +87,7 @@ pub(super) fn written(
     tries.into_iter().find_map(|(style, markup)| {
         let written = format!("{before}{}{after}", escaped(text, style, markup)?);
         let element = format!("<string>{written}</string>");
-        let read = markup::parse(&element).ok()?;
+        let read = xml::root(&element, Doctype::Refused).ok()?;
         (decode(&pieces(&element, &read)) == text).then_some(written)
     })
 }
@@ -102,18 +104,18 @@ fn pieces<'t>(file: &'t str, element: &Element<'t>) -> Vec<Piece<'t>> {
 }
 
 fn add<'t>(file: &'t str, element: &Element<'t>, pieces: &mut Vec<Piece<'t>>) {
-    for content in &element.content {
-        match content {
-            Content::Element(inner) => {
-                let open = file.get(inner.outer.start..inner.inner.start);
-                let close = file.get(inner.inner.end..inner.outer.end);
-                pieces.extend(open.map(Piece::Tag));
+    for node in element.content() {
+        match node {
+            Node::Element(inner) => {
+                pieces.extend(file.get(inner.start_tag()).map(Piece::Tag));
                 add(file, inner, pieces);
-                pieces.extend(close.filter(|close| !close.is_empty()).map(Piece::Tag));
+                let close = inner.end_tag().and_then(|end| file.get(end));
+                pieces.extend(close.map(Piece::Tag));
             }
-            Content::Text(text) => pieces.extend(text.chars().map(Piece::Char)),
-            Content::CData(text) => pieces.extend(markup::lines(text).chars().map(Piece::Char)),
-            Content::Other => {}
+            Node::Text(text) | Node::CData(text) => {
+                pieces.extend(text.as_str().chars().map(Piece::Char));
+            }
+            Node::Comment(_) | Node::Instruction(_) | Node::Doctype(_) => {}
         }
     }
 }
@@ -273,7 +275,7 @@ mod tests {
 
     fn read(inner: &str) -> String {
         let file = format!("<string>{inner}</string>");
-        let element = markup::parse(&file).expect("it is XML");
+        let element = xml::root(&file, Doctype::Refused).expect("it is XML");
         text(&file, &element)
     }
 
@@ -307,7 +309,10 @@ mod tests {
     fn a_reference_is_no_text() {
         let is = |inner: &str| {
             let file = format!("<string>{inner}</string>");
-            is_reference(&file, &markup::parse(&file).expect("it is XML"))
+            is_reference(
+                &file,
+                &xml::root(&file, Doctype::Refused).expect("it is XML"),
+            )
         };
         assert!(is(" @string/name"));
         assert!(is("?attr/name"));
@@ -361,7 +366,10 @@ mod tests {
     fn the_style_of_a_string_is_found() {
         let style_of = |inner: &str| {
             let file = format!("<string>{inner}</string>");
-            style(&file, &markup::parse(&file).expect("it is XML"))
+            style(
+                &file,
+                &xml::root(&file, Doctype::Refused).expect("it is XML"),
+            )
         };
         assert_eq!(style_of(" <![CDATA[a]]> "), Style::CData);
         assert_eq!(style_of(" \"a\" "), Style::Quoted);
@@ -369,7 +377,7 @@ mod tests {
         assert_eq!(style_of("a"), Style::Plain);
         let escapes = |inner: &str| {
             let file = format!("<string>{inner}</string>");
-            escapes_markup(&markup::parse(&file).expect("it is XML"))
+            escapes_markup(&xml::root(&file, Doctype::Refused).expect("it is XML"))
         };
         assert!(escapes("&lt;b>"));
         assert!(!escapes("<b>a</b>&lt;"));

@@ -19,14 +19,11 @@ reef-config = { path = "crates/reef-config" }
 reef-model = { path = "crates/reef-model" }
 lunarlight-doctor = { path = "../lunarlight/crates/lunarlight-doctor" }
 lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
+lunarlight-xml = { path = "../lunarlight/crates/lunarlight-xml" }
 
 serde = { version = "1", features = ["derive"] }
 # Reading catalogs and manifests while `reef init` looks around.
 serde_json = "1"
-# XML with the place of every part, for Android's resources and Apple's
-# property lists. Without default features it expands no entity and reads no
-# DTD.
-quick-xml = { version = "0.42", default-features = false }
 # The hash a fingerprint is. Without default features, so a core crate carries
 # the hash and nothing else.
 sha2 = { version = "0.11", default-features = false }

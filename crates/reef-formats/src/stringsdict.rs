@@ -3,9 +3,10 @@
 
 use reef_model::{Catalog, Entry, Key, Locale, Message, Variant, When};
 
-use crate::markup::{self, Element};
+use lunarlight_xml::{Doctype, Element};
+
 use crate::xcstrings::SUBSTITUTION;
-use crate::{Change, Error, File, Format};
+use crate::{Change, Error, File, Format, xml};
 
 /// A property list of plural and device rules, which String Catalogs replace.
 ///
@@ -23,12 +24,12 @@ const WIDTH: &str = "NSStringVariableWidthRuleType";
 
 impl Format for Stringsdict {
     fn read(&self, file: &File<'_>) -> Result<Vec<Catalog>, Error> {
-        let root = markup::parse(file.text)?;
-        if root.name != "plist" {
+        let root = xml::root(file.text, Doctype::Named)?;
+        if root.name() != "plist" {
             let what = "the root element is not `<plist>`";
-            return Err(Error::at(file.text, root.outer.start, what));
+            return Err(Error::at(file.text, root.outer().start, what));
         }
-        let messages = root.children().find(|child| child.name == "dict");
+        let messages = root.children().find(|child| child.name() == "dict");
         let entries = messages
             .into_iter()
             .flat_map(dict)
@@ -63,12 +64,12 @@ impl Format for Stringsdict {
 
 /// The texts of one message.
 fn variants(message: &Element<'_>) -> Vec<Variant> {
-    if message.name != "dict" {
+    if message.name() != "dict" {
         return Vec::new();
     }
     let mut variants = Vec::new();
     let mut add = |when: Vec<When>, text: &Element<'_>| {
-        if text.name == "string" {
+        if text.name() == "string" {
             variants.push(Variant {
                 when,
                 text: text.text(),
@@ -110,7 +111,7 @@ fn dict<'d, 't>(element: &'d Element<'t>) -> Vec<(String, &'d Element<'t>)> {
     let mut found = Vec::new();
     let mut key = None;
     for child in element.children() {
-        if child.name == "key" {
+        if child.name() == "key" {
             key = Some(child.text());
         } else if let Some(key) = key.take() {
             found.push((key, child));

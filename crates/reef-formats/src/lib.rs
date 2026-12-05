@@ -9,9 +9,9 @@
 //! 3. Put real files in `tests/corpus/`, under the format's name in
 //!    `reef.toml`, and give `golden::check` the path that leads to them.
 //!
-//! What formats share is in [`json`], which is JSON that keeps every byte,
-//! [`Edits`], for a parser that says where in the text things are, and an XML
-//! reader that says where each element is.
+//! What formats share is in [`json`], which is JSON that keeps every byte, and
+//! [`Edits`], for a parser that says where in the text things are. XML is read
+//! with `lunarlight-xml`, which says where each part of it is.
 
 #![forbid(unsafe_code)]
 
@@ -21,11 +21,11 @@ mod edits;
 mod format;
 mod icu_json;
 pub mod json;
-mod markup;
 mod places;
 mod strings;
 mod stringsdict;
 mod xcstrings;
+mod xml;
 
 pub use edits::Edits;
 pub use format::{Change, Error, File, Format};

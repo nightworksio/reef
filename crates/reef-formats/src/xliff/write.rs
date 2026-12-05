@@ -1,0 +1,490 @@
+//! How a change is written into an XLIFF file.
+
+use std::ops::Range;
+
+use reef_model::{Entry, Message, StateMap};
+
+use super::{Document, Unit, Version};
+use crate::xml::{self, Element};
+use crate::{Change, Edits, Error, File};
+
+/// The text of `document` with `change` made, or none when it changes nothing.
+pub(super) fn change(
+    file: &File<'_>,
+    document: &Document<'_>,
+    change: &Change,
+) -> Result<Option<String>, Error> {
+    let (locale, key) = match change {
+        Change::Put { locale, entry } => (locale, &entry.key),
+        Change::Remove { locale, key } => (locale, key),
+    };
+    let refused = |why: &str| Error::Refused {
+        key: key.clone(),
+        why: why.to_owned(),
+    };
+    let canonical = locale.canonical();
+    let alone = file.place.locale.canonical() == file.source.canonical();
+    let source = canonical == file.source.canonical();
+    if !source && (alone || canonical != file.place.locale.canonical()) {
+        return Err(refused("it belongs in another file"));
+    }
+    let text = document.text;
+    let units = document.units();
+    let unit = units.iter().find(|unit| unit.key == key.as_str());
+    let states = file.files.states.clone().unwrap_or_else(super::states);
+    let mut write = Write {
+        document,
+        text,
+        edits: Edits::default(),
+        changed: false,
+        line: if text.contains("\r\n") { "\r\n" } else { "\n" },
+    };
+    let done = match (change, unit) {
+        (Change::Remove { .. }, None) => Ok(()),
+        (Change::Remove { .. }, Some(unit)) if source => {
+            write.remove_source(unit, alone);
+            Ok(())
+        }
+        (Change::Remove { .. }, Some(unit)) => {
+            write.remove_target(unit);
+            Ok(())
+        }
+        (Change::Put { entry, .. }, Some(unit)) if source => write.put_source(unit, entry),
+        (Change::Put { entry, .. }, Some(unit)) => write.put_target(unit, entry, &states),
+        (Change::Put { entry, .. }, None) if source => write.insert(&units, entry),
+        (Change::Put { .. }, None) => Err("put its source first".to_owned()),
+    };
+    done.map_err(|why| refused(&why))?;
+    Ok(write.changed.then(|| write.edits.apply(text)))
+}
+
+/// The changes to one file.
+struct Write<'d> {
+    document: &'d Document<'d>,
+    text: &'d str,
+    edits: Edits,
+    /// Whether there is any edit.
+    changed: bool,
+    /// What ends a line.
+    line: &'static str,
+}
+
+impl Write<'_> {
+    fn edit(&mut self, range: Range<usize>, text: impl Into<String>) {
+        self.changed = true;
+        self.edits.replace(range, text);
+    }
+
+    /// `text` as the file writes text.
+    fn escape(&self, text: &str) -> String {
+        let greater = self.text.contains("&gt;");
+        xml::escape(text, self.line, greater, super::inline)
+    }
+
+    /// The space before `child` in `parent`, where there is only space.
+    fn gap(&self, parent: &Element, child: &Element) -> Range<usize> {
+        let start = child.start.start;
+        let before = parent
+            .children
+            .iter()
+            .take_while(|other| other.start.start < start)
+            .last()
+            .map_or(parent.start.end, |before| before.whole().end);
+        let between = self.text.get(before..start).unwrap_or_default();
+        if between.trim().is_empty() {
+            before..start
+        } else {
+            start..start
+        }
+    }
+
+    fn space(&self, parent: &Element, child: &Element) -> String {
+        let gap = self.gap(parent, child);
+        self.text.get(gap).unwrap_or_default().to_owned()
+    }
+
+    /// Takes `child` out of `parent`, with the space before it.
+    fn take_out(&mut self, parent: &Element, child: &Element) {
+        let gap = self.gap(parent, child);
+        self.edit(gap.start..child.whole().end, "");
+    }
+
+    /// What one level of the file's elements is indented by more than the one
+    /// it is in.
+    fn step(&self) -> String {
+        let root = &self.document.root;
+        let first = root.children.first();
+        let space = first
+            .map(|first| self.space(root, first))
+            .unwrap_or_default();
+        match space.rsplit_once('\n') {
+            Some((_, indent)) if !indent.is_empty() => indent.to_owned(),
+            _ => "  ".to_owned(),
+        }
+    }
+
+    /// The single text of a message, which is all an XLIFF unit holds.
+    fn single(message: &Message) -> Result<&str, String> {
+        match message.variants.as_slice() {
+            [variant] if variant.when.is_empty() => Ok(&variant.text),
+            _ => Err("an XLIFF unit holds one text, without variants".to_owned()),
+        }
+    }
+
+    /// Makes `element` say `text`.
+    fn content(&mut self, element: &Element, text: &str) {
+        let escaped = self.escape(text);
+        if element.end.is_none() {
+            let open = self.text.get(element.start.start..element.start.end - 2);
+            let open = open.unwrap_or_default().trim_end();
+            let name = self.text.get(element.name.clone()).unwrap_or_default();
+            self.edit(element.whole(), format!("{open}>{escaped}</{name}>"));
+            return;
+        }
+        let pieces = crate::pieces::Pieces {
+            pieces: element.pieces(self.text, 0),
+            empty: element.inner().start,
+        };
+        if let Ok(Some(replace)) = pieces.replace(text) {
+            let escaped = self.escape(&replace.text);
+            self.edit(replace.at, escaped);
+        }
+    }
+
+    /// Makes the sources, or the targets, of a unit's segments say `text`,
+    /// changing no more than it must. A change in several segments is refused.
+    fn fill(&mut self, elements: &[Option<&Element>], text: &str) -> Result<(), String> {
+        let pieces = self.document.pieces(elements.iter().copied());
+        if pieces.pieces.is_empty() {
+            if let Some(first) = elements.iter().flatten().next() {
+                self.content(first, text);
+            }
+            return Ok(());
+        }
+        let replace = pieces
+            .replace(text)
+            .map_err(|()| "the change is in more than one segment".to_owned())?;
+        if let Some(replace) = replace {
+            let escaped = self.escape(&replace.text);
+            self.edit(replace.at, escaped);
+        }
+        Ok(())
+    }
+
+    fn sources<'u>(unit: &Unit<'u>) -> Vec<Option<&'u Element>> {
+        unit.segments.iter().map(|segment| segment.source).collect()
+    }
+
+    fn targets<'u>(unit: &Unit<'u>) -> Vec<Option<&'u Element>> {
+        unit.segments.iter().map(|segment| segment.target).collect()
+    }
+
+    fn said(&self, elements: &[Option<&Element>]) -> bool {
+        !self
+            .document
+            .pieces(elements.iter().copied())
+            .pieces
+            .is_empty()
+    }
+
+    /// Takes the source text out: the unit, unless it keeps a translation.
+    fn remove_source(&mut self, unit: &Unit<'_>, alone: bool) {
+        if alone || !self.said(&Self::targets(unit)) {
+            self.take_out(unit.parent, unit.element);
+            return;
+        }
+        for source in unit.segments.iter().filter_map(|segment| segment.source) {
+            if source.end.is_some() && !source.inner().is_empty() {
+                self.edit(source.inner(), "");
+            }
+        }
+    }
+
+    /// Takes the translation out: its targets, and the unit when it has no
+    /// source text either.
+    fn remove_target(&mut self, unit: &Unit<'_>) {
+        if !self.said(&Self::sources(unit)) {
+            self.take_out(unit.parent, unit.element);
+            return;
+        }
+        for segment in &unit.segments {
+            if let Some(target) = segment.target {
+                self.take_out(segment.element, target);
+            }
+        }
+    }
+
+    fn put_source(&mut self, unit: &Unit<'_>, entry: &Entry) -> Result<(), String> {
+        let text = Self::single(&entry.message)?;
+        self.fill(&Self::sources(unit), text)?;
+        self.describe(unit, entry.description.as_deref());
+        Ok(())
+    }
+
+    fn put_target(
+        &mut self,
+        unit: &Unit<'_>,
+        entry: &Entry,
+        states: &StateMap,
+    ) -> Result<(), String> {
+        let text = Self::single(&entry.message)?;
+        let document = self.document;
+        let now = document.state(unit);
+        let state = entry
+            .state
+            .as_ref()
+            .and_then(|state| states.write(state, now, |native| document.knows(native)));
+        let targets = Self::targets(unit);
+        if targets.iter().any(Option::is_some) {
+            self.fill(&targets, text)?;
+            if let Some(state) = state {
+                let first = unit.segments.first();
+                let holder = match document.version {
+                    Version::One => first.and_then(|segment| segment.target),
+                    Version::Two => first.map(|segment| segment.element),
+                };
+                if let Some(holder) = holder {
+                    self.attribute(holder, "state", state);
+                }
+            }
+        } else {
+            let [segment] = unit.segments.as_slice() else {
+                return Err("a unit of several segments has no target to write in".to_owned());
+            };
+            let source = segment
+                .source
+                .ok_or_else(|| "the unit has no source".to_owned())?;
+            let space = self.space(segment.element, source);
+            let mut open = "<target".to_owned();
+            if let Some(state) = state {
+                match document.version {
+                    Version::One => open = format!("{open} state=\"{}\"", xml::attribute(state)),
+                    Version::Two => self.attribute(segment.element, "state", state),
+                }
+            }
+            let escaped = self.escape(text);
+            let end = source.whole().end;
+            self.edit(end..end, format!("{space}{open}>{escaped}</target>"));
+        }
+        self.describe(unit, entry.description.as_deref());
+        Ok(())
+    }
+
+    /// Sets the attribute `name` of `element` to `value`.
+    fn attribute(&mut self, element: &Element, name: &str, value: &str) {
+        let value = xml::attribute(value);
+        if let Some(attribute) = element.attribute(self.text, name) {
+            self.edit(attribute.value.clone(), value);
+            return;
+        }
+        let after = element
+            .attributes
+            .last()
+            .map_or(element.name.end, |last| last.value.end + 1);
+        self.edit(after..after, format!(" {name}=\"{value}\""));
+    }
+
+    /// Makes the notes of `unit` say `description`, one note for it all.
+    fn describe(&mut self, unit: &Unit<'_>, description: Option<&str>) {
+        let document = self.document;
+        if document.description(unit).as_deref() == description {
+            return;
+        }
+        let notes = document.notes(unit);
+        let Some(description) = description else {
+            match (document.version, unit.notes) {
+                (Version::Two, Some(holder)) => self.take_out(unit.element, holder),
+                _ => {
+                    for note in notes {
+                        self.take_out(unit.element, note);
+                    }
+                }
+            }
+            return;
+        };
+        if let (Some(first), Some(holder)) = (notes.first(), unit.notes) {
+            self.content(first, description);
+            for other in notes.iter().skip(1) {
+                self.take_out(holder, other);
+            }
+            return;
+        }
+        let note = format!("<note>{}</note>", self.escape(description));
+        let first = unit.segments.first();
+        match (document.version, unit.notes) {
+            (Version::One, _) => {
+                let Some(source) = first.and_then(|segment| segment.source) else {
+                    return;
+                };
+                let target = first.and_then(|segment| segment.target);
+                let last = target.filter(|target| target.start.start > source.start.start);
+                let space = self.space(unit.element, source);
+                let end = last.unwrap_or(source).whole().end;
+                self.edit(end..end, format!("{space}{note}"));
+            }
+            (Version::Two, Some(holder)) => {
+                let space = self.space(unit.element, holder);
+                let inner = if space.contains('\n') {
+                    space.clone() + &self.step()
+                } else {
+                    String::new()
+                };
+                let close = if space.contains('\n') {
+                    space
+                } else {
+                    String::new()
+                };
+                let open = self
+                    .text
+                    .get(holder.start.start..holder.start.end)
+                    .unwrap_or_default();
+                let open = open.trim_end_matches('>').trim_end_matches('/').trim_end();
+                self.edit(
+                    holder.whole(),
+                    format!("{open}>{inner}{note}{close}</notes>"),
+                );
+            }
+            (Version::Two, None) => {
+                let Some(segment) = first else { return };
+                let space = self.space(unit.element, segment.element);
+                let inner = if space.contains('\n') {
+                    space.clone() + &self.step()
+                } else {
+                    String::new()
+                };
+                let at = segment.element.start.start;
+                self.edit(
+                    at..at,
+                    format!("<notes>{inner}{note}{space}</notes>{space}"),
+                );
+            }
+        }
+    }
+
+    /// Adds a unit for `entry`, after the others, or in the order of their
+    /// keys where they are in that order.
+    fn insert(&mut self, units: &[Unit<'_>], entry: &Entry) -> Result<(), String> {
+        let text = Self::single(&entry.message)?;
+        let sorted = units.len() > 1
+            && units
+                .iter()
+                .zip(units.iter().skip(1))
+                .all(|(first, second)| first.key < second.key);
+        let key = entry.key.as_str();
+        let next = units
+            .iter()
+            .find(|unit| unit.key.as_str() > key)
+            .filter(|_| sorted);
+        if let Some(next) = next {
+            let space = self.space(next.parent, next.element);
+            let unit = self.unit(units, key, text, entry.description.as_deref(), &space);
+            let at = next.element.start.start;
+            self.edit(at..at, format!("{unit}{space}"));
+        } else if let Some(last) = units.last() {
+            let space = self.space(last.parent, last.element);
+            let unit = self.unit(units, key, text, entry.description.as_deref(), &space);
+            let at = last.element.whole().end;
+            self.edit(at..at, format!("{space}{unit}"));
+        } else {
+            let container = self
+                .container()
+                .ok_or_else(|| "the file has nowhere to put a unit".to_owned())?;
+            if container.end.is_none() {
+                return Err("the file has nowhere to put a unit".to_owned());
+            }
+            let inside = self.text.get(container.inner()).unwrap_or_default();
+            let space = if inside.contains('\n') && inside.trim().is_empty() {
+                inside.to_owned() + &self.step()
+            } else {
+                String::new()
+            };
+            let unit = self.unit(units, key, text, entry.description.as_deref(), &space);
+            let at = container.inner().start;
+            self.edit(at..at, format!("{space}{unit}"));
+        }
+        Ok(())
+    }
+
+    /// Where the first unit of a file without units goes.
+    fn container(&self) -> Option<&Element> {
+        let text = self.text;
+        let file = self.document.root.child(text, "file")?;
+        match self.document.version {
+            Version::One => file.child(text, "body"),
+            Version::Two => Some(file),
+        }
+    }
+
+    /// A new unit, indented as one after `space`.
+    fn unit(
+        &self,
+        units: &[Unit<'_>],
+        key: &str,
+        text: &str,
+        description: Option<&str>,
+        space: &str,
+    ) -> String {
+        let step = self.step();
+        let (inner, end) = if space.contains('\n') {
+            (format!("{space}{step}"), space.to_owned())
+        } else {
+            (String::new(), String::new())
+        };
+        let deeper = if inner.is_empty() {
+            String::new()
+        } else {
+            format!("{inner}{step}")
+        };
+        let source = format!("<source>{}</source>", self.escape(text));
+        let note =
+            description.map(|description| format!("<note>{}</note>", self.escape(description)));
+        let attribute = xml::attribute(key);
+        let named = |name: &str| {
+            units
+                .iter()
+                .any(|unit| unit.element.attribute(self.text, name).is_some())
+        };
+        match self.document.version {
+            Version::One => {
+                let resname = if named("resname") {
+                    format!(" resname=\"{attribute}\"")
+                } else {
+                    String::new()
+                };
+                let note = note
+                    .map(|note| format!("{inner}{note}"))
+                    .unwrap_or_default();
+                format!(
+                    "<trans-unit id=\"{attribute}\"{resname}>{inner}{source}{note}{end}</trans-unit>"
+                )
+            }
+            Version::Two => {
+                let token = !key.is_empty()
+                    && key
+                        .chars()
+                        .all(|char| char.is_alphanumeric() || "._-:".contains(char));
+                let id = if token && !named("name") {
+                    format!("id=\"{attribute}\"")
+                } else {
+                    let ids: Vec<&str> = units
+                        .iter()
+                        .filter_map(|unit| unit.element.value(self.text, "id"))
+                        .collect();
+                    // One of as many numbers as there are units, and one more,
+                    // is free.
+                    let fresh = (1..=units.len() + 1)
+                        .map(|number| format!("u{number}"))
+                        .find(|id| !ids.contains(&id.as_str()))
+                        .unwrap_or_default();
+                    format!("id=\"{fresh}\" name=\"{attribute}\"")
+                };
+                let notes = note
+                    .map(|note| format!("{inner}<notes>{deeper}{note}{inner}</notes>"))
+                    .unwrap_or_default();
+                format!(
+                    "<unit {id}>{notes}{inner}<segment>{deeper}{source}{inner}</segment>{end}</unit>"
+                )
+            }
+        }
+    }
+}

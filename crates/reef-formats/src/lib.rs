@@ -21,6 +21,7 @@ pub mod json;
 mod pieces;
 mod places;
 mod po;
+mod xliff;
 mod xml;
 
 pub use edits::Edits;
@@ -36,6 +37,7 @@ pub const FORMATS: &[(FormatId, &dyn Format)] = &[
     (FormatId::IcuJson, &icu_json::IcuJson),
     // gettext and XLIFF.
     (FormatId::Po, &po::Po),
+    (FormatId::Xliff, &xliff::Xliff),
     // Mobile.
     // Content and store listings.
 ];

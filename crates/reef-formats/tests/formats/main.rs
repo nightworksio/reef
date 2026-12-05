@@ -7,3 +7,4 @@ mod icu_json;
 mod json;
 mod places;
 mod po;
+mod xliff;

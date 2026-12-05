@@ -74,7 +74,9 @@ pub const CRATES: &[Crate] = &[
     native("reef-scan", Layer::Work),
     core("reef-checks", Layer::Work),
     native("reef-engines", Layer::Work),
-    native("reef-context", Layer::Work),
+    // The Worker translates on a push, so it assembles context too. Capturing
+    // screenshots (level 3) needs a browser and stays out of this crate.
+    core("reef-context", Layer::Work),
     core("reef-workflow", Layer::Work),
     native("reef-typed", Layer::Work),
     native("reef-store", Layer::Surfaces),
@@ -141,6 +143,7 @@ mod tests {
                 "reef-formats",
                 "reef-memory",
                 "reef-checks",
+                "reef-context",
                 "reef-workflow"
             ]
         );

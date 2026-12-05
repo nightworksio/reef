@@ -16,11 +16,16 @@ publish = false
 # checkout beside this one: `{ path = "../lunarlight/crates/lunarlight-…" }`.
 [workspace.dependencies]
 reef-config = { path = "crates/reef-config" }
+reef-memory = { path = "crates/reef-memory" }
 reef-model = { path = "crates/reef-model" }
 lunarlight-clock = { path = "../lunarlight/crates/lunarlight-clock" }
 lunarlight-doctor = { path = "../lunarlight/crates/lunarlight-doctor" }
 lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
 lunarlight-messageformat = { path = "../lunarlight/crates/lunarlight-messageformat" }
+# What an outside engine is sent passes it first (AGENTS.md, rule 2).
+lunarlight-redact = { path = "../lunarlight/crates/lunarlight-redact" }
+# The known values a redactor removes are handed to it as secrets.
+lunarlight-secret = { path = "../lunarlight/crates/lunarlight-secret" }
 # Reading and writing TMX. It reads XML a stranger wrote: no entity a document
 # type declares is expanded, and the document type of a TMX file is passed over.
 lunarlight-xml = { path = "../lunarlight/crates/lunarlight-xml" }

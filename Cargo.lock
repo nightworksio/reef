@@ -3,6 +3,15 @@
 version = 4
 
 [[package]]
+name = "aho-corasick"
+version = "1.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c982642fa9e8606056828ee9a8505737230110bb1099153c79efe865c59d12ba"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -344,6 +353,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-redact"
+version = "0.0.0"
+dependencies = [
+ "aho-corasick",
+ "lunarlight-secret",
+ "regex",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lunarlight-secret"
 version = "0.0.0"
 dependencies = [
@@ -516,6 +536,17 @@ dependencies = [
 [[package]]
 name = "reef-context"
 version = "0.0.0"
+dependencies = [
+ "lunarlight-messageformat",
+ "lunarlight-redact",
+ "lunarlight-secret",
+ "reef-config",
+ "reef-memory",
+ "reef-model",
+ "serde",
+ "serde_json",
+ "sha2",
+]
 
 [[package]]
 name = "reef-editor"
@@ -577,6 +608,29 @@ version = "0.0.0"
 [[package]]
 name = "reef-workflow"
 version = "0.0.0"
+
+[[package]]
+name = "regex"
+version = "1.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9807af0e638c12e753aa1b4e601791bf2a8f71274023c8bbeec12fc149950857"
+dependencies = [
+ "aho-corasick",
+ "memchr",
+ "regex-automata",
+ "regex-syntax",
+]
+
+[[package]]
+name = "regex-automata"
+version = "0.4.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "41d60ef07df457506a0a1a2073112eb4aae5733dbd2813c3da77d1b0fd441158"
+dependencies = [
+ "aho-corasick",
+ "memchr",
+ "regex-syntax",
+]
 
 [[package]]
 name = "regex-syntax"

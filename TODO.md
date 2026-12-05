@@ -56,7 +56,7 @@ landed, take another package; don't write a private copy.
 
 ## R3 — Memory, context, engines (agent: `reef-engines`)
 
-- [ ] **R3.1** `reef-memory`: TM jsonl, glossary, style guides, fuzzy match
+- [x] **R3.1** `reef-memory`: TM jsonl, glossary, style guides, fuzzy match
       with placeholder abstraction, TMX import/export.
 - [ ] **R3.2** Context levels 0–2, assembled per engine, with budgets and
       redaction.

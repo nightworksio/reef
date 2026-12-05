@@ -159,8 +159,8 @@ this list as code:
 | files | `config`, `formats`, `memory` |
 | model | `model` |
 
-`model`, `formats`, `checks` and `workflow` are **core** crates: they reach no
-async runtime and build for wasm32, because the Worker runs them. What two
+`model`, `formats`, `memory`, `checks` and `workflow` are **core** crates: they
+reach no async runtime and build for wasm32, because the Worker runs them. What two
 crates of a layer share, such as a port and its types, moves into a lower one,
 and `cli` and the Worker put the pieces together.
 
@@ -323,11 +323,42 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
   `.reef/memory/<src>-<tgt>.jsonl` (append-only, deduplicated on write),
   `.reef/glossary.toml`, `.reef/style/<locale>.md`. In the store-backed
   layers the same data lives in the store and is exported to these files on
-  sync.
+  sync. `reef-memory` reads and writes no file itself: it is handed the text
+  and a clock, and answers the lines to add, so the Worker runs it too.
+- A memory line is one unit, with its fields always in this order:
+  `source`, `target`, `syntax` (unless plain), `key`, `note`, `origin`
+  (`human`, `human:<id>`, `engine:<id>`, `import:<tool>`), `state` and `at`
+  (RFC 3339, to the second). A message with variants is an object of its texts
+  by their conditions (`one`, `ordinal:few`, `=0`, `2..*`, `is:device=mac`,
+  joined by `&`), in the catalog's order. A later line replaces an earlier one
+  for the same source and key, or the same source and translation where there
+  is no key; of two, the later `at` wins. So two branches that each added lines
+  merge line by line (`merge=union`), and `compacted` writes one line per unit
+  in the order of their sources.
 - Fuzzy matching on normalised text (n-gram index plus Levenshtein ratio),
-  with placeholders abstracted so `Hello :name` matches `Hello :user`.
-- TMX import/export; XLIFF/PO round-trips for human translators who work in
-  their own tools.
+  with placeholders abstracted so `Hello :name` matches `Hello :user`. A text
+  is read as text and slots: the placeholders of every catalog format (`:name`,
+  `{name}`, `{{name}}`, printf, `@:key`), tags and numbers in a plain text, and
+  the variable names, markup, tags and numbers of an ICU or MF2 text, read by
+  `lunarlight-messageformat`. The score is the Levenshtein ratio of the
+  skeletons, less a point for each kind of slot written otherwise and for case
+  or spacing, so only the same text scores 100 and its `Display` says why. A
+  suggestion is the remembered translation with the query's slots put back,
+  and notes a placeholder it lacks or kept, and plural categories the target
+  language needs and it has not. Variants are compared by their conditions.
+  The preset: the three best of 70% or more.
+- Glossary: `case` (the preset, `insensitive`) and `[[term]]` with `source`,
+  `case`, `keep` (do not translate), `note` and `locale.<tag>`, either the
+  translation to use or `{ use, forbid, note }`.
+- Style guide: free text after optional TOML between lines of `+++`:
+  `formality` (`any`, the preset, `formal` or `informal`), `tone`,
+  `max_ratio`, `[markers]` (the words of each formality, preset for cs, de,
+  es, fr, it, nl, pl, pt, ro, ru and uk) and `[[rule]]` with `avoid`, `prefer`
+  and `note`.
+- TMX 1.4b import/export, lossless for a memory through Reef's own `x-reef-*`
+  properties (a message with variants is a `<tu>` per variant), and read from
+  OmegaT, memoQ, Okapi and Trados (UTF-16) files with what they carry;
+  XLIFF/PO round-trips for human translators who work in their own tools.
 
 ### 4.7 Context levels
 

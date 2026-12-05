@@ -34,7 +34,7 @@ landed, take another package; don't write a private copy.
 - [ ] **R1.3** `laravel-php` (Mago via `lunarlight-facts`) + `laravel-json`.
       Golden corpus: every lang file in `beatrax-app/beatrax` (`lang/` and
       `Modules/*/Resources/lang/`).
-- [ ] **R1.4** `i18next`, `vue-i18n`, `icu-json`.
+- [x] **R1.4** `i18next`, `vue-i18n`, `icu-json`.
 - [ ] **R1.5** `po` + `xliff` (1.2, 2.x), with state mapping.
 - [ ] **R1.6** `android`, `xcstrings` (+ read-only `.strings`/`.stringsdict`), `arb`.
 - [ ] **R1.7** `markdown`/`mdx`, email templates, `fastlane` metadata.

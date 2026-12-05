@@ -13,5 +13,8 @@ publish.workspace = true
 name = "reef"
 path = "src/main.rs"
 
+[dependencies]
+reef-config.workspace = true
+
 [lints]
 workspace = true

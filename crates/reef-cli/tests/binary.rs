@@ -1,11 +1,85 @@
 //! The binary as it is started.
 
+#![cfg(test)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// An empty directory of one test.
+fn directory(test: &str) -> PathBuf {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(test);
+    let _ = fs::remove_dir_all(&directory);
+    fs::create_dir_all(&directory).unwrap();
+    directory
+}
+
+/// The exit code, and what was written to each stream.
+fn reef(directory: &Path, arguments: &[&str]) -> (Option<i32>, String, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_reef"))
+        .args(arguments)
+        .current_dir(directory)
+        .output()
+        .unwrap();
+    let text = |bytes| String::from_utf8(bytes).unwrap();
+    (
+        output.status.code(),
+        text(output.stdout),
+        text(output.stderr),
+    )
+}
+
 #[test]
-fn it_starts_and_succeeds() {
-    let status = Command::new(env!("CARGO_BIN_EXE_reef"))
-        .status()
-        .expect("the binary starts");
-    assert!(status.success());
+fn without_a_command_it_says_how_it_is_used() {
+    let directory = directory("usage");
+    let usage = (Some(2), String::new(), "usage: reef init\n".to_owned());
+    assert_eq!(reef(&directory, &[]), usage);
+    assert_eq!(reef(&directory, &["init", "now"]), usage);
+}
+
+#[test]
+fn init_writes_what_it_finds_and_never_writes_it_again() {
+    let directory = directory("init");
+    for file in [
+        "lang/en/a.php",
+        "lang/nl/a.php",
+        "vendor/x/lang/de/a.php",
+        ".git/lang/fr/a.php",
+    ] {
+        let file = directory.join(file);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "").unwrap();
+    }
+    fs::write(directory.join("composer.json"), "\"laravel/framework\"").unwrap();
+    let expected = "[project]\nsource = \"en\"\nlocales = [\"nl\"]\n\n\
+                    [[catalog]]\nformat = \"laravel-php\"\npath = \"lang/{locale}/*.php\"\n\n\
+                    [scan]\nframeworks = [\"laravel\", \"blade\"]\n";
+    let said = format!("{expected}\nWritten to reef.toml. Check the source and the locales.\n");
+    assert_eq!(reef(&directory, &["init"]), (Some(0), said, String::new()));
+    let config = directory.join("reef.toml");
+    assert_eq!(fs::read_to_string(&config).unwrap(), expected);
+
+    fs::write(&config, "mine").unwrap();
+    let refusal = "reef init: there is already a reef.toml here, and it is left as it was\n";
+    assert_eq!(
+        reef(&directory, &["init"]),
+        (Some(1), String::new(), refusal.to_owned())
+    );
+    assert_eq!(fs::read_to_string(&config).unwrap(), "mine");
+}
+
+#[cfg(unix)]
+#[test]
+fn init_says_why_it_could_not_write() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let directory = directory("read-only");
+    fs::set_permissions(&directory, fs::Permissions::from_mode(0o555)).unwrap();
+    let (code, _, said) = reef(&directory, &["init"]);
+    fs::set_permissions(&directory, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(code, Some(1));
+    assert!(
+        said.starts_with("reef init: reef.toml cannot be written: "),
+        "{said}"
+    );
 }

@@ -2,6 +2,7 @@
 
 #![cfg(test)]
 
+mod fuzz;
 mod golden;
 mod icu_json;
 mod json;

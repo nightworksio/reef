@@ -2,10 +2,11 @@
 
 use std::ops::Range;
 
-use lunarlight_xml::{Element, LineEnd, Quote};
+use lunarlight_xml::{Element, LineEnd, Node, Quote};
 use reef_model::{Entry, Message, StateMap};
 
-use super::{Document, Unit, Version};
+use super::{Document, Part, Unit, Version, Walk};
+use crate::pieces::{Pieces, Replace};
 use crate::{Change, Edits, Error, File};
 
 /// The text of `document` with `change` made, or none when it changes nothing.
@@ -144,13 +145,12 @@ impl Write<'_> {
             self.edit(element.outer(), format!("{open}>{escaped}</{name}>"));
             return;
         }
-        let pieces = crate::pieces::Pieces {
+        let pieces = Pieces {
             pieces: self.document.within(element, 0),
             empty: element.inner().start,
         };
         if let Ok(Some(replace)) = pieces.replace(text) {
-            let escaped = self.escape(&replace.text);
-            self.edit(replace.at, escaped);
+            self.put(&sections([element]), replace);
         }
     }
 
@@ -168,10 +168,76 @@ impl Write<'_> {
             .replace(text)
             .map_err(|()| "the change is in more than one segment".to_owned())?;
         if let Some(replace) = replace {
-            let escaped = self.escape(&replace.text);
-            self.edit(replace.at, escaped);
+            self.put(&sections(elements.iter().flatten().copied()), replace);
         }
         Ok(())
+    }
+
+    /// Writes `replace` as what it is written in holds text.
+    ///
+    /// Within one CDATA section it is written as it is, where the section can
+    /// hold it. Anywhere else, and where the section cannot, it is escaped as
+    /// text, and a section it starts or ends in is closed before it and opened
+    /// again after it. That one way also takes a `]]>`, which would end the
+    /// section, and a `\r`, which a section reads as a line's end, and every
+    /// character goes through the same escape as text outside a section.
+    fn put(&mut self, sections: &[Section], replace: Replace) {
+        let Replace { mut at, text } = replace;
+        let within = |byte: usize| {
+            sections
+                .iter()
+                .find(|section| section.inner.start <= byte && byte <= section.inner.end)
+        };
+        let (first, last) = (within(at.start), within(at.end));
+        if let (Some(first), Some(last)) = (first, last)
+            && first == last
+            && let Some(raw) = escape::cdata(&text, self.line)
+        {
+            let before = self.text.get(first.inner.start..at.start);
+            let after = self.text.get(at.end..first.inner.end);
+            let held = [before.unwrap_or_default(), &raw, after.unwrap_or_default()].concat();
+            if !held.contains("]]>") {
+                self.edit(at, raw);
+                return;
+            }
+        }
+        // Where the change reaches the edge of its section, the section's own
+        // `<![CDATA[` or `]]>` goes, and no empty section is left.
+        let (mut close, mut open) = ("", "");
+        match first {
+            Some(section) if at.start == section.inner.start => at.start = section.outer.start,
+            Some(_) => close = "]]>",
+            None => {}
+        }
+        match last {
+            Some(section) if at.end == section.inner.end => at.end = section.outer.end,
+            Some(_) => open = "<![CDATA[",
+            None => {}
+        }
+        // Text it is written beside could make `]]>` with it, which text may
+        // not hold. The `]` before it and the `>` after it are then written
+        // again with it, so that the `>` is escaped. A side where a section is
+        // closed or opened is markup, and makes nothing with it.
+        let before = self.text.get(..at.start).unwrap_or_default();
+        let brackets = if close.is_empty() {
+            (before.len() - before.trim_end_matches(']').len()).min(2)
+        } else {
+            0
+        };
+        let after = self.text.get(at.end..).unwrap_or_default();
+        let greater = ["]>", ">"]
+            .into_iter()
+            .find(|start| open.is_empty() && after.starts_with(start))
+            .unwrap_or_default();
+        let joined = ["]]".get(..brackets).unwrap_or_default(), &text, greater].concat();
+        let text = if joined.contains("]]>") {
+            at = at.start - brackets..at.end + greater.len();
+            joined
+        } else {
+            text
+        };
+        let escaped = self.escape(&text);
+        self.edit(at, format!("{close}{escaped}{open}"));
     }
 
     fn sources<'u>(unit: &Unit<'u>) -> Vec<Option<&'u Element<'u>>> {
@@ -495,6 +561,28 @@ impl Write<'_> {
     }
 }
 
+/// A CDATA section: where it is, and where what it holds is.
+#[derive(Debug, PartialEq, Eq)]
+struct Section {
+    inner: Range<usize>,
+    outer: Range<usize>,
+}
+
+/// The CDATA sections within `elements`, the ones in their elements included.
+fn sections<'e>(elements: impl IntoIterator<Item = &'e Element<'e>>) -> Vec<Section> {
+    elements
+        .into_iter()
+        .flat_map(Walk::new)
+        .filter_map(|part| match part {
+            Part::Node(Node::CData(text)) => Some(Section {
+                inner: text.inner(),
+                outer: text.outer(),
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
 /// How the writer escapes what it writes. Every escape goes through here.
 mod escape {
     use lunarlight_xml::{Escape, LineEnd, Quote};
@@ -507,6 +595,20 @@ mod escape {
             .line(line)
             .greater(greater)
             .text_keeping(text, super::super::inline)
+    }
+
+    /// `text` as it is written inside a CDATA section, with `line` for a
+    /// line's end, or none where a section cannot hold it: a `]]>` would end
+    /// the section, and a `\r` is read as a line's end. A character XML
+    /// cannot hold is written as it is, as [`text`] writes it.
+    pub(super) fn cdata(text: &str, line: LineEnd) -> Option<String> {
+        if text.contains("]]>") || text.contains('\r') {
+            return None;
+        }
+        Some(match line {
+            LineEnd::Lf => text.to_owned(),
+            LineEnd::CrLf => text.replace('\n', "\r\n"),
+        })
     }
 
     /// `value` as an attribute's value between `quote`s.

@@ -326,10 +326,7 @@ impl<'t> Document<'t> {
                 place,
             });
         };
-        // What is still to be read, the next last. The walk keeps its own
-        // list, so a deep element takes no more stack than a shallow one.
-        let mut next: Vec<Part<'_, '_>> = element.content().iter().rev().map(Part::Node).collect();
-        while let Some(part) = next.pop() {
+        for part in Walk::new(element) {
             let at = match part {
                 Part::Node(Node::Text(text) | Node::CData(text)) => {
                     for (at, char) in text.chars() {
@@ -337,11 +334,7 @@ impl<'t> Document<'t> {
                     }
                     continue;
                 }
-                Part::Node(Node::Element(inner)) => {
-                    next.extend(inner.end_tag().map(Part::End));
-                    next.extend(inner.content().iter().rev().map(Part::Node));
-                    inner.start_tag()
-                }
+                Part::Node(Node::Element(inner)) => inner.start_tag(),
                 Part::Node(node) => node.outer(),
                 Part::End(end) => end,
             };
@@ -387,10 +380,39 @@ impl<'t> Document<'t> {
 
 /// A part of an element's content, as its pieces are read.
 enum Part<'n, 't> {
-    /// A node, read whole.
+    /// A node. The parts of an element follow it.
     Node(&'n Node<'t>),
-    /// The end tag of an element whose content is read.
+    /// The end tag of an element whose parts went before it.
     End(Range<usize>),
+}
+
+/// The parts within an element, in the order they are written. It keeps its
+/// own list, so a deep element takes no more stack than a shallow one.
+struct Walk<'n, 't> {
+    /// What is still to come, the next last.
+    next: Vec<Part<'n, 't>>,
+}
+
+impl<'n, 't> Walk<'n, 't> {
+    fn new(element: &'n Element<'t>) -> Self {
+        Self {
+            next: element.content().iter().rev().map(Part::Node).collect(),
+        }
+    }
+}
+
+impl<'n, 't> Iterator for Walk<'n, 't> {
+    type Item = Part<'n, 't>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let part = self.next.pop()?;
+        if let Part::Node(Node::Element(inner)) = part {
+            self.next.extend(inner.end_tag().map(Part::End));
+            self.next
+                .extend(inner.content().iter().rev().map(Part::Node));
+        }
+        Some(part)
+    }
 }
 
 /// Whether `tag` is inline markup, and not text.

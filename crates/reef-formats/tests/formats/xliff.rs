@@ -317,6 +317,140 @@ fn a_text_is_read_as_xml_reads_it() {
     );
 }
 
+/// `ONE` with the source of `new` written as `source`.
+fn new_written(source: &str) -> String {
+    ONE.replace(
+        "<source>New</source>",
+        &format!("<source>{source}</source>"),
+    )
+}
+
+/// What the source of `new` says in `text`.
+fn new_said(text: &str) -> String {
+    let (english, _) = read(text);
+    let new = english.iter().find(|entry| entry.key.as_str() == "new");
+    new.map(|entry| entry.message.variants[0].text.clone())
+        .unwrap_or_default()
+}
+
+#[test]
+fn a_change_within_cdata_is_written_as_cdata_holds_it() {
+    let cdata = new_written("<![CDATA[a<b]]>");
+    let written = write(&cdata, &[put("en", &entry("new", "a<<b"))]);
+    assert_eq!(written, new_written("<![CDATA[a<<b]]>"));
+    // A line's end is the file's.
+    let crlf = cdata.replace('\n', "\r\n");
+    let written = write(&crlf, &[put("en", &entry("new", "a\n<b"))]);
+    assert_eq!(written, crlf.replace("[a<b]", "[a\r\n<b]"));
+}
+
+#[test]
+fn what_cdata_cannot_hold_is_written_as_text() {
+    let cdata = new_written("<![CDATA[a<b]]>");
+    // `]]>` would end the section, and `\r` is read as a line's end.
+    for (said, written) in [
+        ("a]]>b", "<![CDATA[a]]>]]&gt;<![CDATA[b]]>"),
+        ("a\rb", "<![CDATA[a]]>&#13;<![CDATA[b]]>"),
+        ("]]><b", "]]&gt;<![CDATA[<b]]>"),
+        ("a<]]>", "<![CDATA[a<]]>]]&gt;"),
+    ] {
+        let changed = write(&cdata, &[put("en", &entry("new", said))]);
+        assert_eq!(changed, new_written(written), "{said:?}");
+        assert_eq!(new_said(&changed), said);
+    }
+    // Nor can a section hold `]]>` made with what is beside the change.
+    let greater = new_written("<![CDATA[a>]]>");
+    let changed = write(&greater, &[put("en", &entry("new", "a]]>"))]);
+    assert_eq!(changed, new_written("<![CDATA[a]]>]]<![CDATA[>]]>"));
+    assert_eq!(new_said(&changed), "a]]>");
+}
+
+#[test]
+fn a_change_across_text_and_cdata_keeps_each_as_it_is() {
+    let mixed = new_written("x<![CDATA[a<b]]>y");
+    assert_eq!(new_said(&mixed), "xa<by");
+    for (said, written) in [
+        // From the text into the section, which is opened again.
+        ("Q<by", "Q<![CDATA[<b]]>y"),
+        // From the section into the text, which it is closed before.
+        ("xa&", "x<![CDATA[a]]>&amp;"),
+        // All the section holds, which it goes on holding.
+        ("x&y", "x<![CDATA[&]]>y"),
+        // The section and the text around it, which it goes with.
+        ("Q", "Q"),
+    ] {
+        let changed = write(&mixed, &[put("en", &entry("new", said))]);
+        assert_eq!(changed, new_written(written), "{said:?}");
+        assert_eq!(new_said(&changed), said);
+    }
+    // Text beside a change makes no `]]>` with it.
+    let brackets = new_written("]]a>");
+    let changed = write(&brackets, &[put("en", &entry("new", "]]>"))]);
+    assert_eq!(changed, new_written("]]&gt;"));
+    assert_eq!(new_said(&changed), "]]>");
+}
+
+#[test]
+fn whatever_is_written_is_read_back() {
+    // A small, fixed source of numbers, so that a failure is found again.
+    let mut state: u64 = 0x5eed_cdab_5eed_cdab;
+    let mut below = |bound: usize| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        usize::try_from(state % bound as u64).expect("it fits")
+    };
+    let raw = [
+        "a",
+        "]",
+        ">",
+        "&amp;",
+        "&lt;",
+        "\n",
+        "\r\n",
+        "<![CDATA[a]]>",
+    ];
+    let held = ["a", "]", ">", "<", "&", "\n", "]]"];
+    let said = ["a", "]", ">", "<", "&", "\n", "\r", "]]>", "<b>", "é"];
+    let mut read = 0;
+    for _ in 0..2000 {
+        let mut source = String::new();
+        for _ in 0..below(6) {
+            if below(3) == 0 {
+                let inside: String = (0..below(4)).map(|_| held[below(held.len())]).collect();
+                source = source + "<![CDATA[" + &inside + "]]>";
+            } else {
+                source += raw[below(raw.len())];
+            }
+        }
+        let text = new_written(&source);
+        if read_as("nl", &text).is_err() {
+            continue;
+        }
+        read += 1;
+        let mut new = new_said(&text);
+        for _ in 0..=below(3) {
+            let at = new
+                .char_indices()
+                .map(|(at, _)| at)
+                .nth(below(new.chars().count() + 1));
+            let at = at.unwrap_or(new.len());
+            if below(2) == 0 {
+                new.insert_str(at, said[below(said.len())]);
+            } else if let Some(char) = new.get(at..).and_then(|rest| rest.chars().next()) {
+                new.replace_range(at..at + char.len_utf8(), "");
+            }
+        }
+        if new.is_empty() {
+            continue;
+        }
+        let changed = write_as("nl", &text, &[put("en", &entry("new", &new))])
+            .unwrap_or_else(|error| panic!("{text:?} to {new:?}: {error}"));
+        assert_eq!(new_said(&changed), new, "{text:?}");
+    }
+    assert!(read > 1000, "only {read} files were XML");
+}
+
 #[test]
 fn elements_are_nested_no_deeper_than_the_stack_allows() {
     let nested = |depth: usize| {

@@ -8,4 +8,5 @@ mod golden;
 mod icu_json;
 mod json;
 mod places;
+mod scramble;
 mod xcstrings;

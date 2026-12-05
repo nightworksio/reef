@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 mod content;
+mod content_fuzz;
 mod email;
 mod fastlane;
 mod golden;

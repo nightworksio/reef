@@ -191,7 +191,83 @@ fn catalogs_by_their_extension() {
             "Fastlane fastlane/metadata/{locale}/*.txt",
         ]
     );
-    assert_eq!(locales, "en-US > de fr it nl pt-BR");
+    assert_eq!(locales, "en > de fr it nl pt-BR");
+}
+
+#[test]
+fn a_store_listing_is_in_the_languages_of_the_project() {
+    let (catalogs, locales) = found(&[
+        ("fastlane/metadata/en-US/name.txt", ""),
+        ("fastlane/metadata/nl-NL/name.txt", ""),
+        ("fastlane/metadata/zh-Hans/name.txt", ""),
+        ("fastlane/metadata/review_information/notes.txt", ""),
+        ("fastlane/metadata/default/name.txt", ""),
+        ("fastlane/metadata/android/iw-IL/title.txt", ""),
+        ("fastlane/metadata/android/fil/title.txt", ""),
+    ]);
+    assert_eq!(
+        catalogs,
+        [
+            "Fastlane fastlane/metadata/android/{locale}/*.txt",
+            "Fastlane fastlane/metadata/{locale}/*.txt",
+        ]
+    );
+    assert_eq!(locales, "en > fil he nl zh-Hans");
+}
+
+#[test]
+fn documents_in_a_directory_for_each_language() {
+    let (catalogs, locales) = found(&[
+        ("docs/en/index.md", ""),
+        ("docs/nl/guide/start.md", ""),
+        ("site/content/de/blog/a.mdx", ""),
+        ("site/content/de/blog/b.mdx", ""),
+        ("README.md", ""),
+        ("mail/nl/welcome.mjml", ""),
+    ]);
+    assert_eq!(
+        catalogs,
+        [
+            "Markdown docs/{locale}/**/*.md",
+            "Markdown site/content/{locale}/**/*.mdx",
+            "Email mail/{locale}/**/*.mjml",
+        ]
+    );
+    assert_eq!(locales, "en > de nl");
+}
+
+#[test]
+fn documents_beside_their_sources() {
+    let (catalogs, locales) = found(&[
+        ("docs/guide/start.md", ""),
+        ("docs/nl/guide/start.md", ""),
+        ("docs/zh/guide/start.md", ""),
+        ("content/post.md", ""),
+        ("content/post.de.md", ""),
+        ("website/docs/intro.mdx", ""),
+        (
+            "website/i18n/fr/docusaurus-plugin-content-docs/current/intro.mdx",
+            "",
+        ),
+        (
+            "website/i18n/fr/docusaurus-plugin-content-blog/2024/a.md",
+            "",
+        ),
+        ("emails/welcome.nl.mjml", ""),
+        ("other/sub/fr/x.md", ""),
+    ]);
+    assert_eq!(
+        catalogs,
+        [
+            "Markdown content/*.{locale}.md (content/*.md)",
+            "Markdown docs/{locale}/**/*.md (docs/**/*.md)",
+            "Markdown other/sub/{locale}/**/*.md",
+            "Markdown website/i18n/{locale}/docusaurus-plugin-content-blog/**/*.md (website/blog/**/*.md)",
+            "Markdown website/i18n/{locale}/docusaurus-plugin-content-docs/current/**/*.mdx (website/docs/**/*.mdx)",
+            "Email emails/*.{locale}.mjml (emails/*.mjml)",
+        ]
+    );
+    assert_eq!(locales, "en > de fr nl zh");
 }
 
 #[test]

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use reef_model::{CatalogFiles, Locale, Project, spelled};
+use reef_model::{CatalogFiles, FormatId, Listing, Locale, Project, spelled};
 
 /// What stands for something else in a path. `**/` is before `**`, which is
 /// how it starts.
@@ -37,11 +37,24 @@ pub fn places(project: &Project, catalog: &CatalogFiles, files: &[String]) -> Ve
         .chain(&project.locales)
         .map(|locale| (locale.canonical(), locale))
         .collect();
-    let known = |name: &str| locales.get(&spelled(name)?.canonical()).copied();
-    let patterns = || catalog.source.iter().chain([&catalog.path]);
     let place = |path: &String| {
-        let found =
-            patterns().find_map(|pattern| found(pattern, path, &|name| known(name).is_some()))?;
+        // A store names some languages its own way: `nl-NL` is the project's
+        // `nl` where the store has no `nl`.
+        let listing = (catalog.format == FormatId::Fastlane).then(|| Listing::of(path));
+        let known = |name: &str| {
+            let named = spelled(name)
+                .into_iter()
+                .chain(listing.iter().flat_map(|listing| listing.locales(name)));
+            named
+                .map(|locale| locale.canonical())
+                .find_map(|locale| locales.get(&locale).copied())
+        };
+        // The translations first: a source's pattern may lead to them too, as
+        // `docs/**/*.md` does to `docs/a.nl.md`.
+        let patterns = [&catalog.path].into_iter().chain(&catalog.source);
+        let found = patterns
+            .into_iter()
+            .find_map(|pattern| found(pattern, path, &|name| known(name).is_some()))?;
         let wild = found.iter().filter(|(wild, _)| *wild != LOCALE);
         Some(Place {
             path: path.clone(),
@@ -68,7 +81,11 @@ impl Place {
         while let Some((text, wild, after)) = next(pattern) {
             path.push_str(text);
             if wild == LOCALE {
-                path.push_str(&catalog.format.spell(locale));
+                let spelled = match catalog.format {
+                    FormatId::Fastlane => Listing::of(&self.path).spell(locale),
+                    format => format.spell(locale),
+                };
+                path.push_str(&spelled);
             } else {
                 path.extend(parts.next().map(String::as_str));
             }

@@ -31,6 +31,9 @@ pub struct CatalogFiles {
     pub source: Option<String>,
     /// How their messages are written.
     pub syntax: Syntax,
+    /// The fields of a document's front matter that are translated, by name,
+    /// in the order they are asked for. Only a document has front matter.
+    pub front_matter: Vec<String>,
 }
 
 /// The formats Reef reads and writes, by the name `reef.toml` gives them.
@@ -59,6 +62,8 @@ pub enum FormatId {
     Arb,
     /// Markdown and MDX.
     Markdown,
+    /// Email templates: MJML and plain text.
+    Email,
     /// fastlane's store listings.
     Fastlane,
 }

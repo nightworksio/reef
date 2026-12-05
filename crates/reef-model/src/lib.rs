@@ -6,6 +6,7 @@ mod catalog;
 mod context;
 mod fingerprint;
 mod key;
+mod listing;
 mod message;
 mod project;
 mod spelling;
@@ -14,6 +15,7 @@ pub use catalog::{Catalog, Entry};
 pub use context::{ContextLevel, Usage};
 pub use fingerprint::Fingerprint;
 pub use key::{Key, State};
+pub use listing::Listing;
 /// A language, as a BCP 47 tag.
 pub use lunarlight_locale::Tag as Locale;
 pub use message::{Message, Syntax, Variant, When};

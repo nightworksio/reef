@@ -435,10 +435,10 @@ fn notes_are_the_description() {
     let empty = put("en", &with(entry("empty", "Empty"), Some("<b>"), None));
     assert!(write(ONE, &[empty]).contains("<target/>\n                <note>&lt;b></note>"));
     let alone = ONE.replace("<source>Empty</source>\n                ", "");
-    let empty = put("nl", &with(entry("empty", "Leeg"), Some("Alone."), None));
+    let empty = put("nl", &with(entry("empty", "Niets"), Some("Alone."), None));
     assert!(
         write(&alone, &[empty])
-            .contains("<target>Leeg</target>\n                <note>Alone.</note>")
+            .contains("<target>Niets</target>\n                <note>Alone.</note>")
     );
     let note = ONE.replace("<note>On the first page.</note>", "<note/>");
     assert_eq!(

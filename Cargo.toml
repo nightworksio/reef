@@ -21,6 +21,9 @@ lunarlight-clock = { path = "../lunarlight/crates/lunarlight-clock" }
 lunarlight-doctor = { path = "../lunarlight/crates/lunarlight-doctor" }
 lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
 lunarlight-messageformat = { path = "../lunarlight/crates/lunarlight-messageformat" }
+# Reading and writing TMX. It reads XML a stranger wrote: no entity a document
+# type declares is expanded, and the document type of a TMX file is passed over.
+lunarlight-xml = { path = "../lunarlight/crates/lunarlight-xml" }
 # The fakes of Lunarlight's ports, for tests. Each crate turns on the fakes it
 # uses.
 lunarlight-testkit = { path = "../lunarlight/crates/lunarlight-testkit", default-features = false }
@@ -33,10 +36,6 @@ serde_json = "1"
 sha2 = { version = "0.11", default-features = false }
 # The instant a translation was remembered, as `lunarlight-clock` hands it over.
 jiff = { version = "0.2", default-features = false, features = ["std"] }
-# Reading and writing TMX. Without default features it has no encoding tables
-# and no serde, as in `lunarlight-statement`, and no entity a document declares
-# is resolved.
-quick-xml = { version = "0.42", default-features = false }
 # Properties that hold for every input, such as an abstracted text that reads
 # back as itself. Without default features it forks nothing and writes no file.
 proptest = { version = "1", default-features = false, features = ["std"] }

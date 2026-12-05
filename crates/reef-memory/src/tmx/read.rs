@@ -1,9 +1,12 @@
 //! A TMX document, read as its translation units.
 //!
-//! A TMX file comes from another tool, so it is read as a stranger's: no
-//! entity a document type declares is resolved, only the five XML defines and
-//! characters by their number, so nothing in it is expanded. A document type
-//! itself is passed over, because most tools write one.
+//! A TMX file comes from another tool, so it is read as a stranger's, by
+//! `lunarlight-xml`: no entity a document type declares is resolved, only the
+//! five XML defines and characters by their number, so nothing in it is
+//! expanded. A document type that only names its definition is passed over,
+//! because most tools write one, and one that declares anything is refused.
+//! The file is read a `<tu>` at a time, so a large memory is never held whole
+//! as a tree.
 //!
 //! A segment is the text inside its `<seg>`, with the inline elements taken
 //! away and what they hold kept: `<ph>`, `<bpt>`, `<ept>`, `<it>` and `<ut>`
@@ -12,8 +15,7 @@
 
 use std::borrow::Cow;
 
-use quick_xml::events::{BytesRef, BytesStart, Event};
-use quick_xml::{Reader, XmlVersion};
+use lunarlight_xml::{Doctype, Element, Error, Event, Kind, Options, Reader};
 
 use crate::error::Mistake;
 
@@ -73,195 +75,120 @@ fn utf16(bytes: &[u8], word: fn([u8; 2]) -> u16) -> Option<Cow<'static, str>> {
     text.ok().map(Cow::Owned)
 }
 
+/// How deep elements nest in a TMX file at most. A segment is five deep, and
+/// its inline elements a few more.
+const DEPTH: usize = 128;
+
 /// The document `text` holds.
 pub(crate) fn read(text: &str) -> Result<Document, Mistake> {
-    let mut reader = Reader::from_str(text);
-    reader.config_mut().expand_empty_elements = true;
-    let mut state = State {
-        text,
-        ..State::default()
-    };
+    let options = Options::new(DEPTH).doctype(Doctype::Named);
+    let mut reader = Reader::new(text, options);
+    let mut document = Document::default();
+    let mut rooted = false;
     loop {
-        let before = offset(reader.buffer_position());
-        let event = reader.read_event().map_err(|error| {
-            let at = offset(reader.error_position());
-            let what = format!("this is no XML: {error}");
-            Mistake::at(text, at, what, "write the file as XML, as TMX is")
-        })?;
-        match event {
-            Event::Start(start) => state.open(&start, before)?,
-            Event::End(end) => state.close(end.local_name().as_ref()),
-            Event::Text(written) => state.push(&written.xml10_content()),
-            Event::CData(written) => state.push(&written.xml10_content()),
-            Event::GeneralRef(reference) => {
-                let character = resolved(&reference).ok_or_else(|| {
-                    let what = format!("`&{};` is no character XML defines", &*reference);
-                    let fix = "write the character itself, or `&#` and its number";
-                    Mistake::at(text, before, what, fix)
-                })?;
-                state.push(character.encode_utf8(&mut [0; 4]));
-            }
+        let element = match reader.read().map_err(|error| refused(text, error))? {
+            Event::Start(element) => element,
             Event::Eof => break,
-            // A declaration, a document type, a comment or a processing
-            // instruction says nothing about the translations.
-            _ => {}
-        }
-    }
-    if state.root {
-        Ok(state.document)
-    } else {
-        let what = "this is no TMX: it has no <tmx>";
-        Err(Mistake::at(
-            text,
-            0,
-            what,
-            "export a TMX file from the tool",
-        ))
-    }
-}
-
-/// Where the reading of a document is.
-#[derive(Default)]
-struct State<'t> {
-    text: &'t str,
-    document: Document,
-    /// Whether a `<tmx>` was seen.
-    root: bool,
-    /// The unit being read.
-    tu: Option<Tu>,
-    /// The language and the date of the `<tuv>` being read.
-    language: Option<String>,
-    date: Option<String>,
-    /// The text of the segment, property or note being read.
-    buffer: Option<String>,
-    /// The type of the property being read.
-    kind: Option<String>,
-}
-
-impl State<'_> {
-    /// An element opens at `before`.
-    fn open(&mut self, start: &BytesStart<'_>, before: usize) -> Result<(), Mistake> {
-        let attribute = |name| attribute(self.text, before, start, name);
-        match start.local_name().as_ref() {
-            "tmx" => self.root = true,
-            "header" => self.document.tool = attribute("creationtool")?,
-            "tu" => {
-                self.tu = Some(Tu {
-                    at: before,
-                    creationdate: attribute("creationdate")?,
-                    changedate: attribute("changedate")?,
-                    ..Tu::default()
-                });
-            }
-            "tuv" => {
-                // TMX 1.1 named it `lang`.
-                self.language = attribute("xml:lang")?.or(attribute("lang")?);
-                self.date = attribute("changedate")?.or(attribute("creationdate")?);
-            }
-            "seg" | "note" => self.buffer = Some(String::new()),
-            "prop" => {
-                self.kind = attribute("type")?;
-                self.buffer = Some(String::new());
-            }
-            _ => {}
-        }
-        Ok(())
-    }
-
-    /// The element `name` closes.
-    fn close(&mut self, name: &str) {
-        let read = match name {
-            "seg" => self
-                .buffer
-                .take()
-                .zip(self.language.clone())
-                .map(|(seg, lang)| {
-                    Read::Seg(Tuv {
-                        lang,
-                        seg,
-                        date: self.date.clone(),
-                    })
-                }),
-            "note" => self.buffer.take().map(Read::Note),
-            "prop" => self
-                .buffer
-                .take()
-                .zip(self.kind.take())
-                .map(|(value, kind)| Read::Prop(kind, value)),
-            "tuv" => {
-                self.language = None;
-                None
-            }
-            "tu" => {
-                self.document.units.extend(self.tu.take());
-                None
-            }
-            _ => None,
+            // A declaration, a document type, a comment, an instruction or
+            // text between the units says nothing about the translations.
+            _ => continue,
         };
-        if let (Some(read), Some(tu)) = (read, self.tu.as_mut()) {
-            match read {
-                Read::Seg(tuv) => tu.tuvs.push(tuv),
-                Read::Note(note) => tu.notes.push(note),
-                Read::Prop(kind, value) => tu.props.push((kind, value)),
+        if !rooted && element.local() != "tmx" {
+            let what = "this is no TMX: it has no <tmx>";
+            return Err(Mistake::at(
+                text,
+                0,
+                what,
+                "export a TMX file from the tool",
+            ));
+        }
+        rooted = true;
+        match element.local() {
+            "header" => document.tool = owned(element.value("creationtool")),
+            "tu" => {
+                let tu = reader
+                    .complete(element)
+                    .map_err(|error| refused(text, error))?;
+                document.units.push(unit(&tu));
             }
+            _ => {}
         }
     }
+    Ok(document)
+}
 
-    /// Adds `text` to the segment, property or note being read, if any.
-    fn push(&mut self, text: &str) {
-        if let Some(buffer) = &mut self.buffer {
-            buffer.push_str(text);
+/// The mistake `error` is in `text`.
+fn refused(text: &str, error: Error) -> Mistake {
+    let at = error.at();
+    match error.kind() {
+        Kind::Entity => {
+            // It is at the `&` of a reference, which ends at its `;`.
+            let rest = text.get(at..).unwrap_or_default();
+            let reference = rest.get(..rest.find(';').map_or(0, |end| end + 1));
+            let what = format!(
+                "`{}` is no character XML defines",
+                reference.unwrap_or_default()
+            );
+            let fix = "write the character itself, or `&#` and its number";
+            Mistake::at(text, at, what, fix)
         }
-    }
-}
-
-/// What an element that ended held.
-enum Read {
-    Seg(Tuv),
-    Note(String),
-    Prop(String, String),
-}
-
-fn offset(position: u64) -> usize {
-    usize::try_from(position).unwrap_or(usize::MAX)
-}
-
-/// The character a reference stands for, when it is one XML defines.
-fn resolved(reference: &BytesRef<'_>) -> Option<char> {
-    match &**reference {
-        "lt" => Some('<'),
-        "gt" => Some('>'),
-        "amp" => Some('&'),
-        "apos" => Some('\''),
-        "quot" => Some('"'),
-        _ => reference.resolve_char_ref().ok().flatten(),
-    }
-}
-
-/// The value of the attribute `name` of the element `start`, at `before`.
-fn attribute(
-    text: &str,
-    before: usize,
-    start: &BytesStart<'_>,
-    name: &str,
-) -> Result<Option<String>, Mistake> {
-    let wrong = |error: &dyn std::fmt::Display| {
-        let what = format!("the attribute `{name}` cannot be read: {error}");
-        Mistake::at(
+        Kind::Doctype => Mistake::at(
             text,
-            before,
-            what,
-            "write it as name=\"value\", with `&amp;` for a `&`",
-        )
+            at,
+            "this TMX declares what its document type holds, which is not read",
+            "remove the declarations between `[` and `]`, or the document type",
+        ),
+        kind => Mistake::at(
+            text,
+            at,
+            format!("this is no XML: {kind}"),
+            "write the file as XML, as TMX is",
+        ),
+    }
+}
+
+/// The unit `tu` is. A property or a note of one of its segments is the
+/// unit's.
+fn unit(tu: &Element<'_>) -> Tu {
+    let mut unit = Tu {
+        at: tu.start_tag().start,
+        creationdate: owned(tu.value("creationdate")),
+        changedate: owned(tu.value("changedate")),
+        ..Tu::default()
     };
-    let Some(found) = start
-        .try_get_attribute(name)
-        .map_err(|error| wrong(&error))?
-    else {
-        return Ok(None);
-    };
-    let value = found
-        .normalized_value(XmlVersion::Implicit1_0)
-        .map_err(|error| wrong(&error))?;
-    Ok(Some(value.into_owned()))
+    for child in tu.children() {
+        if child.local() != "tuv" {
+            remark(&mut unit, child);
+            continue;
+        }
+        child.children().for_each(|inner| remark(&mut unit, inner));
+        // TMX 1.1 named it `lang`.
+        let Some(lang) = child.value("xml:lang").or_else(|| child.value("lang")) else {
+            continue;
+        };
+        let date = child
+            .value("changedate")
+            .or_else(|| child.value("creationdate"));
+        unit.tuvs.extend(child.children_named("seg").map(|seg| Tuv {
+            lang: lang.to_owned(),
+            seg: seg.text(),
+            date: owned(date),
+        }));
+    }
+    unit
+}
+
+/// Adds `element` to `unit` when it is a property with a type, or a note.
+fn remark(unit: &mut Tu, element: &Element<'_>) {
+    match element.local() {
+        "prop" => unit
+            .props
+            .extend(owned(element.value("type")).map(|kind| (kind, element.text()))),
+        "note" => unit.notes.push(element.text()),
+        _ => {}
+    }
+}
+
+fn owned(value: Option<&str>) -> Option<String> {
+    value.map(str::to_owned)
 }

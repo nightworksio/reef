@@ -2,6 +2,7 @@
 
 use std::fmt::Write;
 
+use lunarlight_xml::{Escape, Quote};
 use reef_model::{Message, Syntax, Variant, When};
 
 use crate::memory::Memory;
@@ -65,17 +66,21 @@ fn tu(text: &mut String, memory: &Memory, unit: &Unit, group: Option<(&str, &[Wh
     let date = unit.at.strftime("%Y%m%dT%H%M%SZ");
     let _ = write!(text, "    <tu creationdate=\"{date}\"");
     if let Origin::Human(Some(who)) = &unit.origin {
-        let _ = write!(text, " creationid=\"{}\"", escaped(who, true));
+        let _ = write!(
+            text,
+            " creationid=\"{}\"",
+            ESCAPE.attribute(who, Quote::Double)
+        );
     }
     text.push_str(">\n");
     if let Some(note) = &unit.note {
-        let _ = writeln!(text, "      <note>{}</note>", escaped(note, false));
+        let _ = writeln!(text, "      <note>{}</note>", ESCAPE.text(note));
     }
     let mut prop = |kind: &str, value: &str| {
         let _ = writeln!(
             text,
             "      <prop type=\"x-reef-{kind}\">{}</prop>",
-            escaped(value, false)
+            ESCAPE.text(value)
         );
     };
     prop("origin", &unit.origin.to_string());
@@ -132,22 +137,9 @@ fn fits(character: char) -> bool {
     !matches!(character, '\u{0}'..='\u{8}' | '\u{B}' | '\u{C}' | '\u{E}'..='\u{1F}' | '\u{FFFE}' | '\u{FFFF}')
 }
 
-/// `text` as XML text, or as an attribute's value when `attribute` says. A
-/// carriage return is written as a reference, which XML keeps.
-fn escaped(text: &str, attribute: bool) -> String {
-    let mut escaped = String::with_capacity(text.len());
-    for character in text.chars() {
-        match character {
-            '&' => escaped.push_str("&amp;"),
-            '<' => escaped.push_str("&lt;"),
-            '>' => escaped.push_str("&gt;"),
-            '\r' => escaped.push_str("&#13;"),
-            '"' if attribute => escaped.push_str("&quot;"),
-            other => escaped.push(other),
-        }
-    }
-    escaped
-}
+/// How a text and a value are written: with `>` as `&gt;` throughout, as
+/// TMX tools write it, so that `<b>` in a segment reads `&lt;b&gt;`.
+const ESCAPE: Escape = Escape::new().greater(true);
 
 /// The content of a `<seg>`: the text, with each placeholder of a plain text
 /// as a `<ph>` and each tag as a `<bpt>` and `<ept>`, or a `<ph>` when it does
@@ -159,11 +151,8 @@ fn segment(variant: &Variant, syntax: Syntax) -> String {
     let mut at = 0;
     let mut x = 0;
     for (index, slot) in text.slots().iter().enumerate() {
-        segment.push_str(&escaped(
-            text.text().get(at..slot.range.start).unwrap_or_default(),
-            false,
-        ));
-        let code = escaped(text.written(index), false);
+        segment.push_str(&ESCAPE.text(text.text().get(at..slot.range.start).unwrap_or_default()));
+        let code = ESCAPE.text(text.written(index));
         let pair = pairs
             .iter()
             .position(|(open, close)| *open == index || *close == index);
@@ -184,7 +173,7 @@ fn segment(variant: &Variant, syntax: Syntax) -> String {
         }
         at = slot.range.end;
     }
-    segment.push_str(&escaped(text.text().get(at..).unwrap_or_default(), false));
+    segment.push_str(&ESCAPE.text(text.text().get(at..).unwrap_or_default()));
     segment
 }
 

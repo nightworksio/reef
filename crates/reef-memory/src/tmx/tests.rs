@@ -241,6 +241,7 @@ fn a_memory_exported_and_imported_is_the_same_memory() {
         back.insert(unit);
     }
     assert_eq!(back.compacted(), memory.compacted());
+    assert_eq!(super::export(&back).text, export.text);
 }
 
 #[test]
@@ -328,20 +329,56 @@ fn a_file_that_is_no_tmx_says_why_and_where() {
     assert_eq!(what, "`&bogus;` is no character XML defines");
     assert_eq!(fix, "write the character itself, or `&#` and its number");
     let (_, what, _) = wrong(b"<tmx><body><tu creationdate=\"a&bogus;\"></tu></body></tmx>");
-    assert!(
-        what.starts_with("the attribute `creationdate` cannot be read: "),
-        "{what}"
-    );
+    assert_eq!(what, "`&bogus;` is no character XML defines");
     let (_, what, _) = wrong(b"<tmx><body><tu loose creationdate=\"a\"></tu></body></tmx>");
-    assert!(
-        what.starts_with("the attribute `creationdate` cannot be read: "),
-        "{what}"
+    assert_eq!(
+        what,
+        "this is no XML: the markup is not written as XML writes it"
     );
     let (_, what, _) = wrong(b"<tmx><body><tu creationdate=\"a&#0;\"></tu></body></tmx>");
-    assert!(
-        what.ends_with("0x0 character is not permitted in XML"),
-        "{what}"
+    assert_eq!(
+        what,
+        "this is no XML: a character reference names no character XML allows"
     );
+    let (line, what, _) =
+        wrong(b"<tmx><body>\n<tu><tuv xml:lang=\"en\"><seg>a</b></seg></tuv></tu></body></tmx>");
+    assert_eq!(
+        (line, what.as_str()),
+        (
+            2,
+            "this is no XML: an end tag does not close the element that is open"
+        )
+    );
+    assert_eq!(
+        wrong(b"<!DOCTYPE tmx [<!ENTITY a \"b\">]>\n<tmx/>"),
+        (
+            1,
+            "this TMX declares what its document type holds, which is not read".to_owned(),
+            "remove the declarations between `[` and `]`, or the document type".to_owned()
+        )
+    );
+}
+
+#[test]
+fn what_a_segment_says_of_itself_is_the_units() {
+    let text = concat!(
+        "<!DOCTYPE tmx SYSTEM \"tmx14.dtd\">\n",
+        "<tmx version=\"1.4\"><body><tu>",
+        "<prop>untyped</prop>",
+        "<tuv><seg>no language</seg></tuv>",
+        "<tuv xml:lang=\"en\"><prop type=\"x-reef-key\">files.count</prop><note>Shown once</note><seg>a</seg></tuv>",
+        "<tuv xml:lang=\"nl\"><seg>b</seg></tuv>",
+        "</tu></body></tmx>",
+    );
+    let import = import_from(text.as_bytes(), "en", "nl").unwrap();
+    assert_eq!(pairs(&import), [("a", "b")]);
+    let unit = &import.units[0];
+    assert_eq!(
+        unit.key.as_ref().map(reef_model::Key::as_str),
+        Some("files.count")
+    );
+    assert_eq!(unit.note.as_deref(), Some("Shown once"));
+    assert_eq!(import.ignored.len(), 0);
 }
 
 #[test]

@@ -2,3 +2,6 @@
 
 *.md diff=markdown
 *.rs diff=rust
+
+# Trados writes TMX in UTF-16 with CRLF, and the sample is kept as it wrote it.
+crates/reef-memory/tests/tmx/trados.tmx binary

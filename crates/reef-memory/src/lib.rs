@@ -4,6 +4,7 @@
 //!   kept as an append-only JSONL file, with fuzzy [`lookup`](Memory::lookup)
 //!   that abstracts placeholders, markup and numbers before it compares (see
 //!   [`Abstracted`]) and explains every [`Score`].
+//! - [`tmx`]: the memory in and out of TMX 1.4b, for other tools.
 //! - [`Glossary`]: terms, their required and forbidden translations per
 //!   locale, and the ones that are not translated.
 //! - [`StyleGuide`]: per locale, how to address the reader, the tone, and
@@ -25,6 +26,7 @@ mod memory;
 mod score;
 mod slots;
 mod style;
+pub mod tmx;
 mod unit;
 mod when;
 

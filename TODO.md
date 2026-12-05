@@ -42,7 +42,7 @@ landed, take another package; don't write a private copy.
 
 ## R2 — Scan and checks (agent: `reef-scan`)
 
-- [ ] **R2.1** Key usages via `lunarlight-facts` for Laravel, vue-i18n,
+- [x] **R2.1** Key usages via `lunarlight-facts` for Laravel, vue-i18n,
       i18next and Rust; Blade and Vue SFC template scanning; dynamic keys and
       declared patterns.
 - [ ] **R2.2** Hard-coded string detection with configurable heuristics,

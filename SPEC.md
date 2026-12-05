@@ -197,6 +197,12 @@ syntax = "icu"             # plain | icu | mf2
 roots = ["Modules", "app", "resources"]
 frameworks = ["laravel", "blade", "vue-i18n"]
 hardcoded = { enabled = true, ignore = ["**/DevMode/**"] }
+ignore = ["**/DevMode/**"]  # beside ignore_presets: vendor, node-modules, build, hidden, tests
+dynamic = ["errors.*"]     # keys the code builds, which count as used
+  [[scan.call]]            # what else takes a key, beside each framework's own
+  framework = "laravel"
+  name = "Copy::line"      # `__`, `Lang::get`, `i18n.t`, `t!`, `<Trans i18nKey>`
+  key = 1                  # the argument that is the key
 
 [context]
 level = 2                  # 0 none · 1 glossary+TM · 2 + code usage · 3 + screenshots
@@ -262,6 +268,10 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   property of the provider). It writes a catalog of its own for every module
   whose namespace is not its directory's, or that it had to guess, and names
   the guesses, so that their `namespace` is set by hand.
+- In `[scan]`, `ignore_presets` are on unless the list is written, and so is
+  `dynamic_presets`, the keys a framework looks up itself (Laravel's
+  `validation.*`, `auth.failed`…). `mentions = false` stops a text in code that
+  has the shape of a key from counting as a use of it (§4.4).
 - `secret` is the name of an environment variable, never the key.
 - Without a `[route]`, the first engine translates, or people do when there is
   none.
@@ -322,17 +332,39 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
 
 ### 4.4 Scan
 
-- Source code is parsed in Rust through `lunarlight-facts` (Mago for PHP,
-  oxc for TS/JS/Vue script blocks, syn for Rust). Template parsing for Blade and
-  Vue SFC templates is Reef's own, on top of that.
-- Recognises key usages per framework: Laravel (`__()`, `trans()`,
-  `trans_choice()`, `@lang`, `Lang::get`), vue-i18n (`t()`, `$t`, `tc`,
-  `<i18n-t>`, `v-t`), i18next (`t()`, `<Trans>`), Rust (`t!()` from
-  rust-i18n, Fluent `fl!()`).
-- Each usage records file:line, the enclosing component or function, the
-  variables passed, and whether the key is **dynamic** (built from a
-  variable). Dynamic keys are reported, and patterns can be declared so they
-  count as used.
+- Source code is parsed in Rust through `lunarlight-facts` (php-rs-parser for
+  PHP, oxc for TS/JS and the scripts and template of a Vue component, syn for
+  Rust). A Blade template is Reef's own: it finds where the PHP is (`{{ }}`,
+  `{!! !!}`, `@directive(…)`, `@php`, `<?php`, `:attr` on `<x-…>`) and has
+  `lunarlight-facts` read each place as the PHP Blade compiles it to. So does
+  the `<i18n>` block of a Vue component, whose JSON is read for the keys the
+  component keeps itself.
+- Recognises key usages per framework, each a preset that `[[scan.call]]` adds
+  to: Laravel (`__()`, `trans()`, `trans_choice()`, `Lang::get/choice/has`),
+  Blade (`@lang`, `@choice`, and the PHP in a template), vue-i18n (`$t`, `t`,
+  `tc`, `te`, `tm`, on `this` or `i18n.global` too, `v-t`, `<i18n-t keypath>`,
+  `<i18n path>`), i18next (`t()`, `i18n.t`, `<Trans i18nKey>`, with the
+  namespaces and `keyPrefix` of `useTranslation`, `withTranslation` and
+  `getFixedT`, `ns:key`, `{ ns }` and `{ context }`), Rust (`t!()` and `tr!()`
+  of rust-i18n, Fluent's `fl!()`).
+- Each usage records the file, its bytes, line and column, the call, the
+  enclosing component, function or view, the variables passed, a confidence,
+  and the key: written out, a **pattern** where the code builds it
+  (`'errors.' . $code`, `"errors.{$code}"`, `` `errors.${code}` `` and
+  `sprintf('errors.%s', …)` are `errors.*`), or unknown. Patterns can be
+  declared so that keys count as used, and each framework declares the keys it
+  looks up itself.
+- A text elsewhere in the code that has the shape of a key (`'core::days.'`
+  in a constant, a key handed to a helper) is a **mention**. It counts as a
+  use, and says nothing about a missing key.
+- Usages are matched with the keys of the catalogs, namespaces included: a key
+  is itself and every key under it (`__('auth')`), a pattern every key it
+  matches, a component's `<i18n>` keys its own. What no usage, declaration or
+  mention matches is unused; a key that is written out and matches nothing is
+  missing (Laravel's text keys, `__('Save changes')`, are told apart).
+- Ignore globs, with presets for vendor, node_modules, build output, hidden
+  directories and tests. `just scan <directory>` counts what a project uses,
+  read where it is.
 - **Hard-coded strings**: text nodes in Blade and Vue templates and JSX, and
   string literals passed to known UI sinks (`->label()`, `title=`,
   `Notification::make()`, …). Heuristics are configurable, with ignore globs and

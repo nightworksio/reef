@@ -281,11 +281,18 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   `translatable="false"`, escaping), **xcstrings** (String Catalogs, with
   variations by plural and device; legacy **strings** and **stringsdict**
   read-only) and **arb** (with `@key` metadata as context).
+  - Android: a `<string>` is a message, `<plurals>` one with a variant per
+    category, and a `<string-array>` one with a variant per item, told by
+    `index`. Its text is what aapt makes of it: escapes and quotes read, space
+    run together, markup such as `<b>` and `<xliff:g>` kept as written. What is
+    `translatable="false"`, or stands for another resource (`@string/x`), is
+    no message. A changed text keeps its string's style: quoted, CDATA, or
+    `&lt;` for `Html.fromHtml`.
   - A String Catalog's variants are told by `plural`, `device` and, for a
-    `%#@name@` substitution, `substitution` = `name`. Its states map `new`
-    to `missing` and `stale` to `outdated`, and its `comment` is the
-    description. A key without a text in the source language has no source
-    entry; Xcode shows the key itself.
+    `%#@name@` substitution, `substitution` = `name`; a `.stringsdict` is
+    read the same way. Its states map `new` to `missing` and `stale` to
+    `outdated`, and its `comment` is the description. A key without a text in
+    the source language has no source entry; Xcode shows the key itself.
     `shouldTranslate: false` is no message. A new substitution is refused, as
     Reef does not know its argument's number and format.
 - **Content**: **markdown/mdx** segmented by block, with front-matter fields

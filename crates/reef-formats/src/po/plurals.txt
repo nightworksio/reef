@@ -1,0 +1,30 @@
+# The usual Plural-Forms of each language, and the CLDR plural category of each
+# of its forms, for whole numbers. Each line is the languages, in lower case,
+# then the Plural-Forms as gettext writes it, then the categories in the order
+# of the forms. The categories are CLDR's (Unicode License V3); the forms
+# follow them, so that every category a whole number can be in has a form.
+bo dz id ig ii ja jbo jv kde kea km ko lkt lo ms my nqo osa sah ses sg su th to tpi wo yo yue zh;nplurals=1; plural=0;;other
+af an asa ast az bal bem bez bg brx ce cgg chr ckb da de dv ee el en eo et eu fi fo fur fy gsw ha haw hu ia ie io jgo jmc ka kaj kcg kk kkj kl ks ksb ku ky lb lg lij mas mgo ml mn mr nah nb nd ne nl nn nnh no nr ny nyn om or os pap ps rm rof rwk saq sc sd sdh seh sn so sq ss ssy st sv sw syr ta te teo tig tk tn tr ts ug ur uz ve vo vun wae xh xog yi;nplurals=2; plural=(n != 1);;one other
+ak am as bho bn csw doi fa ff gu guw hi hy kab kn kok ln mg nso pa pcm si tg ti vi wa zu;nplurals=2; plural=(n > 1);;one other
+is mk;nplurals=2; plural=(n%10==1 && n%100!=11 ? 0 : 1);;one other
+ceb fil tl;nplurals=2; plural=(n==1 || n==2 || n==3 || (n%10!=4 && n%10!=6 && n%10!=9) ? 0 : 1);;one other
+tzm;nplurals=2; plural=(n<=1 || (n>=11 && n<=99) ? 0 : 1);;one other
+fr pt;nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;;one many other
+ca es gl it lld pt-ao pt-ch pt-cv pt-fr pt-gq pt-gw pt-lu pt-mo pt-mz pt-pt pt-st pt-tl scn vec;nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;;one many other
+cs sk;nplurals=3; plural=(n==1) ? 0 : (n>=2 && n<=4) ? 1 : 2;;one few other
+pl;nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);;one few many
+be ru uk;nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);;one few many
+bs hr sh sr;nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);;one few other
+lt;nplurals=3; plural=(n%10==1 && (n%100<11 || n%100>19) ? 0 : n%10>=2 && (n%100<11 || n%100>19) ? 1 : 2);;one few other
+lv prg;nplurals=3; plural=(n%10==0 || (n%100>=11 && n%100<=19) ? 0 : n%10==1 && n%100!=11 ? 1 : 2);;zero one other
+mo ro;nplurals=3; plural=(n==1 ? 0 : (n==0 || (n%100>=1 && n%100<=19)) ? 1 : 2);;one few other
+he;nplurals=3; plural=(n==1 ? 0 : n==2 ? 1 : 2);;one two other
+iu naq sat se sma smi smj smn sms;nplurals=3; plural=(n==1 ? 0 : n==2 ? 1 : 2);;one two other
+blo cv ksh lag;nplurals=3; plural=(n==0 ? 0 : n==1 ? 1 : 2);;zero one other
+shi;nplurals=3; plural=(n<=1 ? 0 : n<=10 ? 1 : 2);;one few other
+dsb hsb sl;nplurals=4; plural=(n%100==1 ? 0 : n%100==2 ? 1 : n%100==3 || n%100==4 ? 2 : 3);;one two few other
+gd;nplurals=4; plural=(n==1 || n==11 ? 0 : n==2 || n==12 ? 1 : (n>=3 && n<=10) || (n>=13 && n<=19) ? 2 : 3);;one two few other
+ga;nplurals=5; plural=(n==1 ? 0 : n==2 ? 1 : n>=3 && n<=6 ? 2 : n>=7 && n<=10 ? 3 : 4);;one two few many other
+mt;nplurals=5; plural=(n==1 ? 0 : n==2 ? 1 : n==0 || (n%100>=3 && n%100<=10) ? 2 : n%100>=11 && n%100<=19 ? 3 : 4);;one two few many other
+ar ars;nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);;zero one two few many other
+cy;nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n==3 ? 3 : n==6 ? 4 : 5);;zero one two few many other

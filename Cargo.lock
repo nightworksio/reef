@@ -193,6 +193,7 @@ dependencies = [
  "lunarlight-doctor",
  "reef-model",
  "serde",
+ "serde_json",
  "toml",
 ]
 

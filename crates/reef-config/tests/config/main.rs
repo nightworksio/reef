@@ -4,6 +4,7 @@
 
 mod doctor;
 mod errors;
+mod init;
 mod values;
 
 use reef_config::Config;

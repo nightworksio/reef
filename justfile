@@ -92,6 +92,16 @@ corpus DIRECTORY:
     echo "corpus: ${REEF_CORPUS}"
     cargo nextest run -p reef-formats --release --locked --run-ignored all --no-fail-fast --success-output final
 
+# A scan of the project in DIRECTORY, read where it is: what it uses, what is
+# dynamic, and what its catalogs have that no code uses. `just scan ../app`.
+scan DIRECTORY:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    REEF_SCAN="$(cd "{{DIRECTORY}}" && pwd)"
+    export REEF_SCAN
+    echo "scan: ${REEF_SCAN}"
+    cargo nextest run -p reef-scan --release --locked --run-ignored only --no-fail-fast --success-output final a_whole_project
+
 # Not part of `ci`: it takes longer than everything else together.
 
 # Every mutant of the workspace, or of one crate, noticed by a test.

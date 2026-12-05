@@ -16,6 +16,7 @@ publish = false
 # checkout beside this one: `{ path = "../lunarlight/crates/lunarlight-…" }`.
 [workspace.dependencies]
 reef-config = { path = "crates/reef-config" }
+reef-formats = { path = "crates/reef-formats" }
 reef-model = { path = "crates/reef-model" }
 lunarlight-doctor = { path = "../lunarlight/crates/lunarlight-doctor" }
 # PHP only: a format reads no TypeScript and no Rust.

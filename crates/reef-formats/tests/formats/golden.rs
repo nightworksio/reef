@@ -8,10 +8,13 @@
     reason = "a test reads its own files, and says how many"
 )]
 
+use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::{env, fs};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::{env, fs, thread};
 
-use reef_formats::{Change, Error, File, Format, places};
+use reef_formats::{Change, Error, File, Format, Place, places};
 use reef_model::{Catalog, CatalogFiles, Entry, FormatId, Key, Locale, Project};
 
 /// The languages files are looked for in.
@@ -35,6 +38,9 @@ const MARK: &str = "Zqx";
 ///
 /// With `REEF_CORPUS` set to a directory, the same is asked of the files that
 /// `catalog` leads to there.
+///
+/// The golden files are public. A project's own catalogs are held to the same
+/// promises where they are, by [`elsewhere`], and none of them is copied here.
 pub(crate) fn check(catalog: &CatalogFiles) {
     let files = directory(catalog, &corpus(catalog.format));
     assert!(files > 0, "there is no golden file");
@@ -59,10 +65,62 @@ fn every_format_has_golden_files() {
     }
 }
 
-/// How many files were held to it.
-fn directory(catalog: &CatalogFiles, root: &Path) -> usize {
-    let format = reef_formats::format(catalog.format).expect("the format is in FORMATS");
-    let project = Project {
+/// Holds a format to the promises of [`check`] for the files of each of
+/// `catalogs` in the project that `REEF_CORPUS` names, as its `reef.toml`
+/// would describe them. `just corpus <directory>` runs it.
+///
+/// The files are held to them side by side, and every one that fails is
+/// named, not only the first.
+pub(crate) fn elsewhere(catalogs: &[CatalogFiles]) {
+    let Some(root) = env::var_os("REEF_CORPUS") else {
+        panic!("REEF_CORPUS names no project: run `just corpus <directory>`");
+    };
+    let root = Path::new(&root);
+    let mut files = Vec::new();
+    list(root, &PathBuf::new(), &mut files);
+    let mut failed = Vec::new();
+    for catalog in catalogs {
+        let places = places(&project(), catalog, &files);
+        let next = AtomicUsize::new(0);
+        let failures = Mutex::new(Vec::new());
+        let workers = thread::available_parallelism().map_or(1, usize::from);
+        thread::scope(|scope| {
+            for _ in 0..workers {
+                scope.spawn(|| {
+                    while let Some(place) = places.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        let held =
+                            panic::catch_unwind(AssertUnwindSafe(|| hold(catalog, root, place)));
+                        if held.is_err() {
+                            failures
+                                .lock()
+                                .expect("no worker ends")
+                                .push(place.path.clone());
+                        }
+                    }
+                });
+            }
+        });
+        let mut failures = failures.into_inner().expect("no worker ended");
+        println!(
+            "{}: {} files of REEF_CORPUS, {} failed",
+            catalog.path,
+            places.len(),
+            failures.len()
+        );
+        failed.append(&mut failures);
+    }
+    failed.sort();
+    assert!(
+        failed.is_empty(),
+        "{} files failed:\n{}",
+        failed.len(),
+        failed.join("\n")
+    );
+}
+
+/// The project the golden files are read in.
+fn project() -> Project {
+    Project {
         source: "en".parse().expect("it is a tag"),
         locales: LOCALES
             .split_whitespace()
@@ -70,25 +128,35 @@ fn directory(catalog: &CatalogFiles, root: &Path) -> usize {
             .collect(),
         catalogs: vec![],
         roots: vec![],
-    };
+    }
+}
+
+/// How many files were held to it.
+fn directory(catalog: &CatalogFiles, root: &Path) -> usize {
     let mut files = Vec::new();
     list(root, &PathBuf::new(), &mut files);
-    let places = places(&project, catalog, &files);
+    let places = places(&project(), catalog, &files);
     for place in &places {
-        let text = fs::read_to_string(root.join(&place.path)).expect("it is text");
-        let source = &project.source;
-        let golden = Golden {
-            format,
-            file: File {
-                files: catalog,
-                place,
-                source,
-                text: &text,
-            },
-        };
-        golden.check();
+        hold(catalog, root, place);
     }
     places.len()
+}
+
+/// Holds the format of `catalog` to its promises for one file under `root`.
+fn hold(catalog: &CatalogFiles, root: &Path, place: &Place) {
+    let format = reef_formats::format(catalog.format).expect("the format is in FORMATS");
+    let text = fs::read_to_string(root.join(&place.path)).expect("it is text");
+    let source = "en".parse().expect("it is a tag");
+    let golden = Golden {
+        format,
+        file: File {
+            files: catalog,
+            place,
+            source: &source,
+            text: &text,
+        },
+    };
+    golden.check();
 }
 
 fn list(root: &Path, directory: &Path, files: &mut Vec<String>) {
@@ -99,7 +167,11 @@ fn list(root: &Path, directory: &Path, files: &mut Vec<String>) {
         let kind = entry.file_type().expect("it is something");
         if kind.is_file() {
             files.push(name.to_owned());
-        } else if kind.is_dir() && !name.contains("/.") && !name.ends_with("node_modules") {
+        } else if kind.is_dir()
+            && !name.starts_with('.')
+            && !name.contains("/.")
+            && !name.ends_with("node_modules")
+        {
             list(root, &path, files);
         }
     }

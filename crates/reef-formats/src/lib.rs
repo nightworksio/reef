@@ -9,6 +9,10 @@
 //! 3. Put real files in `tests/corpus/`, under the format's name in
 //!    `reef.toml`, and give `golden::check` the path that leads to them.
 //!
+//! Only public files go in `tests/corpus/`. `just corpus <directory>` holds
+//! every format to the same tests on a project's own files, where they are:
+//! `golden::elsewhere` names the paths a format's files have in a project.
+//!
 //! What formats share is in [`json`], which is JSON that keeps every byte, and
 //! [`Edits`], for a parser that says where in the text things are.
 

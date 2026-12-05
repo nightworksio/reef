@@ -56,8 +56,9 @@ unimplemented = "deny"
 [profile.dev]
 debug = "line-tables-only"
 
-# The golden tests read real PHP files many times over. The parser is optimised
-# in every build, so that they take seconds and not minutes.
+# The golden tests read real PHP files many times over, and `just corpus` reads
+# a whole project's. The parser is optimised in every build, so that they take
+# seconds and not minutes.
 [profile.dev.package.php-rs-parser]
 opt-level = 3
 

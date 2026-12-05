@@ -19,6 +19,16 @@ fn laravels_own_files_are_kept() {
     golden::check(&catalog("laravel/app/lang/{locale}/*.php"));
 }
 
+#[test]
+#[ignore = "it reads a project's own files: `just corpus <directory>`"]
+fn a_projects_own_files_are_kept() {
+    golden::elsewhere(&[
+        catalog("lang/{locale}/*.php"),
+        catalog("lang/vendor/*/{locale}/*.php"),
+        catalog("Modules/*/Resources/lang/{locale}/*.php"),
+    ]);
+}
+
 fn tag(locale: &str) -> Locale {
     locale.parse().expect("it is a tag")
 }

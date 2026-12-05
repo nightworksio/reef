@@ -17,6 +17,15 @@ fn real_files_are_kept() {
     golden::check(&catalog("laravel-lang/locales/{locale}/json.json"));
 }
 
+#[test]
+#[ignore = "it reads a project's own files: `just corpus <directory>`"]
+fn a_projects_own_files_are_kept() {
+    golden::elsewhere(&[
+        catalog("lang/{locale}.json"),
+        catalog("Modules/*/Resources/lang/{locale}.json"),
+    ]);
+}
+
 fn tag(locale: &str) -> reef_model::Locale {
     locale.parse().expect("it is a tag")
 }

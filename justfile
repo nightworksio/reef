@@ -80,6 +80,18 @@ workflows:
     actionlint
     zizmor --offline .
 
+# Not part of `ci`: it reads files outside this repository.
+
+# The golden tests, also on the catalogs of the project in DIRECTORY, read
+# where they are and never copied: `just corpus ../app`.
+corpus DIRECTORY:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    REEF_CORPUS="$(cd "{{DIRECTORY}}" && pwd)"
+    export REEF_CORPUS
+    echo "corpus: ${REEF_CORPUS}"
+    cargo nextest run -p reef-formats --release --locked --run-ignored all --no-fail-fast --success-output final
+
 # Not part of `ci`: it takes longer than everything else together.
 
 # Every mutant of the workspace, or of one crate, noticed by a test.

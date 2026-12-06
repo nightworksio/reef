@@ -21,7 +21,7 @@ pub const STATES: &str = "states";
 pub fn check<T: StateTable>(
     file: &str,
     config: &Config,
-    table: impl Fn(&CatalogFiles) -> Option<T>,
+    table: &dyn Fn(&CatalogFiles) -> Option<T>,
     report: &mut Report,
 ) {
     let title = "What the catalogs can say of where a translation stands";

@@ -13,7 +13,7 @@ const PHP: &str = "[[catalog]]\nformat = \"laravel-php\"\npath = \"lang/{locale}
 
 /// Each finding, as its status and the sentences it has.
 fn found(more: &str) -> Vec<String> {
-    found_with(more, |files| match files.format {
+    found_with(more, &|files| match files.format {
         FormatId::Po => Some(po()),
         FormatId::Xliff => Some(xliff()),
         _ => None,
@@ -21,7 +21,7 @@ fn found(more: &str) -> Vec<String> {
 }
 
 /// Each finding, with the state tables `table` gives.
-fn found_with(more: &str, table: impl Fn(&CatalogFiles) -> Option<Table>) -> Vec<String> {
+fn found_with(more: &str, table: &dyn Fn(&CatalogFiles) -> Option<Table>) -> Vec<String> {
     let config = config(more);
     let mut report = Report::new("reef doctor");
     check("reef.toml", &config, table, &mut report);
@@ -131,7 +131,28 @@ fn a_format_that_says_every_state_loses_nothing() {
     );
     let text = format!("{XLIFF}[state.authority]\nxliff = \"file\"\n");
     assert_eq!(
-        found_with(&text, |_| Some(all.clone())),
+        found_with(&text, &|_| Some(all.clone())),
         Vec::<String>::new()
+    );
+    // One state it cannot say is named alone.
+    let all_but_outdated = Table::of(
+        &[
+            ("machine", "machine"),
+            ("reviewed", "reviewed"),
+            ("approved", "approved"),
+        ],
+        &[
+            ("machine", &["machine"]),
+            ("reviewed", &["reviewed"]),
+            ("approved", &["approved"]),
+        ],
+    );
+    let found = found_with(&text, &|_| Some(all_but_outdated.clone()));
+    assert_eq!(found.len(), 1);
+    assert!(
+        found[0].starts_with(
+            "warn reef.toml the `xliff` catalog `i18n/{locale}.xlf` cannot say `outdated` | "
+        ),
+        "{found:?}"
     );
 }

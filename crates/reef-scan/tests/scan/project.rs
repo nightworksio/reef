@@ -149,8 +149,25 @@ fn matched(index: &Index, keys: &Keys) {
     }
 }
 
-/// Counts what a scan of the project in `REEF_SCAN` finds, as `reef init`
-/// would set it up.
+/// The `reef.toml` of the project in `root`: the one in `REEF_SCAN_CONFIG`,
+/// kept outside the project, or else the one `reef init` would write.
+fn setup(root: &Path, files: &[String]) -> String {
+    if let Ok(path) = env::var("REEF_SCAN_CONFIG") {
+        let text = fs::read_to_string(&path).expect("the reef.toml in REEF_SCAN_CONFIG");
+        println!("reef.toml from {path}:\n{text}");
+        return text;
+    }
+    let read = |file: &str| fs::read_to_string(root.join(file)).ok();
+    let init = reef_config::init(files, &read).expect("a reef.toml");
+    println!("reef init:\n{}", init.toml);
+    for (path, namespace) in &init.guessed {
+        println!("guessed: {path} as {namespace}");
+    }
+    init.toml
+}
+
+/// Counts what a scan of the project in `REEF_SCAN` finds, set up as
+/// [`setup`] says.
 #[test]
 #[ignore = "reads the project in REEF_SCAN"]
 fn a_whole_project() {
@@ -160,9 +177,7 @@ fn a_whole_project() {
     let root = Path::new(&root);
     let mut files = Vec::new();
     list(root, "", &mut files);
-    let read = |file: &str| fs::read_to_string(root.join(file)).ok();
-    let text = reef_config::init(&files, &read).expect("a reef.toml");
-    println!("reef init:\n{text}");
+    let text = setup(root, &files);
     let config = reef_config::read("reef.toml", &text).expect("a config");
     let index = walk(root, &Settings::new(&config));
     usages(&index);

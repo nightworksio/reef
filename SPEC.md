@@ -363,8 +363,9 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   mention matches is unused; a key that is written out and matches nothing is
   missing (Laravel's text keys, `__('Save changes')`, are told apart).
 - Ignore globs, with presets for vendor, node_modules, build output, hidden
-  directories and tests. `just scan <directory>` counts what a project uses,
-  read where it is.
+  directories and tests. `just scan <directory> [reef.toml]` counts what a
+  project uses, read where it is, set up as `reef init` would or by a
+  `reef.toml` kept outside it.
 - **Hard-coded strings**: text nodes in Blade and Vue templates and JSX, and
   string literals passed to known UI sinks (`->label()`, `title=`,
   `Notification::make()`, …). Heuristics are configurable, with ignore globs and

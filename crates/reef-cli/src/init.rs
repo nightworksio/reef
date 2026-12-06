@@ -5,6 +5,8 @@ use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::Path;
 
+use crate::shown;
+
 /// Directories of what a project is built from or into, and not of the project.
 const OTHERS: &[&str] = &["build", "dist", "node_modules", "target", "vendor"];
 
@@ -35,9 +37,9 @@ fn guessed(catalogs: &[(String, String)]) -> String {
     if catalogs.is_empty() {
         return String::new();
     }
-    let each = catalogs
-        .iter()
-        .map(|(path, namespace)| format!("\n  {path}: {namespace}"));
+    let each = catalogs.iter().map(|(path, namespace)| {
+        format!("\n  {}: {}", shown::value(path), shown::value(namespace))
+    });
     let each: String = each.collect();
     format!(
         "\n\nNo service provider was found to say the namespace of these catalogs, so each \

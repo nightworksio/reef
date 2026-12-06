@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 mod init;
+mod shown;
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -16,6 +17,9 @@ fn main() -> ExitCode {
         },
         _ => (2, "usage: reef init".to_owned()),
     };
+    // What is said names what the project holds, which must not drive the
+    // terminal.
+    let said = shown::lines(&said);
     // Nobody is left to tell when this cannot be written.
     let _ = if code == 0 {
         writeln!(std::io::stdout(), "{said}")

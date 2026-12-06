@@ -130,10 +130,10 @@ fn a_container_and_an_included_file_are_kept() {
             ("0.6", "in"),
         ])
     );
-    let written = put(text, &[("0.1", "Titel"), ("0.3", "Haken"), ("0.4", "meer")]);
+    let written = put(text, &[("0.1", "Hoofd"), ("0.3", "Haken"), ("0.4", "meer")]);
     assert_eq!(
         written.expect("it is written"),
-        text.replace("Title here", "Titel")
+        text.replace("Title here", "Hoofd")
             .replace("Bracketed", "Haken")
             .replace("more", "meer")
     );
@@ -232,8 +232,8 @@ fn a_text_is_laid_out_as_the_block_was() {
     let cases = [
         (
             "A line that is wrapped at\nsome width for the text\nto go on.\n",
-            "Een regel die is afgebroken op een bepaalde breedte zodat de tekst doorloopt.",
-            "Een regel die is\nafgebroken op een\nbepaalde breedte zodat de\ntekst doorloopt.\n",
+            "Een regel die is afgebroken op een bepaalde breedte zodat de woord doorloopt.",
+            "Een regel die is\nafgebroken op een\nbepaalde breedte zodat de\nwoord doorloopt.\n",
         ),
         (
             "One sentence.\nTwo sentence.\n",
@@ -242,8 +242,8 @@ fn a_text_is_laid_out_as_the_block_was() {
         ),
         (
             "> Quoted text that\n> wraps here.\n",
-            "Geciteerde tekst die hier ook afbreekt.",
-            "> Geciteerde tekst\n> die hier ook\n> afbreekt.\n",
+            "Geciteerde woord die hier ook afbreekt.",
+            "> Geciteerde woord\n> die hier ook\n> afbreekt.\n",
         ),
         (
             "- item that is\n  wrapped too\n",
@@ -256,11 +256,11 @@ fn a_text_is_laid_out_as_the_block_was() {
             "Harde\nbreuk\nnog",
             "Harde\\\nbreuk\\\nnog\n",
         ),
-        ("Text\n", "Tekst\nnieuw", "Tekst\\\nnieuw\n"),
+        ("Text\n", "Woord\nnieuw", "Woord\\\nnieuw\n"),
         (
             "Link [text](http://a) here and on\nand on\n",
-            "Hier [tekst]({1}) - 1",
-            "Hier [tekst](http://a) - 1\n",
+            "Hier [woord]({1}) - 1",
+            "Hier [woord](http://a) - 1\n",
         ),
         (
             "Word *a\nb* c d e f\ng h\n",
@@ -277,7 +277,7 @@ fn a_text_is_laid_out_as_the_block_was() {
             "Regel een twee",
             "Regel\r\neen twee\r\n",
         ),
-        ("Text\n", "Tekst", "Tekst\n"),
+        ("Text\n", "Woord", "Woord\n"),
     ];
     for (text, message, expected) in cases {
         assert_eq!(
@@ -309,10 +309,10 @@ fn a_text_that_would_change_the_document_is_refused() {
     assert_eq!(
         put(
             "Some text\nthat wraps\n",
-            &[("0.1", "Wat tekst - die - afbreekt")]
+            &[("0.1", "Wat woord - die - afbreekt")]
         )
         .expect("it is written"),
-        "Wat tekst -\ndie -\nafbreekt\n"
+        "Wat woord -\ndie -\nafbreekt\n"
     );
     // Together, two texts that each hold may not.
     let text = "One\n\nTwo\n";
@@ -377,10 +377,10 @@ fn mdx_keeps_its_code() {
         ])
     );
     assert_eq!(
-        put_mdx(text, &[("1.2", "Tekst {1}vet{2} {3} eind.")]).expect("it is written"),
+        put_mdx(text, &[("1.2", "Woord {1}vet{2} {3} eind.")]).expect("it is written"),
         text.replace(
             "Text <B>bold</B> <C></C> end.",
-            "Tekst <B>vet</B> <C></C> eind."
+            "Woord <B>vet</B> <C></C> eind."
         )
     );
     assert_eq!(

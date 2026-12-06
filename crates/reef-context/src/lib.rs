@@ -58,6 +58,7 @@ pub mod render;
 
 pub use assemble::assemble;
 pub use clean::{Clean, Redactions, Rendered};
+pub use fit::tokens;
 pub use input::{Code, Material, Scanned, Screens, Screenshot, Subject};
 pub use payload::{
     Fit, Form, FormKind, Neighbour, Part, Payload, Place, Placeholder, PlaceholderKind, Remembered,

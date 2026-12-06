@@ -52,8 +52,10 @@ pub(crate) fn chars(text: &str) -> u32 {
 
 /// How many tokens `text` is, as an estimate that errs high: a token for each
 /// four bytes of ASCII, and one for each other character. No tokenizer of any
-/// engine is asked, so the estimate is the same everywhere.
-pub(crate) fn tokens(text: &str) -> u32 {
+/// engine is asked, so the estimate is the same everywhere, and a run's
+/// budget is counted the way a request's is.
+#[must_use]
+pub fn tokens(text: &str) -> u32 {
     let ascii = text.bytes().filter(u8::is_ascii).count();
     let other = text
         .chars()

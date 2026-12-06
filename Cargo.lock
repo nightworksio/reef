@@ -18,6 +18,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
+name = "base64"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
+
+[[package]]
 name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -145,6 +151,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "form_urlencoded"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
+dependencies = [
+ "percent-encoding",
+]
+
+[[package]]
 name = "getrandom"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -255,6 +270,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "idna"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3b0875f23caa03898994f6ddc501886a45c7d3d62d04d2d90788d47be1b1e4de"
+dependencies = [
+ "idna_adapter",
+ "smallvec",
+ "utf8_iter",
+]
+
+[[package]]
+name = "idna_adapter"
+version = "1.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cb68373c0d6620ef8105e855e7745e18b0d00d3bdb07fb532e434244cdb9a714"
+dependencies = [
+ "icu_normalizer",
+ "icu_properties",
+]
+
+[[package]]
 name = "indexmap"
 version = "2.14.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -324,6 +360,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "lunarlight-cassette"
+version = "0.0.0"
+dependencies = [
+ "aho-corasick",
+ "base64",
+ "form_urlencoded",
+ "jiff",
+ "lunarlight-clock",
+ "lunarlight-http",
+ "lunarlight-redact",
+ "lunarlight-secret",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lunarlight-clock"
 version = "0.0.0"
 dependencies = [
@@ -337,6 +389,23 @@ dependencies = [
  "lunarlight-secret",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "lunarlight-egress"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-http",
+ "lunarlight-secret",
+ "url",
+]
+
+[[package]]
+name = "lunarlight-http"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "lunarlight-secret",
 ]
 
 [[package]]
@@ -377,6 +446,8 @@ version = "0.0.0"
 dependencies = [
  "jiff",
  "lunarlight-clock",
+ "lunarlight-egress",
+ "lunarlight-secret",
 ]
 
 [[package]]
@@ -400,6 +471,12 @@ checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
 dependencies = [
  "autocfg",
 ]
+
+[[package]]
+name = "percent-encoding"
+version = "2.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "portable-atomic"
@@ -555,6 +632,23 @@ version = "0.0.0"
 [[package]]
 name = "reef-engines"
 version = "0.0.0"
+dependencies = [
+ "lunarlight-cassette",
+ "lunarlight-doctor",
+ "lunarlight-egress",
+ "lunarlight-http",
+ "lunarlight-messageformat",
+ "lunarlight-redact",
+ "lunarlight-secret",
+ "lunarlight-testkit",
+ "reef-config",
+ "reef-context",
+ "reef-memory",
+ "reef-model",
+ "serde",
+ "serde_json",
+ "sha2",
+]
 
 [[package]]
 name = "reef-formats"
@@ -842,6 +936,18 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "url"
+version = "2.5.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a"
+dependencies = [
+ "form_urlencoded",
+ "idna",
+ "percent-encoding",
+ "serde",
+]
 
 [[package]]
 name = "utf8_iter"

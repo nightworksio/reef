@@ -1,0 +1,178 @@
+{
+  "version": 0,
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.deepl.com/v3/glossaries",
+        "headers": [
+          "Authorization: DeepL-Auth-Key [REDACTED:DEEPL_KEY]"
+        ],
+        "body": {
+          "text": []
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"glossaries\": [{\"glossary_id\": \"def3a26b-3e84-45b3-84ae-0c0aaf3525f7\", \"name\": \"made elsewhere\", \"dictionaries\": [{\"source_lang\": \"en\", \"target_lang\": \"de\", \"entry_count\": 3}], \"creation_time\": \"2026-11-02T10:00:00Z\"}]}"
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.deepl.com/v3/glossaries",
+        "headers": [
+          "Authorization: DeepL-Auth-Key [REDACTED:DEEPL_KEY]"
+        ],
+        "body": {
+          "text": [
+            "{\"name\": \"reef-1b93d955b125c112\", \"dictionaries\": [{\"source_lang\": \"en\", \"target_lang\": \"nl\", \"entries\": \"invoice\\tfactuur\", \"entries_format\": \"tsv\"}]}"
+          ]
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"glossary_id\": \"4c81ffb4-2e2a-4b4d-a0a6-1d2f2b2a2f00\", \"name\": \"reef-1b93d955b125c112\", \"dictionaries\": [{\"source_lang\": \"en\", \"target_lang\": \"nl\", \"entry_count\": 1}], \"creation_time\": \"2026-12-06T10:00:00Z\"}"
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.deepl.com/v2/translate",
+        "headers": [
+          "Authorization: DeepL-Auth-Key [REDACTED:DEEPL_KEY]"
+        ],
+        "body": {
+          "text": [
+            "{\"text\": [\"You have <x id=\\\"0\\\">:count</x> invoice\", \"You have <x id=\\\"0\\\">:count</x> invoices\"], \"source_lang\": \"EN\", \"target_lang\": \"NL\", \"tag_handling\": \"xml\", \"ignore_tags\": [\"x\"], \"context\": \"Above the list of a customer's invoices.\\nKey: invoices.count\", \"formality\": \"prefer_less\", \"glossary_id\": \"4c81ffb4-2e2a-4b4d-a0a6-1d2f2b2a2f00\"}"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"translations\": [{\"detected_source_language\": \"EN\", \"text\": \"Je hebt <x id=\\\"0\\\">:count</x> factuur\"}, {\"detected_source_language\": \"EN\", \"text\": \"Je hebt <x id=\\\"0\\\">:count</x> facturen\"}]}"
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.deepl.com/v2/translate",
+        "headers": [
+          "Authorization: DeepL-Auth-Key [REDACTED:DEEPL_KEY]"
+        ],
+        "body": {
+          "text": [
+            "{\"text\": [\"You have <x id=\\\"0\\\">:count</x> invoice\", \"You have <x id=\\\"0\\\">:count</x> invoices\"], \"source_lang\": \"EN\", \"target_lang\": \"NL\", \"tag_handling\": \"xml\", \"ignore_tags\": [\"x\"], \"context\": \"Above the list of a customer's invoices.\\nKey: invoices.count\", \"formality\": \"prefer_less\", \"glossary_id\": \"4c81ffb4-2e2a-4b4d-a0a6-1d2f2b2a2f00\"}"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"translations\": [{\"detected_source_language\": \"EN\", \"text\": \"Je hebt <x id=\\\"0\\\">:count</x> factuur\"}, {\"detected_source_language\": \"EN\", \"text\": \"Je hebt <x id=\\\"0\\\">:count</x> facturen\"}]}"
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.deepl.com/v2/translate",
+        "headers": [
+          "Authorization: DeepL-Auth-Key [REDACTED:DEEPL_KEY]"
+        ],
+        "body": {
+          "text": [
+            "{\"text\": [\"Pay <x id=\\\"0\\\">&lt;b&gt;</x>now<x id=\\\"1\\\">&lt;/b&gt;</x>\"], \"source_lang\": \"EN\", \"target_lang\": \"NL\", \"tag_handling\": \"xml\", \"ignore_tags\": [\"x\"], \"context\": \"Staging login: password=[REDACTED]\\nKey: invoices.pay\"}"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"translations\": [{\"detected_source_language\": \"EN\", \"text\": \"Betaal <x id=\\\"0\\\">&lt;b&gt;</x>nu<x id=\\\"1\\\">&lt;/b&gt;</x>\"}]}"
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.deepl.com/v2/translate",
+        "headers": [
+          "Authorization: DeepL-Auth-Key [REDACTED:DEEPL_KEY]"
+        ],
+        "body": {
+          "text": [
+            "{\"text\": [\"Pay <x id=\\\"0\\\">&lt;b&gt;</x>now<x id=\\\"1\\\">&lt;/b&gt;</x>\"], \"source_lang\": \"EN\", \"target_lang\": \"NL\", \"tag_handling\": \"xml\", \"ignore_tags\": [\"x\"], \"context\": \"Staging login: password=[REDACTED]\\nKey: invoices.pay\"}"
+          ]
+        }
+      },
+      "response": {
+        "status": 456,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"message\": \"Quota exceeded\"}"
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.deepl.com/v2/translate",
+        "headers": [
+          "Authorization: DeepL-Auth-Key [REDACTED:DEEPL_KEY]"
+        ],
+        "body": {
+          "text": [
+            "{\"text\": [\"Pay <x id=\\\"0\\\">&lt;b&gt;</x>now<x id=\\\"1\\\">&lt;/b&gt;</x>\"], \"source_lang\": \"EN\", \"target_lang\": \"NL\", \"tag_handling\": \"xml\", \"ignore_tags\": [\"x\"], \"context\": \"Staging login: password=[REDACTED]\\nKey: invoices.pay\"}"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"translations\": []}"
+          ]
+        }
+      }
+    }
+  ]
+}

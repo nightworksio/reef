@@ -16,10 +16,17 @@ publish = false
 # checkout beside this one: `{ path = "../lunarlight/crates/lunarlight-…" }`.
 [workspace.dependencies]
 reef-config = { path = "crates/reef-config" }
+reef-context = { path = "crates/reef-context" }
 reef-memory = { path = "crates/reef-memory" }
 reef-model = { path = "crates/reef-model" }
+# Engine tests replay what each API was recorded answering. Never a live API.
+lunarlight-cassette = { path = "../lunarlight/crates/lunarlight-cassette" }
 lunarlight-clock = { path = "../lunarlight/crates/lunarlight-clock" }
 lunarlight-doctor = { path = "../lunarlight/crates/lunarlight-doctor" }
+# Every request an engine sends passes its policy (AGENTS.md, rule 2).
+lunarlight-egress = { path = "../lunarlight/crates/lunarlight-egress" }
+# A request and a response as values, and the port one is sent through.
+lunarlight-http = { path = "../lunarlight/crates/lunarlight-http" }
 lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
 lunarlight-messageformat = { path = "../lunarlight/crates/lunarlight-messageformat" }
 # What an outside engine is sent passes it first (AGENTS.md, rule 2).

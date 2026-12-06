@@ -1,0 +1,30 @@
+{
+  "version": 0,
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://translation.googleapis.com/v3/projects/reef-test/locations/us-central1:translateText",
+        "headers": [
+          "Authorization: Bearer [REDACTED:GOOGLE_TOKEN]"
+        ],
+        "body": {
+          "text": [
+            "{\"contents\": [\"Pay <span translate=\\\"no\\\" class=\\\"notranslate\\\" id=\\\"0\\\">&lt;b&gt;</span>now<span translate=\\\"no\\\" class=\\\"notranslate\\\" id=\\\"1\\\">&lt;/b&gt;</span>\"], \"glossaryConfig\": {\"glossary\": \"projects/reef-test/locations/us-central1/glossaries/terms\"}, \"mimeType\": \"text/html\", \"sourceLanguageCode\": \"en\", \"targetLanguageCode\": \"de\"}"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"translations\": [{\"translatedText\": \"Jetzt <span translate=\\\"no\\\" class=\\\"notranslate\\\" id=\\\"0\\\">&lt;b&gt;</span>bezahlen<span translate=\\\"no\\\" class=\\\"notranslate\\\" id=\\\"1\\\">&lt;/b&gt;</span>\"}], \"glossaryTranslations\": [{\"translatedText\": \"Jetzt <span translate=\\\"no\\\" class=\\\"notranslate\\\" id=\\\"0\\\">&lt;b&gt;</span>zahlen<span translate=\\\"no\\\" class=\\\"notranslate\\\" id=\\\"1\\\">&lt;/b&gt;</span>\", \"glossaryConfig\": {\"glossary\": \"projects/reef-test/locations/us-central1/glossaries/terms\"}}]}"
+          ]
+        }
+      }
+    }
+  ]
+}

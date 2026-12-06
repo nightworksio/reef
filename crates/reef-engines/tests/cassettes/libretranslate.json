@@ -1,0 +1,51 @@
+{
+  "version": 0,
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:5000/translate",
+        "headers": [],
+        "body": {
+          "text": [
+            "{\"api_key\": \"[REDACTED]\", \"format\": \"html\", \"q\": [\"Paid on <span translate=\\\"no\\\" class=\\\"notranslate\\\" id=\\\"0\\\">:date</span>\"], \"source\": \"en\", \"target\": \"de\"}"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"translatedText\": [\"Bezahlt am <span translate=\\\"no\\\" class=\\\"notranslate\\\" id=\\\"0\\\">:date</span>\"]}"
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:5000/translate",
+        "headers": [],
+        "body": {
+          "text": [
+            "{\"api_key\": \"[REDACTED]\", \"format\": \"html\", \"q\": [\"Paid on <span translate=\\\"no\\\" class=\\\"notranslate\\\" id=\\\"0\\\">:date</span>\"], \"source\": \"en\", \"target\": \"de\"}"
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"error\": \"de is not supported\"}"
+          ]
+        }
+      }
+    }
+  ]
+}

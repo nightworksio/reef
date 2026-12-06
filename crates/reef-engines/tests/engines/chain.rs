@@ -1,0 +1,551 @@
+//! Chains: the memory first, each engine in turn, a retry with what was
+//! wrong, review by the next, fallback, people, the cache and the budget.
+
+use std::collections::VecDeque;
+
+use reef_engines::{Done, Human, InMemory, Job, MEMORY, Outcome, Run, Said, prepare};
+
+use super::*;
+
+/// A draft an engine was handed: its texts, and how many problems it had.
+type Draft = Option<(Vec<Said>, usize)>;
+
+/// An engine that answers what a test tells it to, and keeps what it was
+/// asked: the drafts it was handed, with their problems.
+struct Scripted {
+    kind: Kind,
+    answers: Mutex<VecDeque<Result<Proposal, EngineError>>>,
+    asked: Mutex<Vec<Draft>>,
+}
+
+impl Scripted {
+    fn new(kind: Kind, answers: Vec<Result<Proposal, EngineError>>) -> Self {
+        Self {
+            kind,
+            answers: Mutex::new(answers.into()),
+            asked: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn asked(&self) -> Vec<Draft> {
+        self.asked.lock().unwrap().clone()
+    }
+}
+
+impl Engine for Scripted {
+    fn id(&self) -> &'static str {
+        "scripted"
+    }
+
+    fn kind(&self) -> Kind {
+        self.kind
+    }
+
+    fn version(&self) -> String {
+        "1".to_owned()
+    }
+
+    fn propose(
+        &self,
+        asks: &[Ask<'_>],
+    ) -> impl Future<Output = Vec<Result<Proposal, EngineError>>> + Send {
+        let mut answered = Vec::new();
+        for ask in asks {
+            let draft = ask
+                .draft
+                .map(|draft| (draft.proposal().texts.clone(), draft.problems().len()));
+            self.asked.lock().unwrap().push(draft);
+            let answer = self.answers.lock().unwrap().pop_front();
+            answered.push(answer.expect("an answer for every ask"));
+        }
+        std::future::ready(answered)
+    }
+}
+
+fn proposal(engine: &str, texts: &[(&str, &str)]) -> Proposal {
+    Proposal {
+        engine: engine.to_owned(),
+        texts: texts
+            .iter()
+            .map(|(when, text)| Said::new(when, text))
+            .collect(),
+        confidence: None,
+        note: None,
+        spent: 10,
+    }
+}
+
+const PAY_OK: &[(&str, &str)] = &[("", "Betaal <b>nu</b>")];
+const PAY_BROKEN: &[(&str, &str)] = &[("", "Betaal nu")];
+
+/// The jobs for `keys` into Dutch, by the route `route`.
+fn jobs(config: &Config, keys: &[&str], memory: Option<&Memory>) -> Vec<Job> {
+    let project = Project::new();
+    let nl = locale("nl");
+    keys.iter()
+        .map(|key| {
+            prepare(
+                &project.subject(key, &nl),
+                &project.material(memory),
+                config,
+                &redactor(),
+            )
+        })
+        .collect()
+}
+
+fn run(config: &Config, engines: &BTreeMap<String, Scripted>, jobs: &[Job]) -> (Vec<Done>, Human) {
+    let (human, cache) = (Human::default(), InMemory::default());
+    let done = now(Run::new(engines, &human, &cache, config).translate(jobs));
+    (done, human)
+}
+
+fn translated(done: &Done) -> (&str, Vec<Said>) {
+    match &done.outcome {
+        Outcome::Translated(translation) => (translation.engine(), translation.texts().to_vec()),
+        other => panic!("not translated: {other:?}"),
+    }
+}
+
+fn routed(route: &str) -> Config {
+    config(&format!("[route]\nnl = {route}\n"))
+}
+
+#[test]
+fn a_model_is_asked_once_more_with_what_was_wrong() {
+    let config = routed("\"claude\"");
+    let claude = Scripted::new(
+        Kind::Llm,
+        vec![
+            Ok(proposal("claude", PAY_BROKEN)),
+            Ok(proposal("claude", PAY_OK)),
+        ],
+    );
+    let engines = BTreeMap::from([("claude".to_owned(), claude)]);
+    let (done, _) = run(&config, &engines, &jobs(&config, &["invoices.pay"], None));
+    assert_eq!(
+        translated(&done[0]),
+        ("claude", vec![Said::new("", "Betaal <b>nu</b>")])
+    );
+    let asked = engines["claude"].asked();
+    assert_eq!(asked, [None, Some((vec![Said::new("", "Betaal nu")], 2))]);
+}
+
+#[test]
+fn what_fails_twice_is_a_check_failure_and_never_a_translation() {
+    let config = routed("\"claude\"");
+    let claude = Scripted::new(
+        Kind::Llm,
+        vec![
+            Ok(proposal("claude", PAY_BROKEN)),
+            Ok(proposal("claude", PAY_BROKEN)),
+        ],
+    );
+    let engines = BTreeMap::from([("claude".to_owned(), claude)]);
+    let (done, _) = run(&config, &engines, &jobs(&config, &["invoices.pay"], None));
+    let Outcome::Failed { problems, proposal } = &done[0].outcome else {
+        panic!("{done:?}");
+    };
+    let problems: Vec<String> = problems.iter().map(ToString::to_string).collect();
+    assert_eq!(
+        problems,
+        ["`<b>` is missing (markup)", "`</b>` is missing (markup)"]
+    );
+    assert_eq!(
+        proposal.as_ref().map(|proposal| proposal.texts.clone()),
+        Some(vec![Said::new("", "Betaal nu")])
+    );
+}
+
+#[test]
+fn a_translation_api_proposes_and_a_model_reviews_and_repairs() {
+    let config = routed("[\"deepl\", \"claude\"]");
+    let deepl = Scripted::new(
+        Kind::Mt,
+        vec![
+            Ok(proposal("deepl", PAY_BROKEN)),
+            Ok(proposal("deepl", &[("", "Betaald op :date")])),
+        ],
+    );
+    let claude = Scripted::new(
+        Kind::Llm,
+        vec![
+            Ok(proposal("claude", PAY_OK)),
+            Ok(proposal("claude", &[("", "Betaald op :date")])),
+        ],
+    );
+    let engines = BTreeMap::from([("deepl".to_owned(), deepl), ("claude".to_owned(), claude)]);
+    let (done, _) = run(
+        &config,
+        &engines,
+        &jobs(&config, &["invoices.pay", "invoices.paid"], None),
+    );
+    assert_eq!(translated(&done[0]).0, "claude");
+    assert_eq!(translated(&done[1]).0, "claude");
+    let asked = engines["claude"].asked();
+    assert_eq!(
+        asked,
+        [
+            Some((vec![Said::new("", "Betaal nu")], 2)),
+            Some((vec![Said::new("", "Betaald op :date")], 0)),
+        ]
+    );
+}
+
+#[test]
+fn a_translation_api_is_not_asked_after_a_proposal_that_passes() {
+    let config = routed("[\"claude\", \"deepl\"]");
+    let claude = Scripted::new(Kind::Llm, vec![Ok(proposal("claude", PAY_OK))]);
+    let deepl = Scripted::new(Kind::Mt, vec![]);
+    let engines = BTreeMap::from([("deepl".to_owned(), deepl), ("claude".to_owned(), claude)]);
+    let (done, _) = run(&config, &engines, &jobs(&config, &["invoices.pay"], None));
+    assert_eq!(translated(&done[0]).0, "claude");
+    assert_eq!(engines["deepl"].asked(), []);
+}
+
+#[test]
+fn an_engine_that_errs_is_passed_over_and_the_next_proposes_afresh() {
+    let config = routed("[\"claude\", \"gpt\", \"deepl\"]");
+    let claude = Scripted::new(Kind::Llm, vec![Err(EngineError::Refused("no".to_owned()))]);
+    let deepl = Scripted::new(Kind::Mt, vec![Ok(proposal("deepl", PAY_OK))]);
+    let engines = BTreeMap::from([("deepl".to_owned(), deepl), ("claude".to_owned(), claude)]);
+    let (done, _) = run(&config, &engines, &jobs(&config, &["invoices.pay"], None));
+    assert_eq!(translated(&done[0]).0, "deepl");
+    assert_eq!(
+        done[0].errors,
+        [
+            ("claude".to_owned(), EngineError::Refused("no".to_owned())),
+            (
+                "gpt".to_owned(),
+                EngineError::Unready("it could not be set up".to_owned())
+            ),
+        ]
+    );
+    assert_eq!(engines["deepl"].asked(), [None]);
+}
+
+#[test]
+fn a_person_is_asked_with_the_last_proposal_to_start_from() {
+    let config = routed("[\"deepl\", \"human\"]");
+    let deepl = Scripted::new(Kind::Mt, vec![Ok(proposal("deepl", PAY_BROKEN))]);
+    let engines = BTreeMap::from([("deepl".to_owned(), deepl)]);
+    let (done, human) = run(&config, &engines, &jobs(&config, &["invoices.pay"], None));
+    let Outcome::Queued(Some(attempt)) = &done[0].outcome else {
+        panic!("{done:?}");
+    };
+    assert!(!attempt.passes());
+    let wanted = human.take();
+    assert_eq!(wanted.len(), 1);
+    assert_eq!(wanted[0].draft.as_ref(), Some(attempt));
+    assert_eq!(human.wanted(), []);
+}
+
+#[test]
+fn a_message_that_lost_something_to_the_redactor_goes_to_no_engine() {
+    let config = routed("[\"claude\", \"human\"]");
+    let engines = BTreeMap::from([("claude".to_owned(), Scripted::new(Kind::Llm, vec![]))]);
+    let (done, human) = run(&config, &engines, &jobs(&config, &["invoices.debug"], None));
+    assert_eq!(done[0].outcome, Outcome::Queued(None));
+    assert_eq!(
+        done[0].errors,
+        [("claude".to_owned(), EngineError::Withheld)]
+    );
+    assert_eq!(human.wanted().len(), 1);
+    let alone = routed("\"claude\"");
+    let (done, _) = run(&alone, &engines, &jobs(&alone, &["invoices.debug"], None));
+    assert_eq!(
+        done[0].outcome,
+        Outcome::Failed {
+            problems: vec![],
+            proposal: None
+        }
+    );
+}
+
+#[test]
+fn a_message_over_what_a_request_may_carry_is_not_sent() {
+    let config =
+        config("[route]\nnl = \"claude\"\n[context.engine.claude]\nrequest = { tokens = 5 }\n");
+    let engines = BTreeMap::from([("claude".to_owned(), Scripted::new(Kind::Llm, vec![]))]);
+    let (done, _) = run(&config, &engines, &jobs(&config, &["invoices.pay"], None));
+    assert!(
+        matches!(done[0].errors[0].1, EngineError::OverBudget { most: 5, .. }),
+        "{done:?}"
+    );
+}
+
+#[test]
+fn the_memory_answers_what_it_has_translated_before_and_nothing_is_asked() {
+    let memory = Memory::read(
+        locale("en"),
+        locale("nl"),
+        "en-nl.jsonl",
+        "{\"source\":\"Pay <b>now</b>\",\"target\":\"Betaal <b>nu</b>\",\"origin\":\"human\",\"at\":\"2026-12-01T10:00:00Z\"}\n\
+         {\"source\":\"Paid on :date\",\"target\":\"Betaald\",\"origin\":\"human\",\"at\":\"2026-12-01T10:00:00Z\"}\n",
+    )
+    .expect("the memory");
+    let config = routed("[\"tm-exact\", \"claude\"]");
+    let claude = Scripted::new(
+        Kind::Llm,
+        vec![Ok(proposal("claude", &[("", "Betaald op :date")]))],
+    );
+    let engines = BTreeMap::from([("claude".to_owned(), claude)]);
+    let jobs = jobs(
+        &config,
+        &["invoices.pay", "invoices.paid", "invoices.title"],
+        Some(&memory),
+    );
+    let (done, _) = run(&config, &engines, &jobs[..2]);
+    assert_eq!(
+        translated(&done[0]),
+        (MEMORY, vec![Said::new("", "Betaal <b>nu</b>")])
+    );
+    assert_eq!(
+        translated(&done[1]).0,
+        "claude",
+        "what the memory has fails the checks"
+    );
+    assert_eq!(engines["claude"].asked().len(), 1);
+    assert_eq!(jobs[0].message().message.texts.len(), 1);
+}
+
+#[test]
+fn every_condition_of_a_remembered_translation_is_read_back() {
+    let variant = |when: Vec<When>, text: &str| Variant {
+        when,
+        text: text.to_owned(),
+    };
+    let message = Message {
+        syntax: Syntax::Plain,
+        variants: vec![
+            variant(
+                vec![When::Count {
+                    from: Some(0),
+                    to: Some(0),
+                }],
+                "No places",
+            ),
+            variant(vec![When::Plural("one".to_owned())], "One place"),
+            variant(
+                vec![When::Count {
+                    from: Some(2),
+                    to: None,
+                }],
+                "Places",
+            ),
+            variant(vec![When::Plural("other".to_owned())], "Some places"),
+            variant(
+                vec![
+                    When::Ordinal("other".to_owned()),
+                    When::Is {
+                        what: "device".to_owned(),
+                        value: "mac".to_owned(),
+                    },
+                ],
+                "Nth place on a Mac",
+            ),
+        ],
+    };
+    let memory = Memory::read(
+        locale("en"),
+        locale("nl"),
+        "en-nl.jsonl",
+        "{\"source\":{\"=0\":\"No places\",\"one\":\"One place\",\"2..*\":\"Places\",\"other\":\"Some places\",\
+         \"ordinal:other&is:device=mac\":\"Nth place on a Mac\"},\
+         \"target\":{\"=0\":\"Geen plekken\",\"one\":\"Een plek\",\"2..*\":\"Plekken\",\"other\":\"Wat plekken\",\
+         \"ordinal:other&is:device=mac\":\"Ne plek op een Mac\"},\
+         \"origin\":\"human\",\"at\":\"2026-12-01T10:00:00Z\"}\n",
+    )
+    .expect("the memory");
+    let catalog = Catalog {
+        path: "a.php".to_owned(),
+        locale: locale("en"),
+        namespace: None,
+        entries: vec![entry("places", message, None)],
+    };
+    let nl = locale("nl");
+    let subject = Subject {
+        catalog: &catalog,
+        entry: &catalog.entries[0],
+        target: &nl,
+        translations: None,
+        max_length: None,
+    };
+    let config = routed("[\"tm-exact\", \"human\"]");
+    let material = Material {
+        memory: Some(&memory),
+        ..Material::default()
+    };
+    let job = prepare(&subject, &material, &config, &redactor());
+    let (done, _) = run(&config, &BTreeMap::new(), &[job]);
+    let (_, texts) = translated(&done[0]);
+    let whens: Vec<&str> = texts.iter().map(|said| said.when.as_str()).collect();
+    assert_eq!(
+        whens,
+        ["=0", "one", "other", "2..*", "ordinal:other&device=mac"]
+    );
+}
+
+#[test]
+fn a_run_stops_cleanly_when_its_budget_is_spent() {
+    let config = config("[route]\nnl = \"claude\"\n[context.budget]\ntokens = 120\n");
+    let claude = Scripted::new(Kind::Llm, vec![Ok(proposal("claude", PAY_OK))]);
+    let engines = BTreeMap::from([("claude".to_owned(), claude)]);
+    let (human, cache) = (Human::default(), InMemory::default());
+    let run = Run::new(&engines, &human, &cache, &config);
+    let done = now(run.translate(&jobs(&config, &["invoices.pay", "invoices.count"], None)));
+    assert_eq!(translated(&done[0]).0, "claude");
+    assert_eq!(done[1].outcome, Outcome::Stopped);
+    assert!(run.spent() > 0 && run.spent() <= 120, "{}", run.spent());
+}
+
+#[test]
+fn nothing_is_paid_for_twice() {
+    let config = routed("[\"deepl\"]");
+    let deepl = Scripted::new(Kind::Mt, vec![Ok(proposal("deepl", PAY_OK))]);
+    let engines = BTreeMap::from([("deepl".to_owned(), deepl)]);
+    let (human, cache) = (Human::default(), InMemory::default());
+    let jobs = jobs(&config, &["invoices.pay"], None);
+    for _ in 0..2 {
+        let run = Run::new(&engines, &human, &cache, &config);
+        let done = now(run.translate(&jobs));
+        assert_eq!(translated(&done[0]).0, "deepl");
+    }
+    assert_eq!(engines["deepl"].asked().len(), 1);
+    assert_eq!(cache.len(), 1);
+    assert!(!cache.is_empty());
+}
+
+#[test]
+fn a_chain_on_the_wire_proposes_with_deepl_and_repairs_with_claude_in_one_request() {
+    let project = Project::new();
+    let config = routed("[\"deepl\", \"claude\"]");
+    let wire = Wire::new(include_str!("../cassettes/chain.json"));
+    let engines = engines(&config, &wire);
+    let nl = locale("nl");
+    let jobs: Vec<Job> = ["invoices.pay", "invoices.paid"]
+        .iter()
+        .map(|key| {
+            prepare(
+                &project.subject(key, &nl),
+                &project.material(None),
+                &config,
+                &redactor(),
+            )
+        })
+        .collect();
+    let (human, cache) = (Human::default(), InMemory::default());
+    let run = Run::new(&engines, &human, &cache, &config);
+    let done = now(run.translate(&jobs));
+    assert_eq!(
+        translated(&done[0]),
+        ("claude", vec![Said::new("", "Betaal <b>nu</b>")])
+    );
+    assert_eq!(
+        translated(&done[1]),
+        ("claude", vec![Said::new("", "Betaald op :date")])
+    );
+    // Claude's 760, as Anthropic counted them, and DeepL's 21, estimated
+    // from what was sent.
+    assert_eq!(run.spent(), 781);
+    wire.finish();
+    let review = &wire.bodies()[2];
+    assert!(review.contains("`</b>` is missing (markup)"), "{review}");
+    assert!(review.contains("password=[REDACTED]"));
+}
+
+#[test]
+fn people_are_asked_through_the_queue_and_answer_later() {
+    let human = Human::default();
+    assert_eq!(
+        (human.id(), human.kind(), human.version()),
+        ("human", Kind::Human, "human".to_owned())
+    );
+    let payload = Project::new().payload(&config(""), "claude", "invoices.title", "nl");
+    let answered = now(human.propose(&[Ask {
+        payload: &payload,
+        draft: None,
+    }]));
+    assert_eq!(answered, [Err(EngineError::Queued)]);
+    assert_eq!(human.wanted()[0].payload, payload);
+}
+
+/// What Ollama answers: the Dutch of `invoices.count`.
+const COUNT_IN_DUTCH: &str = r#"{"version": 0, "exchanges": [{
+    "request": { "method": "POST", "url": "http://localhost:11434/v1/chat/completions",
+        "headers": [], "body": { "text": ["[REDACTED]"] } },
+    "response": { "status": 200, "headers": [], "body": { "text": [
+        "{\"choices\": [{\"message\": {\"content\": ",
+        "\"{\\\"translations\\\": [{\\\"id\\\": \\\"1\\\", \\\"texts\\\": [",
+        "{\\\"when\\\": \\\"one\\\", \\\"text\\\": \\\"Je hebt :count factuur\\\"}, ",
+        "{\\\"when\\\": \\\"other\\\", \\\"text\\\": \\\"Je hebt :count facturen\\\"}], ",
+        "\\\"confidence\\\": 1, \\\"note\\\": \\\"\\\"}]}\"",
+        "}, \"finish_reason\": \"stop\"}]}"
+    ] } } }] }"#;
+
+#[test]
+fn a_model_is_shown_each_text_of_a_draft_by_its_condition() {
+    let config = routed("[\"deepl\", \"human\"]");
+    let texts = [
+        ("one", "Je hebt :count factuur"),
+        ("other", "Je hebt facturen"),
+    ];
+    let deepl = Scripted::new(Kind::Mt, vec![Ok(proposal("deepl", &texts))]);
+    let engines = BTreeMap::from([("deepl".to_owned(), deepl)]);
+    let (_, human) = run(&config, &engines, &jobs(&config, &["invoices.count"], None));
+    let draft = human.take().remove(0).draft.expect("a draft");
+    let wire = Wire::new(COUNT_IN_DUTCH);
+    let engines = super::engines(&config, &wire);
+    let payload = Project::new().payload(&config, "ollama", "invoices.count", "nl");
+    let asks = [Ask {
+        payload: &payload,
+        draft: Some(&draft),
+    }];
+    let answered = now(engines["ollama"].propose(&asks));
+    assert!(answered[0].is_ok(), "{answered:?}");
+    let body = &wire.bodies()[0];
+    assert!(body.contains("[one] Je hebt :count factuur"), "{body}");
+    assert!(body.contains("[other] Je hebt facturen"), "{body}");
+    assert!(body.contains("`:count` is missing"), "{body}");
+    wire.finish();
+}
+
+#[test]
+fn what_the_memory_has_is_held_to_the_checks_of_this_message() {
+    let memory = Memory::read(
+        locale("en"),
+        locale("nl"),
+        "en-nl.jsonl",
+        "{\"source\":\"Invoices\",\"target\":\"Facturen\",\"origin\":\"human\",\"at\":\"2026-12-01T10:00:00Z\"}\n",
+    )
+    .expect("the memory");
+    let project = Project::new();
+    let nl = locale("nl");
+    // The button has room for five characters.
+    let subject = Subject {
+        max_length: Some(5),
+        ..project.subject("invoices.title", &nl)
+    };
+    let route = "[route]\nnl = [\"tm-exact\", \"claude\"]\n";
+    for (more, engine) in [("", MEMORY), ("[checks]\nlength = \"error\"\n", "claude")] {
+        let config = config(&format!("{route}{more}"));
+        let claude = Scripted::new(Kind::Llm, vec![Ok(proposal("claude", &[("", "Fact.")]))]);
+        let engines = BTreeMap::from([("claude".to_owned(), claude)]);
+        let job = prepare(
+            &subject,
+            &project.material(Some(&memory)),
+            &config,
+            &redactor(),
+        );
+        let (done, _) = run(&config, &engines, &[job]);
+        assert_eq!(translated(&done[0]).0, engine, "{more}");
+        if let Outcome::Translated(translation) = &done[0].outcome {
+            let warned = translation.warnings().len();
+            assert_eq!(
+                warned,
+                usize::from(engine == MEMORY),
+                "a warning goes with it"
+            );
+        }
+    }
+}

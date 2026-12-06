@@ -1,0 +1,105 @@
+{
+  "version": 0,
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.mistral.ai/v1/chat/completions",
+        "headers": [
+          "Authorization: Bearer [REDACTED:MISTRAL_API_KEY]"
+        ],
+        "body": {
+          "text": [
+            "{\"max_tokens\": 1024, \"messages\": [{\"content\": \"[REDACTED]\", \"role\": \"system\"}, {\"content\": \"## Message 1\\n\\nTranslate from en into pl.\\n\\nMessage, in ICU MessageFormat:\\n  {count, plural, one {# file} other {# files}}\\nKeep each of these exactly as it is written:\\n  count: a value the app fills in, a number\\nThe translation needs a text for each plural category: one, few, many, other.\\n\\nKey: files\\nFile: resources/js/locales/en.json\\n\\nWhat the message chooses by:\\n  count, by plural category: one, other\\n\\nAnswer with one text, with an empty `when`.\\n\\n\", \"role\": \"user\"}], \"model\": \"mistral-medium-latest\", \"response_format\": {\"json_schema\": {\"name\": \"translations\", \"schema\": \"[REDACTED]\", \"strict\": true}, \"type\": \"json_schema\"}}"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"id\": \"cmpl-01\", \"object\": \"chat.completion\", \"model\": \"mistral-medium-latest\", \"choices\": [{\"index\": 0, \"message\": {\"role\": \"assistant\", \"content\": \"{\\\"translations\\\": [{\\\"id\\\": \\\"1\\\", \\\"texts\\\": [{\\\"when\\\": \\\"\\\", \\\"text\\\": \\\"{count, plural, one {# plik} few {# pliki} many {# plików} other {# pliku}}\\\"}], \\\"confidence\\\": 0.85, \\\"note\\\": \\\"\\\"}]}\"}, \"finish_reason\": \"stop\"}], \"usage\": {\"prompt_tokens\": 480, \"completion_tokens\": 52, \"total_tokens\": 532}}"
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.mistral.ai/v1/chat/completions",
+        "headers": [
+          "Authorization: Bearer [REDACTED:MISTRAL_API_KEY]"
+        ],
+        "body": {
+          "text": [
+            "{\"max_tokens\": 1024, \"messages\": [{\"content\": \"[REDACTED]\", \"role\": \"system\"}, {\"content\": \"## Message 1\\n\\nTranslate from en into pl.\\n\\nMessage, in ICU MessageFormat:\\n  {count, plural, one {# file} other {# files}}\\nKeep each of these exactly as it is written:\\n  count: a value the app fills in, a number\\nThe translation needs a text for each plural category: one, few, many, other.\\n\\nKey: files\\nFile: resources/js/locales/en.json\\n\\nWhat the message chooses by:\\n  count, by plural category: one, other\\n\\nAnswer with one text, with an empty `when`.\\n\\n\", \"role\": \"user\"}], \"model\": \"mistral-medium-latest\", \"response_format\": {\"json_schema\": {\"name\": \"translations\", \"schema\": \"[REDACTED]\", \"strict\": true}, \"type\": \"json_schema\"}}"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"id\": \"cmpl-01\", \"object\": \"chat.completion\", \"model\": \"mistral-medium-latest\", \"choices\": [{\"index\": 0, \"message\": {\"role\": \"assistant\", \"content\": null, \"refusal\": \"I can't translate this.\"}, \"finish_reason\": \"stop\"}], \"usage\": {\"prompt_tokens\": 480, \"completion_tokens\": 52, \"total_tokens\": 532}}"
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.mistral.ai/v1/chat/completions",
+        "headers": [
+          "Authorization: Bearer [REDACTED:MISTRAL_API_KEY]"
+        ],
+        "body": {
+          "text": [
+            "{\"max_tokens\": 1024, \"messages\": [{\"content\": \"[REDACTED]\", \"role\": \"system\"}, {\"content\": \"## Message 1\\n\\nTranslate from en into pl.\\n\\nMessage, in ICU MessageFormat:\\n  {count, plural, one {# file} other {# files}}\\nKeep each of these exactly as it is written:\\n  count: a value the app fills in, a number\\nThe translation needs a text for each plural category: one, few, many, other.\\n\\nKey: files\\nFile: resources/js/locales/en.json\\n\\nWhat the message chooses by:\\n  count, by plural category: one, other\\n\\nAnswer with one text, with an empty `when`.\\n\\n\", \"role\": \"user\"}], \"model\": \"mistral-medium-latest\", \"response_format\": {\"json_schema\": {\"name\": \"translations\", \"schema\": \"[REDACTED]\", \"strict\": true}, \"type\": \"json_schema\"}}"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"id\": \"cmpl-01\", \"object\": \"chat.completion\", \"model\": \"mistral-medium-latest\", \"choices\": [{\"index\": 0, \"message\": {\"role\": \"assistant\", \"content\": \"{\\\"translations\\\": [\"}, \"finish_reason\": \"length\"}], \"usage\": {\"prompt_tokens\": 480, \"completion_tokens\": 52, \"total_tokens\": 532}}"
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.mistral.ai/v1/chat/completions",
+        "headers": [
+          "Authorization: Bearer [REDACTED:MISTRAL_API_KEY]"
+        ],
+        "body": {
+          "text": [
+            "{\"max_tokens\": 1024, \"messages\": [{\"content\": \"[REDACTED]\", \"role\": \"system\"}, {\"content\": \"## Message 1\\n\\nTranslate from en into pl.\\n\\nMessage, in ICU MessageFormat:\\n  {count, plural, one {# file} other {# files}}\\nKeep each of these exactly as it is written:\\n  count: a value the app fills in, a number\\nThe translation needs a text for each plural category: one, few, many, other.\\n\\nKey: files\\nFile: resources/js/locales/en.json\\n\\nWhat the message chooses by:\\n  count, by plural category: one, other\\n\\nAnswer with one text, with an empty `when`.\\n\\n\", \"role\": \"user\"}], \"model\": \"mistral-medium-latest\", \"response_format\": {\"json_schema\": {\"name\": \"translations\", \"schema\": \"[REDACTED]\", \"strict\": true}, \"type\": \"json_schema\"}}"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"id\": \"cmpl-04\", \"object\": \"chat.completion\", \"choices\": []}"
+          ]
+        }
+      }
+    }
+  ]
+}

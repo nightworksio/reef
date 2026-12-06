@@ -12,8 +12,8 @@ mod workflow;
 
 pub use config::{
     Budget, Check, Checks, Config, Context, ContextPreset, Engine, EngineContext, Framework,
-    Hardcoded, Layer, Limits, PerLocale, PerRequest, Proposer, Provider, Service, Severity, SignIn,
-    Truth,
+    GlossaryUse, Hardcoded, Layer, Limits, PerLocale, PerRequest, Proposer, Provider, Service,
+    Settings, Severity, SignIn, Truth,
 };
 pub use doctor::check;
 pub use error::{ConfigError, Errors};

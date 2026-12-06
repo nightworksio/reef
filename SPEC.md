@@ -207,7 +207,7 @@ budget = { tokens = 400_000, per = "run" }
 id = "claude"
 kind = "llm"
 provider = "anthropic"
-model = "…"
+model = "claude-sonnet-5-5"
 secret = "ANTHROPIC_API_KEY"
 [[engine]]
 id = "deepl"
@@ -221,7 +221,7 @@ url = "http://localhost:5000"
 [route]                    # which engine per locale; human = queue only
 default = "claude"
 nl = "human"
-de = ["deepl", "claude"]   # first proposes, second reviews/repairs
+de = ["tm-exact", "deepl", "claude", "human"]   # memory, propose, review/repair, people
 
 [workflow]
 preset = "standard"        # missing → machine → reviewed → approved
@@ -253,7 +253,15 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   catalog names that file as `source`.
 - `secret` is the name of an environment variable, never the key.
 - Without a `[route]`, the first engine translates, or people do when there is
-  none.
+  none. A route may start with `tm-exact` and end with `human`; an engine id
+  may be neither.
+- An `[[engine]]` also takes `timeout` (seconds; 120 for an LLM, else 30).
+  An LLM takes `max_tokens` (4096) and `batch`, the most messages in one
+  request (8). DeepL and Google take `glossary`: `off`, `sync` (DeepL's
+  preset: Reef keeps a glossary there made from `glossary.toml`) or the id
+  of one made by hand, which is Google's only way. Google needs `project`
+  and takes `location` (`global`); Azure takes `region`. A model id is never
+  a default: it is written in `reef.toml`.
 - A check is a severity, or a table with a `default` and a severity per
   `locale`: `plurals = { default = "error", locale = { nl = "warn" } }`. The
   checks are `missing`, `unused`, `orphans`, `outdated`, `placeholders`,

@@ -209,10 +209,10 @@ fn a_key_where_its_name_belongs_is_not_repeated() {
 #[test]
 fn a_route_that_leads_nowhere() {
     refused(
-        "[route]\ndefault = []\nnl = [\"human\",\n \"deepl\"]\nde = \"deepl\"\n",
+        "[route]\ndefault = []\nnl = [\"tm-exact\",\n \"deepl\"]\nde = \"deepl\"\n",
         "reef.toml:8:1: nobody translates here; write an engine's id, or `human`\n\
-         reef.toml:10:2: there is no engine `deepl`; write the id of an `[[engine]]`, or `human`\n\
-         reef.toml:11:1: there is no engine `deepl`; write the id of an `[[engine]]`, or `human`",
+         reef.toml:10:2: there is no engine `deepl`; write the id of an `[[engine]]`, `human` or `tm-exact`\n\
+         reef.toml:11:1: there is no engine `deepl`; write the id of an `[[engine]]`, `human` or `tm-exact`",
     );
 }
 
@@ -246,4 +246,33 @@ fn a_length_that_means_nothing() {
             "reef.toml:8:12: no text is that long; write a number above 0, such as 1.4",
         );
     }
+}
+
+#[test]
+fn a_route_in_an_order_that_cannot_be_kept() {
+    refused(
+        "[route]\ndefault = [\"human\", \"tm-exact\"]\n",
+        "reef.toml:8:12: nobody is asked after a person; write `human` last\n\
+         reef.toml:8:21: `tm-exact` is asked after an engine, which has been paid by then; write it first",
+    );
+}
+
+#[test]
+fn a_setting_an_engine_does_not_take() {
+    refused(
+        "[[engine]]\nid = \"a\"\nkind = \"azure\"\nsecret = \"KEY\"\nbatch = 2\nglossary = \"x\"\nproject = \"p\"\n",
+        "reef.toml:11:1: the engine takes no `batch`; remove `batch`\n\
+         reef.toml:12:1: the engine takes no `glossary`; remove `glossary`\n\
+         reef.toml:13:1: the engine takes no `project`; remove `project`",
+    );
+    refused(
+        "[[engine]]\nid = \"a\"\nkind = \"google\"\nsecret = \"KEY\"\nglossary = \"sync\"\ntimeout = 0\n",
+        "reef.toml:7:1: the engine has no `project`; add `project`\n\
+         reef.toml:11:1: Google makes a glossary only from a file in Cloud Storage; make it there, and write its id, or `off`\n\
+         reef.toml:12:1: a `timeout` of 0 leaves the engine nothing to do; write a number above 0",
+    );
+    refused(
+        "[[engine]]\nid = \"tm-exact\"\nkind = \"deepl\"\nsecret = \"KEY\"\n",
+        "reef.toml:8:1: there is already a `tm-exact`; give this engine another id",
+    );
 }

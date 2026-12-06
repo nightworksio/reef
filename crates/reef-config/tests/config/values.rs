@@ -1,8 +1,8 @@
 //! What a config says, and what it says when it says nothing.
 
 use reef_config::{
-    Budget, Check, ContextPreset, Engine, EngineContext, Framework, Layer, Limits, PerRequest,
-    Proposer, Provider, Role, Service, Severity, SignIn, Truth,
+    Budget, Check, ContextPreset, Engine, EngineContext, Framework, GlossaryUse, Layer, Limits,
+    PerRequest, Proposer, Provider, Role, Service, Settings, Severity, SignIn, Truth,
 };
 use reef_model::{CatalogFiles, ContextLevel, FormatId, State, Syntax};
 
@@ -87,13 +87,15 @@ fn the_example_of_the_spec_is_a_config() {
         }
     );
     assert_eq!(config.budget, Some(Budget { per_run: 400_000 }));
+    let service = Service::Llm {
+        provider: Provider::Anthropic,
+        model: "claude-sonnet-5-5".to_owned(),
+    };
     assert_eq!(
         config.engines["claude"],
         Engine {
-            service: Service::Llm {
-                provider: Provider::Anthropic,
-                model: "…".to_owned(),
-            },
+            settings: Settings::preset(&service),
+            service,
             variable: Some("ANTHROPIC_API_KEY".to_owned()),
         }
     );
@@ -101,7 +103,12 @@ fn the_example_of_the_spec_is_a_config() {
     assert_eq!(config.route.get(&locale("nl")), &human());
     assert_eq!(
         config.route.get(&locale("de")),
-        &[engine("deepl"), engine("claude")]
+        &[
+            Proposer::Memory,
+            engine("deepl"),
+            engine("claude"),
+            Proposer::Human
+        ]
     );
     assert_eq!(config.workflow.ship["production"], [State::new("approved")]);
     assert!((config.checks.max_ratio - 1.4).abs() < f64::EPSILON);
@@ -158,6 +165,7 @@ url = "http://localhost:11434"
 id = "d"
 kind = "google"
 secret = "KEY"
+project = "p"
 [[engine]]
 id = "e"
 kind = "azure"
@@ -200,6 +208,138 @@ url = "http://localhost:5000"
     );
     // Without a route, the first engine written translates.
     assert_eq!(config.route.default, [engine("first")]);
+}
+
+/// An engine of each kind, as the preset leaves it and as `reef.toml` sets it.
+const TUNED: &str = r#"
+[[engine]]
+id = "claude"
+kind = "llm"
+provider = "anthropic"
+model = "a"
+secret = "KEY"
+[[engine]]
+id = "deepl"
+kind = "deepl"
+secret = "KEY"
+[[engine]]
+id = "google"
+kind = "google"
+secret = "KEY"
+project = "app-12"
+[[engine]]
+id = "tuned"
+kind = "llm"
+provider = "mistral"
+model = "a"
+secret = "KEY"
+timeout = 300
+max_tokens = 8000
+batch = 1
+[[engine]]
+id = "glossaries"
+kind = "deepl"
+secret = "KEY"
+glossary = "off"
+[[engine]]
+id = "fixed"
+kind = "deepl"
+secret = "KEY"
+glossary = "1a2b"
+[[engine]]
+id = "kept"
+kind = "deepl"
+secret = "KEY"
+glossary = "sync"
+[[engine]]
+id = "regional"
+kind = "google"
+secret = "KEY"
+project = "app-12"
+location = "us-central1"
+glossary = "terms"
+[[engine]]
+id = "azure"
+kind = "azure"
+secret = "KEY"
+region = "westeurope"
+"#;
+
+#[test]
+fn an_engine_is_asked_as_its_preset_says_where_nothing_else_does() {
+    let config = config(&format!("{LEAST}{TUNED}"));
+    let settings = |id: &str| config.engines[id].settings.clone();
+    let llm = Settings {
+        timeout: 120,
+        longest: 4_096,
+        batch: 8,
+        glossary: GlossaryUse::Off,
+        project: None,
+        location: "global".to_owned(),
+        region: None,
+    };
+    assert_eq!(settings("claude"), llm);
+    let mt = Settings {
+        timeout: 30,
+        ..llm.clone()
+    };
+    assert_eq!(
+        settings("deepl"),
+        Settings {
+            glossary: GlossaryUse::Sync,
+            ..mt.clone()
+        }
+    );
+    assert_eq!(
+        settings("google"),
+        Settings {
+            project: Some("app-12".to_owned()),
+            ..mt.clone()
+        }
+    );
+    assert_eq!(
+        settings("tuned"),
+        Settings {
+            timeout: 300,
+            longest: 8_000,
+            batch: 1,
+            ..llm
+        }
+    );
+    assert_eq!(settings("glossaries").glossary, GlossaryUse::Off);
+    assert_eq!(settings("kept").glossary, GlossaryUse::Sync);
+    assert_eq!(
+        settings("fixed").glossary,
+        GlossaryUse::Named("1a2b".to_owned())
+    );
+    assert_eq!(
+        settings("regional"),
+        Settings {
+            glossary: GlossaryUse::Named("terms".to_owned()),
+            project: Some("app-12".to_owned()),
+            location: "us-central1".to_owned(),
+            ..mt.clone()
+        }
+    );
+    assert_eq!(
+        settings("azure"),
+        Settings {
+            region: Some("westeurope".to_owned()),
+            ..mt
+        }
+    );
+}
+
+#[test]
+fn the_memory_is_asked_first_where_a_route_says() {
+    let config = config(&format!(
+        "{LEAST}[[engine]]\nid = \"deepl\"\nkind = \"deepl\"\nsecret = \"KEY\"\n\
+         [route]\ndefault = [\"tm-exact\", \"deepl\", \"human\"]\n"
+    ));
+    assert_eq!(
+        config.route.default,
+        [Proposer::Memory, engine("deepl"), Proposer::Human]
+    );
 }
 
 #[test]

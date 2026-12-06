@@ -207,6 +207,70 @@ pub struct Engine {
     pub service: Service,
     /// The name its key is read from the environment by. Never the key.
     pub variable: Option<String>,
+    /// How it is asked. What `reef.toml` leaves out, the preset of its kind
+    /// says.
+    pub settings: Settings,
+}
+
+/// How an engine is asked, each setting the preset of its kind where
+/// `reef.toml` says nothing.
+///
+/// | Setting | Language model | Translation API |
+/// |---|---|---|
+/// | `timeout` | 120 seconds | 30 seconds |
+/// | `max_tokens` | 4 096 | — |
+/// | `batch` | 8 messages | — |
+/// | `glossary` | — | `DeepL`: `sync`; Google: none |
+/// | `location` | — | Google: `global` |
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Settings {
+    /// How long one request may take, in seconds.
+    pub timeout: u32,
+    /// The most tokens a language model may answer with: `max_tokens` in
+    /// `reef.toml`.
+    pub longest: u32,
+    /// The most messages a language model is asked for in one request.
+    pub batch: u32,
+    /// Which glossary a translation API is given.
+    pub glossary: GlossaryUse,
+    /// The Google Cloud project, for Google.
+    pub project: Option<String>,
+    /// The Google Cloud location, for Google.
+    pub location: String,
+    /// The Azure region of the resource, where it is not global.
+    pub region: Option<String>,
+}
+
+impl Settings {
+    /// The preset for an engine of `service`.
+    #[must_use]
+    pub fn preset(service: &Service) -> Self {
+        let llm = matches!(service, Service::Llm { .. });
+        Self {
+            timeout: if llm { 120 } else { 30 },
+            longest: 4_096,
+            batch: 8,
+            glossary: match service {
+                Service::Deepl => GlossaryUse::Sync,
+                _ => GlossaryUse::Off,
+            },
+            project: None,
+            location: "global".to_owned(),
+            region: None,
+        }
+    }
+}
+
+/// Which glossary a translation API is given.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GlossaryUse {
+    /// None.
+    Off,
+    /// One Reef makes from the terms of each message and keeps there, named
+    /// by what it holds, so the same terms are sent once. `DeepL` only.
+    Sync,
+    /// The one the service keeps under this id.
+    Named(String),
 }
 
 /// What an engine asks for a translation.
@@ -251,6 +315,10 @@ pub enum Provider {
 /// Who proposes a translation.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Proposer {
+    /// The memory, where it has the same source translated before:
+    /// `tm-exact`. It comes first in a route, and nothing after it is asked
+    /// when it has one.
+    Memory,
     /// A person, through the editor's queue.
     Human,
     /// The engine with this id.

@@ -143,6 +143,13 @@ pub(crate) struct Engine {
     pub(crate) model: Option<String>,
     pub(crate) secret: Option<String>,
     pub(crate) url: Option<String>,
+    pub(crate) timeout: Option<u32>,
+    pub(crate) max_tokens: Option<u32>,
+    pub(crate) batch: Option<u32>,
+    pub(crate) glossary: Option<String>,
+    pub(crate) project: Option<String>,
+    pub(crate) location: Option<String>,
+    pub(crate) region: Option<String>,
 }
 
 #[derive(Deserialize, Clone, Copy, PartialEq)]

@@ -8,8 +8,8 @@ use toml::Spanned;
 use toml::de::{DeTable, DeValue, Deserializer};
 
 use crate::config::{
-    Budget, Check, Checks, Config, Context, Engine, EngineContext, Limits, PerLocale, PerRequest,
-    Proposer, Provider, Service,
+    Budget, Check, Checks, Config, Context, Engine, EngineContext, GlossaryUse, Limits, PerLocale,
+    PerRequest, Proposer, Provider, Service, Settings,
 };
 use crate::error::{ConfigError, Errors};
 use crate::file::{self, File, Kind, Language, Or, RouteKey, Rule};
@@ -17,6 +17,10 @@ use crate::workflow::{Preset, Workflow};
 
 /// The name a person goes by in `[route]`.
 const HUMAN: &str = "human";
+
+/// The name the memory goes by in `[route]`, where only the same source
+/// counts.
+const MEMORY: &str = "tm-exact";
 
 /// The config that `text` holds, read from the file named `file`.
 ///
@@ -328,7 +332,7 @@ impl Reader<'_> {
         for (index, engine) in written.into_iter().enumerate() {
             let path = format!("engine/{index}");
             let id = engine.id.clone();
-            if id == HUMAN || engines.contains_key(&id) {
+            if id == HUMAN || id == MEMORY || engines.contains_key(&id) {
                 self.wrong(
                     &format!("{path}/id"),
                     format!("there is already a `{id}`"),
@@ -344,11 +348,24 @@ impl Reader<'_> {
         let llm = engine.kind == Kind::Llm;
         let compatible = engine.provider == Some(file::Provider::OpenaiCompatible);
         let hosted = engine.kind == Kind::Libretranslate || compatible;
+        let google = engine.kind == Kind::Google;
+        let glossaries = engine.kind == Kind::Deepl || google;
         for (key, given, takes, needs) in [
             ("provider", engine.provider.is_some(), llm, llm),
             ("model", engine.model.is_some(), llm, llm),
             ("url", engine.url.is_some(), hosted, hosted),
             ("secret", engine.secret.is_some(), true, !hosted),
+            ("max_tokens", engine.max_tokens.is_some(), llm, false),
+            ("batch", engine.batch.is_some(), llm, false),
+            ("glossary", engine.glossary.is_some(), glossaries, false),
+            ("project", engine.project.is_some(), google, google),
+            ("location", engine.location.is_some(), google, false),
+            (
+                "region",
+                engine.region.is_some(),
+                engine.kind == Kind::Azure,
+                false,
+            ),
         ] {
             if needs && !given {
                 self.wrong(
@@ -377,27 +394,70 @@ impl Reader<'_> {
                 "write the name the key is kept under, such as `DEEPL_KEY`, and never the key",
             );
         }
-        let url = engine.url.unwrap_or_default();
-        Engine {
-            service: match engine.kind {
-                Kind::Llm => Service::Llm {
-                    provider: match engine.provider {
-                        Some(file::Provider::Openai) => Provider::Openai,
-                        Some(file::Provider::Mistral) => Provider::Mistral,
-                        Some(file::Provider::OpenaiCompatible) => {
-                            Provider::OpenaiCompatible { url }
-                        }
-                        // Without a provider there is an error, and no config.
-                        Some(file::Provider::Anthropic) | None => Provider::Anthropic,
-                    },
-                    model: engine.model.unwrap_or_default(),
+        let url = engine.url.clone().unwrap_or_default();
+        let service = match engine.kind {
+            Kind::Llm => Service::Llm {
+                provider: match engine.provider {
+                    Some(file::Provider::Openai) => Provider::Openai,
+                    Some(file::Provider::Mistral) => Provider::Mistral,
+                    Some(file::Provider::OpenaiCompatible) => Provider::OpenaiCompatible { url },
+                    // Without a provider there is an error, and no config.
+                    Some(file::Provider::Anthropic) | None => Provider::Anthropic,
                 },
-                Kind::Deepl => Service::Deepl,
-                Kind::Google => Service::Google,
-                Kind::Azure => Service::Azure,
-                Kind::Libretranslate => Service::Libretranslate { url },
+                model: engine.model.clone().unwrap_or_default(),
             },
+            Kind::Deepl => Service::Deepl,
+            Kind::Google => Service::Google,
+            Kind::Azure => Service::Azure,
+            Kind::Libretranslate => Service::Libretranslate { url },
+        };
+        let settings = self.settings(path, &service, &engine);
+        Engine {
+            service,
             variable: engine.secret,
+            settings,
+        }
+    }
+
+    /// How the engine `written` is asked, each setting it leaves out as the
+    /// preset of `service`.
+    fn settings(&mut self, path: &str, service: &Service, written: &file::Engine) -> Settings {
+        for (key, value) in [
+            ("timeout", written.timeout),
+            ("max_tokens", written.max_tokens),
+            ("batch", written.batch),
+        ] {
+            if value == Some(0) {
+                self.wrong(
+                    &format!("{path}/{key}"),
+                    format!("a `{key}` of 0 leaves the engine nothing to do"),
+                    "write a number above 0",
+                );
+            }
+        }
+        let preset = Settings::preset(service);
+        let glossary = match written.glossary.as_deref() {
+            None => preset.glossary,
+            Some("off") => GlossaryUse::Off,
+            Some("sync") if written.kind == Kind::Google => {
+                self.wrong(
+                    &format!("{path}/glossary"),
+                    "Google makes a glossary only from a file in Cloud Storage",
+                    "make it there, and write its id, or `off`",
+                );
+                GlossaryUse::Off
+            }
+            Some("sync") => GlossaryUse::Sync,
+            Some(id) => GlossaryUse::Named(id.to_owned()),
+        };
+        Settings {
+            timeout: written.timeout.unwrap_or(preset.timeout),
+            longest: written.max_tokens.unwrap_or(preset.longest),
+            batch: written.batch.unwrap_or(preset.batch),
+            glossary,
+            project: written.project.clone(),
+            location: written.location.clone().unwrap_or(preset.location),
+            region: written.region.clone(),
         }
     }
 
@@ -421,21 +481,29 @@ impl Reader<'_> {
                     "write an engine's id, or `human`",
                 );
             }
+            let last = names.len().saturating_sub(1);
             for (index, name) in names.iter().enumerate() {
-                if name != HUMAN && !engines.contains_key(name) {
+                let at = format!("{path}/{index}");
+                if name == MEMORY && index > 0 {
                     self.wrong(
-                        &format!("{path}/{index}"),
+                        &at,
+                        "`tm-exact` is asked after an engine, which has been paid by then",
+                        "write it first",
+                    );
+                } else if name == HUMAN && index < last {
+                    self.wrong(&at, "nobody is asked after a person", "write `human` last");
+                } else if name != HUMAN && name != MEMORY && !engines.contains_key(name) {
+                    self.wrong(
+                        &at,
                         format!("there is no engine `{name}`"),
-                        "write the id of an `[[engine]]`, or `human`",
+                        "write the id of an `[[engine]]`, `human` or `tm-exact`",
                     );
                 }
             }
-            let chain = names.into_iter().map(|name| {
-                if name == HUMAN {
-                    Proposer::Human
-                } else {
-                    Proposer::Engine(name)
-                }
+            let chain = names.into_iter().map(|name| match name.as_str() {
+                HUMAN => Proposer::Human,
+                MEMORY => Proposer::Memory,
+                _ => Proposer::Engine(name),
             });
             match key {
                 RouteKey::Default => default = chain.collect(),

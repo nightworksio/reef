@@ -60,7 +60,7 @@ landed, take another package; don't write a private copy.
       with placeholder abstraction, TMX import/export.
 - [x] **R3.2** Context levels 0–2, assembled per engine, with budgets and
       redaction.
-- [ ] **R3.3** Engines: LLM (anthropic, openai, mistral, openai-compatible
+- [x] **R3.3** Engines: LLM (anthropic, openai, mistral, openai-compatible
       incl. Ollama) with structured output and validate-then-retry-once; DeepL
       (glossaries, formality); Google; Azure; LibreTranslate; human queue.
       Chains. The cache. Cassette tests per engine.

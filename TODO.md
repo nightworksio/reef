@@ -73,7 +73,7 @@ landed, take another package; don't write a private copy.
 
 - [x] **R4.1** `reef-workflow`: configurable states, transitions and roles;
       presets; `outdated` on source change; ship rules in the gate.
-- [ ] **R4.2** State sidecars (`.reef/state/`) and the XLIFF/PO state mapping.
+- [x] **R4.2** State sidecars (`.reef/state/`) and the XLIFF/PO state mapping.
 - [ ] **R4.3** `reef-store` on `lunarlight-store`: git files, SQLite,
       Postgres, D1/KV; truth modes files/store/hybrid; three-way merge with
       property tests; the conflict queue; commits and PRs via the forge API.

@@ -2,9 +2,17 @@
 
 #![cfg(test)]
 
+mod doctor;
 mod flow;
+mod ledger;
 mod properties;
+mod reconcile;
+mod settled;
 mod ship;
+mod sidecar;
+mod sidecars;
+mod support;
+mod tables;
 
 use jiff::Timestamp;
 use reef_config::Config;

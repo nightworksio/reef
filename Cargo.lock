@@ -287,6 +287,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "lunarlight-clock"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+]
+
+[[package]]
 name = "lunarlight-doctor"
 version = "0.0.0"
 dependencies = [
@@ -305,6 +312,14 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "zeroize",
+]
+
+[[package]]
+name = "lunarlight-testkit"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "lunarlight-clock",
 ]
 
 [[package]]
@@ -448,6 +463,7 @@ name = "reef-cli"
 version = "0.0.0"
 dependencies = [
  "reef-config",
+ "reef-workflow",
 ]
 
 [[package]]
@@ -520,10 +536,14 @@ name = "reef-workflow"
 version = "0.0.0"
 dependencies = [
  "jiff",
+ "lunarlight-clock",
  "lunarlight-doctor",
+ "lunarlight-testkit",
  "proptest",
  "reef-config",
  "reef-model",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -8,7 +8,8 @@ use toml::Spanned;
 use toml::de::{DeTable, DeValue, Deserializer};
 
 use crate::config::{
-    Budget, Check, Checks, Config, Engine, PerLocale, Proposer, Provider, Service,
+    Authority, Budget, Check, Checks, Config, Engine, PerLocale, Proposer, Provider, Service,
+    States,
 };
 use crate::error::{ConfigError, Errors};
 use crate::file::{self, File, Kind, Language, Or, RouteKey, Rule};
@@ -164,6 +165,7 @@ impl Reader<'_> {
             route: self.route(file.route, first, &engines),
             engines,
             workflow: self.workflow(file.workflow),
+            states: self.states(file.record),
             checks: self.checks(file.checks),
             glossary: file.glossary.file,
             auth: file.editor.auth,
@@ -216,14 +218,8 @@ impl Reader<'_> {
             );
         }
         for (key, path) in [("path", Some(&path)), ("source", source.as_ref())] {
-            if path.is_some_and(|path| {
-                path.starts_with('/') || path.split('/').any(|part| part == "..")
-            }) {
-                self.wrong(
-                    &format!("catalog/{index}/{key}"),
-                    "the path leads out of the project",
-                    "write it from the directory `reef.toml` is in",
-                );
+            if path.is_some_and(|path| leaves(path)) {
+                self.outside(&format!("catalog/{index}/{key}"));
             }
         }
         CatalogFiles {
@@ -234,6 +230,43 @@ impl Reader<'_> {
                 FormatId::IcuJson | FormatId::Arb => Syntax::Icu,
                 _ => Syntax::Plain,
             }),
+        }
+    }
+
+    /// Adds that the path at `path` leads out of the project.
+    fn outside(&mut self, path: &str) {
+        self.wrong(
+            path,
+            "the path leads out of the project",
+            "write it from the directory `reef.toml` is in",
+        );
+    }
+
+    /// `[state]`, where a format may be held to its own states only where
+    /// its files write them.
+    fn states(&mut self, written: file::Record) -> States {
+        if written.dir.is_empty() {
+            self.wrong(
+                "state/dir",
+                "the sidecars have no directory",
+                "write one, such as `.reef/state`",
+            );
+        } else if leaves(&written.dir) {
+            self.outside("state/dir");
+        }
+        for (format, authority) in &written.authority {
+            if *authority != Authority::Sidecar && !Authority::keeps_states(*format) {
+                let name = format.name();
+                self.wrong(
+                    &format!("state/authority/{name}"),
+                    format!("`{name}` files write no state, so the sidecar holds it"),
+                    format!("remove `{name}`, or write `\"sidecar\"`"),
+                );
+            }
+        }
+        States {
+            dir: written.dir,
+            authority: written.authority,
         }
     }
 
@@ -421,6 +454,11 @@ fn entry<'a, 't>(table: &'a DeTable<'t>, key: &str) -> Option<(usize, &'a Spanne
         .iter()
         .find(|(written, _)| written.get_ref() == key)
         .map(|(written, value)| (written.span().start, value))
+}
+
+/// Whether `path` leads out of the directory it is written from.
+fn leaves(path: &str) -> bool {
+    path.starts_with('/') || path.split('/').any(|part| part == "..")
 }
 
 /// Whether `name` is written as environment variables are, and keys are not.

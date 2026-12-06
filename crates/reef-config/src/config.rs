@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use reef_model::{ContextLevel, Locale, Project};
+use reef_model::{ContextLevel, FormatId, Locale, Project};
 use serde::{Deserialize, Serialize};
 
 use crate::Workflow;
@@ -31,6 +31,9 @@ pub struct Config {
     pub route: PerLocale<Vec<Proposer>>,
     /// The states a translation goes through, and who moves it, by locale.
     pub workflow: PerLocale<Workflow>,
+    /// Where the record of each translation's state is kept, and whether a
+    /// catalog's own states or that record are believed.
+    pub states: States,
     /// How strict the gate is.
     pub checks: Checks,
     /// The glossary's file.
@@ -127,6 +130,87 @@ impl Default for Hardcoded {
         Self {
             enabled: true,
             ignore: Vec::new(),
+        }
+    }
+}
+
+/// Where the record of each translation's state is kept, and who is believed
+/// about it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct States {
+    /// The directory of the state sidecars, from the project's root. They
+    /// hold the record in `files` mode, and the store does otherwise.
+    pub dir: String,
+    /// Who holds the state of the translations in a format, for the formats
+    /// `reef.toml` sets it for. [`States::authority`] knows the others.
+    pub authority: BTreeMap<FormatId, Authority>,
+}
+
+impl States {
+    /// Who holds the state of the translations in `format`.
+    #[must_use]
+    pub fn authority(&self, format: FormatId) -> Authority {
+        self.authority
+            .get(&format)
+            .copied()
+            .unwrap_or(Authority::preset(format))
+    }
+}
+
+impl Default for States {
+    fn default() -> Self {
+        Self {
+            dir: ".reef/state".to_owned(),
+            authority: BTreeMap::new(),
+        }
+    }
+}
+
+/// Who is believed about where a translation stands, for a format that
+/// writes states of its own beside Reef's record of them.
+///
+/// A format's states are fewer than a workflow's: PO says only whether a
+/// message is fuzzy. So the record keeps the finer state for as long as the
+/// file says what that state is written as, whoever is believed. They differ
+/// only where the file says something else: someone moved the translation
+/// in the file, or the record moved without the file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Authority {
+    /// The file wins. The record follows it, and says so.
+    File,
+    /// The record wins. The file is put right when the message is next
+    /// written, and until then that is said.
+    Sidecar,
+    /// Neither: it is a conflict, for someone to settle.
+    Both,
+}
+
+impl Authority {
+    /// Who is believed when `reef.toml` does not say: both, for a format
+    /// that writes states, and the record for one that writes none.
+    #[must_use]
+    pub const fn preset(format: FormatId) -> Self {
+        if Self::keeps_states(format) {
+            Self::Both
+        } else {
+            Self::Sidecar
+        }
+    }
+
+    /// Whether files of `format` write a state for each translation.
+    #[must_use]
+    pub const fn keeps_states(format: FormatId) -> bool {
+        matches!(format, FormatId::Po | FormatId::Xliff)
+    }
+
+    /// Its name in `[state.authority]`.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::File => "file",
+            Self::Sidecar => "sidecar",
+            Self::Both => "both",
         }
     }
 }

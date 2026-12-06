@@ -23,7 +23,11 @@ pub(crate) fn init(root: &Path) -> Result<String, Box<dyn Error>> {
         }
         Err(error) => Err(format!("reef.toml cannot be written: {error}").into()),
         Ok(()) => Ok(format!(
-            "{text}\nWritten to reef.toml. Check the source and the locales."
+            "{text}\nWritten to reef.toml. Check the source and the locales.\n\n\
+             Reef keeps where each translation stands in .reef/state. So that git merges \
+             it\nbetween branches, and Reef shows a key two branches moved as a conflict, \
+             add\nthis to .gitattributes:\n\n{}",
+            reef_workflow::GITATTRIBUTES.trim_end()
         )),
     }
 }

@@ -15,6 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 reef-config.workspace = true
+reef-workflow.workspace = true
 
 [lints]
 workspace = true

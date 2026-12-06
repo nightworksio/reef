@@ -54,10 +54,20 @@ fn init_writes_what_it_finds_and_never_writes_it_again() {
     let expected = "[project]\nsource = \"en\"\nlocales = [\"nl\"]\n\n\
                     [[catalog]]\nformat = \"laravel-php\"\npath = \"lang/{locale}/*.php\"\n\n\
                     [scan]\nframeworks = [\"laravel\", \"blade\"]\n";
-    let said = format!("{expected}\nWritten to reef.toml. Check the source and the locales.\n");
+    let said = format!(
+        "{expected}\nWritten to reef.toml. Check the source and the locales.\n\n\
+         Reef keeps where each translation stands in .reef/state. So that git merges it\n\
+         between branches, and Reef shows a key two branches moved as a conflict, add\n\
+         this to .gitattributes:\n\n\
+         # Reef's state sidecars hold a line for each key. A merge keeps the lines of\n\
+         # both branches, and Reef reports a key both moved as a conflict.\n\
+         .reef/state/** merge=union\n"
+    );
     assert_eq!(reef(&directory, &["init"]), (Some(0), said, String::new()));
     let config = directory.join("reef.toml");
     assert_eq!(fs::read_to_string(&config).unwrap(), expected);
+    // The suggestion is said, and not written.
+    assert!(!directory.join(".gitattributes").exists());
 
     fs::write(&config, "mine").unwrap();
     let refusal = "reef init: there is already a reef.toml here, and it is left as it was\n";

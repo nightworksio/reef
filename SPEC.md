@@ -155,11 +155,12 @@ this list as code:
 |---|---|
 | binary | `cli` |
 | surfaces | `store`, `server`, `auth`, `editor`, `mcp` |
-| work | `scan`, `checks`, `engines`, `context`, `workflow`, `typed` |
+| translate | `engines` |
+| work | `scan`, `checks`, `context`, `workflow`, `typed` |
 | files | `config`, `formats`, `memory` |
 | model | `model` |
 
-`model`, `formats`, `memory`, `checks`, `context` and `workflow` are **core** crates: they
+`model`, `formats`, `memory`, `checks`, `context`, `workflow` and `engines` are **core** crates: they
 reach no async runtime and build for wasm32, because the Worker runs them. What two
 crates of a layer share, such as a port and its types, moves into a lower one,
 and `cli` and the Worker put the pieces together.

@@ -126,24 +126,32 @@ fn a_state_the_environment_does_not_ship_fails_the_build() {
 
 #[test]
 fn a_finding_names_the_first_keys_and_counts_the_rest() {
-    let translations: Vec<Owned> = (0..25)
-        .map(|index| Owned::new("nl", &format!("k{index:02}"), "machine"))
-        .collect();
-    let report = gate(
-        RULES,
-        "production",
-        &translations,
-        &Report::new("reef check"),
-    );
-    let [checked] = report.checks() else {
-        panic!("one finding")
+    let machine = |count: usize| {
+        let translations: Vec<Owned> = (0..count)
+            .map(|index| Owned::new("nl", &format!("k{index:02}"), "machine"))
+            .collect();
+        gate(
+            RULES,
+            "production",
+            &translations,
+            &Report::new("reef check"),
+        )
     };
-    let evidence = checked.finding().evidence();
-    assert_eq!(evidence.len(), 21);
-    let json = report.json().to_string();
-    assert!(json.contains("\"k19\""), "{json}");
-    assert!(!json.contains("\"k20\""), "{json}");
-    assert!(json.contains("\"more\""), "{json}");
+    let shown = |report: &Report| -> Vec<(String, String)> {
+        let [checked] = report.checks() else {
+            panic!("one finding")
+        };
+        let evidence = checked.finding().evidence().iter();
+        evidence
+            .map(|seen| (seen.name().to_owned(), seen.printed()))
+            .collect()
+    };
+    let mut named: Vec<(String, String)> = (0..20)
+        .map(|index| ("key".to_owned(), format!("k{index:02}")))
+        .collect();
+    assert_eq!(shown(&machine(20)), named);
+    named.push(("more".to_owned(), "5".to_owned()));
+    assert_eq!(shown(&machine(25)), named);
 }
 
 #[test]

@@ -38,6 +38,13 @@ fn a_role_that_is_there_twice_includes_nothing_or_is_never_needed() {
 }
 
 #[test]
+fn a_state_no_transition_leaves_reaches_only_itself() {
+    let workflow = config(LEAST).workflow.default;
+    let nowhere = State::new("nowhere");
+    assert_eq!(workflow.reachable(&nowhere), [nowhere].into());
+}
+
+#[test]
 fn a_role_may_do_what_the_roles_it_includes_may() {
     let text = format!(
         "{LEAST}[[workflow.role]]\nid = \"legal\"\nincludes = [\"reviewer\"]\n\

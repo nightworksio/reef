@@ -1,5 +1,7 @@
 //! How catalogs spell a language in the names of their files.
 
+use lunarlight_locale::Spelling;
+
 use crate::{FormatId, Locale};
 
 impl FormatId {
@@ -11,41 +13,18 @@ impl FormatId {
     #[must_use]
     pub fn spell(self, locale: &Locale) -> String {
         let text = locale.as_str();
+        let underscored = || text.replace('-', "_");
         match self {
-            Self::Po => gettext(locale).unwrap_or_else(|| text.replace('-', "_")),
-            Self::LaravelPhp | Self::LaravelJson | Self::Arb => text.replace('-', "_"),
-            Self::Android => match text.split_once('-') {
-                None => text.to_owned(),
-                Some((language, region)) if region.len() == 2 => format!("{language}-r{region}"),
-                Some(_) => format!("b+{}", text.replace('-', "+")),
-            },
+            Self::Po => Spelling::Posix
+                .write(locale)
+                .unwrap_or_else(|_| underscored()),
+            Self::LaravelPhp | Self::LaravelJson | Self::Arb => underscored(),
+            Self::Android => Spelling::Android
+                .write(locale)
+                .unwrap_or_else(|_| format!("b+{}", text.replace('-', "+"))),
             _ => text.to_owned(),
         }
     }
-}
-
-/// The scripts gettext names in a locale's `@modifier`, as in `sr@latin`.
-const SCRIPTS: [(&str, &str); 4] = [
-    ("Latn", "latin"),
-    ("Cyrl", "cyrillic"),
-    ("Deva", "devanagari"),
-    ("Arab", "arabic"),
-];
-
-/// `locale` as gettext names it, where that differs from its subtags with
-/// `_` between them: a script or a variant is an `@modifier` after the region,
-/// as in `sr_RS@latin` and `ca@valencia`.
-fn gettext(locale: &Locale) -> Option<String> {
-    let language = locale.language()?;
-    let region = locale.region().map(|region| format!("_{region}"));
-    let mut variants = locale.variants();
-    let modifier = match (locale.script(), variants.next()) {
-        (Some(script), None) => SCRIPTS.iter().find(|(tag, _)| *tag == script)?.1,
-        (None, Some(variant)) => variant,
-        _ => return None,
-    };
-    let plain = variants.next().is_none() && locale.extensions().is_none();
-    plain.then(|| format!("{language}{}@{modifier}", region.unwrap_or_default()))
 }
 
 /// The language a catalog spells `name`: `pt-BR` for `pt_BR`, `pt-rBR` and
@@ -54,10 +33,12 @@ fn gettext(locale: &Locale) -> Option<String> {
 /// A language of that name need not exist. `vendor` is read as one.
 #[must_use]
 pub fn spelled(name: &str) -> Option<Locale> {
-    let (name, modifier) = name
-        .split_once('@')
-        .map_or((name, None), |(name, modifier)| (name, Some(modifier)));
-    let mut subtags: Vec<&str> = name
+    // gettext's modifier names a script, which follows the language, or a
+    // variant, which follows the rest.
+    if name.contains('@') {
+        return Spelling::Posix.read(name).ok();
+    }
+    let subtags: Vec<&str> = name
         .strip_prefix("b+")
         .unwrap_or(name)
         .split(['-', '_', '+'])
@@ -70,13 +51,6 @@ pub fn spelled(name: &str) -> Option<Locale> {
                 .unwrap_or(subtag)
         })
         .collect();
-    // gettext's modifier names a script, which follows the language, or a
-    // variant, which follows the rest.
-    match modifier.map(|modifier| SCRIPTS.iter().find(|(_, name)| *name == modifier)) {
-        Some(Some((script, _))) => subtags.insert(1.min(subtags.len()), script),
-        Some(None) => subtags.extend(modifier),
-        None => {}
-    }
     subtags.join("-").parse().ok()
 }
 

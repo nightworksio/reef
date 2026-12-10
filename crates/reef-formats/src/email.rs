@@ -18,7 +18,7 @@
 //! In both, what a template engine fills in, `{{ name }}`, `{!! … !!}`,
 //! `{% … %}`, `{# … #}`, `<% … %>`, `*|NAME|*` and Blade's `@if (…)`, is a
 //! placeholder, and so is an address in plain text. A template in HTML is
-//! not read: Reef has no reader for HTML that keeps every byte yet.
+//! not read yet.
 
 mod mjml;
 mod plain;

@@ -1,240 +1,62 @@
 //! The segments of a Markdown document, from the tree `markdown-rs` reads.
 
-use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use markdown::mdast::Node;
-use markdown::message::Place;
-use markdown::{Constructs, MdxSignal, ParseOptions, to_mdast};
+use lunarlight_markdown::mdast::Node;
+use lunarlight_markdown::{Document, Language, Limits, Options};
 
 use crate::Error;
 use crate::front::{self, Matter};
 use crate::segment::{self, Lines, Part, Segment};
 
+/// The largest document that is read, in bytes. A page is tens of kilobytes,
+/// and a whole book in one file a few megabytes.
+const LARGEST: usize = 4 * 1024 * 1024;
+
 /// Every segment of `text`, in order. `mdx` reads it as MDX, and `fields` are
 /// the fields of its front matter that are translated.
 pub(crate) fn segments(text: &str, mdx: bool, fields: &[String]) -> Result<Vec<Segment>, Error> {
     let mut segments = Vec::new();
-    // The front matter is found here, and not by `markdown-rs`, which ends
-    // the process on a list after a `---` that is never closed. It is read
-    // as blank lines of the same length, so every offset holds.
-    let mut blanked = Cow::Borrowed(text);
-    if let Some((matter, whole, inner)) = front_matter(text) {
-        segments.extend(front::fields(text, matter, inner, fields)?);
-        let blank: String = text
-            .get(whole.clone())
-            .unwrap_or_default()
-            .bytes()
-            .map(|byte| {
-                if matches!(byte, b'\n' | b'\r') {
-                    char::from(byte)
-                } else {
-                    ' '
-                }
-            })
-            .collect();
-        blanked = Cow::Owned(format!(
-            "{blank}{}",
-            text.get(whole.end..).unwrap_or_default()
-        ));
+    let document = parse(text, mdx)?;
+    if let Some(found) = document.front_matter() {
+        let matter = match found.language() {
+            Language::Yaml => Matter::Yaml,
+            Language::Toml => Matter::Toml,
+        };
+        segments.extend(front::fields(text, matter, found.inner(), fields)?);
     }
-    if mdx {
-        crossing(text, &blanked)?;
-    }
-    let root = parse(text, &blanked, &options(mdx))?;
+    let root = document.tree();
     let mut tree = Tree {
         text,
-        hard: first_break(text, &root).unwrap_or("\\").to_owned(),
+        hard: first_break(text, root).unwrap_or("\\").to_owned(),
         segments,
         section: "0".to_owned(),
         headings: 0,
         number: 0,
         labels: BTreeSet::new(),
     };
-    tree.block(&root);
+    tree.block(root);
     Ok(tree.segments)
 }
 
-/// The front matter at the start of `text`: what it is written in, all of
-/// it, and what is between its fences. A fence is `---` for YAML and `+++`
-/// for TOML, alone on its line, and the same one closes it.
-fn front_matter(text: &str) -> Option<(Matter, Range<usize>, Range<usize>)> {
-    let mut lines = text.split_inclusive('\n').scan(0, |start, line| {
-        let at = *start;
-        *start += line.len();
-        Some((at, line))
-    });
-    let (_, first) = lines.next()?;
-    let fence = first.trim_end();
-    let matter = match fence {
-        "---" => Matter::Yaml,
-        "+++" => Matter::Toml,
-        _ => return None,
-    };
-    let inner = first.len();
-    let (close, line) = lines.find(|(_, line)| line.trim_end() == fence)?;
-    let end = close + line.trim_end_matches(['\n', '\r']).len();
-    // What is between them, without the line end before the closing one.
-    let before = text.get(..close).unwrap_or_default();
-    let content = before.strip_suffix('\n').unwrap_or(before);
-    let content = content.strip_suffix('\r').unwrap_or(content);
-    Some((matter, 0..end, inner..content.len().max(inner)))
-}
-
-/// The tree of `blanked`, the text with its front matter blank, or what is
-/// wrong with `text`.
-fn parse(text: &str, blanked: &str, options: &ParseOptions) -> Result<Node, Error> {
-    to_mdast(blanked, options).map_err(|message| {
-        let at = message.place.as_deref().map_or(0, |place| match place {
-            Place::Position(position) => position.start.offset,
-            Place::Point(point) => point.offset,
-        });
-        Error::at(text, at, message.reason)
+/// The tree of `text`, and where its front matter is.
+///
+/// `lunarlight-markdown` refuses each document `markdown-rs` would end the
+/// process on.
+fn parse(text: &str, mdx: bool) -> Result<Document, Error> {
+    let options = Options::new()
+        .gfm()
+        .front_matter()
+        .limits(Limits::default().bytes(LARGEST));
+    let options = if mdx { options.mdx() } else { options };
+    lunarlight_markdown::parse(text, &options).map_err(|error| {
+        let what = match error.rule() {
+            Some(rule) => format!("{} ({rule})", error.reason()),
+            None => error.reason().to_string(),
+        };
+        Error::at(text, error.at(), what)
     })
-}
-
-/// A JSX tag that is on one side of a link's bracket, and its other tag on
-/// the other, is an error. `markdown-rs` ends the process on it, so it is
-/// looked for first: in the text read without links, where each element is,
-/// and in the text read without JSX, where each link and its text are.
-fn crossing(text: &str, blanked: &str) -> Result<(), Error> {
-    let mut options = options(true);
-    let constructs = options.constructs.clone();
-    options.constructs = Constructs {
-        label_start_image: false,
-        label_start_link: false,
-        label_end: false,
-        ..constructs.clone()
-    };
-    let mut elements = Vec::new();
-    within(&parse(text, blanked, &options)?, &mut |node| {
-        if let (Node::MdxJsxTextElement(_), Some(range)) = (node, span(node)) {
-            elements.push(range);
-        }
-    });
-    options.constructs = Constructs {
-        mdx_jsx_text: false,
-        ..constructs
-    };
-    let mut links = Vec::new();
-    within(&parse(text, blanked, &options)?, &mut |node| {
-        let range = span(node).unwrap_or_default();
-        let children = node.children().map(Vec::as_slice).unwrap_or_default();
-        let written = blanked.get(range.clone()).unwrap_or_default();
-        let label = match node {
-            Node::Link(_) | Node::LinkReference(_) => {
-                let end = children
-                    .last()
-                    .and_then(span)
-                    .map_or(range.start + 1, |last| last.end);
-                Some(end + 1)
-            }
-            Node::Image(_) | Node::ImageReference(_) => {
-                Some(range.start + 3 + description(written))
-            }
-            _ => None,
-        };
-        if let Some(label) = label {
-            links.push(range.clone());
-            links.push(range.start..label);
-        }
-    });
-    let across = |element: &Range<usize>, link: &Range<usize>| {
-        (element.start < link.start && link.start < element.end && element.end < link.end)
-            || (link.start < element.start && element.start < link.end && link.end < element.end)
-    };
-    for element in &elements {
-        if links.iter().any(|link| across(element, link)) {
-            return Err(Error::at(
-                text,
-                element.start,
-                "a JSX element starts on one side of a link's bracket and ends on the other",
-            ));
-        }
-    }
-    Ok(())
-}
-
-/// Calls `each` with `node` and every node within it.
-fn within(node: &Node, each: &mut dyn FnMut(&Node)) {
-    each(node);
-    for child in node.children().into_iter().flatten() {
-        within(child, each);
-    }
-}
-
-/// `CommonMark` with GitHub's additions, or MDX.
-fn options(mdx: bool) -> ParseOptions {
-    let gfm = Constructs::gfm();
-    if !mdx {
-        return ParseOptions {
-            constructs: gfm,
-            ..ParseOptions::gfm()
-        };
-    }
-    ParseOptions {
-        constructs: Constructs {
-            autolink: false,
-            code_indented: false,
-            html_flow: false,
-            html_text: false,
-            mdx_esm: true,
-            mdx_expression_flow: true,
-            mdx_expression_text: true,
-            mdx_jsx_flow: true,
-            mdx_jsx_text: true,
-            ..gfm
-        },
-        mdx_esm_parse: Some(Box::new(esm)),
-        ..ParseOptions::gfm()
-    }
-}
-
-/// Whether an import or export is whole: its brackets are closed, and it is
-/// not within a string or a comment. Nothing else of it is read: it is kept
-/// as it is.
-fn esm(code: &str) -> MdxSignal {
-    let mut depth = 0_i64;
-    // What ends the string or the comment the code is in.
-    let mut until: Option<&str> = None;
-    let mut at = 0;
-    while let Some(rest) = code.get(at..).filter(|rest| !rest.is_empty()) {
-        let step = |rest: &str| rest.chars().next().map_or(1, char::len_utf8);
-        match until {
-            Some(end) if rest.starts_with(end) => {
-                until = None;
-                at += end.len();
-                continue;
-            }
-            Some("\n" | "*/") => {}
-            // The character after a backslash, and the backslash below.
-            Some(_) if rest.starts_with('\\') => at += step(rest.get(1..).unwrap_or("x")),
-            Some(_) => {}
-            None => {
-                until = ["//", "/*", "\"", "'", "`"]
-                    .into_iter()
-                    .find(|start| rest.starts_with(start))
-                    .map(|start| match start {
-                        "//" => "\n",
-                        "/*" => "*/",
-                        quote => quote,
-                    });
-                match rest.chars().next() {
-                    Some('(' | '[' | '{') => depth += 1,
-                    Some(')' | ']' | '}') => depth -= 1,
-                    _ => {}
-                }
-            }
-        }
-        at += step(rest);
-    }
-    if depth > 0 || until.is_some_and(|until| until != "\n") {
-        let more = || Box::new(String::new());
-        MdxSignal::Eof("the import or export goes on".to_owned(), more(), more())
-    } else {
-        MdxSignal::Ok
-    }
 }
 
 /// Where a node is written.

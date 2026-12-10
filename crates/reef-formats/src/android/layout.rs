@@ -5,9 +5,10 @@ use std::ops::Range;
 
 use reef_model::Key;
 
+use lunarlight_messageformat::Category;
 use lunarlight_xml::{Attribute, Element, Quote};
 
-use super::{CATEGORIES, Kind, Resource, Resources, Texts, escape, refused, texts};
+use super::{Kind, Resource, Resources, Texts, escape, refused, texts};
 use crate::{Edits, Error};
 
 /// The way a file is written.
@@ -150,11 +151,10 @@ impl<'d, 't> Layout<'d, 't> {
         // Each new item goes beside those kept, as they are in the file.
         kept.sort_by_key(|(item, ..)| item.outer().start);
         for (category, text) in new {
-            let rank = |category: &str| CATEGORIES.iter().position(|named| *named == category);
-            let wanted_rank = category.and_then(rank);
+            let wanted_rank = category.and_then(Category::named);
             let before = kept
                 .iter()
-                .rfind(|(_, kept, _)| rank(kept) < wanted_rank || category.is_none());
+                .rfind(|(_, kept, _)| Category::named(kept) < wanted_rank || category.is_none());
             let item = held(wanted.key, self.item(category, text))?;
             let indent = |item: &Element<'_>| {
                 leading(self.text, item.outer().start)

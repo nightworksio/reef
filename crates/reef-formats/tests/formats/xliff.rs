@@ -588,6 +588,11 @@ fn notes_are_the_description() {
         ONE.replace("\n                <note>On the first page.</note>", "")
             .replace("\n                <note from=\"dev\">Be kind.</note>", "")
     );
+    // The first note says it already, and the others go.
+    assert_eq!(
+        write(ONE, &[hello(Some("On the first page."))]),
+        ONE.replace("\n                <note from=\"dev\">Be kind.</note>", "")
+    );
     let new = put("en", &with(entry("new", "New"), Some("Fresh."), None));
     assert_eq!(
         write(ONE, &[new]),
@@ -823,6 +828,11 @@ fn what_a_unit_cannot_hold_is_refused() {
     assert_eq!(
         refused(ONE, put("de", &entry("hello", "x"))),
         "`hello` cannot be written: it belongs in another file"
+    );
+    let alone = ONE.replace("<source>Empty</source>\n                ", "");
+    assert_eq!(
+        refused(&alone, put("en", &entry("empty", "x"))),
+        "`empty` cannot be written: the unit has no source"
     );
     let english = write_as("en", ONE, &[put("nl", &entry("hello", "x"))]);
     assert_eq!(

@@ -10,13 +10,16 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+# PHP's lang files, with where each key and text is.
 lunarlight-facts.workspace = true
-# PO's `Plural-Forms`, and the CLDR category of each of its forms.
+# Markdown and MDX with where each node is written, and where the front matter
+# is. Its own writer of a field is not used: see `front.rs`.
+lunarlight-markdown.workspace = true
+# CLDR's plural categories, and PO's `Plural-Forms`.
 lunarlight-messageformat.workspace = true
 # XLIFF, Android's resources and Apple's property lists, read with where in
 # the text each part of them is.
 lunarlight-xml.workspace = true
-markdown.workspace = true
 reef-model.workspace = true
 saphyr-parser.workspace = true
 serde.workspace = true

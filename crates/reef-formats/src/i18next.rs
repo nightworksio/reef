@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use lunarlight_messageformat::Category;
 use reef_model::{Catalog, Entry, Key, Locale, Message, Variant, When};
 
 use crate::json::{Json, Object, Value};
@@ -22,9 +23,6 @@ use crate::{Change, Error, File, Format};
 /// `friend` in the context `male`, but nothing in the file tells it from
 /// `clear_all` beside `clear`, and real files are full of those.
 pub(crate) struct I18next;
-
-/// The plural categories of CLDR, which i18next names its forms after.
-const CATEGORIES: [&str; 6] = ["zero", "one", "two", "few", "many", "other"];
 
 impl Format for I18next {
     fn read(&self, file: &File<'_>) -> Result<Vec<Catalog>, Error> {
@@ -221,21 +219,20 @@ fn has(texts: &BTreeSet<&str>, stem: &str, suffix: &str) -> bool {
 /// The name a plural form is of, and its category, where the form for
 /// `other` is beside it.
 fn plural<'n>(name: &'n str, texts: &BTreeSet<&str>) -> Option<(&'n str, When)> {
-    CATEGORIES.iter().find_map(|category| {
+    Category::ALL.iter().find_map(|category| {
+        let category = category.name();
         let stem = name.strip_suffix(category)?.strip_suffix('_')?;
         let ordinal = stem.strip_suffix("_ordinal");
         match ordinal.filter(|ordinal| has(texts, ordinal, "_ordinal_other")) {
-            Some(ordinal) => Some((ordinal, When::Ordinal((*category).to_owned()))),
-            None => {
-                has(texts, stem, "_other").then(|| (stem, When::Plural((*category).to_owned())))
-            }
+            Some(ordinal) => Some((ordinal, When::Ordinal(category.to_owned()))),
+            None => has(texts, stem, "_other").then(|| (stem, When::Plural(category.to_owned()))),
         }
     })
 }
 
 /// The name of the form of `root` for `when`, if i18next has one.
 fn named(root: &str, when: &[When]) -> Option<String> {
-    let known = |category: &String| CATEGORIES.contains(&category.as_str());
+    let known = |category: &String| Category::named(category).is_some();
     match when {
         [] => Some(root.to_owned()),
         [When::Plural(category)] if known(category) => Some(format!("{root}_{category}")),

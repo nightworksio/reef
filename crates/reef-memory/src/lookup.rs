@@ -165,19 +165,15 @@ fn suggested(
     unit: &Unit,
     memory: &Memory,
 ) -> (Message, Vec<Note>) {
+    // What the source writes, and what the query writes in its place. Where a
+    // slot is there more than once, the first is the one looked up.
     let mut renamed: Vec<(SlotKind, &str, &str)> = Vec::new();
     for (query, source) in pairs {
         for (index, partner) in partners(source, query).into_iter().enumerate() {
             let (Some(at), Some(slot)) = (partner, source.slots().get(index)) else {
                 continue;
             };
-            let from = source.written(index);
-            if !renamed
-                .iter()
-                .any(|(kind, known, _)| *kind == slot.kind && *known == from)
-            {
-                renamed.push((slot.kind, from, query.written(at)));
-            }
+            renamed.push((slot.kind, source.written(index), query.written(at)));
         }
     }
     let placeholders = |text: &Abstracted| -> Vec<String> {

@@ -111,21 +111,17 @@ pub fn import(
             .map(|unit| *groups.entry(unit.clone()).or_insert(next));
         if let Some(index) = index {
             let (sources, targets) = places.entry(index).or_default();
-            let count = sources.len() + targets.len();
+            // One without a place comes after those before it in the file.
             if from.is_some() {
-                sources.push(meta.order.0.unwrap_or(count));
+                sources.push(meta.order.0.unwrap_or(sources.len()));
             }
             if into.is_some() {
-                targets.push(meta.order.1.unwrap_or(count));
+                targets.push(meta.order.1.unwrap_or(targets.len()));
             }
         }
         if let Some(unit) = index.and_then(|index| import.units.get_mut(index)) {
             unit.source.variants.extend(from.map(segment).map(variant));
             unit.target.variants.extend(into.map(segment).map(variant));
-            continue;
-        }
-        if meta.unit.is_none() && (from.is_none() || into.is_none()) {
-            import.skipped += 1;
             continue;
         }
         let message = |text: Option<&str>| Message {
@@ -148,6 +144,7 @@ pub fn import(
             sort(&mut unit.target.variants, &targets);
         }
     }
+    // What has only one of the two languages is no translation.
     let whole = |unit: &Unit| !(unit.source.variants.is_empty() || unit.target.variants.is_empty());
     let before = import.units.len();
     import.units.retain(whole);

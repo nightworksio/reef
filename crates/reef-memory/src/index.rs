@@ -93,6 +93,11 @@ mod tests {
         }
         assert_eq!(index.candidates(&chars("open the file"), 0, 10), [0, 1]);
         assert_eq!(index.candidates(&chars("open the file"), 0, 1), [0]);
+        assert_eq!(
+            index.candidates(&chars("delete every file"), 0, 1),
+            [2],
+            "the most alike, and not the first"
+        );
         assert_eq!(index.candidates(&chars("zzz"), 0, 10), Vec::<usize>::new());
     }
 

@@ -36,6 +36,7 @@ fn the_placeholders_of_every_catalog_format_are_slots() {
             "%s and %1$s, %(name)s, %.2f, %-5d, %lld and %@",
             vec!["%s", "%1$s", "%(name)s", "%.2f", "%-5d", "%lld", "%@"],
         ),
+        ("%5d, %05.1f or %12$03d", vec!["%5d", "%05.1f", "%12$03d"]),
         (
             "See @:common.save. Or @.lower:name",
             vec!["@:common.save", "@.lower:name"],
@@ -67,6 +68,13 @@ fn text_that_only_looks_like_a_placeholder_stays_text() {
         "{a\n}",
         "{{a",
         "%1$ off",
+        "%$s",
+        "%()s",
+        "%%s",
+        "a_:name",
+        "\u{e9}:name",
+        "a@.upper:name",
+        "@:...",
         "%(name",
         "<",
         "a < b > c",
@@ -82,6 +90,32 @@ fn text_that_only_looks_like_a_placeholder_stays_text() {
     }
     assert_eq!(slots("MP3 and 3rd and x2", Syntax::Plain), Vec::new());
     assert_eq!(slots("At 10:30", Syntax::Plain).len(), 2);
+    let numbers = |text: &str| -> Vec<String> {
+        let found = slots(text, Syntax::Plain).into_iter();
+        found.map(|(_, written)| written).collect()
+    };
+    assert_eq!(numbers("1..5 and 2,, 3,x 4_ 5."), ["1", "5", "2", "3", "5"]);
+}
+
+#[test]
+fn what_is_too_long_for_a_placeholder_stays_text() {
+    // 128 bytes after the brace are looked at, wherever in the text it is.
+    let of = |length: usize| format!("{} {{{}}}", "word ".repeat(40), "a".repeat(length));
+    assert_eq!(slots(&of(127), Syntax::Plain).len(), 1);
+    assert_eq!(slots(&of(128), Syntax::Plain), Vec::new());
+}
+
+#[test]
+fn a_slot_ends_where_the_next_one_begins() {
+    assert_eq!(
+        slots("{a}{b}:c%s%d", Syntax::Plain),
+        placeholders(&["{a}", "{b}", ":c", "%s", "%d"])
+    );
+    assert_eq!(
+        slots("%%{a}%%", Syntax::Plain),
+        placeholders(&["{a}"]),
+        "an escaped percent sign is text"
+    );
 }
 
 #[test]

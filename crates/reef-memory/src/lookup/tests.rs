@@ -312,3 +312,60 @@ fn variants_by_something_else_than_a_count_need_no_plural_categories() {
     assert_eq!(texts(&found), [(100, "Klik".to_owned())]);
     assert_eq!(found[0].notes, []);
 }
+
+/// The one suggestion, whatever it scores, and its notes.
+fn only(source: &str, translation: &str, query: &str) -> (String, Vec<Note>) {
+    let memory = memory("nl", &[(plain(source), plain(translation))]);
+    let everything = Lookup {
+        minimum: 0,
+        ..Lookup::default()
+    };
+    let mut found = memory.lookup(&plain(query), &everything);
+    assert_eq!(found.len(), 1, "{query}");
+    let suggestion = found.remove(0);
+    (suggestion.text.variants[0].text.clone(), suggestion.notes)
+}
+
+#[test]
+fn a_placeholder_written_the_same_stays_with_itself() {
+    assert_eq!(
+        only(":from to :till", "Van :from tot :till", ":till to :from"),
+        ("Van :from tot :till".to_owned(), vec![])
+    );
+    assert_eq!(
+        only(":a and :b", ":a en :b", ":x and :a"),
+        (":a en :x".to_owned(), vec![]),
+        "the other one takes what is left"
+    );
+}
+
+#[test]
+fn a_slot_takes_the_place_of_one_of_its_own_kind() {
+    assert_eq!(
+        only(
+            ":name has 3 files",
+            ":name heeft 3 bestanden",
+            "12 files of :user"
+        ),
+        (":user heeft 12 bestanden".to_owned(), vec![])
+    );
+    assert_eq!(
+        only(":a, :a and :b", ":a en :b", ":x, :y and :z"),
+        (":x en :z".to_owned(), vec![Note::Missing(":y".to_owned())]),
+        "one the source has twice is written as the first of them"
+    );
+}
+
+#[test]
+fn only_a_placeholder_the_query_lacks_is_noted_as_kept() {
+    assert_eq!(
+        only("Hello", "<b>Hallo</b> 3", "Hello"),
+        ("<b>Hallo</b> 3".to_owned(), vec![]),
+        "a tag and a number are no placeholders"
+    );
+    assert_eq!(
+        only("Hello", "Hallo :name", "Hello :name"),
+        ("Hallo :name".to_owned(), vec![]),
+        "the query has it too"
+    );
+}

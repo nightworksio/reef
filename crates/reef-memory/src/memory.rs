@@ -184,14 +184,8 @@ impl Memory {
 
 /// The normal forms of the texts of one message, as one.
 pub(crate) fn joined(texts: &[Abstracted]) -> Vec<char> {
-    let mut joined = Vec::new();
-    for (index, text) in texts.iter().enumerate() {
-        if index > 0 {
-            joined.push(BETWEEN);
-        }
-        joined.extend(text.normal());
-    }
-    joined
+    let texts: Vec<Vec<char>> = texts.iter().map(Abstracted::normal).collect();
+    texts.join(&BETWEEN)
 }
 
 #[cfg(test)]

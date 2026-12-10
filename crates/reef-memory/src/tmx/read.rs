@@ -60,13 +60,11 @@ pub(crate) fn read(text: &str) -> Result<Document, Mistake> {
     let mut reader = Reader::new(text, options);
     let mut document = Document::default();
     let mut rooted = false;
-    loop {
-        let element = match reader.read().map_err(|error| refused(text, error))? {
-            Event::Start(element) => element,
-            Event::Eof => break,
-            // A declaration, a document type, a comment, an instruction or
-            // text between the units says nothing about the translations.
-            _ => continue,
+    while let Some(event) = next(&mut reader).map_err(|error| refused(text, error))? {
+        // A declaration, a document type, a comment, an instruction or text
+        // between the units says nothing about the translations.
+        let Event::Start(element) = event else {
+            continue;
         };
         if !rooted && element.local() != "tmx" {
             let what = "this is no TMX: it has no <tmx>";
@@ -90,6 +88,12 @@ pub(crate) fn read(text: &str) -> Result<Document, Mistake> {
         }
     }
     Ok(document)
+}
+
+/// The next step through the document, until its end.
+fn next<'t>(reader: &mut Reader<'t>) -> Result<Option<Event<'t>>, Error> {
+    let event = reader.read()?;
+    Ok((event != Event::Eof).then_some(event))
 }
 
 /// The mistake `error` is in `text`.

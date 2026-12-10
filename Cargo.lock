@@ -479,6 +479,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-glob"
+version = "0.0.0"
+
+[[package]]
 name = "lunarlight-http"
 version = "0.0.0"
 dependencies = [
@@ -1028,6 +1032,7 @@ name = "reef-scan"
 version = "0.0.0"
 dependencies = [
  "lunarlight-facts",
+ "lunarlight-glob",
  "reef-config",
  "reef-formats",
  "reef-model",

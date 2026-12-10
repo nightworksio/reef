@@ -21,6 +21,7 @@ reef-model = { path = "crates/reef-model" }
 lunarlight-doctor = { path = "../lunarlight/crates/lunarlight-doctor" }
 # PHP only: a format reads no TypeScript and no Rust.
 lunarlight-facts = { path = "../lunarlight/crates/lunarlight-facts", default-features = false, features = ["php"] }
+lunarlight-glob = { path = "../lunarlight/crates/lunarlight-glob" }
 lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
 lunarlight-markdown = { path = "../lunarlight/crates/lunarlight-markdown" }
 lunarlight-messageformat = { path = "../lunarlight/crates/lunarlight-messageformat" }

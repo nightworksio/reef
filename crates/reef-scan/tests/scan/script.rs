@@ -274,3 +274,62 @@ fn options_that_are_no_object_say_nothing() {
     );
     assert_eq!(usages, ["src/a.ts:2:1 t 'a' [n:a] High"]);
 }
+
+#[test]
+fn a_name_given_what_a_framework_set_up_is_followed() {
+    let (usages, _) = found(
+        &[Framework::I18next],
+        "src/a.tsx",
+        "import { useTranslation } from 'react-i18next';\n\
+         function A() {\n\
+           const { t } = useTranslation('one');\n\
+           const { t: shared, i18n: other } = useTranslation('two', { keyPrefix: 'p' });\n\
+           const [tr] = useTranslation('three');\n\
+           const fixed = getFixedT('en', 'four');\n\
+           other('x');\n\
+           early('x');\n\
+           const { t: early } = useTranslation('five');\n\
+           const mine = format('x');\n\
+           mine('x');\n\
+           return [t('a'), shared('b'), tr('c'), fixed('d'), items.map((item) => shared(item))];\n\
+         }\n\
+         function B(shared) { const tr = shared; return [shared('x'), tr('x')]; }",
+    );
+    assert_eq!(
+        usages,
+        [
+            "src/a.tsx:12:9 t 'a' [one:a] High in A",
+            "src/a.tsx:12:17 shared 'b' [two:p.b] High in A",
+            "src/a.tsx:12:30 tr 'c' [three:c] High in A",
+            "src/a.tsx:12:39 fixed 'd' [four:d] High in A",
+            "src/a.tsx:12:71 shared ? [] Low in A",
+        ]
+    );
+    let (usages, _) = found(
+        &[Framework::VueI18n],
+        "src/A.vue",
+        "<script setup>\nconst { t: label } = useI18n();\n</script>\n\
+         <template>{{ label('a.b') }}</template>",
+    );
+    assert_eq!(usages, ["src/A.vue:4:14 label 'a.b' [a.b] High in A"]);
+}
+
+#[test]
+fn a_key_that_is_one_of_several_may_be_built_too() {
+    let (usages, _) = found(
+        &[Framework::VueI18n],
+        "src/a.ts",
+        "import { useI18n } from 'vue-i18n';\n\
+         t(a ? 'x.' + b : 'y.c');\nt(a ?? 'z');\nt(a && 'w.d');\nt('v.' + (a ? 'e' : 'f') + '.g');",
+    );
+    assert_eq!(
+        usages,
+        [
+            "src/a.ts:2:1 t ~x.* [x.*] Medium",
+            "src/a.ts:2:1 t 'y.c' [y.c] Medium",
+            "src/a.ts:3:1 t 'z' [z] Medium",
+            "src/a.ts:4:1 t 'w.d' [w.d] Medium",
+            "src/a.ts:5:1 t ~v.*.g [v.*.g] Medium",
+        ]
+    );
+}

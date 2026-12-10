@@ -4,7 +4,9 @@
 //! `getFixedT(lng, 'ns', 'p')` set them for the code after them, in the
 //! function they are called in and every function inside it. A call says
 //! its own with `{ ns: 'x' }`, `<Trans ns="x">` or a key that starts with
-//! one, `x:key`, which takes no prefix. Without a namespace, a key is the
+//! one, `x:key`, which takes no prefix. Where the code says which of them gave
+//! it its `t`, as `const { t: shared } = useTranslation('shared')` does, it is
+//! that one. Without a namespace, a key is the
 //! default namespace's, `translation`, or that of a catalog without any.
 //!
 //! `<Trans>` looks its key up itself, in its `ns` or the default namespace,
@@ -13,7 +15,7 @@
 
 use lunarlight_facts::{Call, CallKind, Facts, Kind, Value};
 
-use crate::read::{ancestors, text};
+use crate::read::{Found, ancestors, text};
 use crate::{Pattern, Written};
 
 /// What a call sets for the code after it.
@@ -74,15 +76,16 @@ fn option<'v>(options: &'v Value, name: &str) -> Option<&'v Value> {
     named.next().map(|element| &element.value)
 }
 
-/// The keys of a catalog that `written`, the key of `call` at its argument
+/// The keys of a catalog that `written`, the key of a call at its argument
 /// `key`, may be.
 pub(crate) fn targets(
     facts: &Facts,
     scopes: &[Scope],
-    call: &Call,
+    found: &Found<'_>,
     key: usize,
     written: &Written,
 ) -> Vec<Pattern> {
+    let call = found.call;
     if *written == Written::Unknown {
         return Vec::new();
     }
@@ -102,7 +105,9 @@ pub(crate) fn targets(
     let mut targets = if pattern.prefix().contains(':') {
         vec![pattern]
     } else {
-        let scope = scope(facts, scopes, call).filter(|_| call.kind != CallKind::Element);
+        let given = scopes.iter().find(|scope| Some(scope.start) == found.setup);
+        let scope = given.or_else(|| scope(facts, scopes, call));
+        let scope = scope.filter(|_| call.kind != CallKind::Element);
         let prefix = scope.and_then(|scope| scope.prefix.as_deref());
         let pattern = match prefix {
             Some(prefix) => pattern.prefixed(&format!("{prefix}.")),

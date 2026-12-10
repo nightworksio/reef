@@ -1,19 +1,14 @@
 //! Usages, from the facts of a source, for every language alike.
 
-use std::ops::Range;
-
 use lunarlight_facts::{
-    Call, CallKind, Declaration, DeclarationKind, Facts, Kind, Lines, Literal, Location, Piece,
-    Position, Text, Value,
+    Call, CallKind, Declaration, DeclarationKind, Facts, Kind, Literal, Location, Piece, Position,
+    Quote, Text, Value,
 };
 use reef_config::{Call as Taker, Callee, Framework};
 
+use crate::bound::Bounds;
 use crate::pattern::Part;
 use crate::{Confidence, Mention, Pattern, Problem, Scanned, Usage, Written, i18next};
-
-/// What a part of a Blade template that is a directive is called in the PHP
-/// it is read as.
-pub(crate) const DIRECTIVE: &str = "__reef_directive";
 
 /// Functions that other code may have too, which are a framework's only in a
 /// file that names it.
@@ -50,41 +45,9 @@ const OWNERS: [DeclarationKind; 6] = [
     DeclarationKind::Implementation,
 ];
 
-/// A source that facts read: a whole file, or a part of a Blade template
-/// written as PHP.
-pub(crate) struct Source<'a> {
-    /// What was read.
-    pub(crate) text: &'a str,
-    pub(crate) facts: &'a Facts,
-    /// Where the file's own bytes start in `text`.
-    pub(crate) at: usize,
-    /// Which bytes of the file they are.
-    pub(crate) region: Range<usize>,
-    /// The directive that `text` calls [`DIRECTIVE`], with its name and its
-    /// bytes in the file.
-    pub(crate) directive: Option<(&'a str, Range<usize>)>,
-    /// Whether what could not be read is reported.
-    pub(crate) report: bool,
-}
-
-impl<'a> Source<'a> {
-    /// A whole file.
-    pub(crate) fn whole(text: &'a str, facts: &'a Facts) -> Self {
-        Self {
-            text,
-            facts,
-            at: 0,
-            region: 0..text.len(),
-            directive: None,
-            report: true,
-        }
-    }
-}
-
 /// What reads the usages of one file.
 pub(crate) struct Reader<'a> {
     pub(crate) file: &'a str,
-    pub(crate) lines: Lines<'a>,
     /// What takes a key in this file.
     pub(crate) calls: Vec<&'a Taker>,
     /// Whether the file names its framework, so that a `t` is one.
@@ -96,11 +59,10 @@ pub(crate) struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    /// A reader of `file`, whose text is `text`.
-    pub(crate) fn new(file: &'a str, text: &'a str, calls: Vec<&'a Taker>) -> Self {
+    /// A reader of `file`.
+    pub(crate) fn new(file: &'a str, calls: Vec<&'a Taker>) -> Self {
         Self {
             file,
-            lines: Lines::new(text),
             calls,
             evidence: true,
             component: None,
@@ -108,16 +70,8 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// Where `at` in `source` is in the file.
-    fn place(&self, source: &Source<'_>, at: Location) -> Location {
-        let end = source.at + source.region.len();
-        let shift = |byte: usize| byte.clamp(source.at, end) - source.at + source.region.start;
-        self.lines.locate(shift(at.start)..shift(at.end))
-    }
-
-    /// Keeps that what is at `at` in the file could not be read.
-    pub(crate) fn problem(&mut self, at: Range<usize>, code: &'static str, message: String) {
-        let at = self.lines.locate(at);
+    /// Keeps that what is at `at` could not be read.
+    pub(crate) fn problem(&mut self, at: Location, code: &'static str, message: String) {
         self.found.problems.push(Problem {
             file: self.file.to_owned(),
             at,
@@ -126,50 +80,49 @@ impl<'a> Reader<'a> {
         });
     }
 
-    /// Keeps the usages in `source`, and what could not be read of it.
-    pub(crate) fn read(&mut self, source: &Source<'_>) {
-        if source.report {
-            for error in &source.facts.errors {
-                let at = self.place(source, *error.at());
-                self.problem(at.range(), error.kind(), error.message().to_owned());
-            }
+    /// Keeps the usages in the file, whose text is `text` and whose facts are
+    /// `facts`, and what could not be read of it.
+    pub(crate) fn read(&mut self, text: &str, facts: &Facts) {
+        for error in &facts.errors {
+            self.problem(*error.at(), error.kind(), error.message().to_owned());
         }
-        for literal in &source.facts.strings {
+        for literal in &facts.strings {
             if let Some(key) = mentioned(literal) {
-                let at = self.place(source, literal.at);
                 let file = self.file.to_owned();
+                let at = literal.at;
                 self.found.mentions.push(Mention { file, at, key });
             }
         }
-        let scopes = i18next::scopes(source.facts);
-        for (index, call) in source.facts.calls.iter().enumerate() {
+        let scopes = i18next::scopes(facts);
+        let bounds = Bounds::of(facts);
+        for (index, call) in facts.calls.iter().enumerate() {
             let Some(written) = call.name.as_deref() else {
                 continue;
             };
-            let directive = (source.directive.as_ref())
-                .filter(|_| call.kind == CallKind::Function && written == DIRECTIVE);
-            let name = match (directive, call.kind) {
-                (Some((name, _)), _) => format!("@{name}"),
+            let bound = bounds.of_call(call);
+            let name = match (bound, call.kind) {
+                (Some(bound), _) => bound.name.to_owned(),
+                (None, CallKind::Directive) => format!("@{written}"),
                 (None, CallKind::Element) => written.to_owned(),
                 (None, _) => last(written).to_owned(),
             };
-            let on = call.on.and_then(|on| on.text(source.text)).map(receiver);
+            let on = call.on.and_then(|on| on.text(text)).map(receiver);
             let takers = self.calls.iter().copied();
             let takers: Vec<&Taker> = takers.filter(|t| takes(t, call, &name, on)).collect();
             for taker in takers {
-                let at = match directive {
-                    Some((_, at)) => self.lines.locate(at.clone()),
-                    None => self.place(source, call.at),
+                let shown = match bound {
+                    Some(_) => written.to_owned(),
+                    None => shown(&taker.callee, call, &name, on),
                 };
                 let found = Found {
                     index,
                     call,
                     taker,
-                    shown: shown(&taker.callee, call, &name, on),
+                    shown,
                     trust: self.trust(taker, on),
-                    at,
+                    setup: bound.map(|bound| bound.setup),
                 };
-                self.usages(source, &scopes, &found);
+                self.usages(facts, &scopes, &found);
             }
         }
     }
@@ -191,17 +144,17 @@ impl<'a> Reader<'a> {
     }
 
     /// Keeps the usages of one call that takes a key.
-    fn usages(&mut self, source: &Source<'_>, scopes: &[i18next::Scope], found: &Found<'_>) {
+    fn usages(&mut self, facts: &Facts, scopes: &[i18next::Scope], found: &Found<'_>) {
         let Found { call, taker, .. } = found;
         let Some((key, value)) = argument(call, taker) else {
             return;
         };
         let framework = taker.framework;
-        let component = (self.component.clone()).or_else(|| component(source.facts, call.within));
+        let component = (self.component.clone()).or_else(|| component(facts, call.within));
         let variables = variables(call, key, framework);
-        for (written, sure) in keys(source, found.index, value) {
+        for (written, sure) in keys(facts, found.index, value) {
             let targets = if framework == Framework::I18next {
-                i18next::targets(source.facts, scopes, call, key, &written)
+                i18next::targets(facts, scopes, found, key, &written)
             } else {
                 match &written {
                     Written::Unknown => Vec::new(),
@@ -210,7 +163,7 @@ impl<'a> Reader<'a> {
             };
             self.found.usages.push(Usage {
                 file: self.file.to_owned(),
-                at: found.at,
+                at: call.at,
                 framework,
                 call: found.shown.clone(),
                 key: written,
@@ -224,16 +177,17 @@ impl<'a> Reader<'a> {
 }
 
 /// A call that takes a key, as it was found.
-struct Found<'a> {
+pub(crate) struct Found<'a> {
     /// Its place in the facts.
     index: usize,
-    call: &'a Call,
+    pub(crate) call: &'a Call,
     taker: &'a Taker,
     /// What is called, as the usage names it.
     shown: String,
     trust: Confidence,
-    /// Where it is in the file.
-    at: Location,
+    /// Where the call starts that gave the code what is called, where one is
+    /// known to have.
+    pub(crate) setup: Option<usize>,
 }
 
 /// A name without what leads to it: `__` of `\__`, `t` of `rust_i18n::t`.
@@ -251,7 +205,8 @@ fn receiver(on: &str) -> &str {
 /// Whether `call`, of what is called `name` on `on`, is one of `taker`.
 fn takes(taker: &Taker, call: &Call, name: &str, on: Option<&str>) -> bool {
     match (&taker.callee, call.kind) {
-        (Callee::Function(function), CallKind::Function)
+        // A directive's name starts with `@`, and a function's never does.
+        (Callee::Function(function), CallKind::Function | CallKind::Directive)
         | (Callee::Macro(function), CallKind::Macro) => function == name,
         (
             Callee::Static {
@@ -318,40 +273,40 @@ fn argument<'c>(call: &'c Call, taker: &Taker) -> Option<(usize, &'c Value)> {
 }
 
 /// The keys `value` may be, as an argument of the call at `call`.
-fn keys(source: &Source<'_>, call: usize, value: &Value) -> Vec<(Written, Confidence)> {
+fn keys(facts: &Facts, call: usize, value: &Value) -> Vec<(Written, Confidence)> {
     match &value.kind {
         Kind::Text(text) => written(parts(text)).into_iter().collect(),
-        Kind::Joined(_) => written(joined(source, call, value)).into_iter().collect(),
+        Kind::Joined(values) => written(values.iter().flat_map(joined).collect())
+            .into_iter()
+            .collect(),
         Kind::Array(elements) => {
             // `v-t="{ path: 'key' }"`, and i18next's keys to try in turn.
             let path = elements
                 .iter()
                 .find(|element| element.key.as_ref().and_then(text) == Some("path"));
             if let Some(path) = path {
-                keys(source, call, &path.value)
+                keys(facts, call, &path.value)
             } else if elements.iter().all(|element| element.key.is_none()) {
                 let each = elements.iter();
-                each.flat_map(|element| keys(source, call, &element.value))
+                each.flat_map(|element| keys(facts, call, &element.value))
                     .collect()
             } else {
                 vec![(Written::Unknown, Confidence::Low)]
             }
         }
-        Kind::Other | Kind::Choice(_) => {
-            // One of several, such as either side of `? :`.
-            let each = literals(source, call, value).filter_map(|literal| literal.text.value());
-            let each: Vec<(Written, Confidence)> = each
-                .filter(|key| !key.is_empty())
-                .map(|key| (Written::Literal(key.to_owned()), Confidence::Medium))
-                .collect();
-            if each.is_empty() {
-                vec![(Written::Unknown, Confidence::Low)]
-            } else {
-                each
-            }
+        Kind::Choice(values) => {
+            let each = values.iter().flat_map(|value| keys(facts, call, value));
+            one_of(each.map(|(key, _)| key))
+        }
+        // Something with a literal in it that it may be, such as the right
+        // side of `&&` or of an assignment.
+        Kind::Other => {
+            let each = literals(facts, call, value).filter_map(|literal| literal.text.value());
+            let each = each.filter(|key| !key.is_empty());
+            one_of(each.map(|key| Written::Literal(key.to_owned())))
         }
         Kind::Call => {
-            let formatted = printf(source, value).and_then(written);
+            let formatted = printf(facts, value).and_then(written);
             vec![formatted.unwrap_or((Written::Unknown, Confidence::Low))]
         }
         Kind::Number | Kind::Boolean(_) | Kind::Null | Kind::Function => Vec::new(),
@@ -359,12 +314,25 @@ fn keys(source: &Source<'_>, call: usize, value: &Value) -> Vec<(Written, Confid
     }
 }
 
+/// The keys of a value that is one of `each`: those of which something is
+/// written out, or else one that is unknown.
+fn one_of(each: impl Iterator<Item = Written>) -> Vec<(Written, Confidence)> {
+    let known: Vec<(Written, Confidence)> = each
+        .filter(|key| *key != Written::Unknown)
+        .map(|key| (key, Confidence::Medium))
+        .collect();
+    if known.is_empty() {
+        vec![(Written::Unknown, Confidence::Low)]
+    } else {
+        known
+    }
+}
+
 /// The parts of a key that `value` formats with PHP's `sprintf` or
 /// `vsprintf`, from a format that is written out: `sprintf('errors.%s', $x)`
 /// is `errors.` and `*`.
-fn printf(source: &Source<'_>, value: &Value) -> Option<Vec<Part>> {
-    let call = source
-        .facts
+fn printf(facts: &Facts, value: &Value) -> Option<Vec<Part>> {
+    let call = facts
         .calls
         .iter()
         .find(|call| call.at.range() == value.at.range())?;
@@ -418,15 +386,20 @@ fn parts(text: &Text) -> Vec<Part> {
     parts.collect()
 }
 
+/// The parts of one of the values that are joined into a key: `'a.' . $b` is
+/// `a.` and `*`.
+fn joined(value: &Value) -> Vec<Part> {
+    match &value.kind {
+        Kind::Text(text) => parts(text),
+        _ => vec![Part::Any],
+    }
+}
+
 /// The literals inside `value` that are its own, and not those of a call, a
 /// key or a comparison in it.
-fn literals<'s>(
-    source: &'s Source<'_>,
-    call: usize,
-    value: &Value,
-) -> impl Iterator<Item = &'s Literal> {
+fn literals<'f>(facts: &'f Facts, call: usize, value: &Value) -> impl Iterator<Item = &'f Literal> {
     let (start, end) = (value.at.start, value.at.end);
-    source.facts.strings.iter().filter(move |literal| {
+    facts.strings.iter().filter(move |literal| {
         // What a value is compared with, in `$a === 'x' ? 'k.a' : 'k.b'`, is
         // no key it may be.
         let ours = match literal.position {
@@ -438,32 +411,14 @@ fn literals<'s>(
     })
 }
 
-/// The parts of text joined of literals and other values: `'a.' . $b` is
-/// `a.` and `*`.
-fn joined(source: &Source<'_>, call: usize, value: &Value) -> Vec<Part> {
-    let mut parts = Vec::new();
-    let mut at = value.at.start;
-    let between = |from: usize, to: usize, parts: &mut Vec<Part>| {
-        let gap = source.text.get(from..to).unwrap_or_default();
-        if !matches!(gap.trim(), "" | "." | "+") {
-            parts.push(Part::Any);
-        }
-    };
-    for literal in literals(source, call, value) {
-        between(at, literal.at.start, &mut parts);
-        parts.extend(self::parts(&literal.text));
-        at = literal.at.end;
-    }
-    between(at, value.at.end, &mut parts);
-    parts
-}
-
 /// The key a literal may be, where it has the shape of one: no space, and a
 /// dot or a `::` that is not at its start. A literal that is the start of a
 /// longer text, as in `'errors.' . $code`, or that ends where a key goes on,
 /// as `'errors.'` kept in a constant does, is a pattern.
+/// The text of a page, outside its code, is read by people and is none.
 fn mentioned(literal: &Literal) -> Option<Written> {
-    if literal.position == Position::Module {
+    let page = literal.position == Position::Output && literal.text.quote == Quote::Bare;
+    if page || literal.position == Position::Module {
         return None;
     }
     let parts = parts(&literal.text);

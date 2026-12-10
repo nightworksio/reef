@@ -1,10 +1,10 @@
 //! What a scan looks for, and where: `[scan]`, with each framework's presets.
 
 use lunarlight_facts::script::Dialect;
+use lunarlight_glob::Glob;
 use reef_config::{Call, Callee, Config, Framework, IgnorePreset, Scan};
 
 use crate::Pattern;
-use crate::glob::Glob;
 
 /// What each framework is known to call with a key, written as `[[scan.call]]`
 /// writes it, with the argument that is the key.
@@ -90,6 +90,12 @@ fn ignored(preset: IgnorePreset) -> &'static [&'static str] {
     }
 }
 
+/// The glob of the directories whose every file `glob` matches, where it ends
+/// in `/**`, so that a walk need not go into them.
+fn directories(glob: &Glob) -> Option<Glob> {
+    Glob::new(glob.as_str().strip_suffix("/**")?).ok()
+}
+
 /// The language a file is read in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Language {
@@ -167,10 +173,11 @@ impl Settings {
         });
         let own = scan.calls.iter().filter(|call| uses(&call.framework));
         let presets = scan.ignore_presets.iter().copied().flat_map(ignored);
-        let presets = presets.map(|glob| Glob::new(glob));
-        let ignore: Vec<Glob> = presets
-            .chain(scan.ignore.iter().map(|glob| Glob::new(glob)))
-            .collect();
+        // One too long to be read is longer than any path, and matches none.
+        let glob = |glob: &str| Glob::new(glob).ok();
+        let named = scan.ignore.iter().filter_map(|text| glob(text));
+        let presets = presets.filter_map(|text| glob(text));
+        let ignore: Vec<Glob> = named.chain(presets).collect();
         let dynamic = DYNAMIC
             .iter()
             .filter(|(framework, _)| scan.dynamic_presets && uses(framework))
@@ -178,7 +185,7 @@ impl Settings {
         Self {
             frameworks: frameworks.to_vec(),
             calls: preset.chain(own.cloned()).collect(),
-            directories: ignore.iter().filter_map(Glob::directories).collect(),
+            directories: ignore.iter().filter_map(directories).collect(),
             ignore,
             declared: dynamic
                 .chain(scan.dynamic.iter().map(String::as_str))

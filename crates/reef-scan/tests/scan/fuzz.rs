@@ -8,7 +8,7 @@ use reef_config::{Framework, Scan};
 use reef_scan::Settings;
 
 /// What a template is made of.
-const PIECES: [&str; 40] = [
+const PIECES: [&str; 43] = [
     "{{",
     "}}",
     "{!!",
@@ -18,6 +18,9 @@ const PIECES: [&str; 40] = [
     "@{{",
     "@@",
     "@lang(",
+    "// ",
+    "/*",
+    "*/",
     "@php",
     "@endphp",
     "@verbatim",

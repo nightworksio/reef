@@ -9,7 +9,7 @@ use reef_engines::{Mt, Unbuilt, build, keys, policy};
 
 use super::*;
 
-const EMPTY: &str = r#"{"version": 0, "exchanges": []}"#;
+const EMPTY: &str = r#"{"version": 1, "exchanges": []}"#;
 
 #[test]
 fn an_engine_without_its_key_is_left_out_and_said_why_without_a_value() {

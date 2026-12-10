@@ -440,32 +440,63 @@ impl Found<'_> {
 }
 
 /// The check a finding of `lunarlight-messageformat` fails, and what it says.
+/// One of a kind that is not listed is still a finding: it fails the check
+/// of the syntax, under its own name.
 fn described(kind: mf::FindingKind) -> (Check, &'static str) {
-    use mf::FindingKind as Kind;
-    match kind {
-        Kind::MissingCategory => (
-            Check::Plurals,
-            "the language has this category, and there is no variant for it",
-        ),
-        Kind::UnusedCategory => (
-            Check::Plurals,
-            "the language has no such category, so the variant is never shown",
-        ),
-        Kind::BadVariantKey => (
-            Check::Plurals,
-            "the variant is for neither a number nor a category",
-        ),
-        Kind::UnpairedMarkup => (Check::Markup, "the markup is not closed, or closes nothing"),
-        Kind::MissingArgument => (Check::Placeholders, "the source's argument is missing"),
-        Kind::UnknownArgument => (Check::Placeholders, "the source has no such argument"),
-        Kind::OtherArgumentKind => (
-            Check::Placeholders,
-            "the argument is taken for something else than in the source",
-        ),
-        Kind::MissingMarkup => (Check::Markup, "the source's markup is missing"),
-        Kind::UnknownMarkup => (Check::Markup, "the source has no such markup"),
-    }
+    let listed = FINDINGS.iter().find(|(listed, ..)| *listed == kind);
+    listed.map_or((Check::Syntax, kind.name()), |(_, check, said)| {
+        (*check, *said)
+    })
 }
+
+/// Each kind of finding, the check it fails, and what it says.
+const FINDINGS: &[(mf::FindingKind, Check, &str)] = &[
+    (
+        mf::FindingKind::MissingCategory,
+        Check::Plurals,
+        "the language has this category, and there is no variant for it",
+    ),
+    (
+        mf::FindingKind::UnusedCategory,
+        Check::Plurals,
+        "the language has no such category, so the variant is never shown",
+    ),
+    (
+        mf::FindingKind::BadVariantKey,
+        Check::Plurals,
+        "the variant is for neither a number nor a category",
+    ),
+    (
+        mf::FindingKind::UnpairedMarkup,
+        Check::Markup,
+        "the markup is not closed, or closes nothing",
+    ),
+    (
+        mf::FindingKind::MissingArgument,
+        Check::Placeholders,
+        "the source's argument is missing",
+    ),
+    (
+        mf::FindingKind::UnknownArgument,
+        Check::Placeholders,
+        "the source has no such argument",
+    ),
+    (
+        mf::FindingKind::OtherArgumentKind,
+        Check::Placeholders,
+        "the argument is taken for something else than in the source",
+    ),
+    (
+        mf::FindingKind::MissingMarkup,
+        Check::Markup,
+        "the source's markup is missing",
+    ),
+    (
+        mf::FindingKind::UnknownMarkup,
+        Check::Markup,
+        "the source has no such markup",
+    ),
+];
 
 /// The placeholders of a plain text, each once.
 fn values(text: &Abstracted) -> Vec<String> {

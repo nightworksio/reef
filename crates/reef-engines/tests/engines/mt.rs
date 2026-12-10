@@ -64,7 +64,7 @@ fn deepl_is_given_the_glossary_it_keeps_the_context_and_the_formality() {
 fn deepl_is_asked_where_its_key_says_and_without_a_glossary_where_it_is_off() {
     let project = Project::new();
     let wire = Wire::new(
-        r#"{ "version": 0, "exchanges": [
+        r#"{ "version": 1, "exchanges": [
             { "request": { "method": "POST", "url": "https://api-free.deepl.com/v2/translate",
                 "headers": ["Authorization: DeepL-Auth-Key [REDACTED:DEEPL_KEY]"],
                 "body": { "text": ["{\"text\": [\"Invoices\"], \"source_lang\": \"EN\", \"target_lang\": \"PT-BR\", \"tag_handling\": \"xml\", \"ignore_tags\": [\"x\"], \"context\": \"Key: invoices.title\", \"glossary_id\": \"fixed\"}"] } },
@@ -155,7 +155,7 @@ fn libretranslate_on_this_machine_is_sent_its_key_in_a_sealed_body() {
 fn google_without_a_glossary_and_a_glossary_deepl_made_without_an_id() {
     let project = Project::new();
     let wire = Wire::new(
-        r#"{ "version": 0, "exchanges": [
+        r#"{ "version": 1, "exchanges": [
             { "request": { "method": "POST", "url": "https://translation.googleapis.com/v3/projects/p/locations/global:translateText",
                 "headers": ["Authorization: Bearer [REDACTED:GOOGLE_TOKEN]"], "body": { "text": ["[REDACTED]"] } },
               "response": { "status": 200, "headers": [], "body": { "text": ["{\"translations\": [{\"translatedText\": \"Rechnungen\"}]}"] } } },

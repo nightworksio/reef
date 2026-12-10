@@ -3,5 +3,8 @@
 *.md diff=markdown
 *.rs diff=rust
 
+# The golden files keep the line endings they were found with.
+crates/reef-formats/tests/corpus/** -text
+
 # Trados writes TMX in UTF-16 with CRLF, and the sample is kept as it wrote it.
 crates/reef-memory/tests/tmx/trados.tmx binary

@@ -471,7 +471,7 @@ fn people_are_asked_through_the_queue_and_answer_later() {
 }
 
 /// What Ollama answers: the Dutch of `invoices.count`.
-const COUNT_IN_DUTCH: &str = r#"{"version": 0, "exchanges": [{
+const COUNT_IN_DUTCH: &str = r#"{"version": 1, "exchanges": [{
     "request": { "method": "POST", "url": "http://localhost:11434/v1/chat/completions",
         "headers": [], "body": { "text": ["[REDACTED]"] } },
     "response": { "status": 200, "headers": [], "body": { "text": [

@@ -216,7 +216,7 @@ fn the_schema_is_one_every_api_holds_strictly() {
 #[test]
 fn an_engine_says_what_it_is_for_the_cache() {
     let config = config("");
-    let wire = Wire::new(r#"{"version":0,"exchanges":[]}"#);
+    let wire = Wire::new(r#"{"version": 1,"exchanges":[]}"#);
     let engines = engines(&config, &wire);
     let versions: Vec<(String, Kind)> = engines
         .values()

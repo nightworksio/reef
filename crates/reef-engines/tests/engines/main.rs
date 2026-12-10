@@ -18,7 +18,7 @@ use std::pin::pin;
 use std::sync::Mutex;
 use std::task::{Context, Poll, Waker};
 
-use lunarlight_cassette::{Cassette, Matching, Replay};
+use lunarlight_cassette::{Cassette, Limits, Matching, Replay};
 use lunarlight_egress::{Egress, Policy};
 use lunarlight_http::{Http, HttpError, Request, Response};
 use lunarlight_redact::Redactor;
@@ -291,7 +291,7 @@ pub(crate) struct Wire {
 
 impl Wire {
     pub(crate) fn new(cassette: &str) -> Self {
-        let cassette = Cassette::from_json(cassette).expect("the cassette reads");
+        let cassette = Cassette::from_json(cassette, Limits::new()).expect("the cassette reads");
         let matching = Matching::default()
             .header("Authorization")
             .header("x-api-key")

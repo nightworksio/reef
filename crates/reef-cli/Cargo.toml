@@ -17,6 +17,7 @@ path = "src/main.rs"
 # A project's names, written so that they cannot drive the terminal.
 lunarlight-shown.workspace = true
 reef-config.workspace = true
+reef-workflow.workspace = true
 
 [lints]
 workspace = true

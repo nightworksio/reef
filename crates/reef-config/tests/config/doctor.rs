@@ -53,3 +53,25 @@ fn what_leaves_nothing_to_do_is_a_warning() {
     reef_config::check("reef.toml", &text, &mut report);
     assert_eq!(report.status(), Status::Warn);
 }
+
+#[test]
+fn an_engine_whose_translations_have_no_state_is_a_warning() {
+    let own = "[[engine]]\nid = \"a\"\nkind = \"deepl\"\nsecret = \"KEY\"\n\
+               [[workflow.state]]\nid = \"done\"\n\
+               [[workflow.transition]]\nfrom = \"missing\"\nto = \"done\"\n\
+               [[workflow.transition]]\nfrom = \"outdated\"\nto = \"done\"\n";
+    let stranded = |route: &str, locales: &str| {
+        let text = format!("{LEAST}{own}{route}");
+        let warning = format!(
+            "warn reef.toml the workflow of {locales} has no state for an engine's translation"
+        );
+        assert_eq!(
+            found(&text),
+            (true, vec![warning, "ok  reef.toml can be read".to_owned()])
+        );
+    };
+    stranded("", "`nl`, `de`");
+    stranded("[route]\nnl = \"human\"\n", "`de`");
+    let set = format!("{LEAST}{own}[workflow]\nmachine = \"done\"\n");
+    assert_eq!(found(&set).1, ["ok  reef.toml can be read"]);
+}

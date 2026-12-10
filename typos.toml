@@ -17,6 +17,14 @@ extend-exclude = [
 # A commit's hash is hex, not a word.
 extend-ignore-re = ["\\b[0-9a-f]{7,40}\\b"]
 
+# Words of the languages Reef translates into, in tests and in the preset
+# formality markers of `reef-memory`, that look like misspelled English.
 [default.extend-words]
+deine = "deine"
+deines = "deines"
+openen = "openen"
+sie = "sie"
+toi = "toi"
+wil = "wil"
 # Faroese, by its language code, in Laravel's plural rules.
 fo = "fo"

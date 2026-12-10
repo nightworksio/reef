@@ -14,8 +14,8 @@ mod states;
 
 pub use catalog::{Catalog, Entry};
 pub use context::{ContextLevel, Usage};
-pub use fingerprint::Fingerprint;
-pub use key::{Key, State};
+pub use fingerprint::{Fingerprint, NotFingerprint};
+pub use key::{Key, Role, State};
 pub use listing::Listing;
 /// A language, as a BCP 47 tag.
 pub use lunarlight_locale::Tag as Locale;

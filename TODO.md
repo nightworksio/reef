@@ -56,11 +56,11 @@ landed, take another package; don't write a private copy.
 
 ## R3 — Memory, context, engines (agent: `reef-engines`)
 
-- [ ] **R3.1** `reef-memory`: TM jsonl, glossary, style guides, fuzzy match
+- [x] **R3.1** `reef-memory`: TM jsonl, glossary, style guides, fuzzy match
       with placeholder abstraction, TMX import/export.
-- [ ] **R3.2** Context levels 0–2, assembled per engine, with budgets and
+- [x] **R3.2** Context levels 0–2, assembled per engine, with budgets and
       redaction.
-- [ ] **R3.3** Engines: LLM (anthropic, openai, mistral, openai-compatible
+- [x] **R3.3** Engines: LLM (anthropic, openai, mistral, openai-compatible
       incl. Ollama) with structured output and validate-then-retry-once; DeepL
       (glossaries, formality); Google; Azure; LibreTranslate; human queue.
       Chains. The cache. Cassette tests per engine.
@@ -71,9 +71,9 @@ landed, take another package; don't write a private copy.
 
 ## R4 — Workflow, stores, sync (agent: `reef-server`)
 
-- [ ] **R4.1** `reef-workflow`: configurable states, transitions and roles;
+- [x] **R4.1** `reef-workflow`: configurable states, transitions and roles;
       presets; `outdated` on source change; ship rules in the gate.
-- [ ] **R4.2** State sidecars (`.reef/state/`) and the XLIFF/PO state mapping.
+- [x] **R4.2** State sidecars (`.reef/state/`) and the XLIFF/PO state mapping.
 - [ ] **R4.3** `reef-store` on `lunarlight-store`: git files, SQLite,
       Postgres, D1/KV; truth modes files/store/hybrid; three-way merge with
       property tests; the conflict queue; commits and PRs via the forge API.

@@ -1,6 +1,6 @@
 [package]
 name = "reef-workflow"
-description = "The configurable states, transitions, roles and ship rules"
+description = "The configurable states, transitions, roles and ship rules, and the record of where each translation stands"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,6 +8,22 @@ license-file.workspace = true
 repository.workspace = true
 authors.workspace = true
 publish.workspace = true
+
+[dependencies]
+jiff.workspace = true
+lunarlight-clock.workspace = true
+lunarlight-doctor.workspace = true
+lunarlight-files.workspace = true
+lunarlight-shown.workspace = true
+reef-config.workspace = true
+reef-model.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+lunarlight-testkit = { workspace = true, features = ["clock", "files"] }
+proptest.workspace = true
+reef-formats.workspace = true
 
 [lints]
 workspace = true

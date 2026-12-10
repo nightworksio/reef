@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tmx version="1.4">
+  <header creationtool="memoQ" creationtoolversion="10.4.12" segtype="sentence" o-tmf="memoQTM" adminlang="en-us" srclang="en-gb" datatype="unknown">
+    <prop type="defclient">NightWorks</prop>
+    <prop type="name">reef-sample</prop>
+  </header>
+  <body>
+    <tu changedate="20240918T141203Z" creationdate="20240917T091500Z" creationid="translator1" changeid="reviewer1">
+      <prop type="client">NightWorks</prop>
+      <prop type="project">Beatrax</prop>
+      <prop type="x-document">nl.json</prop>
+      <prop type="x-context-pre">&lt;sent/&gt;</prop>
+      <note>Shown on the invoice page.</note>
+      <tuv xml:lang="en-gb">
+        <seg>Your invoice of {{amount}} is due on {{date}} &amp; can be paid online.</seg>
+      </tuv>
+      <tuv xml:lang="nl-nl">
+        <seg>Uw factuur van {{amount}} vervalt op {{date}} &amp; kan online worden betaald.</seg>
+      </tuv>
+    </tu>
+    <tu changedate="20240918T141500Z" creationdate="20240918T141500Z" creationid="translator1" changeid="translator1">
+      <prop type="client">NightWorks</prop>
+      <tuv xml:lang="en-gb">
+        <seg><it pos="begin" x="1">&lt;b&gt;</it>Note:<it pos="end" x="1">&lt;/b&gt;</it> prices include VAT</seg>
+      </tuv>
+      <tuv xml:lang="nl-nl">
+        <seg><it pos="begin" x="1">&lt;b&gt;</it>Let op:<it pos="end" x="1">&lt;/b&gt;</it> prijzen zijn inclusief btw</seg>
+      </tuv>
+    </tu>
+    <tu changedate="20240918T141600Z" creationdate="20240918T141600Z">
+      <tuv xml:lang="en-gb">
+        <seg>Only in English</seg>
+      </tuv>
+      <tuv xml:lang="de-de">
+        <seg>Nur auf Deutsch</seg>
+      </tuv>
+    </tu>
+  </body>
+</tmx>

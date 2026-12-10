@@ -1,10 +1,11 @@
 //! What a config says, and what it says when it says nothing.
 
 use reef_config::{
-    Budget, Call, Callee, Check, Engine, Framework, IgnorePreset, Layer, Proposer, Provider, Role,
-    Scan, Service, Severity, SignIn, Truth,
+    Budget, Call, Callee, Check, ContextPreset, Engine, EngineContext, Framework, GlossaryUse,
+    IgnorePreset, Layer, Limits, PerRequest, Proposer, Provider, Scan, Service, Settings, Severity,
+    SignIn, Truth,
 };
-use reef_model::{CatalogFiles, ContextLevel, FormatId, State, Syntax};
+use reef_model::{CatalogFiles, ContextLevel, FormatId, Role, State, Syntax};
 
 use crate::{LEAST, config, locale};
 
@@ -42,7 +43,9 @@ fn a_few_lines_are_a_project() {
     assert_eq!(config.scan, Scan::default());
     assert_eq!(config.scan.ignore_presets, IgnorePreset::ALL);
     assert!(config.scan.dynamic_presets);
-    assert_eq!(config.context.default, ContextLevel::Code);
+    assert_eq!(config.context.levels.default, ContextLevel::Code);
+    assert_eq!(config.context.limits, Limits::default());
+    assert!(config.context.engines.is_empty());
     assert_eq!(config.budget, None);
     assert_eq!(config.route.default, human());
     assert_eq!(config.glossary, ".reef/glossary.toml");
@@ -88,18 +91,34 @@ fn the_example_of_the_spec_is_a_config() {
     );
     assert_eq!(config.hardcoded.ignore, ["**/DevMode/**"]);
     assert_eq!(
-        config.context.get(&locale("uk")),
+        config.context.levels.get(&locale("uk")),
         &ContextLevel::Screenshots
     );
-    assert_eq!(config.context.get(&locale("nl")), &ContextLevel::Code);
+    assert_eq!(
+        config.context.levels.get(&locale("nl")),
+        &ContextLevel::Code
+    );
+    assert_eq!(config.context.limits.preset, Some(ContextPreset::Standard));
+    assert_eq!(
+        config.context.engines["deepl"],
+        EngineContext {
+            level: Some(ContextLevel::Memory),
+            limits: Limits {
+                request: Some(PerRequest::Chars(2_000)),
+                ..Limits::default()
+            },
+        }
+    );
     assert_eq!(config.budget, Some(Budget { per_run: 400_000 }));
+    let service = Service::Llm {
+        provider: Provider::Anthropic,
+        model: "claude-sonnet-5-5".to_owned(),
+    };
     assert_eq!(
         config.engines["claude"],
         Engine {
-            service: Service::Llm {
-                provider: Provider::Anthropic,
-                model: "…".to_owned(),
-            },
+            settings: Settings::preset(&service),
+            service,
             variable: Some("ANTHROPIC_API_KEY".to_owned()),
         }
     );
@@ -107,9 +126,17 @@ fn the_example_of_the_spec_is_a_config() {
     assert_eq!(config.route.get(&locale("nl")), &human());
     assert_eq!(
         config.route.get(&locale("de")),
-        &[engine("deepl"), engine("claude")]
+        &[
+            Proposer::Memory,
+            engine("deepl"),
+            engine("claude"),
+            Proposer::Human
+        ]
     );
-    assert_eq!(config.workflow.ship["production"], [State::new("approved")]);
+    assert_eq!(
+        config.workflow.default.ship["production"],
+        [State::new("approved")]
+    );
     assert!((config.checks.max_ratio - 1.4).abs() < f64::EPSILON);
     assert_eq!(
         config.checks.severity(Check::Length, &locale("nl")),
@@ -284,6 +311,7 @@ url = "http://localhost:11434"
 id = "d"
 kind = "google"
 secret = "KEY"
+project = "p"
 [[engine]]
 id = "e"
 kind = "azure"
@@ -328,6 +356,138 @@ url = "http://localhost:5000"
     assert_eq!(config.route.default, [engine("first")]);
 }
 
+/// An engine of each kind, as the preset leaves it and as `reef.toml` sets it.
+const TUNED: &str = r#"
+[[engine]]
+id = "claude"
+kind = "llm"
+provider = "anthropic"
+model = "a"
+secret = "KEY"
+[[engine]]
+id = "deepl"
+kind = "deepl"
+secret = "KEY"
+[[engine]]
+id = "google"
+kind = "google"
+secret = "KEY"
+project = "app-12"
+[[engine]]
+id = "tuned"
+kind = "llm"
+provider = "mistral"
+model = "a"
+secret = "KEY"
+timeout = 300
+max_tokens = 8000
+batch = 1
+[[engine]]
+id = "glossaries"
+kind = "deepl"
+secret = "KEY"
+glossary = "off"
+[[engine]]
+id = "fixed"
+kind = "deepl"
+secret = "KEY"
+glossary = "1a2b"
+[[engine]]
+id = "kept"
+kind = "deepl"
+secret = "KEY"
+glossary = "sync"
+[[engine]]
+id = "regional"
+kind = "google"
+secret = "KEY"
+project = "app-12"
+location = "us-central1"
+glossary = "terms"
+[[engine]]
+id = "azure"
+kind = "azure"
+secret = "KEY"
+region = "westeurope"
+"#;
+
+#[test]
+fn an_engine_is_asked_as_its_preset_says_where_nothing_else_does() {
+    let config = config(&format!("{LEAST}{TUNED}"));
+    let settings = |id: &str| config.engines[id].settings.clone();
+    let llm = Settings {
+        timeout: 120,
+        longest: 4_096,
+        batch: 8,
+        glossary: GlossaryUse::Off,
+        project: None,
+        location: "global".to_owned(),
+        region: None,
+    };
+    assert_eq!(settings("claude"), llm);
+    let mt = Settings {
+        timeout: 30,
+        ..llm.clone()
+    };
+    assert_eq!(
+        settings("deepl"),
+        Settings {
+            glossary: GlossaryUse::Sync,
+            ..mt.clone()
+        }
+    );
+    assert_eq!(
+        settings("google"),
+        Settings {
+            project: Some("app-12".to_owned()),
+            ..mt.clone()
+        }
+    );
+    assert_eq!(
+        settings("tuned"),
+        Settings {
+            timeout: 300,
+            longest: 8_000,
+            batch: 1,
+            ..llm
+        }
+    );
+    assert_eq!(settings("glossaries").glossary, GlossaryUse::Off);
+    assert_eq!(settings("kept").glossary, GlossaryUse::Sync);
+    assert_eq!(
+        settings("fixed").glossary,
+        GlossaryUse::Named("1a2b".to_owned())
+    );
+    assert_eq!(
+        settings("regional"),
+        Settings {
+            glossary: GlossaryUse::Named("terms".to_owned()),
+            project: Some("app-12".to_owned()),
+            location: "us-central1".to_owned(),
+            ..mt.clone()
+        }
+    );
+    assert_eq!(
+        settings("azure"),
+        Settings {
+            region: Some("westeurope".to_owned()),
+            ..mt
+        }
+    );
+}
+
+#[test]
+fn the_memory_is_asked_first_where_a_route_says() {
+    let config = config(&format!(
+        "{LEAST}[[engine]]\nid = \"deepl\"\nkind = \"deepl\"\nsecret = \"KEY\"\n\
+         [route]\ndefault = [\"tm-exact\", \"deepl\", \"human\"]\n"
+    ));
+    assert_eq!(
+        config.route.default,
+        [Proposer::Memory, engine("deepl"), Proposer::Human]
+    );
+}
+
 #[test]
 fn a_check_is_set_for_every_locale_or_for_one() {
     let config = config(&format!(
@@ -364,15 +524,15 @@ fn every_check_has_the_name_it_is_set_by() {
 
 /// The workflow's states and transitions, written short.
 fn workflow(written: &str) -> (Vec<String>, Vec<String>) {
-    let workflow = config(&format!("{LEAST}{written}")).workflow;
+    let workflow = config(&format!("{LEAST}{written}")).workflow.default;
     let transitions = workflow.transitions.iter().map(|way| {
-        let role = match way.role {
-            None => "anyone",
-            Some(Role::Translator) => "translator",
-            Some(Role::Reviewer) => "reviewer",
-            Some(Role::Admin) => "admin",
+        let role = way.role.as_ref().map_or("anyone", Role::as_str);
+        let other = if way.someone_else {
+            ", someone else"
+        } else {
+            ""
         };
-        format!("{} > {}: {role}", way.from, way.to)
+        format!("{} > {}: {role}{other}", way.from, way.to)
     });
     (
         workflow.states.iter().map(ToString::to_string).collect(),
@@ -417,8 +577,8 @@ fn each_preset_is_a_whole_workflow() {
     assert_eq!(
         ways[5..],
         [
-            "reviewed > reviewed-twice: reviewer",
-            "reviewed-twice > approved: reviewer"
+            "reviewed > reviewed-twice: reviewer, someone else",
+            "reviewed-twice > approved: reviewer, someone else"
         ]
     );
 }
@@ -432,17 +592,23 @@ id = "legal"
 from = "missing"
 to = "legal"
 role = "admin"
+[[workflow.transition]]
+from = "outdated"
+to = "legal"
+role = "admin"
 "#;
     assert_eq!(
         workflow(own),
         (
             ["missing", "outdated", "legal"].map(str::to_owned).to_vec(),
-            vec!["missing > legal: admin".to_owned()]
+            ["missing > legal: admin", "outdated > legal: admin"]
+                .map(str::to_owned)
+                .to_vec()
         )
     );
     let (states, ways) = workflow(&format!("[workflow]\npreset = \"simple\"\n{own}"));
     assert_eq!(states, ["missing", "outdated", "done", "legal"]);
-    assert_eq!(ways.len(), 3);
+    assert_eq!(ways.len(), 4);
 }
 
 #[test]
@@ -452,4 +618,39 @@ fn a_transition_replaces_the_one_of_the_preset() {
     );
     assert_eq!(ways.len(), 6);
     assert_eq!(ways[5], "reviewed > approved: admin");
+}
+
+#[test]
+fn context_is_set_for_every_engine_and_for_one() {
+    let config = config(&format!(
+        "{LEAST}[[engine]]\nid = \"claude\"\nkind = \"llm\"\nprovider = \"anthropic\"\nmodel = \"m\"\nsecret = \"KEY\"\n\
+         [context]\npreset = \"lean\"\nrequest = {{ tokens = 3_000 }}\nsuggestions = 2\nusages = 4\nlines = 5\nneighbours = 6\n\
+         [context.engine.claude]\npreset = \"rich\"\nlevel = 2\nsuggestions = 1\nusages = 2\nlines = 3\nneighbours = 4\n"
+    ));
+    assert_eq!(
+        config.context.limits,
+        Limits {
+            preset: Some(ContextPreset::Lean),
+            request: Some(PerRequest::Tokens(3_000)),
+            suggestions: Some(2),
+            usages: Some(4),
+            lines: Some(5),
+            neighbours: Some(6),
+        }
+    );
+    assert_eq!(
+        config.context.engines["claude"],
+        EngineContext {
+            level: Some(ContextLevel::Code),
+            limits: Limits {
+                preset: Some(ContextPreset::Rich),
+                request: None,
+                suggestions: Some(1),
+                usages: Some(2),
+                lines: Some(3),
+                neighbours: Some(4),
+            },
+        }
+    );
+    assert_eq!(ContextPreset::default(), ContextPreset::Standard);
 }

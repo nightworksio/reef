@@ -10,7 +10,7 @@ fn errors(text: &str) -> String {
 
 /// The mistakes in what follows the least a project writes, which is six lines.
 #[track_caller]
-fn refused(more: &str, expected: &str) {
+pub(crate) fn refused(more: &str, expected: &str) {
     assert_eq!(errors(&format!("{LEAST}{more}")), expected, "{more}");
 }
 
@@ -70,9 +70,9 @@ fn a_mistake_in_a_list_is_on_its_own_line() {
 #[test]
 fn a_column_is_counted_in_characters() {
     refused(
-        "[workflow]\nship = { \"é\" = [\"x\"], \"ü\" = [\"approved\"] }\n[[workflow.state]]\nid = \"y\"\n",
-        "reef.toml:8:17: there is no state `x`; write one of `missing`, `outdated`, `y`, or add a `[[workflow.state]]`\n\
-         reef.toml:8:30: there is no state `approved`; write one of `missing`, `outdated`, `y`, or add a `[[workflow.state]]`",
+        "[workflow]\npreset = \"simple\"\nship = { \"é\" = [\"x\"], \"ü\" = [\"approved\"] }\n",
+        "reef.toml:9:17: there is no state `x`; write one of `missing`, `outdated`, `done`, or add a `[[workflow.state]]`\n\
+         reef.toml:9:30: there is no state `approved`; write one of `missing`, `outdated`, `done`, or add a `[[workflow.state]]`",
     );
 }
 
@@ -97,6 +97,44 @@ fn a_setting_written_short_or_in_full() {
     refused(
         "[context]\nlevel = 4\n",
         "reef.toml:8:9: there is no context level 4; write 0, 1, 2 or 3",
+    );
+}
+
+#[test]
+fn what_one_request_may_carry_is_counted_one_way() {
+    let fix = "write `{ tokens = 4000 }` or `{ chars = 2000 }`";
+    refused(
+        "[context]\nrequest = {}\n",
+        &format!("reef.toml:8:1: `request` says neither `tokens` nor `chars`; {fix}"),
+    );
+    refused(
+        "[context]\nrequest = { tokens = 1, chars = 1 }\n",
+        &format!("reef.toml:8:1: `request` is counted in `tokens` and in `chars`; {fix}"),
+    );
+    refused(
+        "[context]\nrequest = { chars = 0 }\n",
+        "reef.toml:8:1: a request of nothing carries not even the message; write a number above 0",
+    );
+    refused(
+        "[context]\nrequest = { words = 5 }\n",
+        "reef.toml:8:13: unknown field `words`; write `tokens` or `chars`",
+    );
+    refused(
+        "[context]\npreset = \"huge\"\n",
+        "reef.toml:8:10: unknown variant `huge`; write one of `lean`, `standard`, `rich`",
+    );
+}
+
+#[test]
+fn context_for_an_engine_that_is_not_there() {
+    refused(
+        "[context.engine.deepl]\nlevel = 1\nrequest = { tokens = 0 }\n",
+        "reef.toml:7:17: there is no engine `deepl`; write the id of an `[[engine]]`, or remove it here\n\
+         reef.toml:9:1: a request of nothing carries not even the message; write a number above 0",
+    );
+    refused(
+        "[context.engine.deepl]\nsnippets = 1\n",
+        "reef.toml:8:1: unknown field `snippets`; write one of `level`, `preset`, `request`, `suggestions`, `usages`, `lines`, `neighbours`",
     );
 }
 
@@ -227,10 +265,10 @@ fn a_key_where_its_name_belongs_is_not_repeated() {
 #[test]
 fn a_route_that_leads_nowhere() {
     refused(
-        "[route]\ndefault = []\nnl = [\"human\",\n \"deepl\"]\nde = \"deepl\"\n",
+        "[route]\ndefault = []\nnl = [\"tm-exact\",\n \"deepl\"]\nde = \"deepl\"\n",
         "reef.toml:8:1: nobody translates here; write an engine's id, or `human`\n\
-         reef.toml:10:2: there is no engine `deepl`; write the id of an `[[engine]]`, or `human`\n\
-         reef.toml:11:1: there is no engine `deepl`; write the id of an `[[engine]]`, or `human`",
+         reef.toml:10:2: there is no engine `deepl`; write the id of an `[[engine]]`, `human` or `tm-exact`\n\
+         reef.toml:11:1: there is no engine `deepl`; write the id of an `[[engine]]`, `human` or `tm-exact`",
     );
 }
 
@@ -248,7 +286,9 @@ fn a_state_that_is_not_there_or_is_there_twice() {
     );
     refused(
         "[[workflow.state]]\nid = \"missing\"\n",
-        "reef.toml:8:1: there is already a state `missing`; remove this one, or give it another id",
+        "reef.toml:7:3: nothing leads on from `missing`; add a `[[workflow.transition]]` with `from = \"missing\"`\n\
+         reef.toml:7:3: nothing leads on from `outdated`; add a `[[workflow.transition]]` with `from = \"outdated\"`\n\
+         reef.toml:8:1: there is already a state `missing`; remove this one, or give it another id",
     );
 }
 
@@ -264,4 +304,33 @@ fn a_length_that_means_nothing() {
             "reef.toml:8:12: no text is that long; write a number above 0, such as 1.4",
         );
     }
+}
+
+#[test]
+fn a_route_in_an_order_that_cannot_be_kept() {
+    refused(
+        "[route]\ndefault = [\"human\", \"tm-exact\"]\n",
+        "reef.toml:8:12: nobody is asked after a person; write `human` last\n\
+         reef.toml:8:21: `tm-exact` is asked after an engine, which has been paid by then; write it first",
+    );
+}
+
+#[test]
+fn a_setting_an_engine_does_not_take() {
+    refused(
+        "[[engine]]\nid = \"a\"\nkind = \"azure\"\nsecret = \"KEY\"\nbatch = 2\nglossary = \"x\"\nproject = \"p\"\n",
+        "reef.toml:11:1: the engine takes no `batch`; remove `batch`\n\
+         reef.toml:12:1: the engine takes no `glossary`; remove `glossary`\n\
+         reef.toml:13:1: the engine takes no `project`; remove `project`",
+    );
+    refused(
+        "[[engine]]\nid = \"a\"\nkind = \"google\"\nsecret = \"KEY\"\nglossary = \"sync\"\ntimeout = 0\n",
+        "reef.toml:7:1: the engine has no `project`; add `project`\n\
+         reef.toml:11:1: Google makes a glossary only from a file in Cloud Storage; make it there, and write its id, or `off`\n\
+         reef.toml:12:1: a `timeout` of 0 leaves the engine nothing to do; write a number above 0",
+    );
+    refused(
+        "[[engine]]\nid = \"tm-exact\"\nkind = \"deepl\"\nsecret = \"KEY\"\n",
+        "reef.toml:8:1: there is already a `tm-exact`; give this engine another id",
+    );
 }

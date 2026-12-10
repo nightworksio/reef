@@ -1,0 +1,227 @@
+//! Moving a translation through one locale's workflow.
+
+use std::fmt;
+
+use jiff::Timestamp;
+use reef_config::{Config, Transition, Workflow};
+use reef_model::{Fingerprint, Locale, Role, State};
+
+use crate::{Actor, By, Standing};
+
+/// One locale's workflow, as the rules a move is held to.
+#[derive(Debug, Clone, Copy)]
+pub struct Flow<'w> {
+    workflow: &'w Workflow,
+}
+
+impl<'w> Flow<'w> {
+    /// The rules of `workflow`.
+    #[must_use]
+    pub const fn new(workflow: &'w Workflow) -> Self {
+        Self { workflow }
+    }
+
+    /// The rules of `locale`'s workflow in `config`.
+    #[must_use]
+    pub fn of(config: &'w Config, locale: &Locale) -> Self {
+        Self::new(config.workflow.get(locale))
+    }
+
+    /// The workflow.
+    #[must_use]
+    pub const fn workflow(&self) -> &'w Workflow {
+        self.workflow
+    }
+
+    /// The transition `actor` would make, moving a translation that stands
+    /// at `standing` to `to`.
+    ///
+    /// # Errors
+    ///
+    /// Why they may not: there is no such transition, it needs a role they
+    /// do not hold, or it needs someone other than who made the move before.
+    pub fn may(
+        &self,
+        standing: &Standing,
+        to: &State,
+        actor: &Actor,
+    ) -> Result<&'w Transition, Refusal> {
+        let way = self
+            .workflow
+            .transition(&standing.state, to)
+            .ok_or_else(|| Refusal::NoWay {
+                from: standing.state.clone(),
+                to: to.clone(),
+            })?;
+        if let Some(needed) = &way.role {
+            let held: &[Role] = match actor {
+                Actor::Person { roles, .. } => roles,
+                Actor::Engine(_) => &[],
+            };
+            if !held.iter().any(|role| self.workflow.holds(role, needed)) {
+                return Err(Refusal::Role {
+                    needed: needed.clone(),
+                });
+            }
+        }
+        if way.someone_else && standing.by == Some(actor.by()) {
+            return Err(Refusal::SomeoneElse);
+        }
+        Ok(way)
+    }
+
+    /// The states `actor` may move a translation that stands at `standing`
+    /// to, in the workflow's order.
+    #[must_use]
+    pub fn moves(&self, standing: &Standing, actor: &Actor) -> Vec<&'w State> {
+        let workflow = self.workflow;
+        workflow
+            .states
+            .iter()
+            .filter(|to| self.may(standing, to, actor).is_ok())
+            .collect()
+    }
+
+    /// The translation at `standing`, moved to `to` by `actor` at `at`. Its
+    /// source's fingerprint is now `source`.
+    ///
+    /// # Errors
+    ///
+    /// Why it may not be moved: as [`may`](Self::may) says, or because its
+    /// source changed since and its state does not say so yet
+    /// ([`refresh`](Self::refresh) moves it first).
+    pub fn advance(
+        &self,
+        standing: &Standing,
+        to: &State,
+        actor: &Actor,
+        source: &Fingerprint,
+        at: Timestamp,
+    ) -> Result<Standing, Refusal> {
+        let changed = &self.workflow.source_changed;
+        if standing.is_behind(source) && standing.state != *changed {
+            return Err(Refusal::Behind {
+                changed: changed.clone(),
+            });
+        }
+        self.may(standing, to, actor)?;
+        Ok(Standing {
+            state: to.clone(),
+            fingerprint: Some(source.clone()),
+            by: Some(actor.by()),
+            at: Some(at),
+        })
+    }
+
+    /// The translation at `standing`, after the engine `engine` proposed a
+    /// new one at `at`: in the state the workflow keeps an engine's
+    /// translation in, and never further.
+    ///
+    /// An engine may propose again for a translation in that state, and
+    /// otherwise makes the transition to it, which must need no role.
+    ///
+    /// # Errors
+    ///
+    /// The workflow keeps no engine's translation, or the transition to that
+    /// state is not the engine's to make from where the translation stands.
+    pub fn propose(
+        &self,
+        standing: &Standing,
+        engine: &str,
+        source: &Fingerprint,
+        at: Timestamp,
+    ) -> Result<Standing, Refusal> {
+        let machine = self.workflow.machine.as_ref().ok_or(Refusal::NoMachine)?;
+        let actor = Actor::Engine(engine.to_owned());
+        if standing.state != *machine {
+            return self.advance(standing, machine, &actor, source, at);
+        }
+        Ok(Standing {
+            state: machine.clone(),
+            fingerprint: Some(source.clone()),
+            by: Some(actor.by()),
+            at: Some(at),
+        })
+    }
+
+    /// The translation at `standing` once its source's fingerprint is
+    /// `source`, if that moves it: a translation whose source changed goes
+    /// to [`source_changed`](Workflow::source_changed) at `at`, and keeps
+    /// the fingerprint of the source it translates.
+    ///
+    /// A missing translation stays missing, and one that is already there
+    /// stays.
+    #[must_use]
+    pub fn refresh(
+        &self,
+        standing: &Standing,
+        source: &Fingerprint,
+        at: Timestamp,
+    ) -> Option<Standing> {
+        let changed = &self.workflow.source_changed;
+        let stays = standing.state.as_str() == State::MISSING || standing.state == *changed;
+        (!stays && standing.is_behind(source)).then(|| Standing {
+            state: changed.clone(),
+            fingerprint: standing.fingerprint.clone(),
+            by: Some(By::Reef),
+            at: Some(at),
+        })
+    }
+}
+
+/// Why a translation may not be moved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refusal {
+    /// No transition leads from where it stands to where it was to go.
+    NoWay {
+        /// Where it stands.
+        from: State,
+        /// Where it was to go.
+        to: State,
+    },
+    /// The transition needs a role the actor does not hold. An engine holds
+    /// none.
+    Role {
+        /// The role.
+        needed: Role,
+    },
+    /// The transition needs a second pair of eyes, and the actor made the
+    /// move before it.
+    SomeoneElse,
+    /// The workflow keeps no engine's translation.
+    NoMachine,
+    /// The source changed since, and the translation is not yet in the
+    /// state that says so.
+    Behind {
+        /// That state.
+        changed: State,
+    },
+}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoWay { from, to } => write!(
+                f,
+                "no transition leads from `{from}` to `{to}`; \
+                 add a `[[workflow.transition]]`, or move it where one leads"
+            ),
+            Self::Role { needed } => write!(
+                f,
+                "the move needs the role `{needed}`; ask someone who holds it in this locale"
+            ),
+            Self::SomeoneElse => f.write_str(
+                "the move needs someone other than who made the one before; ask someone else",
+            ),
+            Self::NoMachine => f.write_str(
+                "the workflow keeps no engine's translation; set `machine` in `[workflow]`",
+            ),
+            Self::Behind { changed } => write!(
+                f,
+                "its source changed since it was translated; move it to `{changed}` first"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for Refusal {}

@@ -14,8 +14,12 @@ pub enum Layer {
     Model,
     /// What is read from the repository: configuration, catalogs, memory.
     Files,
-    /// What is done with it: scan, check, translate, move through the workflow.
+    /// What is done with it: scan, check, assemble context, move through the
+    /// workflow.
     Work,
+    /// What proposes translations, from the context and the checks of the
+    /// work below.
+    Translate,
     /// What people and programs reach it through.
     Surfaces,
     /// The binary that puts the rest together.
@@ -69,13 +73,19 @@ pub const CRATES: &[Crate] = &[
     core("reef-model", Layer::Model),
     native("reef-config", Layer::Files),
     core("reef-formats", Layer::Files),
-    native("reef-memory", Layer::Files),
+    // The deployed editor shows memory and glossary hits from the Worker.
+    core("reef-memory", Layer::Files),
     native("reef-scan", Layer::Work),
     core("reef-checks", Layer::Work),
-    native("reef-engines", Layer::Work),
-    native("reef-context", Layer::Work),
+    // The Worker translates on a push, so it assembles context too. Capturing
+    // screenshots (level 3) needs a browser and stays out of this crate.
+    core("reef-context", Layer::Work),
     core("reef-workflow", Layer::Work),
     native("reef-typed", Layer::Work),
+    // The engines are handed nothing but what `reef-context` assembled, so
+    // they sit above it. The Worker translates on a push, so they build for
+    // wasm32 too: every request goes through a `lunarlight-http` port.
+    core("reef-engines", Layer::Translate),
     native("reef-store", Layer::Surfaces),
     native("reef-server", Layer::Surfaces),
     native("reef-auth", Layer::Surfaces),
@@ -126,7 +136,8 @@ mod tests {
     fn the_layers_are_ordered_as_spec_4_1_orders_them() {
         assert!(Layer::Model < Layer::Files);
         assert!(Layer::Files < Layer::Work);
-        assert!(Layer::Work < Layer::Surfaces);
+        assert!(Layer::Work < Layer::Translate);
+        assert!(Layer::Translate < Layer::Surfaces);
         assert!(Layer::Surfaces < Layer::Binary);
     }
 
@@ -135,7 +146,15 @@ mod tests {
         let core: Vec<&str> = core_crates().collect();
         assert_eq!(
             core,
-            ["reef-model", "reef-formats", "reef-checks", "reef-workflow"]
+            [
+                "reef-model",
+                "reef-formats",
+                "reef-memory",
+                "reef-checks",
+                "reef-context",
+                "reef-workflow",
+                "reef-engines"
+            ]
         );
     }
 

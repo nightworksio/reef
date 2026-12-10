@@ -4,13 +4,16 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::marker::PhantomData;
 
-use reef_model::{ContextLevel, FormatId, Locale, State, Syntax};
+use reef_model::{ContextLevel, FormatId, Locale, Role, State, Syntax};
 use serde::de::value::{MapAccessDeserializer, SeqAccessDeserializer};
 use serde::de::{self, DeserializeOwned, IntoDeserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
 use crate::Callee;
-use crate::config::{Check, Framework, Hardcoded, IgnorePreset, Layer, Severity, SignIn, Truth};
+use crate::config::{
+    Authority, Check, ContextPreset, Framework, Hardcoded, IgnorePreset, Layer, Severity, SignIn,
+    Truth,
+};
 use crate::workflow::{Preset, Transition};
 
 #[derive(Deserialize)]
@@ -29,6 +32,8 @@ pub(crate) struct File {
     pub(crate) route: BTreeMap<RouteKey, Or<Vec<String>>>,
     #[serde(default)]
     pub(crate) workflow: Workflow,
+    #[serde(default, rename = "state")]
+    pub(crate) record: Record,
     #[serde(default)]
     pub(crate) checks: BTreeMap<Check, Or<Rule>>,
     #[serde(default)]
@@ -104,6 +109,8 @@ impl Default for Scan {
     }
 }
 
+/// `[context]`. What it shares with `[context.engine.<id>]` is written out in
+/// both, because serde refuses unknown fields only where nothing is flattened.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Call {
@@ -119,12 +126,40 @@ pub(crate) struct Context {
     pub(crate) level: Option<ContextLevel>,
     pub(crate) budget: Option<Budget>,
     pub(crate) locale: BTreeMap<Language, LocaleContext>,
+    pub(crate) engine: BTreeMap<String, EngineContext>,
+    pub(crate) preset: Option<ContextPreset>,
+    pub(crate) request: Option<Request>,
+    pub(crate) suggestions: Option<u32>,
+    pub(crate) usages: Option<u32>,
+    pub(crate) lines: Option<u32>,
+    pub(crate) neighbours: Option<u32>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct LocaleContext {
     pub(crate) level: ContextLevel,
+}
+
+/// `[context.engine.<id>]`.
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, default)]
+pub(crate) struct EngineContext {
+    pub(crate) level: Option<ContextLevel>,
+    pub(crate) preset: Option<ContextPreset>,
+    pub(crate) request: Option<Request>,
+    pub(crate) suggestions: Option<u32>,
+    pub(crate) usages: Option<u32>,
+    pub(crate) lines: Option<u32>,
+    pub(crate) neighbours: Option<u32>,
+}
+
+/// What one request may carry: `{ tokens = 4000 }` or `{ chars = 2000 }`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Request {
+    pub(crate) tokens: Option<u32>,
+    pub(crate) chars: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -151,6 +186,13 @@ pub(crate) struct Engine {
     pub(crate) model: Option<String>,
     pub(crate) secret: Option<String>,
     pub(crate) url: Option<String>,
+    pub(crate) timeout: Option<u32>,
+    pub(crate) max_tokens: Option<u32>,
+    pub(crate) batch: Option<u32>,
+    pub(crate) glossary: Option<String>,
+    pub(crate) project: Option<String>,
+    pub(crate) location: Option<String>,
+    pub(crate) region: Option<String>,
 }
 
 #[derive(Deserialize, Clone, Copy, PartialEq)]
@@ -172,19 +214,53 @@ pub(crate) enum Provider {
     OpenaiCompatible,
 }
 
+/// `[workflow]`, and each `[workflow.locale.<tag>]` in it. A locale has no
+/// roles or locales of its own, which the reader says.
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields, default)]
 pub(crate) struct Workflow {
     pub(crate) preset: Option<Preset>,
+    pub(crate) machine: Option<State>,
+    pub(crate) source_changed: Option<State>,
+    pub(crate) untracked: Option<State>,
     pub(crate) state: Vec<NamedState>,
     pub(crate) transition: Vec<Transition>,
+    pub(crate) role: Vec<NamedRole>,
     pub(crate) ship: BTreeMap<String, Vec<State>>,
+    pub(crate) locale: BTreeMap<Language, Workflow>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct NamedState {
     pub(crate) id: State,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct NamedRole {
+    pub(crate) id: Role,
+    #[serde(default)]
+    pub(crate) includes: Vec<Role>,
+}
+
+/// `[state]`: where the record of each translation's state is, and who is
+/// believed about it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub(crate) struct Record {
+    pub(crate) dir: String,
+    pub(crate) authority: BTreeMap<FormatId, Authority>,
+}
+
+impl Default for Record {
+    fn default() -> Self {
+        let states = crate::States::default();
+        Self {
+            dir: states.dir,
+            authority: states.authority,
+        }
+    }
 }
 
 #[derive(Deserialize)]

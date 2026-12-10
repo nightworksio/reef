@@ -2,21 +2,27 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use reef_model::{CatalogFiles, ContextLevel, FormatId, Locale, Project, State, Syntax};
+use reef_model::{CatalogFiles, ContextLevel, FormatId, Locale, Project, Syntax};
 use serde::Deserialize;
 use toml::Spanned;
 use toml::de::{DeTable, DeValue, Deserializer};
 
 use crate::config::{
-    Budget, Call, Check, Checks, Config, Engine, Framework, PerLocale, Proposer, Provider, Scan,
-    Service,
+    Authority, Budget, Call, Check, Checks, Config, Context, Engine, EngineContext, Framework,
+    GlossaryUse, Limits, PerLocale, PerRequest, Proposer, Provider, Scan, Service, Settings,
+    States,
 };
 use crate::error::{ConfigError, Errors};
 use crate::file::{self, File, Kind, Language, Layout, Or, RouteKey, Rule};
-use crate::workflow::{Preset, Workflow};
+
+mod workflow;
 
 /// The name a person goes by in `[route]`.
 const HUMAN: &str = "human";
+
+/// The name the memory goes by in `[route]`, where only the same source
+/// counts.
+const MEMORY: &str = "tm-exact";
 
 /// The fields of a document's front matter that are translated, unless a
 /// catalog names its own: what static sites such as Hugo, Docusaurus and
@@ -36,7 +42,15 @@ const FRONT_MATTER: [&str; 5] = [
 /// Every mistake, with its line and the fix. A mistake in how the file is
 /// written hides the ones in what it says, so it comes alone.
 pub fn read(file: &str, text: &str) -> Result<Config, Errors> {
-    checked(text).map_err(|mut errors| {
+    checked(text).map_err(|found| {
+        // A locale's workflow starts from the project's, and finds its
+        // mistakes again.
+        let mut errors = Vec::with_capacity(found.len());
+        for error in found {
+            if !errors.contains(&error) {
+                errors.push(error);
+            }
+        }
         errors.sort_by_key(|error| (error.line, error.column));
         Errors {
             file: file.to_owned(),
@@ -147,11 +161,10 @@ impl Reader<'_> {
         let project = self.project(&file.project, catalogs, file.scan.roots);
         let first = file.engine.first().map(|engine| engine.id.clone());
         let engines = self.engines(file.engine);
-        let levels = file
-            .context
-            .locale
-            .into_iter()
-            .map(|(language, of)| (language, of.level));
+        let budget = file.context.budget.as_ref().map(|budget| Budget {
+            per_run: budget.tokens,
+        });
+        let context = self.context(file.context, &engines);
         Config {
             project,
             truth: file.project.truth,
@@ -159,16 +172,12 @@ impl Reader<'_> {
             frameworks: file.scan.frameworks,
             hardcoded: file.scan.hardcoded,
             scan,
-            context: PerLocale {
-                default: file.context.level.unwrap_or(ContextLevel::Code),
-                locales: self.locales("context/locale", levels),
-            },
-            budget: file.context.budget.map(|budget| Budget {
-                per_run: budget.tokens,
-            }),
+            context,
+            budget,
             route: self.route(file.route, first, &engines),
             engines,
             workflow: self.workflow(file.workflow),
+            states: self.states(file.record),
             checks: self.checks(file.checks),
             glossary: file.glossary.file,
             auth: file.editor.auth,
@@ -258,14 +267,8 @@ impl Reader<'_> {
             );
         }
         for (key, path) in [("path", Some(&path)), ("source", source.as_ref())] {
-            if path.is_some_and(|path| {
-                path.starts_with('/') || path.split('/').any(|part| part == "..")
-            }) {
-                self.wrong(
-                    &here(key),
-                    "the path leads out of the project",
-                    "write it from the directory `reef.toml` is in",
-                );
+            if let Some(path) = path {
+                self.below(&here(key), path);
             }
         }
         if let Some(namespace) = &namespace {
@@ -312,6 +315,52 @@ impl Reader<'_> {
         }
     }
 
+    /// Adds that `written`, at `path`, is not a path in the project, where it
+    /// is not.
+    fn below(&mut self, path: &str, written: &str) {
+        match lunarlight_glob::stays_below(written) {
+            Ok(()) => {}
+            Err(lunarlight_glob::Error::Backslash) => self.wrong(
+                path,
+                "the path has a `\\` in it, which not every system reads alike",
+                "write `/` between its parts",
+            ),
+            Err(_) => self.wrong(
+                path,
+                "the path leads out of the project",
+                "write it from the directory `reef.toml` is in",
+            ),
+        }
+    }
+
+    /// `[state]`, where a format may be held to its own states only where
+    /// its files write them.
+    fn states(&mut self, written: file::Record) -> States {
+        if written.dir.is_empty() {
+            self.wrong(
+                "state/dir",
+                "the sidecars have no directory",
+                "write one, such as `.reef/state`",
+            );
+        } else {
+            self.below("state/dir", &written.dir);
+        }
+        for (format, authority) in &written.authority {
+            if *authority != Authority::Sidecar && !Authority::keeps_states(*format) {
+                let name = format.name();
+                self.wrong(
+                    &format!("state/authority/{name}"),
+                    format!("`{name}` files write no state, so the sidecar holds it"),
+                    format!("remove `{name}`, or write `\"sidecar\"`"),
+                );
+            }
+        }
+        States {
+            dir: written.dir,
+            authority: written.authority,
+        }
+    }
+
     /// The settings of `table` by locale, each a locale of the project.
     fn locales<T>(
         &mut self,
@@ -333,12 +382,91 @@ impl Reader<'_> {
         settings
     }
 
+    fn context(&mut self, written: file::Context, engines: &BTreeMap<String, Engine>) -> Context {
+        let levels = written
+            .locale
+            .into_iter()
+            .map(|(language, of)| (language, of.level));
+        let limits = Limits {
+            preset: written.preset,
+            request: self.request("context/request", written.request),
+            suggestions: written.suggestions,
+            usages: written.usages,
+            lines: written.lines,
+            neighbours: written.neighbours,
+        };
+        let mut each = BTreeMap::new();
+        for (id, engine) in written.engine {
+            let path = format!("context/engine/{id}");
+            if !engines.contains_key(&id) {
+                self.wrong(
+                    &path,
+                    format!("there is no engine `{id}`"),
+                    "write the id of an `[[engine]]`, or remove it here",
+                );
+            }
+            let limits = Limits {
+                preset: engine.preset,
+                request: self.request(&format!("{path}/request"), engine.request),
+                suggestions: engine.suggestions,
+                usages: engine.usages,
+                lines: engine.lines,
+                neighbours: engine.neighbours,
+            };
+            let level = engine.level;
+            each.insert(id, EngineContext { level, limits });
+        }
+        Context {
+            levels: PerLocale {
+                default: written.level.unwrap_or(ContextLevel::Code),
+                locales: self.locales("context/locale", levels),
+            },
+            limits,
+            engines: each,
+        }
+    }
+
+    /// What one request may carry, counted one way, and more than nothing.
+    fn request(&mut self, path: &str, written: Option<file::Request>) -> Option<PerRequest> {
+        let request = match written? {
+            file::Request {
+                tokens: Some(tokens),
+                chars: None,
+            } => PerRequest::Tokens(tokens),
+            file::Request {
+                tokens: None,
+                chars: Some(chars),
+            } => PerRequest::Chars(chars),
+            file::Request { tokens, .. } => {
+                let what = if tokens.is_some() {
+                    "`request` is counted in `tokens` and in `chars`"
+                } else {
+                    "`request` says neither `tokens` nor `chars`"
+                };
+                self.wrong(
+                    path,
+                    what,
+                    "write `{ tokens = 4000 }` or `{ chars = 2000 }`",
+                );
+                return None;
+            }
+        };
+        if matches!(request, PerRequest::Tokens(0) | PerRequest::Chars(0)) {
+            self.wrong(
+                path,
+                "a request of nothing carries not even the message",
+                "write a number above 0",
+            );
+        }
+        Some(request)
+    }
+
     fn engines(&mut self, written: Vec<file::Engine>) -> BTreeMap<String, Engine> {
         let mut engines = BTreeMap::new();
         for (index, engine) in written.into_iter().enumerate() {
             let path = format!("engine/{index}");
             let id = engine.id.clone();
-            if id == HUMAN || engines.contains_key(&id) {
+            if id == HUMAN || id == MEMORY || engines.contains_key(&id) {
                 self.wrong(
                     &format!("{path}/id"),
                     format!("there is already a `{id}`"),
@@ -354,11 +482,24 @@ impl Reader<'_> {
         let llm = engine.kind == Kind::Llm;
         let compatible = engine.provider == Some(file::Provider::OpenaiCompatible);
         let hosted = engine.kind == Kind::Libretranslate || compatible;
+        let google = engine.kind == Kind::Google;
+        let glossaries = engine.kind == Kind::Deepl || google;
         for (key, given, takes, needs) in [
             ("provider", engine.provider.is_some(), llm, llm),
             ("model", engine.model.is_some(), llm, llm),
             ("url", engine.url.is_some(), hosted, hosted),
             ("secret", engine.secret.is_some(), true, !hosted),
+            ("max_tokens", engine.max_tokens.is_some(), llm, false),
+            ("batch", engine.batch.is_some(), llm, false),
+            ("glossary", engine.glossary.is_some(), glossaries, false),
+            ("project", engine.project.is_some(), google, google),
+            ("location", engine.location.is_some(), google, false),
+            (
+                "region",
+                engine.region.is_some(),
+                engine.kind == Kind::Azure,
+                false,
+            ),
         ] {
             if needs && !given {
                 self.wrong(
@@ -387,27 +528,70 @@ impl Reader<'_> {
                 "write the name the key is kept under, such as `DEEPL_KEY`, and never the key",
             );
         }
-        let url = engine.url.unwrap_or_default();
-        Engine {
-            service: match engine.kind {
-                Kind::Llm => Service::Llm {
-                    provider: match engine.provider {
-                        Some(file::Provider::Openai) => Provider::Openai,
-                        Some(file::Provider::Mistral) => Provider::Mistral,
-                        Some(file::Provider::OpenaiCompatible) => {
-                            Provider::OpenaiCompatible { url }
-                        }
-                        // Without a provider there is an error, and no config.
-                        Some(file::Provider::Anthropic) | None => Provider::Anthropic,
-                    },
-                    model: engine.model.unwrap_or_default(),
+        let url = engine.url.clone().unwrap_or_default();
+        let service = match engine.kind {
+            Kind::Llm => Service::Llm {
+                provider: match engine.provider {
+                    Some(file::Provider::Openai) => Provider::Openai,
+                    Some(file::Provider::Mistral) => Provider::Mistral,
+                    Some(file::Provider::OpenaiCompatible) => Provider::OpenaiCompatible { url },
+                    // Without a provider there is an error, and no config.
+                    Some(file::Provider::Anthropic) | None => Provider::Anthropic,
                 },
-                Kind::Deepl => Service::Deepl,
-                Kind::Google => Service::Google,
-                Kind::Azure => Service::Azure,
-                Kind::Libretranslate => Service::Libretranslate { url },
+                model: engine.model.clone().unwrap_or_default(),
             },
+            Kind::Deepl => Service::Deepl,
+            Kind::Google => Service::Google,
+            Kind::Azure => Service::Azure,
+            Kind::Libretranslate => Service::Libretranslate { url },
+        };
+        let settings = self.settings(path, &service, &engine);
+        Engine {
+            service,
             variable: engine.secret,
+            settings,
+        }
+    }
+
+    /// How the engine `written` is asked, each setting it leaves out as the
+    /// preset of `service`.
+    fn settings(&mut self, path: &str, service: &Service, written: &file::Engine) -> Settings {
+        for (key, value) in [
+            ("timeout", written.timeout),
+            ("max_tokens", written.max_tokens),
+            ("batch", written.batch),
+        ] {
+            if value == Some(0) {
+                self.wrong(
+                    &format!("{path}/{key}"),
+                    format!("a `{key}` of 0 leaves the engine nothing to do"),
+                    "write a number above 0",
+                );
+            }
+        }
+        let preset = Settings::preset(service);
+        let glossary = match written.glossary.as_deref() {
+            None => preset.glossary,
+            Some("off") => GlossaryUse::Off,
+            Some("sync") if written.kind == Kind::Google => {
+                self.wrong(
+                    &format!("{path}/glossary"),
+                    "Google makes a glossary only from a file in Cloud Storage",
+                    "make it there, and write its id, or `off`",
+                );
+                GlossaryUse::Off
+            }
+            Some("sync") => GlossaryUse::Sync,
+            Some(id) => GlossaryUse::Named(id.to_owned()),
+        };
+        Settings {
+            timeout: written.timeout.unwrap_or(preset.timeout),
+            longest: written.max_tokens.unwrap_or(preset.longest),
+            batch: written.batch.unwrap_or(preset.batch),
+            glossary,
+            project: written.project.clone(),
+            location: written.location.clone().unwrap_or(preset.location),
+            region: written.region.clone(),
         }
     }
 
@@ -468,21 +652,29 @@ impl Reader<'_> {
                     "write an engine's id, or `human`",
                 );
             }
+            let last = names.len().saturating_sub(1);
             for (index, name) in names.iter().enumerate() {
-                if name != HUMAN && !engines.contains_key(name) {
+                let at = format!("{path}/{index}");
+                if name == MEMORY && index > 0 {
                     self.wrong(
-                        &format!("{path}/{index}"),
+                        &at,
+                        "`tm-exact` is asked after an engine, which has been paid by then",
+                        "write it first",
+                    );
+                } else if name == HUMAN && index < last {
+                    self.wrong(&at, "nobody is asked after a person", "write `human` last");
+                } else if name != HUMAN && name != MEMORY && !engines.contains_key(name) {
+                    self.wrong(
+                        &at,
                         format!("there is no engine `{name}`"),
-                        "write the id of an `[[engine]]`, or `human`",
+                        "write the id of an `[[engine]]`, `human` or `tm-exact`",
                     );
                 }
             }
-            let chain = names.into_iter().map(|name| {
-                if name == HUMAN {
-                    Proposer::Human
-                } else {
-                    Proposer::Engine(name)
-                }
+            let chain = names.into_iter().map(|name| match name.as_str() {
+                HUMAN => Proposer::Human,
+                MEMORY => Proposer::Memory,
+                _ => Proposer::Engine(name),
             });
             match key {
                 RouteKey::Default => default = chain.collect(),
@@ -492,66 +684,6 @@ impl Reader<'_> {
         PerLocale {
             default,
             locales: self.locales("route", locales.into_iter()),
-        }
-    }
-
-    /// The preset, with what the project adds to it. A project that names
-    /// states and no preset has only its own.
-    fn workflow(&mut self, written: file::Workflow) -> Workflow {
-        let own = !written.state.is_empty();
-        let preset = written.preset.or((!own).then_some(Preset::Standard));
-        let mut states = vec![State::new(State::MISSING), State::new(State::OUTDATED)];
-        states.extend(preset.map(Preset::states).unwrap_or_default());
-        for (index, file::NamedState { id }) in written.state.into_iter().enumerate() {
-            if states.contains(&id) {
-                self.wrong(
-                    &format!("workflow/state/{index}/id"),
-                    format!("there is already a state `{id}`"),
-                    "remove this one, or give it another id",
-                );
-            }
-            states.push(id);
-        }
-        let mut transitions = preset.map(Preset::transitions).unwrap_or_default();
-        for (index, transition) in written.transition.into_iter().enumerate() {
-            for (key, state) in [("from", &transition.from), ("to", &transition.to)] {
-                self.state(
-                    &format!("workflow/transition/{index}/{key}"),
-                    state,
-                    &states,
-                );
-            }
-            transitions
-                .retain(|other| (&other.from, &other.to) != (&transition.from, &transition.to));
-            transitions.push(transition);
-        }
-        for (environment, shipped) in &written.ship {
-            for (index, state) in shipped.iter().enumerate() {
-                self.state(
-                    &format!("workflow/ship/{environment}/{index}"),
-                    state,
-                    &states,
-                );
-            }
-        }
-        Workflow {
-            states,
-            transitions,
-            ship: written.ship,
-        }
-    }
-
-    fn state(&mut self, path: &str, state: &State, states: &[State]) {
-        if !states.contains(state) {
-            let known: Vec<String> = states.iter().map(|state| format!("`{state}`")).collect();
-            self.wrong(
-                path,
-                format!("there is no state `{state}`"),
-                format!(
-                    "write one of {}, or add a `[[workflow.state]]`",
-                    known.join(", ")
-                ),
-            );
         }
     }
 

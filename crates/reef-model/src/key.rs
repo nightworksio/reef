@@ -1,4 +1,5 @@
-//! The names things go by: a message's key and a translation's state.
+//! The names things go by: a message's key, a translation's state and a
+//! person's role.
 
 use std::fmt;
 
@@ -68,12 +69,46 @@ impl fmt::Display for State {
     }
 }
 
+/// What someone may do in the locales they were given.
+///
+/// A project names its own roles beside the three every project has. A role
+/// may include others, and then whoever holds it may do what they allow too.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+pub struct Role(String);
+
+impl Role {
+    /// Translates.
+    pub const TRANSLATOR: &str = "translator";
+    /// Reviews what others translated, and may translate.
+    pub const REVIEWER: &str = "reviewer";
+    /// Runs the project, and may review.
+    pub const ADMIN: &str = "admin";
+
+    /// The role named `id`.
+    #[must_use]
+    pub fn new(id: impl Into<String>) -> Self {
+        Self(id.into())
+    }
+
+    /// The role's id.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for Role {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.pad(&self.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn a_key_and_a_state_are_the_text_they_were_made_of() {
+    fn a_key_a_state_and_a_role_are_the_text_they_were_made_of() {
         let key = Key::new("auth.failed");
         assert_eq!(
             (key.as_str(), key.to_string().as_str()),
@@ -83,6 +118,11 @@ mod tests {
         assert_eq!(
             (state.as_str(), state.to_string().as_str()),
             ("missing", "missing")
+        );
+        let role = Role::new(Role::REVIEWER);
+        assert_eq!(
+            (role.as_str(), role.to_string().as_str()),
+            ("reviewer", "reviewer")
         );
     }
 }

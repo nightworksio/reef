@@ -35,6 +35,8 @@ pub enum Value<'t> {
     Text(Cow<'t, str>, String),
     /// More names.
     Object(Object<'t>),
+    /// An array, whose items are named by their place in it, from `0`.
+    Array(Object<'t>),
     /// Anything else, as it is written.
     Other(&'t str),
 }
@@ -45,6 +47,8 @@ pub struct Object<'t> {
     members: Vec<Member<'t>>,
     /// The space before its `}`.
     end: Cow<'t, str>,
+    /// Whether it is an array, whose names are not written.
+    array: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -72,7 +76,16 @@ impl<'t> Json<'t> {
     #[must_use]
     pub fn texts(&self) -> Vec<(Vec<&str>, &str)> {
         let mut texts = Vec::new();
-        self.root.texts(&mut Vec::new(), &mut texts);
+        self.root.texts(&mut Vec::new(), &mut texts, false);
+        texts
+    }
+
+    /// Every string in the file, after the names that lead to it, with those
+    /// in arrays named by their place: `["a", "0"]`.
+    #[must_use]
+    pub fn all_texts(&self) -> Vec<(Vec<&str>, &str)> {
+        let mut texts = Vec::new();
+        self.root.texts(&mut Vec::new(), &mut texts, true);
         texts
     }
 
@@ -81,9 +94,20 @@ impl<'t> Json<'t> {
     ///
     /// It answers whether it could: nothing is changed where the value, or one
     /// on the way to it, is of another kind. A `null` is a text not yet there.
+    /// In an array, a text can take the place of an item, or come after the
+    /// last.
     #[must_use]
     pub fn set(&mut self, path: &[&str], text: &str) -> bool {
-        path.len() <= DEEPEST && self.root.set(path, text, &self.style, &self.style.line)
+        self.set_after(path, text, None)
+    }
+
+    /// As [`set`](Self::set), but when the last name is added, it comes right
+    /// after `after`, which is beside it, unless the names are in order. It
+    /// keeps what belongs together, such as i18next's plural forms, together.
+    #[must_use]
+    pub fn set_after(&mut self, path: &[&str], text: &str, after: Option<&str>) -> bool {
+        let style = &self.style;
+        path.len() <= DEEPEST && self.root.set(path, text, style, &style.line, after)
     }
 
     /// Takes out what is at `path`, and the objects that leaves empty.
@@ -117,30 +141,51 @@ impl<'t> Object<'t> {
             .map(|((name, _), member)| (name, &member.value))
     }
 
-    fn texts<'s>(&'s self, path: &mut Vec<&'s str>, texts: &mut Vec<(Vec<&'s str>, &'s str)>) {
+    fn texts<'s>(
+        &'s self,
+        path: &mut Vec<&'s str>,
+        texts: &mut Vec<(Vec<&'s str>, &'s str)>,
+        arrays: bool,
+    ) {
         for (name, value) in self.members() {
             path.push(name);
             match value {
                 Value::Text(_, text) => texts.push((path.clone(), text)),
-                Value::Object(object) => object.texts(path, texts),
-                Value::Other(_) => {}
+                Value::Object(object) => object.texts(path, texts, arrays),
+                Value::Array(items) if arrays => items.texts(path, texts, arrays),
+                Value::Array(_) | Value::Other(_) => {}
             }
             path.pop();
         }
     }
 
     /// `around` is the space before the name this object belongs to.
-    fn set(&mut self, path: &[&str], text: &str, style: &Style, around: &str) -> bool {
+    fn set(
+        &mut self,
+        path: &[&str],
+        text: &str,
+        style: &Style,
+        around: &str,
+        after: Option<&str>,
+    ) -> bool {
         let Some((name, inside)) = path.split_first() else {
             return false;
         };
         let before = self.before(style, around);
+        // An array has no gaps, so only the item after its last can be added.
+        let next = self.members.len().to_string();
         let value = match self.members.iter_mut().rfind(|member| member.name == *name) {
             Some(member) => &mut member.value,
-            None => self.add(name, before.clone(), style, around),
+            None if self.array && *name != next => return false,
+            None => {
+                let after = after.filter(|_| inside.is_empty());
+                self.add(name, before.clone(), style, around, after)
+            }
         };
         match value {
-            Value::Object(object) => object.set(inside, text, style, &before),
+            Value::Object(object) | Value::Array(object) => {
+                object.set(inside, text, style, &before, after)
+            }
             Value::Text(_, now) if inside.is_empty() && now == text => true,
             Value::Text(..) | Value::Other("null") if inside.is_empty() => {
                 *value = Value::Text(style.quoted(text).into(), text.to_owned());
@@ -148,7 +193,7 @@ impl<'t> Object<'t> {
             }
             Value::Other("null") => {
                 let mut object = Object::default();
-                let set = object.set(inside, text, style, &before);
+                let set = object.set(inside, text, style, &before, after);
                 *value = Value::Object(object);
                 set
             }
@@ -156,24 +201,46 @@ impl<'t> Object<'t> {
         }
     }
 
-    /// Adds a name, which has no value yet.
-    fn add(&mut self, name: &str, before: String, style: &Style, around: &str) -> &mut Value<'t> {
+    /// Adds a name, which has no value yet, after `after` if that is there.
+    fn add(
+        &mut self,
+        name: &str,
+        before: String,
+        style: &Style,
+        around: &str,
+        after: Option<&str>,
+    ) -> &mut Value<'t> {
         if self.members.is_empty() {
             self.end = style.end(around).to_owned().into();
         }
-        // One name is in any order.
-        let sorted = self.members.len() > 1 && self.members.is_sorted_by_key(|member| &member.name);
+        // One name is in any order, and an array's are in theirs.
+        let sorted = self.members.len() > 1
+            && !self.array
+            && self.members.is_sorted_by_key(|member| &member.name);
         let place = self
             .members
             .binary_search_by_key(&name, |member| &member.name);
-        let at = place.err().filter(|_| sorted).unwrap_or(self.members.len());
+        let beside = after.and_then(|after| {
+            let found = self.members.iter().rposition(|member| member.name == after);
+            found.map(|at| at + 1)
+        });
+        let at = place
+            .err()
+            .filter(|_| sorted)
+            .or(beside)
+            .unwrap_or(self.members.len());
         let mut before = before.into();
         if let (0, Some(first)) = (at, self.members.first_mut()) {
             std::mem::swap(&mut first.before, &mut before);
         }
+        let written = if self.array {
+            String::new()
+        } else {
+            style.quoted(name) + &style.colon
+        };
         let member = Member {
             before,
-            written: (style.quoted(name) + &style.colon).into(),
+            written: written.into(),
             name: name.to_owned(),
             value: Value::Other("null"),
             after: "",
@@ -196,10 +263,19 @@ impl<'t> Object<'t> {
         };
         let member = self.members.iter_mut().rfind(|member| member.name == *name);
         let gone = match member.map(|member| &mut member.value) {
-            Some(Value::Object(object)) if !inside.is_empty() => object.remove(inside),
+            Some(Value::Object(object) | Value::Array(object)) if !inside.is_empty() => {
+                object.remove(inside)
+            }
             found => found.is_some() && inside.is_empty(),
         };
         if !gone {
+            return false;
+        }
+        if self.array && self.members.last().is_some_and(|last| last.name != *name) {
+            // The items after it keep their places, and so their names.
+            if let Some(member) = self.members.iter_mut().find(|member| member.name == *name) {
+                member.value = Value::Other("null");
+            }
             return false;
         }
         let first = self.members.first().map(|member| member.before.clone());
@@ -219,7 +295,8 @@ impl fmt::Display for Json<'_> {
 
 impl fmt::Display for Object<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("{")?;
+        let (open, close) = if self.array { ("[", "]") } else { ("{", "}") };
+        f.write_str(open)?;
         for (at, member) in self.members.iter().enumerate() {
             let comma = if at > 0 { "," } else { "" };
             let Member {
@@ -231,7 +308,7 @@ impl fmt::Display for Object<'_> {
             } = member;
             write!(f, "{comma}{before}{written}{value}{after}")?;
         }
-        write!(f, "{}}}", self.end)
+        write!(f, "{}{close}", self.end)
     }
 }
 
@@ -239,7 +316,7 @@ impl fmt::Display for Value<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Text(written, _) => f.write_str(written),
-            Self::Object(object) => object.fmt(f),
+            Self::Object(object) | Self::Array(object) => object.fmt(f),
             Self::Other(written) => f.write_str(written),
         }
     }

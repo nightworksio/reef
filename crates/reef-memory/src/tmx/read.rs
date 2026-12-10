@@ -120,7 +120,7 @@ pub(crate) fn read(text: &str) -> Result<Document, Mistake> {
 /// The mistake `error` is in `text`.
 fn refused(text: &str, error: Error) -> Mistake {
     let at = error.at();
-    match error.kind() {
+    match error.reason() {
         Kind::Entity => {
             // It is at the `&` of a reference, which ends at its `;`.
             let rest = text.get(at..).unwrap_or_default();

@@ -18,7 +18,7 @@ impl<'t> Json<'t> {
         reader.take(mark);
         reader.space();
         let before = reader.since(text);
-        let root = reader.object(1)?;
+        let root = reader.members(1, false)?;
         let after = reader.space();
         if !reader.rest.is_empty() {
             return Err(reader.expected("the end of the file"));
@@ -40,31 +40,45 @@ struct Reader<'t> {
 }
 
 impl<'t> Reader<'t> {
-    fn object(&mut self, depth: usize) -> Result<Object<'t>, Error> {
+    /// The members of an object, or the items of an array, which are named by
+    /// their place.
+    fn members(&mut self, depth: usize, array: bool) -> Result<Object<'t>, Error> {
         if depth > DEEPEST {
             return Err(self.expected("an object that is less deep"));
         }
-        self.sign('{', "`{`")?;
+        let (open, close, next) = if array {
+            ('[', ']', "`,` or `]`")
+        } else {
+            ('{', '}', "`,` or `}`")
+        };
+        self.sign(open, if array { "`[`" } else { "`{`" })?;
         let mut members = Vec::new();
         loop {
             let before = self.space();
-            if members.is_empty() && self.next_is('}') {
+            if members.is_empty() && self.next_is(close) {
                 return Ok(Object {
                     members,
                     end: before.into(),
+                    array,
                 });
             }
             let start = self.rest;
-            let (_, name) = self.value::<String>("a name in quotes")?;
-            self.space();
-            self.sign(':', "`:`")?;
-            self.space();
+            let name = if array {
+                members.len().to_string()
+            } else {
+                let (_, name) = self.value::<String>("a name in quotes")?;
+                self.space();
+                self.sign(':', "`:`")?;
+                self.space();
+                name
+            };
             let mut member = Member {
                 before: before.into(),
                 written: self.since(start).into(),
                 name,
                 value: match self.rest.chars().next() {
-                    Some('{') => Value::Object(self.object(depth + 1)?),
+                    Some('{') => Value::Object(self.members(depth + 1, false)?),
+                    Some('[') => Value::Array(self.members(depth + 1, true)?),
                     Some('"') => {
                         let (written, text) = self.value("a string")?;
                         Value::Text(written.into(), text)
@@ -77,12 +91,16 @@ impl<'t> Reader<'t> {
                 members.push(member);
                 continue;
             }
-            self.sign('}', "`,` or `}`")?;
+            self.sign(close, next)?;
             // What is after the last value is before the `}`, wherever the
             // last value will be.
             let end = std::mem::take(&mut member.after).into();
             members.push(member);
-            return Ok(Object { members, end });
+            return Ok(Object {
+                members,
+                end,
+                array,
+            });
         }
     }
 

@@ -125,7 +125,7 @@ on Workers, because Playwright needs a container.
 
 ### 4.1 Workspace
 
-Rust, edition 2024, MSRV 1.95, built on Lunarlight. Crates:
+Rust, edition 2024, MSRV 1.98, built on Lunarlight. Crates:
 
 ```
 reef-model      Project, Catalog, Key, Message, Variant, Fingerprint, State, Usage, Context…
@@ -272,8 +272,18 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   `:placeholder` and `{0}`/`[2,*]` pluralisation (`trans_choice`) mapped to
   variants. New keys are written in the file's own style.
 - **laravel-json**, **i18next** (namespaces, `_one`/`_other` plural
-  suffixes, context suffixes), **vue-i18n** (nested and flat, pipe plurals,
-  linked messages), **icu-json**.
+  suffixes), **vue-i18n** (nested and flat, pipe plurals, linked messages),
+  **icu-json**. Nested keys are joined with dots, and an array's items are
+  named by their place (`steps.0`).
+  - An i18next file in a namespace's directory gives its keys that namespace
+    (`common:save`). A suffix is a plural form only beside the form for
+    `other`. A context suffix stays part of its key (`friend_male`), because
+    a file cannot tell it from `clear_all` beside `clear`, and real files are
+    full of those.
+  - In vue-i18n's own syntax, `a | b` has a form for one and one for any other
+    count, and `a | b | c` one for none too, as its default rule chooses.
+    More forms need a project's own rule, so such a text is one. With
+    `syntax = "icu"` the pipes stay in the text.
 - **po** (msgctxt, plural forms, translator comments, `#:` references updated
   from scan) and **xliff** 1.2 and 2.x (notes, states mapped to the workflow).
 - **android** (`<string>`, `<plurals>`, `<string-array>`,
@@ -365,7 +375,8 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
   and `note`.
 - TMX 1.4b import/export, lossless for a memory through Reef's own `x-reef-*`
   properties (a message with variants is a `<tu>` per variant), and read from
-  OmegaT, memoQ, Okapi and Trados (UTF-16) files with what they carry;
+  OmegaT, memoQ, Okapi and Trados (UTF-16) files with what they carry. A unit
+  with a character XML cannot hold is left out of an export, and named;
   XLIFF/PO round-trips for human translators who work in their own tools.
 
 ### 4.7 Context levels

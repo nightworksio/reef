@@ -39,7 +39,7 @@ use reef_model::{Key, Locale, Message, State, Syntax, Variant, When};
 use crate::error::{Errors, Mistake};
 use crate::unit::{Origin, Unit, now};
 use crate::when;
-pub use write::{Export, export};
+pub use write::{Export, LeftOut, export};
 
 /// The units a TMX file holds for one pair of languages.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

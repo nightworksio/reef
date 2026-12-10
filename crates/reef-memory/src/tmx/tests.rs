@@ -271,24 +271,87 @@ fn an_export_is_tmx_as_other_tools_read_it() {
 }
 
 #[test]
-fn a_text_xml_cannot_hold_is_left_out_of_an_export() {
-    let mut memory = Memory::new(locale("en"), locale("nl"));
+fn a_unit_xml_cannot_hold_is_left_out_of_an_export_and_named() {
     let clock = still("2026-12-05T10:00:00Z");
-    memory.learn(
-        plain("Bell\u{7}"),
-        plain("Bel"),
-        Provenance::by(Origin::Human(None)),
-        &clock,
-    );
-    memory.learn(
-        plain("Tab\there"),
-        plain("Tab\thier"),
-        Provenance::by(Origin::Human(None)),
-        &clock,
-    );
-    let export = export(&memory);
-    assert_eq!(export.left_out.len(), 1);
-    assert!(export.text.contains("Tab\there"));
+    let tabbed = || {
+        let mut memory = Memory::new(locale("en"), locale("nl"));
+        memory.learn(
+            plain("Tab\there"),
+            plain("Tab\thier"),
+            Provenance::by(Origin::Human(None)),
+            &clock,
+        );
+        memory
+    };
+    let whole = export(&tabbed()).text;
+    assert!(whole.contains("Tab\there"));
+    // Wherever the character is: in a text, around and in a placeholder or a
+    // tag, for one condition, and in what is said of the unit.
+    let by = || Provenance::by(Origin::Human(None));
+    let cases = [
+        ("\u{7} :name", plain("Bel"), by(), '\u{7}'),
+        ("<b>", plain("<b title=\"\u{1}\">Bel</b>"), by(), '\u{1}'),
+        ("Bell", plain(":name \u{FFFE}"), by(), '\u{FFFE}'),
+        (
+            "Files",
+            plurals(
+                Syntax::Plain,
+                &[("one", "bestand"), ("other", "bestanden\u{8}")],
+            ),
+            by(),
+            '\u{8}',
+        ),
+        (
+            "Noted",
+            plain("Genoteerd"),
+            Provenance {
+                note: Some("a\u{2}".to_owned()),
+                ..by()
+            },
+            '\u{2}',
+        ),
+        (
+            "Keyed",
+            plain("Sleutel"),
+            Provenance {
+                key: Some(Key::new("a\u{3}")),
+                ..by()
+            },
+            '\u{3}',
+        ),
+        (
+            "State",
+            plain("Stand"),
+            Provenance {
+                state: Some(State::new("a\u{4}")),
+                ..by()
+            },
+            '\u{4}',
+        ),
+        (
+            "Who",
+            plain("Wie"),
+            Provenance::by(Origin::Human(Some("a\u{5}".to_owned()))),
+            '\u{5}',
+        ),
+        (
+            "Which",
+            plain("Welke"),
+            Provenance::by(Origin::Engine("a\u{6}".to_owned())),
+            '\u{6}',
+        ),
+    ];
+    for (source, target, provenance, character) in cases {
+        let mut memory = tabbed();
+        memory.learn(plain(source), target, provenance, &clock);
+        let export = export(&memory);
+        assert_eq!(export.left_out.len(), 1, "{source}");
+        let left = export.left_out[0];
+        assert_eq!(left.unit.source.variants[0].text, source);
+        assert_eq!(left.character, character);
+        // The others are written as if it were not there.
+        assert_eq!(export.text, whole, "{source}");
+    }
 }
 
 #[test]
@@ -338,7 +401,7 @@ fn a_file_that_is_no_tmx_says_why_and_where() {
     let (_, what, _) = wrong(b"<tmx><body><tu creationdate=\"a&#0;\"></tu></body></tmx>");
     assert_eq!(
         what,
-        "this is no XML: a character reference names no character XML allows"
+        "this is no XML: a character is one XML does not allow"
     );
     let (line, what, _) =
         wrong(b"<tmx><body>\n<tu><tuv xml:lang=\"en\"><seg>a</b></seg></tuv></tu></body></tmx>");

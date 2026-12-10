@@ -7,7 +7,10 @@ fn set(text: &str, path: &[&str], to: &str) -> String {
     assert!(json.set(path, to), "{path:?} can be set in {text}");
     let written = json.to_string();
     let again = Json::parse(&written).expect("it is JSON still");
-    assert!(again.texts().contains(&(path.to_vec(), to)), "{written}");
+    assert!(
+        again.all_texts().contains(&(path.to_vec(), to)),
+        "{written}"
+    );
     written
 }
 
@@ -36,7 +39,7 @@ fn a_value_is_found_by_its_name() {
     let root = json.root();
     assert!(matches!(root.get("a"), Some(Value::Text(_, text)) if text == "new"));
     assert!(matches!(root.get("b"), Some(Value::Object(_))));
-    assert!(matches!(root.get("n"), Some(Value::Other("[ 1 ]"))));
+    assert!(matches!(root.get("n"), Some(Value::Array(items)) if items.to_string() == "[ 1 ]"));
     assert!(root.get("c").is_none());
     let names: Vec<&str> = root.members().map(|(name, _)| name).collect();
     assert_eq!(names, ["b", "n", "a"]);
@@ -199,4 +202,120 @@ fn a_later_change_finds_what_an_earlier_one_made() {
     assert!(json.set(&["a", "c"], "2"));
     json.remove(&["a", "b"]);
     assert_eq!(json.to_string(), "{\n  \"a\": {\n    \"c\": \"2\"\n  }\n}");
+}
+
+#[test]
+fn an_item_of_an_array_is_named_by_its_place() {
+    let text = r#"{"a": ["b", 1, {"c": "d", "e": ["f"]}], "g": "h", "i": []}"#;
+    let json = Json::parse(text).expect("it is JSON");
+    assert_eq!(json.to_string(), text);
+    assert_eq!(json.texts(), [(vec!["g"], "h")]);
+    assert_eq!(
+        json.all_texts(),
+        [
+            (vec!["a", "0"], "b"),
+            (vec!["a", "2", "c"], "d"),
+            (vec!["a", "2", "e", "0"], "f"),
+            (vec!["g"], "h"),
+        ]
+    );
+    let names: Vec<&str> = match json.root().get("a") {
+        Some(Value::Array(items)) => items.members().map(|(name, _)| name).collect(),
+        _ => vec![],
+    };
+    assert_eq!(names, ["0", "1", "2"]);
+}
+
+#[test]
+fn an_item_is_set_in_its_place_or_after_the_last() {
+    let to = |text: &str, path: &[&str]| set(text, path, "c");
+    assert_eq!(
+        to(r#"{"a": ["b", null]}"#, &["a", "1"]),
+        r#"{"a": ["b", "c"]}"#
+    );
+    assert_eq!(to(r#"{"a": ["b"]}"#, &["a", "0"]), r#"{"a": ["c"]}"#);
+    assert_eq!(to(r#"{"a": ["b"]}"#, &["a", "1"]), r#"{"a": ["b","c"]}"#);
+    assert_eq!(
+        to(r#"{"a": ["a", "b"]}"#, &["a", "2"]),
+        r#"{"a": ["a", "b", "c"]}"#
+    );
+    assert_eq!(
+        to("{\"a\": [\n  \"b\"\n]}", &["a", "1"]),
+        "{\"a\": [\n  \"b\",\n  \"c\"\n]}"
+    );
+    assert_eq!(to(r#"{"a": []}"#, &["a", "0"]), r#"{"a": ["c"]}"#);
+    assert_eq!(
+        to(r#"{"a": [{"b": "c"}]}"#, &["a", "0", "d"]),
+        r#"{"a": [{"b": "c","d": "c"}]}"#
+    );
+    let text = r#"{"a": ["b", 1]}"#;
+    let mut json = Json::parse(text).expect("it is JSON");
+    for path in [
+        &["a", "1"][..],
+        &["a", "3"],
+        &["a", "01"],
+        &["a", "x"],
+        &["a"],
+    ] {
+        assert!(!json.set(path, "x"), "{path:?}");
+    }
+    assert_eq!(json.to_string(), text);
+}
+
+#[test]
+fn an_item_taken_out_leaves_the_others_in_their_places() {
+    let text = r#"{"a": ["b", "c", "d"], "e": ["f"], "g": [{"h": "i"}, "j"]}"#;
+    assert_eq!(removed(text, &["a", "0"]), text.replace(r#"["b""#, "[null"));
+    assert_eq!(removed(text, &["a", "2"]), text.replace(r#", "d""#, ""));
+    assert_eq!(
+        removed(text, &["e", "0"]),
+        text.replace(r#", "e": ["f"]"#, "")
+    );
+    assert_eq!(
+        removed(text, &["g", "0", "h"]),
+        text.replace(r#"{"h": "i"}"#, "null")
+    );
+    assert_eq!(removed(text, &["a", "3"]), text);
+    assert_eq!(removed(text, &["a", "0", "x"]), text);
+}
+
+#[test]
+fn a_name_can_be_added_beside_another() {
+    let after = |text: &str, after: Option<&str>| {
+        let mut json = Json::parse(text).expect("it is JSON");
+        assert!(json.set_after(&["x"], "y", after));
+        json.to_string()
+    };
+    let text = r#"{"b": 1, "a": 2, "c": 3}"#;
+    let end = r#"{"b": 1, "a": 2, "c": 3, "x": "y"}"#;
+    assert_eq!(
+        after(text, Some("b")),
+        r#"{"b": 1, "x": "y", "a": 2, "c": 3}"#
+    );
+    assert_eq!(after(text, Some("c")), end);
+    assert_eq!(after(text, Some("z")), end);
+    assert_eq!(after(text, None), end);
+    // Names in order stay in order.
+    assert_eq!(
+        after(r#"{"a": 1, "z": 2}"#, Some("z")),
+        r#"{"a": 1, "x": "y", "z": 2}"#
+    );
+}
+
+#[test]
+fn arrays_are_only_so_deep() {
+    let deep =
+        |depth: usize| "{\"a\":".to_owned() + &"[".repeat(depth - 1) + &"]".repeat(depth - 1) + "}";
+    assert_eq!(
+        Json::parse(&deep(129)).expect_err("too deep").to_string(),
+        "line 1: an object that is less deep was expected"
+    );
+    assert!(Json::parse(&deep(128)).is_ok());
+    for (text, error) in [
+        (r#"{"a": [1,]}"#, "line 1: a value was expected"),
+        (r#"{"a": [1 2]}"#, "line 1: `,` or `]` was expected"),
+    ] {
+        let found = Json::parse(text).expect_err(text).to_string();
+        assert_eq!(found, error, "{text}");
+    }
 }

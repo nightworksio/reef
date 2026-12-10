@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use lunarlight_xml::{Escape, Quote};
+use lunarlight_xml::{Escape, Quote, Unwritable};
 use reef_model::{Message, Syntax, Variant, When};
 
 use crate::memory::Memory;
@@ -15,9 +15,19 @@ use crate::when;
 pub struct Export<'m> {
     /// The document.
     pub text: String,
-    /// The units that were left out, because a text holds a character XML
-    /// cannot: a control character other than a tab or a line break.
-    pub left_out: Vec<&'m Unit>,
+    /// The units that are not in the document, because XML cannot hold them.
+    pub left_out: Vec<LeftOut<'m>>,
+}
+
+/// A unit XML cannot hold, because something it says has a character that
+/// cannot be written in any way: a control character other than a tab or a
+/// line break. It is told here rather than written without the character.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LeftOut<'m> {
+    /// The unit.
+    pub unit: &'m Unit,
+    /// The first such character in it.
+    pub character: char,
 }
 
 /// `memory` as a TMX 1.4b document, its units in the order of
@@ -35,65 +45,78 @@ pub fn export(memory: &Memory) -> Export<'_> {
     text.push_str("  <body>\n");
     let mut left_out = Vec::new();
     for (number, unit) in memory.sorted().into_iter().enumerate() {
-        let texts = unit.source.variants.iter().chain(&unit.target.variants);
-        if !texts.clone().all(|variant| variant.text.chars().all(fits)) {
-            left_out.push(unit);
-            continue;
-        }
-        let single = |message: &Message| matches!(message.variants.as_slice(), [only] if only.when.is_empty());
-        if single(&unit.source) && single(&unit.target) {
-            tu(&mut text, memory, unit, None);
-            continue;
-        }
-        let mut conditions: Vec<&[When]> = Vec::new();
-        for variant in texts {
-            if !conditions.contains(&variant.when.as_slice()) {
-                conditions.push(&variant.when);
-            }
-        }
-        let group = (number + 1).to_string();
-        for condition in conditions {
-            tu(&mut text, memory, unit, Some((group.as_str(), condition)));
+        match written(memory, unit, number + 1) {
+            Ok(unit) => text.push_str(&unit),
+            Err(error) => left_out.push(LeftOut {
+                unit,
+                character: error.char(),
+            }),
         }
     }
     text.push_str("  </body>\n</tmx>\n");
     Export { text, left_out }
 }
 
+/// The `<tu>` of `unit`, the `number`th of `memory`, or one for each condition
+/// of its texts when it has variants.
+fn written(memory: &Memory, unit: &Unit, number: usize) -> Result<String, Unwritable> {
+    let mut text = String::new();
+    let single =
+        |message: &Message| matches!(message.variants.as_slice(), [only] if only.when.is_empty());
+    if single(&unit.source) && single(&unit.target) {
+        tu(&mut text, memory, unit, None)?;
+        return Ok(text);
+    }
+    let mut conditions: Vec<&[When]> = Vec::new();
+    for variant in unit.source.variants.iter().chain(&unit.target.variants) {
+        if !conditions.contains(&variant.when.as_slice()) {
+            conditions.push(&variant.when);
+        }
+    }
+    let group = number.to_string();
+    for condition in conditions {
+        tu(&mut text, memory, unit, Some((group.as_str(), condition)))?;
+    }
+    Ok(text)
+}
+
 /// Adds the `<tu>` of `unit`, or of its texts for one condition when they
 /// are one of a `group`.
-fn tu(text: &mut String, memory: &Memory, unit: &Unit, group: Option<(&str, &[When])>) {
+fn tu(
+    text: &mut String,
+    memory: &Memory,
+    unit: &Unit,
+    group: Option<(&str, &[When])>,
+) -> Result<(), Unwritable> {
     let date = unit.at.strftime("%Y%m%dT%H%M%SZ");
     let _ = write!(text, "    <tu creationdate=\"{date}\"");
     if let Origin::Human(Some(who)) = &unit.origin {
         let _ = write!(
             text,
             " creationid=\"{}\"",
-            ESCAPE.attribute(who, Quote::Double)
+            ESCAPE.attribute(who, Quote::Double)?
         );
     }
     text.push_str(">\n");
     if let Some(note) = &unit.note {
-        let _ = writeln!(text, "      <note>{}</note>", ESCAPE.text(note));
+        let _ = writeln!(text, "      <note>{}</note>", ESCAPE.text(note)?);
     }
     let mut prop = |kind: &str, value: &str| {
-        let _ = writeln!(
-            text,
-            "      <prop type=\"x-reef-{kind}\">{}</prop>",
-            ESCAPE.text(value)
-        );
+        let value = ESCAPE.text(value)?;
+        let _ = writeln!(text, "      <prop type=\"x-reef-{kind}\">{value}</prop>");
+        Ok(())
     };
-    prop("origin", &unit.origin.to_string());
+    prop("origin", &unit.origin.to_string())?;
     if let Some(key) = &unit.key {
-        prop("key", key.as_str());
+        prop("key", key.as_str())?;
     }
     if let Some(state) = &unit.state {
-        prop("state", state.as_str());
+        prop("state", state.as_str())?;
     }
     match unit.source.syntax {
         Syntax::Plain => {}
-        Syntax::Icu => prop("syntax", "icu"),
-        Syntax::Mf2 => prop("syntax", "mf2"),
+        Syntax::Icu => prop("syntax", "icu")?,
+        Syntax::Mf2 => prop("syntax", "mf2")?,
     }
     if let Some((group, condition)) = group {
         let place = |message: &Message| {
@@ -103,12 +126,12 @@ fn tu(text: &mut String, memory: &Memory, unit: &Unit, group: Option<(&str, &[Wh
                 .position(|variant| variant.when == condition);
             at.map_or_else(|| "-".to_owned(), |at| at.to_string())
         };
-        prop("unit", group);
-        prop("when", &when::write(condition));
+        prop("unit", group)?;
+        prop("when", &when::write(condition))?;
         prop(
             "order",
             &format!("{},{}", place(&unit.source), place(&unit.target)),
-        );
+        )?;
     }
     let condition = group.map_or(&[][..], |(_, condition)| condition);
     let sides = [
@@ -126,15 +149,11 @@ fn tu(text: &mut String, memory: &Memory, unit: &Unit, group: Option<(&str, &[Wh
         let _ = writeln!(
             text,
             "      <tuv xml:lang=\"{locale}\"><seg>{}</seg></tuv>",
-            segment(variant, message.syntax)
+            segment(variant, message.syntax)?
         );
     }
     text.push_str("    </tu>\n");
-}
-
-/// Whether XML 1.0 can hold `character`.
-fn fits(character: char) -> bool {
-    !matches!(character, '\u{0}'..='\u{8}' | '\u{B}' | '\u{C}' | '\u{E}'..='\u{1F}' | '\u{FFFE}' | '\u{FFFF}')
+    Ok(())
 }
 
 /// How a text and a value are written: with `>` as `&gt;` throughout, as
@@ -144,15 +163,15 @@ const ESCAPE: Escape = Escape::new().greater(true);
 /// The content of a `<seg>`: the text, with each placeholder of a plain text
 /// as a `<ph>` and each tag as a `<bpt>` and `<ept>`, or a `<ph>` when it does
 /// not open and close in this text.
-fn segment(variant: &Variant, syntax: Syntax) -> String {
+fn segment(variant: &Variant, syntax: Syntax) -> Result<String, Unwritable> {
     let text = Abstracted::of(&variant.text, syntax);
     let pairs = paired(&text);
     let mut segment = String::new();
     let mut at = 0;
     let mut x = 0;
     for (index, slot) in text.slots().iter().enumerate() {
-        segment.push_str(&ESCAPE.text(text.text().get(at..slot.range.start).unwrap_or_default()));
-        let code = ESCAPE.text(text.written(index));
+        segment.push_str(&ESCAPE.text(text.text().get(at..slot.range.start).unwrap_or_default())?);
+        let code = ESCAPE.text(text.written(index))?;
         let pair = pairs
             .iter()
             .position(|(open, close)| *open == index || *close == index);
@@ -173,8 +192,8 @@ fn segment(variant: &Variant, syntax: Syntax) -> String {
         }
         at = slot.range.end;
     }
-    segment.push_str(&ESCAPE.text(text.text().get(at..).unwrap_or_default()));
-    segment
+    segment.push_str(&ESCAPE.text(text.text().get(at..).unwrap_or_default())?);
+    Ok(segment)
 }
 
 /// The tags of `text` that open and close in it, as the indexes of the slot

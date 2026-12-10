@@ -206,7 +206,7 @@ fn pattern(text: &str, parts: &[mf::Part], slots: &mut Vec<Slot>) {
                 kind: match markup.kind {
                     mf::MarkupKind::Open => SlotKind::Open,
                     mf::MarkupKind::Close => SlotKind::Close,
-                    mf::MarkupKind::Standalone => SlotKind::Standalone,
+                    _ => SlotKind::Standalone,
                 },
                 range: markup.span.clone(),
             }),

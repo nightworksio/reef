@@ -22,6 +22,7 @@ impl Format for Strings {
                 message: Message::new(file.files.syntax, value),
                 description,
                 state: None,
+                references: Vec::new(),
             });
         }
         Ok(vec![Catalog {

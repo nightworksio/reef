@@ -94,6 +94,7 @@ fn scramble(format: FormatId, text: &str, path: &str) {
         path: "*".to_owned(),
         source: None,
         syntax: Syntax::Plain,
+        states: None,
     };
     let project = Project {
         source: "en".parse().expect("it is a tag"),

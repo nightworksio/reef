@@ -5,7 +5,7 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.95"
+rust-version = "1.98"
 license-file = "LICENSE"
 repository = "https://github.com/nightworksio/reef"
 authors = ["NightWorksIO"]
@@ -19,6 +19,7 @@ reef-config = { path = "crates/reef-config" }
 reef-model = { path = "crates/reef-model" }
 lunarlight-doctor = { path = "../lunarlight/crates/lunarlight-doctor" }
 lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
+lunarlight-messageformat = { path = "../lunarlight/crates/lunarlight-messageformat" }
 lunarlight-xml = { path = "../lunarlight/crates/lunarlight-xml" }
 
 serde = { version = "1", features = ["derive"] }
@@ -54,3 +55,10 @@ unimplemented = "deny"
 
 [profile.dev]
 debug = "line-tables-only"
+
+# Matching a PO file's plural forms counts to a thousand, once for each read of
+# the file, and the golden tests read theirs thousands of times.
+[profile.dev.package.lunarlight-messageformat]
+opt-level = 2
+[profile.dev.package.fixed_decimal]
+opt-level = 2

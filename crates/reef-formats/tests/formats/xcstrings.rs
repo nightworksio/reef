@@ -12,6 +12,7 @@ fn catalog() -> CatalogFiles {
         path: "**/*.xcstrings".to_owned(),
         source: None,
         syntax: Syntax::Plain,
+        states: None,
     }
 }
 
@@ -66,6 +67,7 @@ fn entry(
         },
         description: description.map(str::to_owned),
         state: state.map(State::new),
+        references: Vec::new(),
     }
 }
 

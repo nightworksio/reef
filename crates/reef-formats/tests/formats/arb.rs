@@ -11,6 +11,7 @@ fn catalog(path: &str) -> CatalogFiles {
         path: path.to_owned(),
         source: None,
         syntax: Syntax::Icu,
+        states: None,
     }
 }
 
@@ -46,6 +47,7 @@ fn entry(key: &str, text: &str, description: Option<&str>) -> Entry {
         message: Message::new(Syntax::Icu, text),
         description: description.map(str::to_owned),
         state: None,
+        references: Vec::new(),
     }
 }
 

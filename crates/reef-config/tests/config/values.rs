@@ -30,6 +30,7 @@ fn a_few_lines_are_a_project() {
             path: "lang/{locale}/*.php".to_owned(),
             source: None,
             syntax: Syntax::Plain,
+            states: None,
         }]
     );
     assert_eq!(config.project.roots, ["."]);

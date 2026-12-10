@@ -19,12 +19,17 @@ mod android;
 mod arb;
 mod edits;
 mod format;
+mod i18next;
 mod icu_json;
 pub mod json;
+mod pieces;
 mod places;
+mod po;
 mod strings;
 mod stringsdict;
+mod vue_i18n;
 mod xcstrings;
+mod xliff;
 mod xml;
 
 pub use edits::Edits;
@@ -37,8 +42,12 @@ use reef_model::FormatId;
 pub const FORMATS: &[(FormatId, &dyn Format)] = &[
     // Laravel.
     // JavaScript.
+    (FormatId::I18next, &i18next::I18next),
+    (FormatId::VueI18n, &vue_i18n::VueI18n),
     (FormatId::IcuJson, &icu_json::IcuJson),
     // gettext and XLIFF.
+    (FormatId::Po, &po::Po),
+    (FormatId::Xliff, &xliff::Xliff),
     // Mobile.
     (FormatId::Android, &android::Android),
     (FormatId::Xcstrings, &xcstrings::Xcstrings),

@@ -24,6 +24,7 @@ impl Format for Arb {
                 message: reef_model::Message::new(file.files.syntax, text.as_str()),
                 description: description(root, name).map(str::to_owned),
                 state: None,
+                references: Vec::new(),
             }),
             _ => None,
         });

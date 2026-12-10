@@ -10,7 +10,7 @@
 
 use std::fmt::Write;
 
-use lunarlight_xml::{Doctype, Element, Node};
+use lunarlight_xml::{Doctype, Element, Node, is_char};
 
 use crate::xml;
 
@@ -230,7 +230,7 @@ fn escaped(text: &str, style: Style, markup: bool) -> Option<String> {
             '<' if style != Style::CData => written.push_str("&lt;"),
             '>' if style != Style::CData && written.ends_with("]]") => written.push_str("&gt;"),
             ' ' if style == Style::Quoted => written.push(' '),
-            _ if is_space(character) || character.is_control() || is_not_xml(character) => {
+            _ if is_space(character) || character.is_control() || !is_char(character) => {
                 for unit in character.encode_utf16(&mut [0; 2]) {
                     // Writing to a `String` cannot fail.
                     let _ = write!(written, "\\u{unit:04x}");
@@ -262,11 +262,6 @@ fn tag(characters: &[char]) -> Option<&[char]> {
 /// The space that runs together outside quotes.
 const fn is_space(character: char) -> bool {
     matches!(character, ' ' | '\t' | '\n' | '\r' | '\u{b}' | '\u{c}')
-}
-
-/// What XML 1.0 cannot hold as a character.
-const fn is_not_xml(character: char) -> bool {
-    matches!(character, '\u{fffe}' | '\u{ffff}')
 }
 
 #[cfg(test)]

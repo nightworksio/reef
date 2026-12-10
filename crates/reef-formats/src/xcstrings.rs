@@ -64,6 +64,7 @@ impl Format for Xcstrings {
                     },
                     description: description.clone(),
                     state: state.map(read_state),
+                    references: Vec::new(),
                 };
                 let locale = locale(file.text, language)?;
                 catalogs.entry(locale).or_default().push(entry);

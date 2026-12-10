@@ -11,6 +11,7 @@ fn catalog() -> CatalogFiles {
         path: "**/res/values-{locale}/*.xml".to_owned(),
         source: Some("**/res/values/*.xml".to_owned()),
         syntax: Syntax::Plain,
+        states: None,
     }
 }
 
@@ -65,6 +66,7 @@ fn entry(key: &str, variants: &[(Vec<When>, &str)]) -> Entry {
         },
         description: None,
         state: None,
+        references: Vec::new(),
     }
 }
 

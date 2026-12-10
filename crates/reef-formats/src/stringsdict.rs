@@ -43,6 +43,7 @@ impl Format for Stringsdict {
                     },
                     description: None,
                     state: None,
+                    references: Vec::new(),
                 })
             });
         Ok(vec![Catalog {

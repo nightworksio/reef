@@ -168,6 +168,7 @@ impl Format for Android {
                 },
                 description: None,
                 state: None,
+                references: Vec::new(),
             })
         });
         Ok(vec![Catalog {

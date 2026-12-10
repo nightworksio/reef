@@ -1,10 +1,11 @@
-//! The XML that Android's resources and Apple's property lists are written in,
-//! read by `lunarlight-xml` with where in the text each part is.
+//! What the formats written in XML share, which `lunarlight-xml` reads with
+//! where in the text each part is: the root of Android's resources and Apple's
+//! property lists, and its errors as a format's own.
 //!
 //! No entity but XML's own five is read, and no document type, so reading a
 //! file never makes it larger than it is or fetches anything.
 
-use lunarlight_xml::{Doctype, Element, Options};
+use lunarlight_xml::{Doctype, Element, Options, Unwritable};
 
 use crate::Error;
 
@@ -24,11 +25,23 @@ const DEEPEST: usize = 128;
 /// When the text is not XML, or asks for what is not read.
 pub(crate) fn root(text: &str, doctype: Doctype) -> Result<Element<'_>, Error> {
     let options = Options::new(DEEPEST).doctype(doctype);
-    let document = lunarlight_xml::parse(text, options).map_err(|error| Error::Syntax {
-        line: error.line(),
-        what: error.kind().to_string(),
-    })?;
+    let document = lunarlight_xml::parse(text, options).map_err(wrong)?;
     Ok(document.into_root())
+}
+
+/// Why a file is not XML that is read.
+pub(crate) fn wrong(error: lunarlight_xml::Error) -> Error {
+    Error::Syntax {
+        line: error.line(),
+        what: error.reason().to_string(),
+    }
+}
+
+/// Why a text is refused that XML has no spelling for. Where in the text it
+/// is, is left out: often only the part of a text that changed is written.
+pub(crate) fn unwritable(error: Unwritable) -> String {
+    let char = u32::from(error.char());
+    format!("U+{char:04X} is a character XML cannot hold")
 }
 
 #[cfg(test)]

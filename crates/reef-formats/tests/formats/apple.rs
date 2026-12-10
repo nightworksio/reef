@@ -11,6 +11,7 @@ fn catalog(format: FormatId, path: &str) -> CatalogFiles {
         path: path.to_owned(),
         source: None,
         syntax: Syntax::Plain,
+        states: None,
     }
 }
 
@@ -53,6 +54,7 @@ fn entry(key: &str, variants: Vec<(Vec<When>, &str)>, description: Option<&str>)
         },
         description: description.map(str::to_owned),
         state: None,
+        references: Vec::new(),
     }
 }
 

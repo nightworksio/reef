@@ -125,7 +125,7 @@ on Workers, because Playwright needs a container.
 
 ### 4.1 Workspace
 
-Rust, edition 2024, MSRV 1.95, built on Lunarlight. Crates:
+Rust, edition 2024, MSRV 1.98, built on Lunarlight. Crates:
 
 ```
 reef-model      Project, Catalog, Key, Message, Variant, Fingerprint, State, Usage, Context…
@@ -273,10 +273,32 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   `:placeholder` and `{0}`/`[2,*]` pluralisation (`trans_choice`) mapped to
   variants. New keys are written in the file's own style.
 - **laravel-json**, **i18next** (namespaces, `_one`/`_other` plural
-  suffixes, context suffixes), **vue-i18n** (nested and flat, pipe plurals,
-  linked messages), **icu-json**.
-- **po** (msgctxt, plural forms, translator comments, `#:` references updated
-  from scan) and **xliff** 1.2 and 2.x (notes, states mapped to the workflow).
+  suffixes), **vue-i18n** (nested and flat, pipe plurals, linked messages),
+  **icu-json**. Nested keys are joined with dots, and an array's items are
+  named by their place (`steps.0`).
+  - An i18next file in a namespace's directory gives its keys that namespace
+    (`common:save`). A suffix is a plural form only beside the form for
+    `other`. A context suffix stays part of its key (`friend_male`), because
+    a file cannot tell it from `clear_all` beside `clear`, and real files are
+    full of those.
+  - In vue-i18n's own syntax, `a | b` has a form for one and one for any other
+    count, and `a | b | c` one for none too, as its default rule chooses.
+    More forms need a project's own rule, so such a text is one. With
+    `syntax = "icu"` the pipes stay in the text.
+- **po**: a key is its `msgid`, after its `msgctxt` and a `\u{4}`. Plural
+  forms are named by CLDR category, by matching the file's `Plural-Forms` to
+  the language's usual one; a form that matches none is numbered. The code's
+  comments (`#.`), or else the translators', are the description, `#:` lines
+  the references a scan writes anew, and `fuzzy` the state. Obsolete `#~`
+  entries are kept as they are. A file holds its source text as its keys, so
+  it is one catalog; in the source language, a message without a `msgstr`
+  says its `msgid`.
+- **xliff** 1.2 and 2.x: a unit's key is its `resname` (1.2) or `name` (2), or
+  else its `id`. A file in another language than the source is two catalogs,
+  its sources and its targets. Notes are the description, and the target's
+  state (1.2) or the segment's (2) is the state. Inline codes stay in the text
+  as they are written. A DTD, every entity but XML's own, and elements
+  nested more than 128 deep are refused.
 - **android** (`<string>`, `<plurals>`, `<string-array>`,
   `translatable="false"`, escaping), **xcstrings** (String Catalogs, with
   variations by plural and device; legacy **strings** and **stringsdict**
@@ -412,7 +434,11 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
 Workflow state lives in a sidecar per locale, `.reef/state/<locale>.json`
 (catalog → key → state, fingerprint, by, at), in `files` mode, and in the
 store otherwise. Most catalog formats cannot hold state themselves. XLIFF and
-PO states are mapped both ways where the format has them.
+PO states are mapped both ways where the format has them, by a table each
+catalog may set (`states`, with a `read` and a `write` way) and a default per
+format for the `standard` preset (`Format::states`). The file's state is coarser than the
+workflow's, so the sidecar's stands while the file's state is the one the
+table writes for it, and the file's wins when someone changed it.
 
 ### 4.10 Workflow
 

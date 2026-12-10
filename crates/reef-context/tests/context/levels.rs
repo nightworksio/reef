@@ -403,3 +403,74 @@ fn a_term_in_several_texts_is_there_once() {
     );
     assert_eq!(payload.glossary.len(), 1);
 }
+
+#[test]
+fn the_messages_around_one_come_nearest_first() {
+    let project = Project::new();
+    let payload = project.payload_with(
+        "invoices.empty",
+        &llm(ContextLevel::Code),
+        &Material::default(),
+    );
+    let neighbours = payload.neighbours.iter();
+    let keys: Vec<&str> = neighbours.map(|other| other.key.as_str()).collect();
+    assert_eq!(
+        keys,
+        [
+            "invoices.pay",
+            "invoices.count",
+            "invoices.paid",
+            "invoices.title"
+        ],
+        "of two as near, the one after it is first"
+    );
+}
+
+#[test]
+fn there_are_as_many_suggestions_as_the_plan_says() {
+    let line = |other: &str| {
+        format!(
+            r#"{{"source":{{"one":"You have :n invoice","other":"{other}"}},"target":{{"one":"Je hebt :n factuur","other":"{other} (nl)"}},"origin":"human","at":"2026-12-01T10:00:00Z"}}"#
+        )
+    };
+    let remembered = [
+        "You have :n invoices",
+        "You have :n invoices.",
+        "You have :n invoices!",
+        "You have :n invoices?",
+        "You have :n invoices;",
+    ];
+    let memory = remembered.map(line).join("\n") + "\n";
+    let project = Project::with(scanned(), &memory);
+    let suggested = |suggestions| {
+        let plan = Plan {
+            suggestions,
+            ..llm(ContextLevel::Memory)
+        };
+        project.payload("invoices.count", &plan).memory.len()
+    };
+    assert_eq!([1, 2, 5].map(suggested), [1, 2, 5]);
+}
+
+#[test]
+fn a_scan_answers_the_keys_of_one_file_from_its_top() {
+    let keys = |file: &str| {
+        let found = scanned().keys_in(file);
+        let found = found.iter().map(|key| key.as_str().to_owned());
+        found.collect::<Vec<_>>()
+    };
+    assert_eq!(
+        keys("resources/views/invoices/index.blade.php"),
+        [
+            "app.name",
+            "invoices.title",
+            "invoices.count",
+            "invoices.empty"
+        ]
+    );
+    assert_eq!(
+        keys("app/Http/Controllers/InvoiceController.php"),
+        ["invoices.count"]
+    );
+    assert_eq!(keys("routes/web.php"), Vec::<String>::new());
+}

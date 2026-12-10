@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use reef_model::{Catalog, Entry, Key, Locale, Message, Variant, When};
 
+use lunarlight_messageformat::Category;
 use lunarlight_xml::{Doctype, Element};
 
 use crate::{Change, Edits, Error, File, Format, xml};
@@ -24,9 +25,6 @@ pub(crate) struct Android;
 
 /// What a variant of an array's item is told by.
 const INDEX: &str = "index";
-
-/// The plural categories, in CLDR's order.
-const CATEGORIES: [&str; 6] = ["zero", "one", "two", "few", "many", "other"];
 
 /// The kinds of resource that hold texts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -138,7 +136,7 @@ fn texts<'d, 't>(
             Box::new(element.children().filter(move |item| {
                 let quantity = item.value("quantity").unwrap_or_default();
                 let new = item.name() == "item"
-                    && CATEGORIES.contains(&quantity)
+                    && Category::named(quantity).is_some()
                     && !seen.contains(&quantity);
                 seen.push(quantity);
                 new
@@ -262,9 +260,7 @@ fn wanted_texts(entry: &Entry) -> Result<Texts<'_>, Error> {
     for (at, variant) in variants.iter().enumerate() {
         let quantity = match (kind, variant.when.as_slice()) {
             (Kind::String, _) => None,
-            (Kind::Plurals, [When::Plural(category)])
-                if CATEGORIES.contains(&category.as_str()) =>
-            {
+            (Kind::Plurals, [When::Plural(category)]) if Category::named(category).is_some() => {
                 if texts
                     .iter()
                     .any(|(quantity, _)| *quantity == Some(category.as_str()))

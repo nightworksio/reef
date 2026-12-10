@@ -62,10 +62,7 @@ pub fn ship<'a>(
     translations: impl IntoIterator<Item = Shipped<'a>>,
     checks: &Report,
 ) -> Report {
-    let mut report = Report::new(checks.name());
-    for checked in checks.checks() {
-        report.push(checked.id(), checked.title(), checked.finding().clone());
-    }
+    let mut report = checks.clone();
     let title = format!("What may ship to `{environment}`");
     let mut add = |finding| report.push(ID, &title, finding);
     let ruled = workflows

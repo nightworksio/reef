@@ -5,7 +5,7 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.95"
+rust-version = "1.98"
 license-file = "LICENSE"
 repository = "https://github.com/nightworksio/reef"
 authors = ["NightWorksIO"]
@@ -25,7 +25,7 @@ lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
 lunarlight-testkit = { path = "../lunarlight/crates/lunarlight-testkit", default-features = false, features = ["clock"] }
 
 # When a translation was last moved. Lunarlight's clock tells the time as one.
-jiff = { version = "0.2", default-features = false, features = ["std"] }
+jiff = { version = "1", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 # Reading catalogs and manifests while `reef init` looks around.
 serde_json = "1"

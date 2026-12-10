@@ -24,6 +24,7 @@ struct Draft {
     transitions: Vec<Transition>,
     machine: Option<(State, String)>,
     source_changed: (State, String),
+    untracked: Option<(State, String)>,
     ship: BTreeMap<String, Vec<State>>,
 }
 
@@ -123,12 +124,15 @@ impl Reader<'_> {
                 transitions: preset.map(Preset::transitions).unwrap_or_default(),
                 machine: preset.map(|preset| (preset.machine(), at.clone())),
                 source_changed: (State::new(State::OUTDATED), at),
+                untracked: None,
                 ship: BTreeMap::new(),
             }
         });
         for (index, file::NamedState { id }) in section.state.into_iter().enumerate() {
             let at = format!("{path}/state/{index}/id");
-            if draft.states.iter().any(|(state, _)| *state == id) {
+            if id.as_str().is_empty() {
+                self.wrong(&at, "the state has no name", "give it one");
+            } else if draft.states.iter().any(|(state, _)| *state == id) {
                 self.wrong(
                     &at,
                     format!("there is already a state `{id}`"),
@@ -183,6 +187,11 @@ impl Reader<'_> {
             self.state(&at, &changed, &states);
             draft.source_changed = (changed, at);
         }
+        if let Some(untracked) = section.untracked {
+            let at = format!("{path}/untracked");
+            self.state(&at, &untracked, &states);
+            draft.untracked = Some((untracked, at));
+        }
         draft
     }
 
@@ -196,14 +205,18 @@ impl Reader<'_> {
             transitions,
             machine,
             source_changed: (changed, changed_at),
+            untracked,
             ship,
         } = draft;
+        // Every workflow has `missing` and `outdated`, so there is a last.
+        let kept = untracked.as_ref().or(machine.as_ref()).or(states.last());
         let workflow = Workflow {
             states: states.iter().map(|(state, _)| state.clone()).collect(),
             transitions,
             roles: roles.clone(),
             machine: machine.as_ref().map(|(state, _)| state.clone()),
             source_changed: changed.clone(),
+            untracked: kept.map_or(changed.clone(), |(state, _)| state.clone()),
             ship,
         };
         let known = |state: &State| workflow.states.contains(state);
@@ -234,6 +247,15 @@ impl Reader<'_> {
                     ),
                 );
             }
+        }
+        if let Some((untracked, at)) = untracked
+            && untracked == missing
+        {
+            self.wrong(
+                &at,
+                "a translation that is in its catalog is not missing",
+                "write the state it waits in, such as `machine`",
+            );
         }
         if let Some((machine, at)) = machine {
             let open = workflow.transition(&missing, &machine);

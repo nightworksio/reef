@@ -1,6 +1,7 @@
 //! What tells that a source message has changed.
 
 use std::fmt::{self, Write};
+use std::str::FromStr;
 
 use sha2::{Digest, Sha256};
 
@@ -55,6 +56,35 @@ impl fmt::Display for Fingerprint {
         f.pad(&self.0)
     }
 }
+
+/// A fingerprint as it was written down, beside a catalog or in a store.
+impl FromStr for Fingerprint {
+    type Err = NotFingerprint;
+
+    fn from_str(text: &str) -> Result<Self, NotFingerprint> {
+        let digits = |text: &str| {
+            text.bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+        };
+        if text.len() == 32 && digits(text) {
+            Ok(Self(text.to_owned()))
+        } else {
+            Err(NotFingerprint)
+        }
+    }
+}
+
+/// A text that is no fingerprint: one is 32 digits of lowercase hexadecimal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotFingerprint;
+
+impl fmt::Display for NotFingerprint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("a fingerprint is 32 digits of lowercase hexadecimal")
+    }
+}
+
+impl std::error::Error for NotFingerprint {}
 
 /// A condition as three texts.
 fn parts(when: &When) -> (&'static str, String, String) {
@@ -131,6 +161,24 @@ mod tests {
         other.key = Key::new("b");
         other.message.syntax = Syntax::Icu;
         assert_eq!(Fingerprint::of(&other), Fingerprint::of(&entry("Hello")));
+    }
+
+    #[test]
+    fn a_fingerprint_is_read_back_as_it_was_written() {
+        let written = Fingerprint::of(&entry("Hello"));
+        assert_eq!(written.to_string().parse(), Ok(written));
+        for text in [
+            "",
+            "87f0",
+            "87F093923B17E8E746D700BD09EC1F68",
+            "87f093923b17e8e746d700bd09ec1f6g",
+        ] {
+            assert_eq!(text.parse::<Fingerprint>(), Err(NotFingerprint));
+        }
+        assert_eq!(
+            NotFingerprint.to_string(),
+            "a fingerprint is 32 digits of lowercase hexadecimal"
+        );
     }
 
     #[test]

@@ -9,7 +9,7 @@ use serde::de::value::{MapAccessDeserializer, SeqAccessDeserializer};
 use serde::de::{self, DeserializeOwned, IntoDeserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
-use crate::config::{Check, Framework, Hardcoded, Layer, Severity, SignIn, Truth};
+use crate::config::{Authority, Check, Framework, Hardcoded, Layer, Severity, SignIn, Truth};
 use crate::workflow::{Preset, Transition};
 
 #[derive(Deserialize)]
@@ -28,6 +28,8 @@ pub(crate) struct File {
     pub(crate) route: BTreeMap<RouteKey, Or<Vec<String>>>,
     #[serde(default)]
     pub(crate) workflow: Workflow,
+    #[serde(default, rename = "state")]
+    pub(crate) record: Record,
     #[serde(default)]
     pub(crate) checks: BTreeMap<Check, Or<Rule>>,
     #[serde(default)]
@@ -142,6 +144,7 @@ pub(crate) struct Workflow {
     pub(crate) preset: Option<Preset>,
     pub(crate) machine: Option<State>,
     pub(crate) source_changed: Option<State>,
+    pub(crate) untracked: Option<State>,
     pub(crate) state: Vec<NamedState>,
     pub(crate) transition: Vec<Transition>,
     pub(crate) role: Vec<NamedRole>,
@@ -161,6 +164,25 @@ pub(crate) struct NamedRole {
     pub(crate) id: Role,
     #[serde(default)]
     pub(crate) includes: Vec<Role>,
+}
+
+/// `[state]`: where the record of each translation's state is, and who is
+/// believed about it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub(crate) struct Record {
+    pub(crate) dir: String,
+    pub(crate) authority: BTreeMap<FormatId, Authority>,
+}
+
+impl Default for Record {
+    fn default() -> Self {
+        let states = crate::States::default();
+        Self {
+            dir: states.dir,
+            authority: states.authority,
+        }
+    }
 }
 
 #[derive(Deserialize)]

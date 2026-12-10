@@ -404,10 +404,52 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
   (base fingerprint, file value, store value). A real conflict goes to the
   editor's conflict queue and is never overwritten silently.
 
-Workflow state lives in a sidecar per locale, `.reef/state/<locale>.json`
-(catalog → key → state, fingerprint, by, at), in `files` mode, and in the
-store otherwise. Most catalog formats cannot hold state themselves. XLIFF and
-PO states are mapped both ways where the format has them.
+Where each translation stands (its state, the fingerprint of the source it
+translates, who moved it and when) is recorded in the store, or, in `files`
+mode, in a **state sidecar** per catalog and locale:
+`.reef/state/<locale>/<catalog path>.jsonl` (`[state] dir`), so that a
+`CODEOWNERS` line can give a locale's records to its reviewers.
+
+- A sidecar holds a line per key, a JSON object of `key`, `state`,
+  `fingerprint`, `by` (`person:<id>`, `engine:<id>` or `reef`) and `at`,
+  with a blank line between two, in key order. A write rewrites only the
+  lines that changed, and a sidecar read and written unchanged is the same
+  bytes. Nothing else is in it: a person is the id the editor's sign-in knows
+  them by.
+- Git merges two branches that moved different keys, because a blank line
+  keeps their lines apart. With `.reef/state/** merge=union` in
+  `.gitattributes`, which `reef init` suggests and never writes, a key both
+  branches moved is kept twice, and Reef shows it as a conflict. Without it,
+  git's markers stop Reef until the merge is resolved.
+- Reconciling a catalog puts the record, the catalog and its source's
+  fingerprints together. A translation without a record is recorded as its
+  file says, where the file is believed, or else as `[workflow] untracked`.
+  One whose source changed moves to `source_changed`. One recorded before its
+  source was there takes the source's fingerprint once it is. The record of a
+  key the catalog no longer has is pruned, and that is reported.
+- PO and XLIFF write states of their own, mapped both ways by a table per
+  format, which a catalog may replace (`states`). The record keeps the finer
+  workflow state while the file says what that state is written as: PO says
+  `reviewed` and `approved` both as not fuzzy. Where the file says something
+  else, `[state.authority]` decides per format: `file` (the record follows the
+  file, and says so; a move that may be older than a new source nobody was told
+  of is then outdated), `sidecar` (the file is put right when the message is
+  next written) or `both` (a conflict, for the queue). `both` is the preset
+  for PO and XLIFF; a format that writes no state is held by the sidecar.
+  `reef doctor` warns where `file` records a move made in the file as a
+  coarser state, and where a file is read as a state its workflow lacks.
+- The record is reached through a port, so that the store keeps the same
+  data. A write names what it saw for each key, every record of one kept twice,
+  and is refused whole when someone moved one since. A sidecar Reef cannot read
+  is named with its line and left as it is, and no path climbs out of the
+  project.
+
+```toml
+[state]
+dir = ".reef/state"
+  [state.authority]
+  po = "file"              # file | sidecar | both
+```
 
 ### 4.10 Workflow
 
@@ -431,6 +473,11 @@ PO states are mapped both ways where the format has them.
   without a role, and is never moved further by the engine.
 - A source change moves every translation of that key to `source_changed`
   (`outdated` unless set), which keeps its old text as a suggestion.
+- A translation found in its catalog without a record, written before Reef
+  kept records or by hand, is recorded in `untracked` (`machine` unless set,
+  or the last state of a workflow without one): nobody is known to have
+  looked at it. A project that trusts what it had sets `untracked =
+  "approved"`.
 - `[workflow.locale.<tag>]` takes the same settings but roles: without a
   `preset` it adds to the project's workflow, with one it starts from that
   preset.

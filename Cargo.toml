@@ -17,8 +17,16 @@ publish = false
 [workspace.dependencies]
 reef-config = { path = "crates/reef-config" }
 reef-model = { path = "crates/reef-model" }
+reef-workflow = { path = "crates/reef-workflow" }
+lunarlight-clock = { path = "../lunarlight/crates/lunarlight-clock" }
 lunarlight-doctor = { path = "../lunarlight/crates/lunarlight-doctor" }
+lunarlight-files = { path = "../lunarlight/crates/lunarlight-files" }
+lunarlight-glob = { path = "../lunarlight/crates/lunarlight-glob" }
 lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
+lunarlight-shown = { path = "../lunarlight/crates/lunarlight-shown" }
+# The fakes a test is handed for the ports, with only those of the clock and
+# the files.
+lunarlight-testkit = { path = "../lunarlight/crates/lunarlight-testkit", default-features = false, features = ["clock", "files"] }
 
 # When a translation was last moved. Lunarlight's clock tells the time as one.
 jiff = { version = "1", default-features = false, features = ["std"] }

@@ -12,7 +12,7 @@ mod spelling;
 
 pub use catalog::{Catalog, Entry};
 pub use context::{ContextLevel, Usage};
-pub use fingerprint::Fingerprint;
+pub use fingerprint::{Fingerprint, NotFingerprint};
 pub use key::{Key, Role, State};
 /// A language, as a BCP 47 tag.
 pub use lunarlight_locale::Tag as Locale;

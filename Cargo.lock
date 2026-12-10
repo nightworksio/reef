@@ -361,6 +361,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-files"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-glob",
+ "lunarlight-port",
+ "lunarlight-secret",
+]
+
+[[package]]
+name = "lunarlight-glob"
+version = "0.0.0"
+
+[[package]]
 name = "lunarlight-http"
 version = "0.0.0"
 dependencies = [
@@ -402,6 +415,16 @@ name = "lunarlight-shown"
 version = "0.0.0"
 dependencies = [
  "lunarlight-lines",
+]
+
+[[package]]
+name = "lunarlight-testkit"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "lunarlight-clock",
+ "lunarlight-files",
+ "lunarlight-port",
 ]
 
 [[package]]
@@ -553,6 +576,7 @@ name = "reef-cli"
 version = "0.0.0"
 dependencies = [
  "reef-config",
+ "reef-workflow",
 ]
 
 [[package]]
@@ -560,6 +584,7 @@ name = "reef-config"
 version = "0.0.0"
 dependencies = [
  "lunarlight-doctor",
+ "lunarlight-glob",
  "reef-model",
  "serde",
  "serde_json",
@@ -625,10 +650,16 @@ name = "reef-workflow"
 version = "0.0.0"
 dependencies = [
  "jiff",
+ "lunarlight-clock",
  "lunarlight-doctor",
+ "lunarlight-files",
+ "lunarlight-shown",
+ "lunarlight-testkit",
  "proptest",
  "reef-config",
  "reef-model",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

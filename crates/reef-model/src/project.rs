@@ -62,3 +62,58 @@ pub enum FormatId {
     /// fastlane's store listings.
     Fastlane,
 }
+
+impl FormatId {
+    /// Its name in `reef.toml`.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::LaravelPhp => "laravel-php",
+            Self::LaravelJson => "laravel-json",
+            Self::I18next => "i18next",
+            Self::VueI18n => "vue-i18n",
+            Self::IcuJson => "icu-json",
+            Self::Po => "po",
+            Self::Xliff => "xliff",
+            Self::Android => "android",
+            Self::Xcstrings => "xcstrings",
+            Self::Arb => "arb",
+            Self::Markdown => "markdown",
+            Self::Fastlane => "fastlane",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_format_is_named_as_reef_toml_names_it() {
+        use serde::de::IntoDeserializer;
+        use serde::de::value::{Error, StrDeserializer};
+
+        use FormatId::{
+            Android, Arb, Fastlane, I18next, IcuJson, LaravelJson, LaravelPhp, Markdown, Po,
+            VueI18n, Xcstrings, Xliff,
+        };
+        let all = [
+            LaravelPhp,
+            LaravelJson,
+            I18next,
+            VueI18n,
+            IcuJson,
+            Po,
+            Xliff,
+            Android,
+            Xcstrings,
+            Arb,
+            Markdown,
+            Fastlane,
+        ];
+        for format in all {
+            let name: StrDeserializer<'_, Error> = format.name().into_deserializer();
+            assert_eq!(FormatId::deserialize(name), Ok(format));
+        }
+    }
+}

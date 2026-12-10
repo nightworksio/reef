@@ -6,8 +6,17 @@
 //! engine's translation lands ([`Flow::propose`]), what a changed source does
 //! to it ([`Flow::refresh`]), and whether a build may ship it ([`ship`]).
 //!
-//! Nothing here reads a file, the time or the network: a caller hands in
-//! where each translation stands, and keeps what comes back.
+//! Where each translation stands is recorded ([`Standing`]) in a [`Ledger`]:
+//! the state sidecars of `files` mode ([`Sidecars`], [`sidecar`]), or the
+//! store. [`Reconcile`] puts the record, the catalog and its source together
+//! into where each translation stands now. A format that writes states of
+//! its own, as PO and XLIFF do, meets the workflow's through a
+//! [`StateTable`], and `[state.authority]` says whether the file or the
+//! record is believed; [`check`] tells `reef doctor` what a format loses.
+//!
+//! Nothing here reads a file, the time or the network itself: a caller hands
+//! in where each translation stands, a clock and the ports, and keeps what
+//! comes back.
 //!
 //! ```
 //! use jiff::Timestamp;
@@ -50,10 +59,20 @@
 
 #![forbid(unsafe_code)]
 
+mod doctor;
 mod flow;
+mod ledger;
+mod reconcile;
 mod ship;
+pub mod sidecar;
 mod standing;
+mod table;
 
+pub use doctor::{STATES, check};
 pub use flow::{Flow, Refusal};
+pub use ledger::{Change, Kept, Ledger, LedgerError, Sheet, Sidecars};
+pub use reconcile::{Conflict, Found, Reconcile, Reconciled, fingerprints};
 pub use ship::{ID, Shipped, ship};
+pub use sidecar::{GITATTRIBUTES, Sidecar, SidecarError};
 pub use standing::{Actor, By, Standing};
+pub use table::StateTable;

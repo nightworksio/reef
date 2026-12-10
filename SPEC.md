@@ -125,7 +125,7 @@ on Workers, because Playwright needs a container.
 
 ### 4.1 Workspace
 
-Rust, edition 2024, MSRV 1.95, built on Lunarlight. Crates:
+Rust, edition 2024, MSRV 1.98, built on Lunarlight. Crates:
 
 ```
 reef-model      Project, Catalog, Key, Message, Variant, Fingerprint, State, Usage, Context…
@@ -248,7 +248,8 @@ lines: `source`, `locales` and a `[[catalog]]`. `reef init` detects frameworks
 and catalogs and writes them in. It never overwrites a `reef.toml`.
 
 - In a catalog's `path`, `{locale}` is the language as the format spells it,
-  `*` any part of a name and `**` any directories. Only a String Catalog has no
+  `*` any part of a name and `**` any directories. A file in a language the
+  project does not have is passed over. Only a String Catalog has no
   `{locale}`. Where the source language is kept elsewhere, as Android's is, the
   catalog names that file as `source`.
 - `secret` is the name of an environment variable, never the key.
@@ -263,15 +264,30 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
 ### 4.3 Formats (lossless)
 
 - Every format is parsed into a **concrete syntax tree** that keeps trivia
-  (comments, whitespace, quoting, key order), so a write touches only the
-  messages that changed. Golden tests prove it: reading and writing an
-  unchanged file gives byte-identical output.
+  (comments, whitespace, quoting, key order), or by a parser that says where in
+  the text each message is, so a write touches only the messages that changed.
+  Golden tests prove it: reading and writing an unchanged file gives
+  byte-identical output.
+- A new message is written in the file's own style, and in its order if its
+  keys are sorted.
+- The keys of a Laravel module start with its name (`tax::page.title`), or those
+  of two modules would be the same.
 - **laravel-php**: parsed with Mago (via `lunarlight-facts`). Nested arrays,
   `:placeholder` and `{0}`/`[2,*]` pluralisation (`trans_choice`) mapped to
   variants. New keys are written in the file's own style.
 - **laravel-json**, **i18next** (namespaces, `_one`/`_other` plural
-  suffixes, context suffixes), **vue-i18n** (nested and flat, pipe plurals,
-  linked messages), **icu-json**.
+  suffixes), **vue-i18n** (nested and flat, pipe plurals, linked messages),
+  **icu-json**. Nested keys are joined with dots, and an array's items are
+  named by their place (`steps.0`).
+  - An i18next file in a namespace's directory gives its keys that namespace
+    (`common:save`). A suffix is a plural form only beside the form for
+    `other`. A context suffix stays part of its key (`friend_male`), because
+    a file cannot tell it from `clear_all` beside `clear`, and real files are
+    full of those.
+  - In vue-i18n's own syntax, `a | b` has a form for one and one for any other
+    count, and `a | b | c` one for none too, as its default rule chooses.
+    More forms need a project's own rule, so such a text is one. With
+    `syntax = "icu"` the pipes stay in the text.
 - **po** (msgctxt, plural forms, translator comments, `#:` references updated
   from scan) and **xliff** 1.2 and 2.x (notes, states mapped to the workflow).
 - **android** (`<string>`, `<plurals>`, `<string-array>`,
@@ -283,7 +299,9 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
 - **fastlane**: `metadata/<locale>/*.txt` for App Store and Play listings,
   with per-field length budgets (title 30, subtitle 30, keywords 100, …) as
   checks.
-- Formats are plugins behind a `Format` trait; built-in for v0.1.
+- Formats are plugins behind a `Format` trait; built-in for v0.1. It reads a
+  file into catalogs, one for each language in it, and answers the file's text
+  with a list of changes made. All are made or none is.
 
 ### 4.4 Scan
 
@@ -361,7 +379,8 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
   and `note`.
 - TMX 1.4b import/export, lossless for a memory through Reef's own `x-reef-*`
   properties (a message with variants is a `<tu>` per variant), and read from
-  OmegaT, memoQ, Okapi and Trados (UTF-16) files with what they carry;
+  OmegaT, memoQ, Okapi and Trados (UTF-16) files with what they carry. A unit
+  with a character XML cannot hold is left out of an export, and named;
   XLIFF/PO round-trips for human translators who work in their own tools.
 
 ### 4.7 Context levels

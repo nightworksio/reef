@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Every tracked file within the line cap. Exit 0 when all are, 1 naming each
-# that is not. Lockfiles and images are not counted.
+# that is not. Lockfiles, images and the golden files are not counted.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -9,7 +9,7 @@ cap=1000
 over=0
 while IFS= read -r -d '' file; do
   case "$file" in
-    *.lock | */package-lock.json | *.png | *.jpg | *.svg | *.webp) continue ;;
+    crates/reef-formats/tests/corpus/* | *.lock | */package-lock.json | *.png | *.jpg | *.svg | *.webp) continue ;;
     *) ;;
   esac
   [[ -f "$file" ]] || continue

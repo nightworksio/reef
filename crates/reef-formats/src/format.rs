@@ -1,0 +1,143 @@
+//! What a catalog format does.
+
+use std::fmt;
+
+use reef_model::{Catalog, CatalogFiles, Entry, Key, Locale};
+
+use crate::Place;
+
+/// A format Reef reads and writes.
+///
+/// It keeps nothing between two calls: [`write`](Format::write) reads the text
+/// it changes again, so it changes what is there now.
+pub trait Format: Sync {
+    /// The catalogs of a file: one, or one for each language it holds.
+    ///
+    /// A format that puts a message in several places, as i18next does with
+    /// `_one` and `_other`, answers one entry with variants.
+    ///
+    /// # Errors
+    ///
+    /// When the text is not in this format.
+    fn read(&self, file: &File<'_>) -> Result<Vec<Catalog>, Error>;
+
+    /// A file without messages, for a language that has none yet. Its messages
+    /// are then written into it.
+    fn empty(&self, source: &Locale, locale: &Locale) -> String;
+
+    /// The file's text with `changes` made, in turn, and every other byte as it
+    /// was. A new message is written in the file's own style.
+    ///
+    /// # Errors
+    ///
+    /// When the text is not in this format, or when one of the changes cannot
+    /// be written. Then none is.
+    fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error>;
+}
+
+/// One file of a `[[catalog]]`, and all that is known about it.
+#[derive(Debug, Clone, Copy)]
+pub struct File<'f> {
+    /// The `[[catalog]]`, with what it sets for its files.
+    pub files: &'f CatalogFiles,
+    /// Where the file is, and what its path says.
+    pub place: &'f Place,
+    /// The project's source language. A PO file does not say which that is,
+    /// and its keys are written in it.
+    pub source: &'f Locale,
+    /// What it holds. Whoever reads the file decodes it, and encodes it the
+    /// same way when it is written. A byte order mark is part of the text.
+    pub text: &'f str,
+}
+
+/// One change to a file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Change {
+    /// The message is this, and it is new when its key is. What the format has
+    /// no place for, such as a state in JSON, is left out.
+    ///
+    /// A new message in a file that holds its source text too, as XLIFF and PO
+    /// do, comes after a change that puts the source.
+    Put {
+        /// The language of the message.
+        locale: Locale,
+        /// The message.
+        entry: Entry,
+    },
+    /// The language no longer has the message. A file with several languages
+    /// drops the key when none of them has it. A key that is not there is no
+    /// error.
+    Remove {
+        /// The language.
+        locale: Locale,
+        /// The message's key.
+        key: Key,
+    },
+}
+
+/// Why a file could not be read or written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Error {
+    /// The text is not in the format.
+    Syntax {
+        /// The line, counted from one.
+        line: usize,
+        /// What is wrong there.
+        what: String,
+    },
+    /// Reef only reads this kind of file.
+    ReadOnly,
+    /// The file cannot hold a message.
+    Refused {
+        /// The message's key.
+        key: Key,
+        /// Why not.
+        why: String,
+    },
+}
+
+impl Error {
+    /// The text is wrong at this byte.
+    #[must_use]
+    pub fn at(text: &str, byte: usize, what: impl Into<String>) -> Self {
+        let before = text.bytes().take(byte);
+        Self::Syntax {
+            line: before.filter(|byte| *byte == b'\n').count() + 1,
+            what: what.into(),
+        }
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Syntax { line, what } => write!(f, "line {line}: {what}"),
+            Self::ReadOnly => f.write_str("Reef reads this kind of file, and does not write it"),
+            Self::Refused { key, why } => write!(f, "`{key}` cannot be written: {why}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_error_says_what_is_wrong_and_where() {
+        let text = "a\nb\nc";
+        assert_eq!(Error::at(text, 0, "no").to_string(), "line 1: no");
+        assert_eq!(Error::at(text, 1, "no").to_string(), "line 1: no");
+        assert_eq!(Error::at(text, 2, "no").to_string(), "line 2: no");
+        assert_eq!(
+            Error::ReadOnly.to_string(),
+            "Reef reads this kind of file, and does not write it"
+        );
+        let refused = Error::Refused {
+            key: Key::new("a.b"),
+            why: "it is full".to_owned(),
+        };
+        assert_eq!(refused.to_string(), "`a.b` cannot be written: it is full");
+    }
+}

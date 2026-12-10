@@ -81,7 +81,7 @@ impl Write<'_> {
     }
 
     /// `text` as the file writes text.
-    fn escape(&self, text: &str) -> String {
+    fn escape(&self, text: &str) -> Result<String, String> {
         let greater = self.text.contains("&gt;");
         escape::text(text, self.line, greater)
     }
@@ -136,21 +136,22 @@ impl Write<'_> {
     }
 
     /// Makes `element` say `text`.
-    fn content(&mut self, element: &Element<'_>, text: &str) {
-        let escaped = self.escape(text);
+    fn content(&mut self, element: &Element<'_>, text: &str) -> Result<(), String> {
         if element.is_self_closing() {
             let open = self.text.get(element.start_tag()).unwrap_or_default();
             let open = open.trim_end_matches("/>").trim_end();
             let name = element.name();
+            let escaped = self.escape(text)?;
             self.edit(element.outer(), format!("{open}>{escaped}</{name}>"));
-            return;
+            return Ok(());
         }
         let pieces = Pieces {
             pieces: self.document.within(element, 0),
             empty: element.inner().start,
         };
-        if let Ok(Some(replace)) = pieces.replace(text) {
-            self.put(&sections([element]), replace);
+        match pieces.replace(text) {
+            Ok(Some(replace)) => self.put(&sections([element]), replace),
+            _ => Ok(()),
         }
     }
 
@@ -159,18 +160,18 @@ impl Write<'_> {
     fn fill(&mut self, elements: &[Option<&Element<'_>>], text: &str) -> Result<(), String> {
         let pieces = self.document.pieces(elements.iter().copied());
         if pieces.pieces.is_empty() {
-            if let Some(first) = elements.iter().flatten().next() {
-                self.content(first, text);
-            }
-            return Ok(());
+            return match elements.iter().flatten().next() {
+                Some(first) => self.content(first, text),
+                None => Ok(()),
+            };
         }
         let replace = pieces
             .replace(text)
             .map_err(|()| "the change is in more than one segment".to_owned())?;
-        if let Some(replace) = replace {
-            self.put(&sections(elements.iter().flatten().copied()), replace);
+        match replace {
+            Some(replace) => self.put(&sections(elements.iter().flatten().copied()), replace),
+            None => Ok(()),
         }
-        Ok(())
     }
 
     /// Writes `replace` as what it is written in holds text.
@@ -179,9 +180,9 @@ impl Write<'_> {
     /// hold it. Anywhere else, and where the section cannot, it is escaped as
     /// text, and a section it starts or ends in is closed before it and opened
     /// again after it. That one way also takes a `]]>`, which would end the
-    /// section, and a `\r`, which a section reads as a line's end, and every
-    /// character goes through the same escape as text outside a section.
-    fn put(&mut self, sections: &[Section], replace: Replace) {
+    /// section, and a `\r`, which a section reads as a line's end. A character
+    /// XML cannot hold is refused either way.
+    fn put(&mut self, sections: &[Section], replace: Replace) -> Result<(), String> {
         let Replace { mut at, text } = replace;
         let within = |byte: usize| {
             sections
@@ -198,7 +199,7 @@ impl Write<'_> {
             let held = [before.unwrap_or_default(), &raw, after.unwrap_or_default()].concat();
             if !held.contains("]]>") {
                 self.edit(at, raw);
-                return;
+                return Ok(());
             }
         }
         // Where the change reaches the edge of its section, the section's own
@@ -236,8 +237,9 @@ impl Write<'_> {
         } else {
             text
         };
-        let escaped = self.escape(&text);
+        let escaped = self.escape(&text)?;
         self.edit(at, format!("{close}{escaped}{open}"));
+        Ok(())
     }
 
     fn sources<'u>(unit: &Unit<'u>) -> Vec<Option<&'u Element<'u>>> {
@@ -286,8 +288,7 @@ impl Write<'_> {
     fn put_source(&mut self, unit: &Unit<'_>, entry: &Entry) -> Result<(), String> {
         let text = Self::single(&entry.message)?;
         self.fill(&Self::sources(unit), text)?;
-        self.describe(unit, entry.description.as_deref());
-        Ok(())
+        self.describe(unit, entry.description.as_deref())
     }
 
     fn put_target(
@@ -313,7 +314,7 @@ impl Write<'_> {
                     Version::Two => first.map(|segment| segment.element),
                 };
                 if let Some(holder) = holder {
-                    self.attribute(holder, "state", state);
+                    self.attribute(holder, "state", state)?;
                 }
             }
         } else {
@@ -328,40 +329,40 @@ impl Write<'_> {
             if let Some(state) = state {
                 match document.version {
                     Version::One => {
-                        let state = escape::value(state, Quote::Double);
+                        let state = escape::value(state, Quote::Double)?;
                         open = format!("{open} state=\"{state}\"");
                     }
-                    Version::Two => self.attribute(segment.element, "state", state),
+                    Version::Two => self.attribute(segment.element, "state", state)?,
                 }
             }
-            let escaped = self.escape(text);
+            let escaped = self.escape(text)?;
             let end = source.outer().end;
             self.edit(end..end, format!("{space}{open}>{escaped}</target>"));
         }
-        self.describe(unit, entry.description.as_deref());
-        Ok(())
+        self.describe(unit, entry.description.as_deref())
     }
 
     /// Sets the attribute `name` of `element` to `value`.
-    fn attribute(&mut self, element: &Element<'_>, name: &str, value: &str) {
+    fn attribute(&mut self, element: &Element<'_>, name: &str, value: &str) -> Result<(), String> {
         if let Some(attribute) = element.attribute(name) {
-            let value = escape::value(value, attribute.quote());
+            let value = escape::value(value, attribute.quote())?;
             self.edit(attribute.value_span(), value);
-            return;
+            return Ok(());
         }
-        let value = escape::value(value, Quote::Double);
+        let value = escape::value(value, Quote::Double)?;
         let after = element
             .attributes()
             .last()
             .map_or(element.name_span().end, |last| last.outer().end);
         self.edit(after..after, format!(" {name}=\"{value}\""));
+        Ok(())
     }
 
     /// Makes the notes of `unit` say `description`, one note for it all.
-    fn describe(&mut self, unit: &Unit<'_>, description: Option<&str>) {
+    fn describe(&mut self, unit: &Unit<'_>, description: Option<&str>) -> Result<(), String> {
         let document = self.document;
         if document.description(unit).as_deref() == description {
-            return;
+            return Ok(());
         }
         let notes = unit.notes();
         let Some(description) = description else {
@@ -373,16 +374,16 @@ impl Write<'_> {
                     }
                 }
             }
-            return;
+            return Ok(());
         };
         if let (Some(first), Some(holder)) = (notes.first(), unit.notes) {
-            self.content(first, description);
+            self.content(first, description)?;
             for other in notes.iter().skip(1) {
                 self.take_out(holder, other);
             }
-            return;
+            return Ok(());
         }
-        let note = format!("<note>{}</note>", self.escape(description));
+        let note = format!("<note>{}</note>", self.escape(description)?);
         let first = unit.segments.first();
         match (document.version, unit.notes) {
             (Version::One, _) => {
@@ -418,7 +419,7 @@ impl Write<'_> {
                 );
             }
             (Version::Two, None) => {
-                let Some(segment) = first else { return };
+                let Some(segment) = first else { return Ok(()) };
                 let space = self.space(unit.element, segment.element);
                 let inner = if space.contains('\n') {
                     space.clone() + &self.step()
@@ -432,6 +433,7 @@ impl Write<'_> {
                 );
             }
         }
+        Ok(())
     }
 
     /// Adds a unit for `entry`, after the others, or in the order of their
@@ -450,12 +452,12 @@ impl Write<'_> {
             .filter(|_| sorted);
         if let Some(next) = next {
             let space = self.space(next.parent, next.element);
-            let unit = self.unit(units, key, text, entry.description.as_deref(), &space);
+            let unit = self.unit(units, key, text, entry.description.as_deref(), &space)?;
             let at = next.element.outer().start;
             self.edit(at..at, format!("{unit}{space}"));
         } else if let Some(last) = units.last() {
             let space = self.space(last.parent, last.element);
-            let unit = self.unit(units, key, text, entry.description.as_deref(), &space);
+            let unit = self.unit(units, key, text, entry.description.as_deref(), &space)?;
             let at = last.element.outer().end;
             self.edit(at..at, format!("{space}{unit}"));
         } else {
@@ -471,7 +473,7 @@ impl Write<'_> {
             } else {
                 String::new()
             };
-            let unit = self.unit(units, key, text, entry.description.as_deref(), &space);
+            let unit = self.unit(units, key, text, entry.description.as_deref(), &space)?;
             let at = container.inner().start;
             self.edit(at..at, format!("{space}{unit}"));
         }
@@ -495,7 +497,7 @@ impl Write<'_> {
         text: &str,
         description: Option<&str>,
         space: &str,
-    ) -> String {
+    ) -> Result<String, String> {
         let step = self.step();
         let (inner, end) = if space.contains('\n') {
             (format!("{space}{step}"), space.to_owned())
@@ -507,16 +509,18 @@ impl Write<'_> {
         } else {
             format!("{inner}{step}")
         };
-        let source = format!("<source>{}</source>", self.escape(text));
-        let note =
-            description.map(|description| format!("<note>{}</note>", self.escape(description)));
-        let attribute = escape::value(key, Quote::Double);
+        let source = format!("<source>{}</source>", self.escape(text)?);
+        let note = description
+            .map(|description| self.escape(description))
+            .transpose()?
+            .map(|description| format!("<note>{description}</note>"));
+        let attribute = escape::value(key, Quote::Double)?;
         let named = |name: &str| {
             units
                 .iter()
                 .any(|unit| unit.element.attribute(name).is_some())
         };
-        match self.document.version {
+        Ok(match self.document.version {
             Version::One => {
                 let resname = if named("resname") {
                     format!(" resname=\"{attribute}\"")
@@ -557,7 +561,7 @@ impl Write<'_> {
                     "<unit {id}>{notes}{inner}<segment>{deeper}{source}{inner}</segment>{end}</unit>"
                 )
             }
-        }
+        })
     }
 }
 
@@ -583,26 +587,30 @@ fn sections<'e>(elements: impl IntoIterator<Item = &'e Element<'e>>) -> Vec<Sect
         .collect()
 }
 
-/// How the writer escapes what it writes. Every escape goes through here.
+/// How the writer escapes what it writes. Every escape goes through here, and
+/// one that cannot be made is why the change is refused.
 mod escape {
-    use lunarlight_xml::{Escape, LineEnd, Quote};
+    use lunarlight_xml::{Escape, LineEnd, Quote, is_char};
+
+    use crate::xml::unwritable;
 
     /// `text` as the text of an element, with `line` for a line's end, `>`
     /// escaped throughout where `greater` says so, and XLIFF's inline markup
     /// kept as it is written.
-    pub(super) fn text(text: &str, line: LineEnd, greater: bool) -> String {
+    pub(super) fn text(text: &str, line: LineEnd, greater: bool) -> Result<String, String> {
         Escape::new()
             .line(line)
             .greater(greater)
             .text_keeping(text, super::super::inline)
+            .map_err(unwritable)
     }
 
     /// `text` as it is written inside a CDATA section, with `line` for a
     /// line's end, or none where a section cannot hold it: a `]]>` would end
-    /// the section, and a `\r` is read as a line's end. A character XML
-    /// cannot hold is written as it is, as [`text`] writes it.
+    /// the section, a `\r` is read as a line's end, and a character XML
+    /// refuses is refused there too.
     pub(super) fn cdata(text: &str, line: LineEnd) -> Option<String> {
-        if text.contains("]]>") || text.contains('\r') {
+        if text.contains("]]>") || !text.chars().all(|char| char != '\r' && is_char(char)) {
             return None;
         }
         Some(match line {
@@ -612,7 +620,8 @@ mod escape {
     }
 
     /// `value` as an attribute's value between `quote`s.
-    pub(super) fn value(value: &str, quote: Quote) -> String {
-        Escape::new().attribute(value, quote).into_owned()
+    pub(super) fn value(value: &str, quote: Quote) -> Result<String, String> {
+        let value = Escape::new().attribute(value, quote);
+        Ok(value.map_err(unwritable)?.into_owned())
     }
 }

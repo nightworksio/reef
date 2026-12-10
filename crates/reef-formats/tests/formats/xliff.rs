@@ -830,6 +830,81 @@ fn what_a_unit_cannot_hold_is_refused() {
 }
 
 #[test]
+fn what_xml_cannot_hold_is_refused() {
+    // Written as it is or as a reference, no reader would take it.
+    let bad = "a\u{1}b";
+    let described = |key: &str, text: &str| with(entry(key, text), Some(bad), None);
+    for (tag, entry) in [
+        // In a text, a target and a source that are there.
+        ("en", entry("new", bad)),
+        ("nl", entry("hello", bad)),
+        // In inline markup, which is kept as it is written.
+        ("en", entry("new", "<x id=\"a\u{1}b\"/>")),
+        // In an empty target, and one that is not there yet.
+        ("nl", entry("empty", bad)),
+        ("nl", entry("new", bad)),
+        // In a note that is there, and one that is new.
+        ("en", described("hello", "Hello & welcome")),
+        ("en", described("new", "New")),
+        // In a unit that is new: its text, its note and its key.
+        ("en", entry("other", bad)),
+        ("en", described("other", "Other")),
+        ("en", entry(bad, "Other")),
+    ] {
+        assert_eq!(
+            refused(ONE, put(tag, &entry)),
+            format!(
+                "`{}` cannot be written: U+0001 is a character XML cannot hold",
+                entry.key
+            ),
+            "{entry:?}"
+        );
+    }
+    // Nor does CDATA hold it.
+    let cdata = new_written("<![CDATA[a<b]]>");
+    assert_eq!(
+        refused(&cdata, put("en", &entry("new", "a\u{ffff}<b"))),
+        "`new` cannot be written: U+FFFF is a character XML cannot hold"
+    );
+    // Nor do the notes of XLIFF 2.
+    let holder = TWO.replace(
+        "<unit id=\"bare\">\n",
+        "<unit id=\"bare\">\n      <notes/>\n",
+    );
+    for text in [TWO, &holder] {
+        assert_eq!(
+            refused(text, put("en", &described("bare", "Bare"))),
+            "`bare` cannot be written: U+0001 is a character XML cannot hold"
+        );
+    }
+}
+
+#[test]
+fn a_state_xml_cannot_hold_is_refused() {
+    let bad = "x-\u{b}";
+    let mine = CatalogFiles {
+        states: Some(StateMap::of(&[], &[("draft", &[bad])])),
+        ..catalog("messages.{locale}.xlf")
+    };
+    let format = reef_formats::format(FormatId::Xliff).expect("it is a format");
+    let (_, dutch) = read(ONE);
+    let draft = |entry: &Entry| with(entry.clone(), entry.description.as_deref(), Some("draft"));
+    // In a state that is there, one that is not, and a new target's.
+    for entry in [&dutch[0], &dutch[1], &entry("new", "Nieuw")] {
+        let written = file(&mine, "nl", ONE, |file| {
+            format.write(file, &[put("nl", &draft(entry))])
+        });
+        assert_eq!(
+            written.map_err(|error| error.to_string()),
+            Err(format!(
+                "`{}` cannot be written: U+000B is a character XML cannot hold",
+                entry.key
+            ))
+        );
+    }
+}
+
+#[test]
 fn what_is_no_xliff_is_an_error() {
     let cases = [
         ("<root/>", "line 1: the root is not `xliff`"),

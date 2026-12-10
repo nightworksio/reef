@@ -159,3 +159,40 @@ fn what_the_file_cannot_hold_is_refused() {
         "`a.b` cannot be written: an ICU message keeps its variants in its text"
     );
 }
+
+#[test]
+fn an_item_of_an_array_is_a_message() {
+    let format = reef_formats::format(FormatId::IcuJson).expect("it is a format");
+    let text = r#"{"steps": ["a", 1, {"b": "c"}]}"#;
+    let read = file("nl.json", text, |file| format.read(file));
+    let entries = read.map(|mut catalogs| catalogs.remove(0).entries);
+    assert_eq!(
+        entries,
+        Ok(vec![entry("steps.0", "a"), entry("steps.2.b", "c")])
+    );
+    let write = |changes: &[Change]| write("nl.json", text, changes).expect("it is written");
+    assert_eq!(
+        write(&[put("steps.0", "x")]),
+        r#"{"steps": ["x", 1, {"b": "c"}]}"#
+    );
+    assert_eq!(
+        write(&[remove("steps.0")]),
+        r#"{"steps": [null, 1, {"b": "c"}]}"#
+    );
+    assert_eq!(write(&[remove("steps.2.b")]), r#"{"steps": ["a", 1]}"#);
+    assert_eq!(
+        write(&[put("steps.3", "d")]),
+        r#"{"steps": ["a", 1, {"b": "c"}, "d"]}"#
+    );
+    let gap = write_err(text, put("steps.5", "d"));
+    assert_eq!(
+        gap,
+        "`steps.5` cannot be written: another message is where its name leads"
+    );
+}
+
+fn write_err(text: &str, change: Change) -> String {
+    write("nl.json", text, &[change])
+        .expect_err("it is refused")
+        .to_string()
+}

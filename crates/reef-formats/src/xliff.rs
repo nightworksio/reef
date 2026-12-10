@@ -15,7 +15,7 @@ use lunarlight_xml::{Element, Node, Options};
 use reef_model::{Catalog, Entry, Key, Locale, Message, StateMap};
 
 use crate::pieces::{Piece, Pieces};
-use crate::{Change, Error, File, Format};
+use crate::{Change, Error, File, Format, xml};
 
 /// The most elements open within each other, the root counted as one and an
 /// empty element as one more than its parent. An element owns the ones in it,
@@ -184,10 +184,7 @@ struct Segment<'e> {
 impl<'t> Document<'t> {
     fn parse(text: &'t str) -> Result<Self, Error> {
         let root = lunarlight_xml::parse(text, Options::new(DEEPEST))
-            .map_err(|error| Error::Syntax {
-                line: error.line(),
-                what: error.kind().to_string(),
-            })?
+            .map_err(xml::wrong)?
             .into_root();
         let wrong = |what: &str| Error::at(text, root.start_tag().start, what);
         if root.local() != "xliff" {

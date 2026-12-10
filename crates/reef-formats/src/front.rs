@@ -4,6 +4,11 @@
 //! field is named by the keys that lead to it, with a dot between them:
 //! `title`, or `seo.title` for `title` in the table `seo`. Only text is read:
 //! a list, a table or a field the catalog does not name is kept as it is.
+//!
+//! `lunarlight-markdown` says where the front matter is, and could set a field
+//! in it. Reef writes its own, for what that does not keep: a folded block
+//! (`>`) stays one, and a word YAML 1.1 reads as a boolean, such as `no`, is
+//! quoted, as readers of sites' front matter still follow it.
 
 use std::fmt::Write;
 use std::ops::Range;

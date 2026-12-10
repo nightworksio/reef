@@ -19,6 +19,7 @@ reef-config = { path = "crates/reef-config" }
 reef-model = { path = "crates/reef-model" }
 lunarlight-doctor = { path = "../lunarlight/crates/lunarlight-doctor" }
 lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
+lunarlight-markdown = { path = "../lunarlight/crates/lunarlight-markdown" }
 lunarlight-messageformat = { path = "../lunarlight/crates/lunarlight-messageformat" }
 lunarlight-xml = { path = "../lunarlight/crates/lunarlight-xml" }
 
@@ -30,10 +31,6 @@ serde_json = "1"
 sha2 = { version = "0.11", default-features = false }
 # `reef.toml`, read with the place of every value, for the errors.
 toml = "1"
-# Markdown and MDX, as CommonMark and GitHub read them, with where each node
-# is written. Pure Rust without a dependency that needs a runtime, so it
-# builds for wasm32 as a core crate must.
-markdown = "1.0.0"
 # YAML front matter, with where each value is written.
 saphyr-parser = "0.4.1"
 # The dependency graph as cargo resolves it, for the architecture rules.

@@ -368,6 +368,17 @@ name = "lunarlight-locale"
 version = "0.0.0"
 
 [[package]]
+name = "lunarlight-markdown"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-lines",
+ "lunarlight-yaml",
+ "markdown",
+ "toml",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "lunarlight-messageformat"
 version = "0.0.0"
 dependencies = [
@@ -533,9 +544,9 @@ version = "0.0.0"
 name = "reef-formats"
 version = "0.0.0"
 dependencies = [
+ "lunarlight-markdown",
  "lunarlight-messageformat",
  "lunarlight-xml",
- "markdown",
  "reef-model",
  "saphyr-parser",
  "serde",
@@ -784,6 +795,12 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "unicode-segmentation"
+version = "1.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
 
 [[package]]
 name = "utf8_iter"

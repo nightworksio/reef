@@ -462,3 +462,50 @@ fn a_block_around_a_container_is_read_in_its_runs() {
     let text = "*a\n:::\nb **c***\n";
     assert_eq!(read(text), pairs(&[("0.1", "*a"), ("0.2", "b **c***")]));
 }
+
+#[test]
+fn front_matter_after_a_byte_order_mark_is_read() {
+    let text = "\u{feff}---\ntitle: Hello\n---\n\nText\n";
+    assert_eq!(read(text), pairs(&[("title", "Hello"), ("0.1", "Text")]));
+    assert_eq!(
+        put(text, &[("title", "Hallo"), ("0.1", "Woord")]).expect("it is written"),
+        "\u{feff}---\ntitle: Hallo\n---\n\nWoord\n"
+    );
+}
+
+#[test]
+fn a_folded_block_and_a_word_of_yaml_1_1_are_written_as_they_must_be() {
+    let text = "---\ntitle: Yes sir\ndescription: >-\n  Folded\n  text\n---\n";
+    assert_eq!(
+        put(text, &[("title", "no"), ("description", "Een zin")]).expect("it is written"),
+        "---\ntitle: \"no\"\ndescription: >-\n  Een zin\n---\n"
+    );
+}
+
+#[test]
+fn a_document_the_parser_cannot_take_is_refused() {
+    let (files, path) = dutch("md");
+    let refused = |text: &str| match content::messages(&files, &path, text) {
+        Err(error) => error.to_string(),
+        Ok(messages) => panic!("it is read: {messages:?}"),
+    };
+    // `markdown-rs` would end the process on the first.
+    assert_eq!(
+        refused("a\n\n1. ~~~\n- b\n"),
+        "line 4: a list item starts where a block of another list's item is still open"
+    );
+    assert_eq!(
+        refused(&"> ".repeat(200)),
+        "line 1: the text nests deeper than 128"
+    );
+    assert_eq!(
+        refused(&"a\n".repeat(2 * 1024 * 1024 + 1)),
+        "line 2097153: the text is longer than 4194304 bytes"
+    );
+    let (files, path) = dutch("mdx");
+    let error = content::messages(&files, &path, "a\n\n<b>\n").expect_err("it is not whole");
+    assert_eq!(
+        error.to_string(),
+        "line 4: the MDX is not whole (end-tag-mismatch)"
+    );
+}

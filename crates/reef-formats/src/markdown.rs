@@ -1,6 +1,6 @@
 //! `markdown`: Markdown and MDX documents, a message for each block.
 //!
-//! A document is read by `markdown-rs`, as `CommonMark` with GitHub's tables,
+//! A document is read by `lunarlight-markdown`, as `CommonMark` with GitHub's tables,
 //! footnotes, strikethrough, task lists and autolinks, or as MDX when its
 //! name ends in `.mdx`. Each heading, paragraph and table cell is a message,
 //! in a list item, a quote, a footnote or a JSX element as much as at the

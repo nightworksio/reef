@@ -562,6 +562,7 @@ version = "0.0.0"
 name = "reef-cli"
 version = "0.0.0"
 dependencies = [
+ "lunarlight-shown",
  "reef-config",
 ]
 

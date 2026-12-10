@@ -23,6 +23,7 @@ lunarlight-facts = { path = "../lunarlight/crates/lunarlight-facts", default-fea
 lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
 lunarlight-markdown = { path = "../lunarlight/crates/lunarlight-markdown" }
 lunarlight-messageformat = { path = "../lunarlight/crates/lunarlight-messageformat" }
+lunarlight-shown = { path = "../lunarlight/crates/lunarlight-shown" }
 lunarlight-xml = { path = "../lunarlight/crates/lunarlight-xml" }
 
 serde = { version = "1", features = ["derive"] }

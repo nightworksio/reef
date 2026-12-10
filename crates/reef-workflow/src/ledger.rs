@@ -15,7 +15,7 @@ use crate::sidecar::{Sidecar, SidecarError};
 
 /// The most bytes of a sidecar that are read: a few hundred thousand
 /// records, and more keys than a catalog has.
-const MOST: u64 = 64 * 1024 * 1024;
+const MOST: u64 = 64 << 20;
 
 /// One catalog in one locale: what a record is kept for.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]

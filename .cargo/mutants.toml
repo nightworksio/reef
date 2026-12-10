@@ -31,4 +31,10 @@ exclude_re = [
     # `start + length`, the end of an item, as `start - length`: before the
     # item began.
     'reef-arch/src/source\.rs:\d+:16: replace \+ with - in item_end$',
+
+    # This one changes nothing. A new record is put before the first written
+    # one whose key is greater (`adding < &key`), and only keys that no
+    # record is written for are added, so the two are never equal and `<=`
+    # answers as `<` does. The `.` stands for the quote of the lifetime.
+    'reef-workflow/src/sidecar\.rs:\d+:\d+: replace < with <= in Sidecar<.t>::write$',
 ]

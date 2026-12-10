@@ -160,10 +160,9 @@ impl Write<'_> {
     fn fill(&mut self, elements: &[Option<&Element<'_>>], text: &str) -> Result<(), String> {
         let pieces = self.document.pieces(elements.iter().copied());
         if pieces.pieces.is_empty() {
-            return match elements.iter().flatten().next() {
-                Some(first) => self.content(first, text),
-                None => Ok(()),
-            };
+            let first = elements.iter().flatten().next();
+            let first = first.ok_or_else(|| "the unit has no source".to_owned())?;
+            return self.content(first, text);
         }
         let replace = pieces
             .replace(text)
@@ -307,15 +306,13 @@ impl Write<'_> {
         let targets = Self::targets(unit);
         if targets.iter().any(Option::is_some) {
             self.fill(&targets, text)?;
-            if let Some(state) = state {
-                let first = unit.segments.first();
-                let holder = match document.version {
-                    Version::One => first.and_then(|segment| segment.target),
-                    Version::Two => first.map(|segment| segment.element),
-                };
-                if let Some(holder) = holder {
-                    self.attribute(holder, "state", state)?;
-                }
+            let first = unit.segments.first();
+            let holder = match document.version {
+                Version::One => first.and_then(|segment| segment.target),
+                Version::Two => first.map(|segment| segment.element),
+            };
+            if let (Some(state), Some(holder)) = (state, holder) {
+                self.attribute(holder, "state", state)?;
             }
         } else {
             let [segment] = unit.segments.as_slice() else {

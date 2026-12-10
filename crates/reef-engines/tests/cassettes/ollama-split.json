@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:11434/v1/chat/completions",
+        "headers": [],
+        "body": {
+          "text": [
+            "{\"max_tokens\": 1024, \"messages\": [{\"content\": \"[REDACTED]\", \"role\": \"system\"}, {\"content\": \"## Message 1\\n\\nTranslate from en into de.\\n\\nMessage, in plain text:\\n  Paid on :date\\nKeep each of these exactly as it is written:\\n  :date: a value the app fills in\\n\\nKey: invoices.paid\\nFile: lang/en/invoices.php\\n\\nAnswer with one text, with an empty `when`.\\n\\n\", \"role\": \"user\"}], \"model\": \"qwen3\", \"response_format\": {\"json_schema\": {\"name\": \"translations\", \"schema\": \"[REDACTED]\", \"strict\": true}, \"type\": \"json_schema\"}}"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"id\": \"cmpl-01\", \"object\": \"chat.completion\", \"model\": \"mistral-medium-latest\", \"choices\": [{\"index\": 0, \"message\": {\"role\": \"assistant\", \"content\": \"{\\\"translations\\\": [{\\\"id\\\": \\\"1\\\", \\\"texts\\\": [{\\\"when\\\": \\\"\\\", \\\"text\\\": \\\"Bezahlt am :date\\\"}], \\\"confidence\\\": 0.9, \\\"note\\\": \\\"\\\"}]}\"}, \"finish_reason\": \"stop\"}], \"usage\": {\"prompt_tokens\": 480, \"completion_tokens\": 52, \"total_tokens\": 532}}"
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:11434/v1/chat/completions",
+        "headers": [],
+        "body": {
+          "text": [
+            "{\"max_tokens\": 1024, \"messages\": [{\"content\": \"[REDACTED]\", \"role\": \"system\"}, {\"content\": \"## Message 1\\n\\nTranslate from en into de.\\n\\nMessage, in plain text:\\n  Invoices\\n\\nKey: invoices.title\\nFile: lang/en/invoices.php\\n\\nAnswer with one text, with an empty `when`.\\n\\n\", \"role\": \"user\"}], \"model\": \"qwen3\", \"response_format\": {\"json_schema\": {\"name\": \"translations\", \"schema\": \"[REDACTED]\", \"strict\": true}, \"type\": \"json_schema\"}}"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"id\": \"cmpl-01\", \"object\": \"chat.completion\", \"model\": \"mistral-medium-latest\", \"choices\": [{\"index\": 0, \"message\": {\"role\": \"assistant\", \"content\": \"{\\\"translations\\\": [{\\\"id\\\": \\\"1\\\", \\\"texts\\\": [{\\\"when\\\": \\\"\\\", \\\"text\\\": \\\"Rechnungen\\\"}], \\\"confidence\\\": 1.0, \\\"note\\\": \\\"\\\"}]}\"}, \"finish_reason\": \"stop\"}], \"usage\": {\"prompt_tokens\": 480, \"completion_tokens\": 52, \"total_tokens\": 532}}"
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:11434/v1/chat/completions",
+        "headers": [],
+        "body": {
+          "text": [
+            "{\"max_tokens\": 1024, \"messages\": [{\"content\": \"[REDACTED]\", \"role\": \"system\"}, {\"content\": \"## Message 1\\n\\nTranslate from en into de.\\n\\nMessage, in plain text:\\n  Paid on :date\\nKeep each of these exactly as it is written:\\n  :date: a value the app fills in\\n\\nKey: invoices.paid\\nFile: lang/en/invoices.php\\n\\nAnswer with one text, with an empty `when`.\\n\\n\", \"role\": \"user\"}], \"model\": \"qwen3\", \"response_format\": {\"json_schema\": {\"name\": \"translations\", \"schema\": \"[REDACTED]\", \"strict\": true}, \"type\": \"json_schema\"}}"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"id\": \"cmpl-01\", \"object\": \"chat.completion\", \"model\": \"mistral-medium-latest\", \"choices\": [{\"index\": 0, \"message\": {\"role\": \"assistant\", \"content\": \"{\\\"translations\\\": [{\\\"id\\\": \\\"1\\\", \\\"texts\\\": [{\\\"when\\\": \\\"\\\", \\\"text\\\": \\\"Bezahlt am :date\\\"}], \\\"confidence\\\": 0.9, \\\"note\\\": \\\"\\\"}]}\"}, \"finish_reason\": \"stop\"}], \"usage\": {\"prompt_tokens\": 480, \"completion_tokens\": 52, \"total_tokens\": 532}}"
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:11434/v1/chat/completions",
+        "headers": [],
+        "body": {
+          "text": [
+            "{\"max_tokens\": 1024, \"messages\": [{\"content\": \"[REDACTED]\", \"role\": \"system\"}, {\"content\": \"## Message 1\\n\\nTranslate from en into de.\\n\\nMessage, in plain text:\\n  Invoices\\n\\nKey: invoices.title\\nFile: lang/en/invoices.php\\n\\nAnswer with one text, with an empty `when`.\\n\\n\", \"role\": \"user\"}], \"model\": \"qwen3\", \"response_format\": {\"json_schema\": {\"name\": \"translations\", \"schema\": \"[REDACTED]\", \"strict\": true}, \"type\": \"json_schema\"}}"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"id\": \"cmpl-01\", \"object\": \"chat.completion\", \"model\": \"mistral-medium-latest\", \"choices\": [{\"index\": 0, \"message\": {\"role\": \"assistant\", \"content\": \"{\\\"translations\\\": [{\\\"id\\\": \\\"1\\\", \\\"texts\\\": [{\\\"when\\\": \\\"\\\", \\\"text\\\": \\\"Rechnungen\\\"}], \\\"confidence\\\": 1.0, \\\"note\\\": \\\"\\\"}]}\"}, \"finish_reason\": \"stop\"}], \"usage\": {\"prompt_tokens\": 480, \"completion_tokens\": 52, \"total_tokens\": 532}}"
+          ]
+        }
+      }
+    }
+  ]
+}

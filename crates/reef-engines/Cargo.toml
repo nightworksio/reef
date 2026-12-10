@@ -9,5 +9,26 @@ repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[dependencies]
+lunarlight-doctor.workspace = true
+lunarlight-egress.workspace = true
+lunarlight-http.workspace = true
+lunarlight-llm.workspace = true
+lunarlight-messageformat.workspace = true
+lunarlight-redact.workspace = true
+lunarlight-secret.workspace = true
+lunarlight-xml.workspace = true
+reef-config.workspace = true
+reef-context.workspace = true
+reef-memory.workspace = true
+reef-model.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+lunarlight-cassette.workspace = true
+lunarlight-testkit = { workspace = true, features = ["egress", "secret"] }
+
 [lints]
 workspace = true

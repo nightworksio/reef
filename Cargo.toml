@@ -16,19 +16,38 @@ publish = false
 # checkout beside this one: `{ path = "../lunarlight/crates/lunarlight-…" }`.
 [workspace.dependencies]
 reef-config = { path = "crates/reef-config" }
+reef-context = { path = "crates/reef-context" }
+reef-memory = { path = "crates/reef-memory" }
 reef-model = { path = "crates/reef-model" }
 reef-workflow = { path = "crates/reef-workflow" }
+# Engine tests replay what each API was recorded answering. Never a live API.
+lunarlight-cassette = { path = "../lunarlight/crates/lunarlight-cassette" }
 lunarlight-clock = { path = "../lunarlight/crates/lunarlight-clock" }
 lunarlight-doctor = { path = "../lunarlight/crates/lunarlight-doctor" }
+# Every request an engine sends passes its policy (AGENTS.md, rule 2).
+lunarlight-egress = { path = "../lunarlight/crates/lunarlight-egress" }
 lunarlight-files = { path = "../lunarlight/crates/lunarlight-files" }
 lunarlight-glob = { path = "../lunarlight/crates/lunarlight-glob" }
+# A request and a response as values, and the port one is sent through.
+lunarlight-http = { path = "../lunarlight/crates/lunarlight-http" }
+# What a language model is asked, in each provider's own form, and its answer
+# held to the schema.
+lunarlight-llm = { path = "../lunarlight/crates/lunarlight-llm" }
 lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
+lunarlight-messageformat = { path = "../lunarlight/crates/lunarlight-messageformat" }
+# What an outside engine is sent passes it first (AGENTS.md, rule 2).
+lunarlight-redact = { path = "../lunarlight/crates/lunarlight-redact" }
+# The known values a redactor removes are handed to it as secrets.
+lunarlight-secret = { path = "../lunarlight/crates/lunarlight-secret" }
 lunarlight-shown = { path = "../lunarlight/crates/lunarlight-shown" }
-# The fakes a test is handed for the ports, with only those of the clock and
-# the files.
-lunarlight-testkit = { path = "../lunarlight/crates/lunarlight-testkit", default-features = false, features = ["clock", "files"] }
+# The fakes of Lunarlight's ports, for tests. Each crate turns on the fakes it
+# uses.
+lunarlight-testkit = { path = "../lunarlight/crates/lunarlight-testkit", default-features = false }
+# Reading and writing TMX. It reads XML a stranger wrote: no entity a document
+# type declares is expanded, and the document type of a TMX file is passed over.
+lunarlight-xml = { path = "../lunarlight/crates/lunarlight-xml" }
 
-# When a translation was last moved. Lunarlight's clock tells the time as one.
+# When a translation was moved or remembered. Lunarlight's clock tells the time as one.
 jiff = { version = "1", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 # Reading catalogs and manifests while `reef init` looks around.
@@ -36,6 +55,9 @@ serde_json = "1"
 # The hash a fingerprint is. Without default features, so a core crate carries
 # the hash and nothing else.
 sha2 = { version = "0.11", default-features = false }
+# Properties that hold for every input, such as an abstracted text that reads
+# back as itself. Without default features it forks nothing and writes no file.
+proptest = { version = "1", default-features = false, features = ["std"] }
 # `reef.toml`, read with the place of every value, for the errors.
 toml = "1"
 # The dependency graph as cargo resolves it, for the architecture rules.
@@ -43,8 +65,6 @@ cargo_metadata = "0.23"
 # The compiler's own token rules, so the architecture rules read a source the
 # way rustc does. `span-locations` gives each token its line, for the message.
 proc-macro2 = { version = "1", features = ["span-locations"] }
-# Property tests, as Herald writes them.
-proptest = "1"
 
 # What every crate inherits with `[lints] workspace = true`.
 [workspace.lints.rust]

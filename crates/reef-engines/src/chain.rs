@@ -1,0 +1,490 @@
+//! Chains: who is asked for a translation of a message, in turn, and what
+//! comes of it.
+//!
+//! A route (`[route]` in `reef.toml`) names a chain per locale, such as
+//! `["tm-exact", "deepl", "claude", "human"]`. [`prepare`] reads it for one
+//! message: the memory is looked in at once, and a payload is assembled for
+//! each engine by its own plan, before anything is sent. [`Run::translate`]
+//! then goes through the chains of many messages together, asking each
+//! engine for all the messages that are at it in one call, so a language
+//! model gets them in batches.
+//!
+//! - `tm-exact`: where the memory has the same source translated before,
+//!   and that translation passes the checks, it is the translation and
+//!   nothing else is asked.
+//! - An engine proposes. The first does so afresh; a language model after it
+//!   reviews and repairs what the one before proposed, with what the checks
+//!   found wrong with it. A translation API cannot review, so it is passed
+//!   over when there is a proposal that passes, and proposes afresh when
+//!   there is none.
+//! - A language model whose proposal fails the checks is asked once more,
+//!   with what was wrong. What fails after that goes on to the next engine,
+//!   and is a check failure at the end of the chain: never written as if it
+//!   were fine.
+//! - An engine that errs, declines, is over a request's budget or has no
+//!   key is passed over: the next one is asked.
+//! - `human` puts the message in the editor's queue, with the last proposal
+//!   to start from, and ends the chain.
+//! - What an engine proposed passes the redactor before another engine is
+//!   sent it: it may come from the cache, which is a file.
+//! - Nothing whose message lost something to the redactor is sent out: a
+//!   translation of what is left would lack it. A person can still be asked.
+//!
+//! Every answer is looked for in the [`Cache`] first, and kept there after,
+//! and messages that would be asked the same are asked once. The run stops
+//! asking when its token budget (`[context] budget`) is spent: each request
+//! is reserved for at an estimate, and then counted as what it cost, whatever
+//! came of it.
+
+use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
+
+use lunarlight_redact::Redactor;
+use reef_config::{Checks, Config, ContextPreset, PerRequest, Proposer};
+use reef_context::{Audience, Material, Payload, Plan, Subject, assemble};
+use reef_memory::Lookup;
+use reef_model::ContextLevel;
+
+use crate::cache::{self, Cache};
+use crate::error::EngineError;
+use crate::human::Human;
+use crate::port::{Ask, Engine, Kind, Proposed};
+use crate::proposal::{Attempt, Proposal, Said};
+use crate::validate::{Problem, Translation, translation, validate, written};
+
+/// The id a translation from the memory goes by.
+pub const MEMORY: &str = "tm-exact";
+
+/// One message, ready to be translated: what each engine of its route will
+/// be sent.
+#[derive(Debug, Clone)]
+pub struct Job {
+    steps: Vec<Step>,
+    remembered: Option<Proposal>,
+    base: Payload,
+    /// What an engine proposed passes it before the next one is sent it.
+    redactor: Redactor,
+}
+
+#[derive(Debug, Clone)]
+enum Step {
+    Engine { id: String, payload: Payload },
+    Human { payload: Payload },
+}
+
+impl Job {
+    /// The message as every proposal for it is checked: its texts,
+    /// placeholders, the plural categories of the target language and its
+    /// limit on length, whatever context the engines were given.
+    #[must_use]
+    pub fn message(&self) -> &Payload {
+        &self.base
+    }
+
+    fn payload(&self, at: usize) -> &Payload {
+        self.steps.get(at).map_or(&self.base, Step::payload)
+    }
+}
+
+impl Step {
+    fn payload(&self) -> &Payload {
+        match self {
+            Self::Engine { payload, .. } | Self::Human { payload } => payload,
+        }
+    }
+}
+
+/// The job for `subject`, by the route `config` gives its target language:
+/// the memory looked in where the route starts with `tm-exact`, and a
+/// payload assembled for each engine by the plan `config` makes for it,
+/// every text through `redactor`.
+#[must_use]
+pub fn prepare(
+    subject: &Subject<'_>,
+    material: &Material<'_>,
+    config: &Config,
+    redactor: &Redactor,
+) -> Job {
+    let target = subject.target;
+    let level = *config.context.levels.get(target);
+    let alone = Plan::preset(ContextPreset::Lean, Audience::Llm, ContextLevel::Text);
+    let mut base = assemble(subject, &Material::default(), &alone, redactor);
+    // A limit on length is a check and not context, so it holds whatever
+    // an engine was told.
+    base.max_length = subject.max_length;
+    let mut steps = Vec::new();
+    let mut remembered = None;
+    for proposer in config.route.get(target) {
+        match proposer {
+            Proposer::Memory => remembered = exact(subject, material),
+            Proposer::Engine(id) => {
+                if let Some(plan) = Plan::for_engine(config, id, target) {
+                    let payload = assemble(subject, material, &plan, redactor);
+                    steps.push(Step::Engine {
+                        id: id.clone(),
+                        payload,
+                    });
+                }
+            }
+            Proposer::Human => {
+                let preset = config.context.limits.preset.unwrap_or_default();
+                let plan = Plan::preset(preset, Audience::Llm, level);
+                let payload = assemble(subject, material, &plan, redactor);
+                steps.push(Step::Human { payload });
+            }
+        }
+    }
+    Job {
+        steps,
+        remembered,
+        base,
+        redactor: redactor.clone(),
+    }
+}
+
+/// What the memory has for exactly this source, with nothing to note.
+fn exact(subject: &Subject<'_>, material: &Material<'_>) -> Option<Proposal> {
+    let lookup = Lookup {
+        minimum: 100,
+        limit: 1,
+        ..Lookup::default()
+    };
+    let found = material.memory?.lookup(&subject.entry.message, &lookup);
+    let best = found.into_iter().find(|found| found.notes.is_empty())?;
+    let texts = best.text.variants.iter();
+    Some(Proposal {
+        engine: MEMORY.to_owned(),
+        texts: texts
+            .map(|variant| Said::new(&written(&variant.when), &variant.text))
+            .collect(),
+        confidence: Some(100),
+        note: None,
+    })
+}
+
+/// What came of one message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Done {
+    /// The translation, or why there is none.
+    pub outcome: Outcome,
+    /// What each engine that had no proposal said, by its id, in order.
+    pub errors: Vec<(String, EngineError)>,
+}
+
+/// What came of one message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    /// It passed the checks, and may be written.
+    Translated(Translation),
+    /// The last proposal failed the checks, or no engine proposed anything.
+    /// It is not written: the problems are its check results.
+    Failed {
+        /// What the checks found, warnings included.
+        problems: Vec<Problem>,
+        /// The last proposal, for a person to start from.
+        proposal: Option<Proposal>,
+    },
+    /// A person was asked, with the last proposal to start from.
+    Queued(Option<Attempt>),
+    /// The run's budget was spent before it could be asked for.
+    Stopped,
+}
+
+/// Where a message is in its chain.
+#[derive(Debug, Default)]
+struct Progress {
+    at: usize,
+    attempt: Option<Attempt>,
+    retried: bool,
+    errors: Vec<(String, EngineError)>,
+    outcome: Option<Outcome>,
+}
+
+impl Progress {
+    /// On to the next step.
+    fn next(&mut self) {
+        self.at += 1;
+        self.retried = false;
+    }
+
+    fn erred(&mut self, engine: &str, error: EngineError) {
+        self.errors.push((engine.to_owned(), error));
+        self.next();
+    }
+}
+
+/// A run: the engines, the people, the cache and the checks, and what has
+/// been spent.
+#[derive(Debug)]
+pub struct Run<'r, E, K> {
+    engines: &'r BTreeMap<String, E>,
+    human: &'r Human,
+    cache: &'r K,
+    checks: &'r Checks,
+    budget: Option<u64>,
+    spent: Mutex<u64>,
+}
+
+impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
+    /// A run of `engines`, by their ids, that asks people through `human`,
+    /// keeps answers in `cache`, and holds proposals to the checks and the
+    /// budget of `config`.
+    #[must_use]
+    pub fn new(
+        engines: &'r BTreeMap<String, E>,
+        human: &'r Human,
+        cache: &'r K,
+        config: &'r Config,
+    ) -> Self {
+        Self {
+            engines,
+            human,
+            cache,
+            checks: &config.checks,
+            budget: config.budget.map(|budget| budget.per_run),
+            spent: Mutex::new(0),
+        }
+    }
+
+    /// The tokens spent so far, as the services counted them where they
+    /// did, and as they were estimated where not.
+    #[must_use]
+    pub fn spent(&self) -> u64 {
+        *self.spent.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What comes of each job, in their order.
+    pub async fn translate(&self, jobs: &[Job]) -> Vec<Done> {
+        let mut states: Vec<Progress> = jobs.iter().map(|job| self.start(job)).collect();
+        loop {
+            let mut groups: Vec<(&'r String, &'r E, Vec<usize>)> = Vec::new();
+            for (index, (job, state)) in jobs.iter().zip(&mut states).enumerate() {
+                let Some((id, engine)) = self.next(job, state) else {
+                    continue;
+                };
+                match groups.iter_mut().find(|(group, ..)| *group == id) {
+                    Some((.., members)) => members.push(index),
+                    None => groups.push((id, engine, vec![index])),
+                }
+            }
+            if groups.is_empty() {
+                break;
+            }
+            for (id, engine, members) in groups {
+                let mut at: Vec<(&Job, &mut Progress)> = jobs
+                    .iter()
+                    .zip(&mut states)
+                    .enumerate()
+                    .filter(|(index, _)| members.contains(index))
+                    .map(|(_, pair)| pair)
+                    .collect();
+                self.ask(id, engine, &mut at).await;
+            }
+        }
+        states
+            .into_iter()
+            .map(|state| Done {
+                outcome: state.outcome.unwrap_or(Outcome::Stopped),
+                errors: state.errors,
+            })
+            .collect()
+    }
+
+    /// The progress of `job`, which is done where the memory has a
+    /// translation that passes.
+    fn start(&self, job: &Job) -> Progress {
+        let mut progress = Progress::default();
+        if let Some(remembered) = &job.remembered {
+            let problems = validate(&job.base, &remembered.texts, self.checks);
+            if problems.iter().all(|problem| !problem.blocks()) {
+                let found = translation(&job.base, remembered.clone(), problems);
+                progress.outcome = Some(Outcome::Translated(found));
+            }
+        }
+        progress
+    }
+
+    /// The engine `job` is to be asked by next, by its id, or `None` where
+    /// it is done, which it is made where its chain has ended.
+    fn next(&self, job: &Job, state: &mut Progress) -> Option<(&'r String, &'r E)> {
+        while state.outcome.is_none() {
+            match job.steps.get(state.at) {
+                None => state.outcome = Some(finish(job, state)),
+                Some(Step::Human { payload }) => {
+                    let ask = Ask {
+                        payload,
+                        draft: state.attempt.as_ref(),
+                    };
+                    self.human.record(&ask);
+                    state.outcome = Some(Outcome::Queued(state.attempt.take()));
+                }
+                Some(Step::Engine { id, payload }) => {
+                    let engines: &'r BTreeMap<String, E> = self.engines;
+                    let Some((id, engine)) = engines.get_key_value(id) else {
+                        state.erred(
+                            id,
+                            EngineError::Unready("it could not be set up".to_owned()),
+                        );
+                        continue;
+                    };
+                    let passes = state.attempt.as_ref().is_some_and(Attempt::passes);
+                    if engine.kind() == Kind::Mt && passes {
+                        state.next();
+                    } else if payload.redactions.message {
+                        state.erred(id, EngineError::Withheld);
+                    } else if payload.fit.over() {
+                        let over = EngineError::OverBudget {
+                            size: payload.fit.size,
+                            most: most(payload.fit.request),
+                        };
+                        state.erred(id, over);
+                    } else {
+                        return Some((id, engine));
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// Asks `engine`, whose id is `id`, for every job in `at`, from the cache where it
+    /// can, and within the budget.
+    async fn ask(&self, id: &str, engine: &E, at: &mut [(&Job, &mut Progress)]) {
+        let kind = engine.kind();
+        let version = engine.version();
+        let mut answers: Vec<Option<Result<Proposal, EngineError>>> = Vec::new();
+        // What is asked, by its key, and every job it is asked for: two that
+        // would be asked the same are asked once.
+        let mut sent: Vec<(String, Vec<usize>)> = Vec::new();
+        let mut reserved = 0;
+        for (index, (job, state)) in at.iter_mut().enumerate() {
+            let ask = asking(job, state, kind);
+            let key = cache::key(ask.payload, id, &version, ask.draft);
+            if let Some((_, members)) = sent.iter_mut().find(|(asked, _)| *asked == key) {
+                members.push(index);
+                answers.push(None);
+                continue;
+            }
+            let cached = self.cache.get(&key).await;
+            if cached.is_none() {
+                let cost = ask.cost();
+                if self.afford(cost) {
+                    reserved += cost;
+                    sent.push((key, vec![index]));
+                } else {
+                    state.outcome = Some(Outcome::Stopped);
+                }
+            }
+            answers.push(cached.map(Ok));
+        }
+        let asks: Vec<Ask<'_>> = sent
+            .iter()
+            .filter_map(|(_, members)| at.get(*members.first()?))
+            .map(|(job, state)| asking(job, state, kind))
+            .collect();
+        let proposed = if asks.is_empty() {
+            Proposed::default()
+        } else {
+            engine.propose(&asks).await
+        };
+        drop(asks);
+        self.settle_budget(reserved, proposed.spent);
+        let mut proposed = proposed.answers.into_iter();
+        for (key, members) in sent {
+            // An engine that leaves one out is passed over for it, as for any
+            // other error: asked again, it would be paid again.
+            let result = proposed.next().unwrap_or_else(|| {
+                Err(EngineError::Malformed(
+                    "the engine left this message out".to_owned(),
+                ))
+            });
+            if let Ok(proposal) = &result {
+                self.cache.put(&key, proposal).await;
+            }
+            for index in members {
+                if let Some(answer) = answers.get_mut(index) {
+                    *answer = Some(result.clone());
+                }
+            }
+        }
+        for ((job, state), answer) in at.iter_mut().zip(answers) {
+            if let Some(answer) = answer {
+                self.settle(job, state, id, kind, answer);
+            }
+        }
+    }
+
+    /// Whether `cost` more tokens may be spent, which they then are.
+    fn afford(&self, cost: u64) -> bool {
+        let mut spent = self.spent.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.budget.is_some_and(|most| *spent + cost > most) {
+            return false;
+        }
+        *spent += cost;
+        true
+    }
+
+    /// Counts what was `reserved` as what it came to, `spent`.
+    fn settle_budget(&self, reserved: u64, spent: u64) {
+        let mut total = self.spent.lock().unwrap_or_else(PoisonError::into_inner);
+        *total = total.saturating_sub(reserved).saturating_add(spent);
+    }
+
+    /// What `answer` makes of `state`.
+    fn settle(
+        &self,
+        job: &Job,
+        state: &mut Progress,
+        id: &str,
+        kind: Kind,
+        answer: Result<Proposal, EngineError>,
+    ) {
+        match answer {
+            Ok(proposal) => {
+                let problems = validate(&job.base, &proposal.texts, self.checks);
+                let attempt = Attempt::new(proposal, problems, &job.redactor);
+                let again = kind == Kind::Llm && !attempt.passes() && !state.retried;
+                state.attempt = Some(attempt);
+                if again {
+                    state.retried = true;
+                } else {
+                    state.next();
+                }
+            }
+            Err(error) => state.erred(id, error),
+        }
+    }
+}
+
+/// What an engine of `kind` is asked for `job`: a language model is handed
+/// the earlier attempt too.
+fn asking<'a>(job: &'a Job, state: &'a Progress, kind: Kind) -> Ask<'a> {
+    Ask {
+        payload: job.payload(state.at),
+        draft: state.attempt.as_ref().filter(|_| kind == Kind::Llm),
+    }
+}
+
+/// What a chain that has ended comes to.
+fn finish(job: &Job, state: &mut Progress) -> Outcome {
+    match state.attempt.take().map(Attempt::into_parts) {
+        Some((proposal, problems)) if problems.iter().all(|problem| !problem.blocks()) => {
+            Outcome::Translated(translation(&job.base, proposal, problems))
+        }
+        Some((proposal, problems)) => Outcome::Failed {
+            problems,
+            proposal: Some(proposal),
+        },
+        None => Outcome::Failed {
+            problems: Vec::new(),
+            proposal: None,
+        },
+    }
+}
+
+/// The most a request may cost.
+fn most(request: PerRequest) -> u32 {
+    match request {
+        PerRequest::Tokens(most) | PerRequest::Chars(most) => most,
+    }
+}

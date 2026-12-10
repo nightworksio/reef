@@ -20,8 +20,9 @@ pub struct Config {
     pub frameworks: Vec<Framework>,
     /// How text in the code itself is looked for.
     pub hardcoded: Hardcoded,
-    /// How much a translator or an engine is told.
-    pub context: PerLocale<ContextLevel>,
+    /// How much a translator or an engine is told, and how much one request
+    /// may carry.
+    pub context: Context,
     /// What a run may cost. Without one, it stops when it is done.
     pub budget: Option<Budget>,
     /// The engines, by their ids.
@@ -215,6 +216,67 @@ impl Authority {
     }
 }
 
+/// How much a translator or an engine is told, and how much one request may
+/// carry. `reef-context` turns it into the plan for one engine and one locale.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Context {
+    /// The level, by locale.
+    pub levels: PerLocale<ContextLevel>,
+    /// What `[context]` sets for every engine.
+    pub limits: Limits,
+    /// What `[context.engine.<id>]` sets for one engine, by its id.
+    pub engines: BTreeMap<String, EngineContext>,
+}
+
+/// What one engine is told.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct EngineContext {
+    /// The most it is told, whatever a locale asks for.
+    pub level: Option<ContextLevel>,
+    /// What it sets of the limits. What it leaves out, `[context]` says.
+    pub limits: Limits,
+}
+
+/// How much context one request carries. Each that is not set comes from
+/// the preset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Limits {
+    /// The preset the rest comes from.
+    pub preset: Option<ContextPreset>,
+    /// What one request may carry.
+    pub request: Option<PerRequest>,
+    /// The most suggestions from the memory.
+    pub suggestions: Option<u32>,
+    /// The most places in the code.
+    pub usages: Option<u32>,
+    /// The lines of code shown on each side of a usage.
+    pub lines: Option<u32>,
+    /// The most other messages shown beside it.
+    pub neighbours: Option<u32>,
+}
+
+/// How much context a request carries when nothing else is said.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ContextPreset {
+    /// Little: what matters most, for a cheap engine or a tight budget.
+    Lean,
+    /// The preset.
+    #[default]
+    Standard,
+    /// Much: every suggestion, usage and neighbour that helps.
+    Rich,
+}
+
+/// What one request may carry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PerRequest {
+    /// So many tokens, as a language model counts them.
+    Tokens(u32),
+    /// So many characters, as a translation API bills them.
+    Chars(u32),
+}
+
 /// What one run may cost, in tokens. It stops cleanly when that is spent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Budget {
@@ -229,6 +291,70 @@ pub struct Engine {
     pub service: Service,
     /// The name its key is read from the environment by. Never the key.
     pub variable: Option<String>,
+    /// How it is asked. What `reef.toml` leaves out, the preset of its kind
+    /// says.
+    pub settings: Settings,
+}
+
+/// How an engine is asked, each setting the preset of its kind where
+/// `reef.toml` says nothing.
+///
+/// | Setting | Language model | Translation API |
+/// |---|---|---|
+/// | `timeout` | 120 seconds | 30 seconds |
+/// | `max_tokens` | 4 096 | — |
+/// | `batch` | 8 messages | — |
+/// | `glossary` | — | `DeepL`: `sync`; Google: none |
+/// | `location` | — | Google: `global` |
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Settings {
+    /// How long one request may take, in seconds.
+    pub timeout: u32,
+    /// The most tokens a language model may answer with: `max_tokens` in
+    /// `reef.toml`.
+    pub longest: u32,
+    /// The most messages a language model is asked for in one request.
+    pub batch: u32,
+    /// Which glossary a translation API is given.
+    pub glossary: GlossaryUse,
+    /// The Google Cloud project, for Google.
+    pub project: Option<String>,
+    /// The Google Cloud location, for Google.
+    pub location: String,
+    /// The Azure region of the resource, where it is not global.
+    pub region: Option<String>,
+}
+
+impl Settings {
+    /// The preset for an engine of `service`.
+    #[must_use]
+    pub fn preset(service: &Service) -> Self {
+        let llm = matches!(service, Service::Llm { .. });
+        Self {
+            timeout: if llm { 120 } else { 30 },
+            longest: 4_096,
+            batch: 8,
+            glossary: match service {
+                Service::Deepl => GlossaryUse::Sync,
+                _ => GlossaryUse::Off,
+            },
+            project: None,
+            location: "global".to_owned(),
+            region: None,
+        }
+    }
+}
+
+/// Which glossary a translation API is given.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GlossaryUse {
+    /// None.
+    Off,
+    /// One Reef makes from the terms of each message and keeps there, named
+    /// by what it holds, so the same terms are sent once. `DeepL` only.
+    Sync,
+    /// The one the service keeps under this id.
+    Named(String),
 }
 
 /// What an engine asks for a translation.
@@ -273,6 +399,10 @@ pub enum Provider {
 /// Who proposes a translation.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Proposer {
+    /// The memory, where it has the same source translated before:
+    /// `tm-exact`. It comes first in a route, and nothing after it is asked
+    /// when it has one.
+    Memory,
     /// A person, through the editor's queue.
     Human,
     /// The engine with this id.

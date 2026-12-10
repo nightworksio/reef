@@ -155,12 +155,13 @@ this list as code:
 |---|---|
 | binary | `cli` |
 | surfaces | `store`, `server`, `auth`, `editor`, `mcp` |
-| work | `scan`, `checks`, `engines`, `context`, `workflow`, `typed` |
+| translate | `engines` |
+| work | `scan`, `checks`, `context`, `workflow`, `typed` |
 | files | `config`, `formats`, `memory` |
 | model | `model` |
 
-`model`, `formats`, `checks` and `workflow` are **core** crates: they reach no
-async runtime and build for wasm32, because the Worker runs them. What two
+`model`, `formats`, `memory`, `checks`, `context`, `workflow` and `engines` are **core** crates: they
+reach no async runtime and build for wasm32, because the Worker runs them. What two
 crates of a layer share, such as a port and its types, moves into a lower one,
 and `cli` and the Worker put the pieces together.
 
@@ -195,15 +196,19 @@ hardcoded = { enabled = true, ignore = ["**/DevMode/**"] }
 
 [context]
 level = 2                  # 0 none · 1 glossary+TM · 2 + code usage · 3 + screenshots
+preset = "standard"        # lean | standard | rich: how much one request carries
 budget = { tokens = 400_000, per = "run" }
   [context.locale.uk]
   level = 3
+  [context.engine.deepl]   # the most this engine is told, and what a request carries
+  level = 1
+  request = { chars = 2_000 }
 
 [[engine]]
 id = "claude"
 kind = "llm"
 provider = "anthropic"
-model = "…"
+model = "claude-sonnet-5-5"
 secret = "ANTHROPIC_API_KEY"
 [[engine]]
 id = "deepl"
@@ -217,7 +222,7 @@ url = "http://localhost:5000"
 [route]                    # which engine per locale; human = queue only
 default = "claude"
 nl = "human"
-de = ["deepl", "claude"]   # first proposes, second reviews/repairs
+de = ["tm-exact", "deepl", "claude", "human"]   # memory, propose, review/repair, people
 
 [workflow]
 preset = "standard"        # missing → machine → reviewed → approved
@@ -250,7 +255,15 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   catalog names that file as `source`.
 - `secret` is the name of an environment variable, never the key.
 - Without a `[route]`, the first engine translates, or people do when there is
-  none.
+  none. A route may start with `tm-exact` and end with `human`; an engine id
+  may be neither.
+- An `[[engine]]` also takes `timeout` (seconds; 120 for an LLM, else 30).
+  An LLM takes `max_tokens` (4096) and `batch`, the most messages in one
+  request (8). DeepL and Google take `glossary`: `off`, `sync` (DeepL's
+  preset: Reef keeps a glossary there made from `glossary.toml`) or the id
+  of one made by hand, which is Google's only way. Google needs `project`
+  and takes `location` (`global`); Azure takes `region`. A model id is never
+  a default: it is written in `reef.toml`.
 - A check is a severity, or a table with a `default` and a severity per
   `locale`: `plurals = { default = "error", locale = { nl = "warn" } }`. The
   checks are `missing`, `unused`, `orphans`, `outdated`, `placeholders`,
@@ -341,20 +354,82 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
   `.reef/memory/<src>-<tgt>.jsonl` (append-only, deduplicated on write),
   `.reef/glossary.toml`, `.reef/style/<locale>.md`. In the store-backed
   layers the same data lives in the store and is exported to these files on
-  sync.
+  sync. `reef-memory` reads and writes no file itself: it is handed the text
+  and a clock, and answers the lines to add, so the Worker runs it too.
+- A memory line is one unit, with its fields always in this order:
+  `source`, `target`, `syntax` (unless plain), `key`, `note`, `origin`
+  (`human`, `human:<id>`, `engine:<id>`, `import:<tool>`), `state` and `at`
+  (RFC 3339, to the second). A message with variants is an object of its texts
+  by their conditions (`one`, `ordinal:few`, `=0`, `2..*`, `is:device=mac`,
+  joined by `&`), in the catalog's order. A later line replaces an earlier one
+  for the same source and key, or the same source and translation where there
+  is no key; of two, the later `at` wins. So two branches that each added lines
+  merge line by line (`merge=union`), and `compacted` writes one line per unit
+  in the order of their sources.
 - Fuzzy matching on normalised text (n-gram index plus Levenshtein ratio),
-  with placeholders abstracted so `Hello :name` matches `Hello :user`.
-- TMX import/export; XLIFF/PO round-trips for human translators who work in
-  their own tools.
+  with placeholders abstracted so `Hello :name` matches `Hello :user`. A text
+  is read as text and slots: the placeholders of every catalog format (`:name`,
+  `{name}`, `{{name}}`, printf, `@:key`), tags and numbers in a plain text, and
+  the variable names, markup, tags and numbers of an ICU or MF2 text, read by
+  `lunarlight-messageformat`. The score is the Levenshtein ratio of the
+  skeletons, less a point for each kind of slot written otherwise and for case
+  or spacing, so only the same text scores 100 and its `Display` says why. A
+  suggestion is the remembered translation with the query's slots put back,
+  and notes a placeholder it lacks or kept, and plural categories the target
+  language needs and it has not. Variants are compared by their conditions.
+  The preset: the three best of 70% or more.
+- Glossary: `case` (the preset, `insensitive`) and `[[term]]` with `source`,
+  `case`, `keep` (do not translate), `note` and `locale.<tag>`, either the
+  translation to use or `{ use, forbid, note }`.
+- Style guide: free text after optional TOML between lines of `+++`:
+  `formality` (`any`, the preset, `formal` or `informal`), `tone`,
+  `max_ratio`, `[markers]` (the words of each formality, preset for cs, de,
+  es, fr, it, nl, pl, pt, ro, ru and uk) and `[[rule]]` with `avoid`, `prefer`
+  and `note`.
+- TMX 1.4b import/export, lossless for a memory through Reef's own `x-reef-*`
+  properties (a message with variants is a `<tu>` per variant), and read from
+  OmegaT, memoQ, Okapi and Trados (UTF-16) files with what they carry. A unit
+  with a character XML cannot hold is left out of an export, and named;
+  XLIFF/PO round-trips for human translators who work in their own tools.
 
 ### 4.7 Context levels
 
 | Level | Adds | Cost |
 |---|---|---|
-| 0 | nothing (source text only) | — |
-| 1 | glossary hits, style guide, top-3 TM matches | small |
-| 2 | code usage: snippet around each usage, component name, variable names, sibling strings in the same view | medium |
+| 0 | the message alone: its texts, each placeholder and tag to keep (with what an ICU or MF2 argument takes), and the plural categories the target language needs | — |
+| 1 | key, catalog file, description, length limit, what its plurals and selects choose by, glossary terms, style guide, top-3 TM matches | small |
+| 2 | code usage: snippet around each usage, component name, variable names; the messages beside it, first those the same files use, then those near it in its catalog, with their translations | medium |
 | 3 | a screenshot of the string in the running app, highlighted | needs the container layer |
+
+- `reef-context` reads no file. It is handed the catalogs, the memory, the
+  glossary and the style guide, and the code through a `Code` port that a
+  scan result and the files it names fill. Level 3 comes through a `Screens`
+  port that the capture fills.
+- **Per engine and locale**: the level is the locale's (`[context] level`,
+  `[context.locale.<tag>] level`), and no more than an engine's
+  `[context.engine.<id>] level`. A preset (`lean`, `standard`, `rich`) sets
+  what one request carries; `request`, `suggestions`, `usages`, `lines` and
+  `neighbours` set each part of it, in `[context]` or for one engine. An
+  engine's own value comes first, then its preset, then `[context]`'s value
+  and preset.
+
+  | Preset | LLM request | MT request | TM | Usages | Lines each side | Neighbours |
+  |---|---|---|---|---|---|---|
+  | `lean` | 1 500 tokens | 1 000 chars | 1 | 1 | 2 | 2 |
+  | `standard` | 4 000 tokens | 2 000 chars | 3 | 3 | 3 | 6 |
+  | `rich` | 12 000 tokens | 5 000 chars | 5 | 5 | 6 | 12 |
+
+- **Budget**: a payload is weighed as it is sent (an LLM's as the longer of
+  its text and JSON renderings, an MT API's as its texts and context), with
+  tokens estimated as one per four bytes of ASCII and one per other
+  character. While it is over, the piece of lowest value goes first, one at a
+  time: neighbours (farthest first), code snippets (the usage stays), the
+  style guide's free text, TM matches (lowest score first), style rules,
+  usages, the tone, the file. The message, its placeholders and forms, the
+  key, the description, the length, the glossary and the formality are never
+  dropped; a payload over the budget with those alone says so. The same input
+  gives the same bytes, and the payload's hash is the context hash the engine
+  cache keys on.
 
 - **Screenshots** (level 3, container): Reef generates a **pseudo-locale**
   where every message is wrapped in invisible zero-width markers that encode
@@ -365,30 +440,110 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
   optional) or in the store.
 - The **pseudo-locale** is also a feature on its own (`reef pseudo`):
   accented and expanded text (+40%) for layout testing.
-- Context is assembled per engine. LLMs get text plus, at level 3, images. MT
-  engines get only what their API takes, which is glossaries where supported
-  (DeepL).
-- Everything sent to an outside engine passes `lunarlight-redact` first.
+- Context is assembled per engine, as engine-neutral structured data that is
+  rendered as text or JSON for an LLM. LLMs get text plus, at level 3, images.
+  MT engines get only what their API takes: DeepL the key, description and
+  neighbours as `context`, the glossary and the formality; Google the
+  glossary; Azure and LibreTranslate the text alone.
+- Everything sent to an outside engine passes `lunarlight-redact` first. Every
+  text of a payload is a `Clean`, which only the redactor makes while the
+  payload is assembled, and a payload cannot be built outside `reef-context`.
+  A file is redacted whole before a snippet is cut from it, once per
+  assembly, so a key that begins before the snippet or ends after it is
+  found; the lines it took up are left empty, so the others keep their numbers.
+  What was removed is reported by rule, without values, and whether the
+  message itself lost something, so the caller can hand it to a person.
 
 ### 4.8 Engines
 
-- `Engine` port: `propose(batch) -> Future<Vec<Proposal>>`, where a proposal
-  carries text per variant, a confidence and the engine id.
-- **LLM** (anthropic, openai, mistral, openai-compatible incl. Ollama):
-  batched prompts built from context, structured JSON output, and validation
-  through `lunarlight-messageformat` (placeholders, plural categories, syntax).
-  An invalid answer is retried once with the error; after that it becomes a
-  check failure, never written as if it were fine.
-- **MT APIs**: DeepL (with glossaries, formality), Google, Azure.
-  **LibreTranslate**: offline. **Human**: puts the string in the editor
-  queue for that locale.
-- **Chains**: `de = ["deepl", "claude"]` means the first proposes and the
-  second reviews or repairs against the checks.
-- **Cache** by (fingerprint, context hash, engine, glossary version), so
-  nothing is paid for twice. Each run has a token/character budget, and it
-  stops cleanly when the budget runs out.
-- All HTTP goes through `lunarlight-egress`. Tests replay recorded
-  `lunarlight-cassette` exchanges per engine.
+- **The port** (`reef-engines`, a core crate): `Engine::propose(&[Ask]) -> impl
+  Future<Output = Proposed> + Send`: a `Result<Proposal, EngineError>` for each
+  ask, and the tokens the call cost, whatever came of it. An `Ask` is a
+  `reef-context` payload, which only the redactor can fill, and the earlier
+  attempt to review, if any, whose texts and problems pass the redactor too: it
+  may come from the cache, a file anyone can write in. A `Proposal` is plain
+  text per condition (`one`, `=0`, `ordinal:other&device=mac`, or empty for a
+  message without variants), an optional confidence and note, and the engine
+  id. Engines are built from `reef.toml` with their keys read through
+  `lunarlight-secret`, and only ever with an `Egress` client: the standard
+  policy for `timeout`, which may also reach the internal network only for an
+  engine at a `url` of `reef.toml` (Ollama, LibreTranslate). A `url` with a
+  login in it is refused, and not shown. `reef doctor` names each engine
+  without its key, and the variable to set.
+- **Validation**: a proposal becomes a translation only through the checks.
+  It must give a text for each condition the target needs: the source's,
+  with plural and ordinal categories swapped for the target language's
+  CLDR categories. Each text is checked against its source text:
+  - In plain text, tags must be kept as a multiset. A placeholder with a name
+    or a number (`:name`, `{0}`, `%1$s`) must be there, and may be moved and
+    repeated. A `printf` conversion without one (`%s`) takes its value by its
+    place, so these must be there as often and in the same order. An empty
+    text or a redaction marker blocks.
+  - In ICU or MF2, the text must parse, every plural select must have the
+    categories its language has, and arguments and markup must match the
+    source through `lunarlight-messageformat`.
+  - The length limit applies too.
+  Each problem has the severity `[checks]` gives it for that locale, so what
+  is `off` does not block and what is `warn` goes with the translation.
+- **LLM** (anthropic Messages, openai Responses, mistral and
+  openai-compatible Chat Completions, incl. Ollama), written and read by
+  `lunarlight-llm`:
+  - Messages are batched by `batch` and by the request budget. The prompt is
+    `reef-context`'s text rendering per message and the conditions to answer.
+  - The answer is constrained by a strict JSON schema in each API's own form:
+    `output_config.format`, `text.format`, or `response_format`, and checked
+    against it again when it is read.
+  - A refusal, a cut-off answer, an error status and an unreadable answer are
+    errors. An error quotes what the service said without anything that looks
+    like a credential, and without the key that was sent.
+  - A proposal that fails the checks is asked for once more, with the
+    problems listed. After that it is a check failure (`Outcome::Failed`),
+    never written.
+- **MT APIs** never see a placeholder, tag or MF syntax as text:
+  - What must be kept is cut out and sent as an element the API leaves
+    alone, numbered: `<x id="0">` with `tag_handling=xml` and
+    `ignore_tags=x` for DeepL, and
+    `<span translate="no" class="notranslate" id="0">` as HTML for Google,
+    Azure and LibreTranslate. A message with a character markup cannot hold,
+    such as a control character, is not sent.
+  - The elements are put back by number on return, and validated. An
+    element that does not come back is a missing placeholder, which the
+    checks find; nothing is guessed. An MT API never makes up a plural
+    category the source lacks.
+  - DeepL also gets context, formality (`prefer_more`/`prefer_less`) and a
+    glossary. In `sync`, Reef makes one per language pair for the terms of
+    all the messages asked for together, named after a hash of its entries,
+    and uses the one of that name where DeepL has it. One that is no longer
+    used stays there. DeepL is reached at `api-free` for a `:fx` key.
+  - Google v3 gets a named glossary.
+- **Human** sends nothing: it records the payload and the last proposal with
+  its problems, for the editor's queue (R5).
+- **Chains** (`[route]`), for a whole batch at once, one round per engine:
+  - `tm-exact`, written first, answers from the memory where it has exactly
+    this source with nothing to note and its translation passes the checks.
+  - The first engine proposes. An LLM after it reviews and repairs the
+    previous proposal against the checks. An MT API after a passing proposal
+    is skipped, and proposes afresh otherwise.
+  - An engine that errs, declines, leaves a message out, has no key or is
+    over a request's budget is passed over, and `Done::errors` says why.
+  - A message the redactor took something out of is sent to no engine, and
+    can only go to `human`.
+  - `human`, written last, queues the message.
+- **Cache**: the key is a hash of the payload's hash (message, context and the
+  plan that made it), the engine id, its version (API, model and the settings
+  that change an answer, a digest of the instructions and the schema) and the
+  draft it reviewed, so nothing is paid for twice. Messages of one run that
+  would be asked the same are asked once. A cached proposal is checked again as
+  it is taken. The store is a small `Cache` port: in memory, or JSONL lines
+  (`.reef/cache/engines.jsonl`) that are only added to. The run's token budget
+  (`[context] budget`) is reserved before each round at an estimate (the
+  payload, the draft and an answer about as long as the message) and settled to
+  what the service counted, of a refused or cut-off answer too. Because it is
+  an estimate, the last round may go over. A job that cannot be afforded is
+  `Stopped`, and the run ends cleanly.
+- Tests replay `lunarlight-cassette` exchanges per engine, written from each
+  API's documented shapes, and assert that no planted credential is in any
+  request body.
 
 ### 4.9 Truth and sync
 

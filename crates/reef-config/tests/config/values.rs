@@ -31,6 +31,8 @@ fn a_few_lines_are_a_project() {
             source: None,
             syntax: Syntax::Plain,
             namespace: None,
+            front_matter: vec![],
+            states: None,
         }]
     );
     assert_eq!(config.project.roots, ["."]);
@@ -131,6 +133,71 @@ fn a_string_catalog_needs_no_locale_in_its_path() {
         .replace("laravel-php", "xcstrings")
         .replace("lang/{locale}/*.php", "App/*.xcstrings");
     assert_eq!(config(&text).project.catalogs[0].path, "App/*.xcstrings");
+}
+
+#[test]
+fn a_document_is_laid_out_as_its_catalog_says() {
+    let catalog = |format: &str, path: &str, more: &str| {
+        let text = LEAST
+            .replace("laravel-php", format)
+            .replace("lang/{locale}/*.php", path);
+        let config = config(&format!("{text}{more}"));
+        let catalog = config.project.catalogs[0].clone();
+        (catalog.path, catalog.source, catalog.front_matter)
+    };
+    let preset = [
+        "title",
+        "description",
+        "summary",
+        "sidebar_label",
+        "linkTitle",
+    ]
+    .map(String::from);
+    assert_eq!(
+        catalog("markdown", "docs/**/*.md", "layout = \"directory\"\n"),
+        (
+            "docs/{locale}/**/*.md".to_owned(),
+            Some("docs/**/*.md".to_owned()),
+            preset.to_vec()
+        )
+    );
+    assert_eq!(
+        catalog("email", "*.mjml", "layout = \"directory\"\n").0,
+        "{locale}/*.mjml"
+    );
+    assert_eq!(
+        catalog("email", "mail/*.txt", "layout = \"suffix\"\n"),
+        (
+            "mail/*.{locale}.txt".to_owned(),
+            Some("mail/*.txt".to_owned()),
+            vec![]
+        )
+    );
+    assert_eq!(
+        catalog(
+            "markdown",
+            "docs/README",
+            "layout = \"suffix\"\nsource = \"x.md\"\n"
+        )
+        .0,
+        "docs/README.{locale}"
+    );
+    assert_eq!(
+        catalog("markdown", "a.b/c", "layout = \"suffix\"\n").0,
+        "a.b/c.{locale}"
+    );
+    assert_eq!(
+        catalog(
+            "markdown",
+            "docs/{locale}/*.mdx",
+            "front_matter = [\"title\", \"seo.title\"]\n"
+        ),
+        (
+            "docs/{locale}/*.mdx".to_owned(),
+            None,
+            vec!["title".to_owned(), "seo.title".to_owned()]
+        )
+    );
 }
 
 #[test]

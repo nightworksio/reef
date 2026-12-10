@@ -156,6 +156,24 @@ fn a_namespace_that_cannot_be_one() {
 }
 
 #[test]
+fn a_layout_or_front_matter_where_there_is_none() {
+    refused(
+        "[[catalog]]\nformat = \"po\"\npath = \"po/*.po\"\nlayout = \"suffix\"\nfront_matter = []\n",
+        "reef.toml:9:1: the path does not say where the language is; write `{locale}` there, as in `lang/{locale}/*.php`\n\
+         reef.toml:10:1: only a document has a layout; remove `layout`, and write `{locale}` in the path\n\
+         reef.toml:11:1: only Markdown has front matter; remove `front_matter`",
+    );
+    refused(
+        "[[catalog]]\nformat = \"markdown\"\npath = \"docs/{locale}/*.md\"\nlayout = \"suffix\"\n",
+        "reef.toml:10:1: the path says where the language is already; remove `layout`, or `{locale}` from the path",
+    );
+    refused(
+        "[[catalog]]\nformat = \"email\"\npath = \"mail/*.mjml\"\n",
+        "reef.toml:9:1: the path does not say where the language is; write `{locale}` there, or set `layout = \"directory\"` or `\"suffix\"`",
+    );
+}
+
+#[test]
 fn an_engine_that_cannot_be_asked() {
     refused(
         "[[engine]]\nid = \"a\"\nkind = \"llm\"\n",

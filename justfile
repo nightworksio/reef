@@ -66,7 +66,7 @@ lines:
 secrets:
     gitleaks git --no-banner --redact --exit-code 1 .
 
-# Every commit ends with its author's sign-off.
+# Every commit main has not ends with its author's sign-off.
 signed-off:
     .github/scripts/signed-off.sh
 
@@ -94,6 +94,8 @@ corpus DIRECTORY:
 
 # Not part of `ci`: it takes longer than everything else together.
 
-# Every mutant of the workspace, or of one crate, noticed by a test.
+# Every mutant of the workspace, or of one crate, noticed by a test. The copy
+# cargo-mutants builds is made beside this checkout, where its
+# `../lunarlight` is the Lunarlight beside Reef.
 mutants *ARGS:
-    cargo mutants --no-shuffle {{ARGS}}
+    TMPDIR="{{parent_directory(justfile_directory())}}" cargo mutants --no-shuffle {{ARGS}}

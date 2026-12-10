@@ -22,6 +22,8 @@ fn catalog(format: FormatId, path: &str) -> CatalogFiles {
         source: None,
         syntax: Syntax::Plain,
         namespace: None,
+        front_matter: vec![],
+        states: None,
     }
 }
 

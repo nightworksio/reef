@@ -11,9 +11,17 @@ publish.workspace = true
 
 [dependencies]
 lunarlight-facts.workspace = true
+# PO's `Plural-Forms`, and the CLDR category of each of its forms.
+lunarlight-messageformat.workspace = true
+# XLIFF, Android's resources and Apple's property lists, read with where in
+# the text each part of them is.
+lunarlight-xml.workspace = true
+markdown.workspace = true
 reef-model.workspace = true
+saphyr-parser.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+toml.workspace = true
 
 [lints]
 workspace = true

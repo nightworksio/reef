@@ -10,6 +10,8 @@ fn catalog(path: &str) -> CatalogFiles {
         source: None,
         syntax: Syntax::Plain,
         namespace: None,
+        front_matter: vec![],
+        states: None,
     }
 }
 
@@ -61,6 +63,7 @@ fn put(key: &str, text: &str) -> Change {
             message: Message::new(Syntax::Plain, text),
             description: None,
             state: None,
+            references: Vec::new(),
         },
     }
 }

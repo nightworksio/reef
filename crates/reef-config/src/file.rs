@@ -57,6 +57,20 @@ pub(crate) struct Catalog {
     pub(crate) source: Option<String>,
     pub(crate) syntax: Option<Syntax>,
     pub(crate) namespace: Option<String>,
+    pub(crate) layout: Option<Layout>,
+    pub(crate) front_matter: Option<Vec<String>>,
+}
+
+/// Where a document's translations are, when its `path` leads to the source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Layout {
+    /// In a directory for each language beside the first directories of the
+    /// path: `docs/nl/guide/a.md` for `docs/guide/a.md`.
+    Directory,
+    /// Beside the source, with the language before the extension:
+    /// `docs/guide/a.nl.md`.
+    Suffix,
 }
 
 #[derive(Deserialize)]

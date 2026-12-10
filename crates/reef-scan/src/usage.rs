@@ -65,7 +65,7 @@ impl Usage {
         Some(reef_model::Usage {
             key: Key::new(target),
             file: self.file.clone(),
-            line: u32::try_from(self.at.line).unwrap_or(u32::MAX),
+            line: u32::try_from(self.at.position.line).unwrap_or(u32::MAX),
             call: self.call.clone(),
             component: self.component.clone(),
             variables: self.variables.clone(),

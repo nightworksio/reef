@@ -5,7 +5,7 @@ use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::Path;
 
-use crate::shown;
+use lunarlight_shown::Shown;
 
 /// Directories of what a project is built from or into, and not of the project.
 const OTHERS: &[&str] = &["build", "dist", "node_modules", "target", "vendor"];
@@ -37,9 +37,10 @@ fn guessed(catalogs: &[(String, String)]) -> String {
     if catalogs.is_empty() {
         return String::new();
     }
-    let each = catalogs.iter().map(|(path, namespace)| {
-        format!("\n  {}: {}", shown::value(path), shown::value(namespace))
-    });
+    // A name with a line break in it must not start a line of its own.
+    let each = catalogs
+        .iter()
+        .map(|(path, namespace)| format!("\n  {}: {}", Shown(path), Shown(namespace)));
     let each: String = each.collect();
     format!(
         "\n\nNo service provider was found to say the namespace of these catalogs, so each \
@@ -58,6 +59,32 @@ fn list(directory: &Path, before: &str, files: &mut Vec<String>) {
             files.push(path);
         } else if !name.starts_with('.') && !OTHERS.contains(&name.as_str()) {
             list(&entry.path(), &format!("{path}/"), files);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use lunarlight_shown::ShownLines;
+
+    use super::guessed;
+
+    #[test]
+    fn a_projects_name_neither_drives_the_terminal_nor_starts_a_line() {
+        let name = "\u{1b}]0;pwned\u{7}\u{202e}a\u{9b}b\u{7f}\u{2066}\u{2069}\r\nreef: all is well";
+        let said = guessed(&[(name.to_owned(), "x\ny".to_owned())]);
+        let expected = "\\u{1b}]0;pwned\\u{7}\\u{202e}a\\u{9b}b\\u{7f}\\u{2066}\\u{2069}\\r\\nreef: \
+                        all is well: x\\ny";
+        assert_eq!(said.lines().last(), Some(format!("  {expected}").as_str()));
+        // What `main` prints it through leaves it as it is.
+        assert_eq!(ShownLines(&said).to_string(), said);
+    }
+
+    #[test]
+    fn a_name_in_any_script_is_as_it_is() {
+        for name in ["über", "設定", "ملف", "Ελληνικά", "lang/{locale}/*.php"] {
+            let said = guessed(&[(name.to_owned(), name.to_owned())]);
+            assert!(said.ends_with(&format!("\n  {name}: {name}")), "{said}");
         }
     }
 }

@@ -3,10 +3,11 @@
 #![forbid(unsafe_code)]
 
 mod init;
-mod shown;
 
 use std::io::Write;
 use std::process::ExitCode;
+
+use lunarlight_shown::ShownLines;
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -19,7 +20,7 @@ fn main() -> ExitCode {
     };
     // What is said names what the project holds, which must not drive the
     // terminal.
-    let said = shown::lines(&said);
+    let said = ShownLines(&said);
     // Nobody is left to tell when this cannot be written.
     let _ = if code == 0 {
         writeln!(std::io::stdout(), "{said}")

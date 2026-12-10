@@ -125,7 +125,7 @@ on Workers, because Playwright needs a container.
 
 ### 4.1 Workspace
 
-Rust, edition 2024, MSRV 1.95, built on Lunarlight. Crates:
+Rust, edition 2024, MSRV 1.98, built on Lunarlight. Crates:
 
 ```
 reef-model      Project, Catalog, Key, Message, Variant, Fingerprint, State, Usage, Context…
@@ -180,7 +180,8 @@ layer = "actions"          # actions | serverless | container
 
 [[catalog]]
 format = "laravel-php"     # laravel-php | laravel-json | i18next | vue-i18n | icu-json
-                           # | po | xliff | android | xcstrings | arb | markdown | fastlane
+                           # | po | xliff | android | xcstrings | arb | markdown | email
+                           # | fastlane | strings | stringsdict (the last two read only)
 path = "Modules/*/Resources/lang/{locale}/*.php"
 
 [[catalog]]
@@ -192,6 +193,12 @@ namespace = "invoices"     # as its service provider registers it
 format = "vue-i18n"
 path = "resources/js/locales/{locale}.json"
 syntax = "icu"             # plain | icu | mf2
+
+[[catalog]]
+format = "markdown"        # and email: a document is a catalog
+path = "docs/**/*.md"      # the source's files
+layout = "directory"       # directory: docs/{locale}/… · suffix: x.{locale}.md
+front_matter = ["title", "description"]
 
 [scan]
 roots = ["Modules", "app", "resources"]
@@ -268,6 +275,14 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   property of the provider). It writes a catalog of its own for every module
   whose namespace is not its directory's, or that it had to guess, and names
   the guesses, so that their `namespace` is set by hand.
+- A document (`markdown`, `email`) may name its source's files and a
+  `layout` in place of `{locale}`: `directory` (the preset) puts each
+  language in a directory after the path's fixed directories
+  (`docs/**/*.md` → `docs/{locale}/**/*.md`), and `suffix` before the
+  extension (`x.md` → `x.{locale}.md`). `front_matter` names the fields of a
+  Markdown document's front matter that are translated, `a.b` for a nested
+  one; its preset is `title`, `description`, `summary`, `sidebar_label` and
+  `linkTitle`.
 - In `[scan]`, `ignore_presets` are on unless the list is written, and so is
   `dynamic_presets`, the keys a framework looks up itself (Laravel's
   `validation.*`, `auth.failed`…). `mentions = false` stops a text in code that
@@ -311,24 +326,91 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
 - **laravel-json**: `lang/nl.json`, whose keys are the source texts, as they
   are, without a namespace. A value that is not a text is kept.
 - **i18next** (namespaces, `_one`/`_other` plural
-  suffixes, context suffixes), **vue-i18n** (nested and flat, pipe plurals,
-  linked messages), **icu-json**.
-- **po** (msgctxt, plural forms, translator comments, `#:` references updated
-  from scan) and **xliff** 1.2 and 2.x (notes, states mapped to the workflow).
+  suffixes), **vue-i18n** (nested and flat, pipe plurals, linked messages),
+  **icu-json**. Nested keys are joined with dots, and an array's items are
+  named by their place (`steps.0`).
+  - An i18next file in a namespace's directory gives its keys that namespace
+    (`common:save`). A suffix is a plural form only beside the form for
+    `other`. A context suffix stays part of its key (`friend_male`), because
+    a file cannot tell it from `clear_all` beside `clear`, and real files are
+    full of those.
+  - In vue-i18n's own syntax, `a | b` has a form for one and one for any other
+    count, and `a | b | c` one for none too, as its default rule chooses.
+    More forms need a project's own rule, so such a text is one. With
+    `syntax = "icu"` the pipes stay in the text.
+- **po**: a key is its `msgid`, after its `msgctxt` and a `\u{4}`. Plural
+  forms are named by CLDR category, by matching the file's `Plural-Forms` to
+  the language's usual one; a form that matches none is numbered. The code's
+  comments (`#.`), or else the translators', are the description, `#:` lines
+  the references a scan writes anew, and `fuzzy` the state. Obsolete `#~`
+  entries are kept as they are. A file holds its source text as its keys, so
+  it is one catalog; in the source language, a message without a `msgstr`
+  says its `msgid`.
+- **xliff** 1.2 and 2.x: a unit's key is its `resname` (1.2) or `name` (2), or
+  else its `id`. A file in another language than the source is two catalogs,
+  its sources and its targets. Notes are the description, and the target's
+  state (1.2) or the segment's (2) is the state. Inline codes stay in the text
+  as they are written. A DTD, every entity but XML's own, and elements
+  nested more than 128 deep are refused.
 - **android** (`<string>`, `<plurals>`, `<string-array>`,
   `translatable="false"`, escaping), **xcstrings** (String Catalogs, with
-  variations by plural and device; legacy `.strings`/`.stringsdict` read-only)
-  and **arb** (with `@key` metadata as context).
-- **Content**: **markdown/mdx** segmented by block, with front-matter fields
-  you choose; **email templates** as Blade/MJML text segments.
-- **fastlane**: `metadata/<locale>/*.txt` for App Store and Play listings,
-  with per-field length budgets (title 30, subtitle 30, keywords 100, …) as
-  checks.
+  variations by plural and device; legacy **strings** and **stringsdict**
+  read-only) and **arb** (with `@key` metadata as context).
+  - Android: a `<string>` is a message, `<plurals>` one with a variant per
+    category, and a `<string-array>` one with a variant per item, told by
+    `index`. Its text is what aapt makes of it: escapes and quotes read, space
+    run together, markup such as `<b>` and `<xliff:g>` kept as written. What is
+    `translatable="false"`, or stands for another resource (`@string/x`), is
+    no message. A changed text keeps its string's style: quoted, CDATA, or
+    `&lt;` for `Html.fromHtml`.
+  - A String Catalog's variants are told by `plural`, `device` and, for a
+    `%#@name@` substitution, `substitution` = `name`; a `.stringsdict` is
+    read the same way. Its states map `new` to `missing` and `stale` to
+    `outdated`, and its `comment` is the description. A key without a text in
+    the source language has no source entry; Xcode shows the key itself.
+    `shouldTranslate: false` is no message. A new substitution is refused, as
+    Reef does not know its argument's number and format.
+- **Content**: a document is a catalog whose messages are its blocks, keyed
+  by place; a translation starts as a copy of its source
+  (`Format::start`), and its blocks are written in place. What is never
+  translated (inline code, a link's address, a tag, a template's
+  `{{ name }}`) is a placeholder `{1}`, `{2}`, … in the message and is put
+  back from the file. A new text is laid out as the block was (one line, a
+  sentence a line, or wrapped at its width, with each line's `>` and
+  indentation), read again, and refused if it would not read back as itself
+  or would change the blocks around it. A block is not added or taken out
+  alone.
+  - **markdown/mdx** (`lunarlight-markdown`: `CommonMark` + GFM, MDX for
+    `.mdx`).
+    Messages are headings, paragraphs and table cells, in lists, quotes,
+    footnotes and JSX too, keyed `<section>.<n>` under the heading (`1`, or
+    `#id` for `{#id}`/`[#id]`), and the front-matter fields named
+    (YAML or TOML, written in the value's own quoting). Code, HTML and JSX
+    blocks, imports and exports, definitions, VitePress/Docusaurus container
+    lines (`::: tip`, but for their title) and `<<<` includes are kept.
+  - **email**: MJML (`lunarlight-xml`), with `title` (`mj-title`),
+    `preheader` (`mj-preview`), each block of `mj-text`, `mj-button` and the
+    like, and each `mj-image` `alt`; and plain text, with `Subject:` and
+    `Preheader:` lines and a message per paragraph. `{{ }}`, `{!! !!}`,
+    `{% %}`, `{# #}`, `<% %>`, `*| |*` and Blade's `@directive (…)` are
+    placeholders. HTML templates are not read yet.
+- **fastlane**: `metadata/<locale>/*.txt` (App Store) and
+  `metadata/android/<locale>/{title,short_description,full_description}.txt`
+  and `changelogs/<n>.txt` (Play), a message per file, keyed by its name
+  (`changelogs.100`); its line ends and byte-order mark are kept, and a web
+  address is no message. A store's folder names (`nl-NL`, `pt-BR`,
+  `zh-Hans`, `iw-IL`) map to the project's languages, and back. Each field's
+  limit (`Format::limit`: name 30, subtitle 30, promotional text 170,
+  keywords 100 bytes, description and release notes 4000; title 30, short
+  description 80, full description 4000, changelog 500) is for the `length`
+  check to hold.
 - Formats are plugins behind a `Format` trait; built-in for v0.1. It reads a
   file into catalogs, one for each language in it, and answers the file's text
   with a list of changes made. All are made or none is. What a file holds that
   is no message, such as PHP that is worked out when it runs, it names, for a
   check to report.
+- Every reader is fuzzed: damaged real files are read or refused, never end
+  the process, and what is read is written back the same.
 
 ### 4.4 Scan
 
@@ -461,7 +543,11 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
 Workflow state lives in a sidecar per locale, `.reef/state/<locale>.json`
 (catalog → key → state, fingerprint, by, at), in `files` mode, and in the
 store otherwise. Most catalog formats cannot hold state themselves. XLIFF and
-PO states are mapped both ways where the format has them.
+PO states are mapped both ways where the format has them, by a table each
+catalog may set (`states`, with a `read` and a `write` way) and a default per
+format for the `standard` preset (`Format::states`). The file's state is coarser than the
+workflow's, so the sidecar's stands while the file's state is the one the
+table writes for it, and the file's wins when someone changed it.
 
 ### 4.10 Workflow
 

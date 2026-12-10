@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Locale, Syntax};
+use crate::{Locale, StateMap, Syntax};
 
 /// One app, as `reef.toml` describes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +34,12 @@ pub struct CatalogFiles {
     /// What Laravel puts before `::` in their keys, as the service provider
     /// that loads them registers it. Without it, [`module_namespace`] says.
     pub namespace: Option<String>,
+    /// The fields of a document's front matter that are translated, by name,
+    /// in the order they are asked for. Only a document has front matter.
+    pub front_matter: Vec<String>,
+    /// How the states their format keeps are mapped to the workflow's, where it
+    /// keeps any. Without one, the format's own map is used.
+    pub states: Option<StateMap>,
 }
 
 impl CatalogFiles {
@@ -94,10 +100,16 @@ pub enum FormatId {
     Android,
     /// Apple's String Catalogs.
     Xcstrings,
+    /// Apple's `.strings`, which Reef reads and does not write.
+    Strings,
+    /// Apple's `.stringsdict`, which Reef reads and does not write.
+    Stringsdict,
     /// Flutter's ARB.
     Arb,
     /// Markdown and MDX.
     Markdown,
+    /// Email templates: MJML and plain text.
+    Email,
     /// fastlane's store listings.
     Fastlane,
 }

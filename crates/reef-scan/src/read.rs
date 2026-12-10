@@ -130,8 +130,8 @@ impl<'a> Reader<'a> {
     pub(crate) fn read(&mut self, source: &Source<'_>) {
         if source.report {
             for error in &source.facts.errors {
-                let at = self.place(source, error.at);
-                self.problem(at.range(), error.code, error.message.clone());
+                let at = self.place(source, *error.at());
+                self.problem(at.range(), error.kind(), error.message().to_owned());
             }
         }
         for literal in &source.facts.strings {
@@ -321,7 +321,7 @@ fn argument<'c>(call: &'c Call, taker: &Taker) -> Option<(usize, &'c Value)> {
 fn keys(source: &Source<'_>, call: usize, value: &Value) -> Vec<(Written, Confidence)> {
     match &value.kind {
         Kind::Text(text) => written(parts(text)).into_iter().collect(),
-        Kind::Joined => written(joined(source, call, value)).into_iter().collect(),
+        Kind::Joined(_) => written(joined(source, call, value)).into_iter().collect(),
         Kind::Array(elements) => {
             // `v-t="{ path: 'key' }"`, and i18next's keys to try in turn.
             let path = elements
@@ -337,7 +337,7 @@ fn keys(source: &Source<'_>, call: usize, value: &Value) -> Vec<(Written, Confid
                 vec![(Written::Unknown, Confidence::Low)]
             }
         }
-        Kind::Other => {
+        Kind::Other | Kind::Choice(_) => {
             // One of several, such as either side of `? :`.
             let each = literals(source, call, value).filter_map(|literal| literal.text.value());
             let each: Vec<(Written, Confidence)> = each

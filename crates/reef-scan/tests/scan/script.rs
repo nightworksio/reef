@@ -36,7 +36,7 @@ fn every_way_vue_i18n_takes_a_key_is_found() {
         .map(|problem| {
             format!(
                 "{}:{} {}: {}",
-                problem.file, problem.at.line, problem.code, problem.message
+                problem.file, problem.at.position.line, problem.code, problem.message
             )
         })
         .collect();
@@ -241,7 +241,12 @@ fn a_components_own_messages_are_read_where_they_are() {
     let scanned = reef_scan::scan(&settings, "src/A.vue", component).unwrap();
     assert_eq!(scanned.local, ["a.b", "c", "d"]);
     let problems: Vec<String> = (scanned.problems.iter())
-        .map(|problem| format!("{}:{} {}", problem.at.line, problem.code, problem.message))
+        .map(|problem| {
+            format!(
+                "{}:{} {}",
+                problem.at.position.line, problem.code, problem.message
+            )
+        })
         .collect();
     assert_eq!(problems.len(), 3, "{problems:#?}");
     assert!(problems[0].starts_with("6:i18n-block the messages are in another file"));

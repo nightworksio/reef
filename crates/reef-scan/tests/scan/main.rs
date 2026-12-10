@@ -86,8 +86,8 @@ pub fn short(usage: &Usage) -> String {
     let mut short = format!(
         "{}:{}:{} {} {key} [{}] {:?}",
         usage.file,
-        usage.at.line,
-        usage.at.column,
+        usage.at.position.line,
+        usage.at.position.column,
         usage.call,
         targets.join(", "),
         usage.confidence,

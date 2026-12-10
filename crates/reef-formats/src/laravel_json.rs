@@ -25,6 +25,7 @@ impl Format for LaravelJson {
                     message: laravel::message(file.files.syntax, &file.place.locale, text),
                     description: None,
                     state: None,
+                    references: Vec::new(),
                 }),
                 _ => None,
             });

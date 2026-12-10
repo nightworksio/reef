@@ -1,9 +1,7 @@
 //! The namespaces Laravel's service providers load catalogs under, as far as
 //! their code says them without being run.
 
-use std::ops::Range;
-
-use lunarlight_facts::{Argument, Call, DeclarationKind, Facts, Position, php};
+use lunarlight_facts::{Argument, Call, DeclarationKind, Facts, Kind, Position, Value, php};
 
 /// Whether `file` may be a service provider: one with Laravel's name for it,
 /// or a PHP file in a `Providers` directory.
@@ -40,8 +38,8 @@ pub(crate) fn registered(path: &str, source: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The bytes of the argument of `call` with this place and name.
-fn argument(call: &Call, index: usize, name: &str) -> Option<Range<usize>> {
+/// The argument of `call` with this place and name.
+fn argument<'c>(call: &'c Call, index: usize, name: &str) -> Option<&'c Value> {
     let named = call
         .arguments
         .iter()
@@ -51,7 +49,7 @@ fn argument(call: &Call, index: usize, name: &str) -> Option<Range<usize>> {
             .get(index)
             .filter(|argument| argument.name.is_none())
     })?;
-    (!argument.spread).then(|| argument.value.at.range())
+    (!argument.spread).then_some(&argument.value)
 }
 
 /// A provider's source, and what it says.
@@ -63,67 +61,20 @@ struct Code<'a> {
 }
 
 impl Code<'_> {
-    /// The text the code at `bytes` makes, where the source alone says it.
-    fn text(&self, bytes: Range<usize>) -> Option<String> {
-        let bytes = self.trimmed(bytes)?;
-        let written = self.source.get(bytes.clone())?;
-        let literals = &self.facts.strings;
-        if let Some(literal) = literals.iter().find(|literal| literal.at.range() == bytes) {
-            return literal.text.value().map(str::to_owned);
-        }
-        if let Some(call) = self
-            .facts
-            .calls
-            .iter()
-            .find(|call| call.at.range() == bytes)
-        {
-            return self.called(call);
-        }
-        if written == "__DIR__" {
-            return Some(self.directory.to_owned());
-        }
-        if let Some(name) = written.strip_prefix("$this->") {
-            return self.property(name);
-        }
-        let operands = self.operands(bytes.clone());
-        if operands.len() > 1 {
-            return operands.into_iter().map(|bytes| self.text(bytes)).collect();
-        }
-        let inside = written.strip_prefix('(')?.strip_suffix(')')?;
-        self.text(bytes.start + 1..bytes.start + 1 + inside.len())
-    }
-
-    /// `bytes`, without the space around the code.
-    fn trimmed(&self, bytes: Range<usize>) -> Option<Range<usize>> {
-        let written = self.source.get(bytes.clone())?;
-        let start = bytes.start + (written.len() - written.trim_start().len());
-        Some(start..start + written.trim().len())
-    }
-
-    /// The parts of the code at `bytes` that `.` joins, outside the texts and
-    /// the brackets in it.
-    fn operands(&self, bytes: Range<usize>) -> Vec<Range<usize>> {
-        let mut operands = Vec::new();
-        let (mut start, mut at, mut depth) = (bytes.start, bytes.start, 0_usize);
-        while at < bytes.end {
-            let mut literals = self.facts.strings.iter().map(|literal| literal.at.range());
-            if let Some(literal) = literals.find(|literal| literal.start == at) {
-                at = literal.end;
-                continue;
+    /// The text `value` is, where the source alone says it.
+    fn text(&self, value: &Value) -> Option<String> {
+        match &value.kind {
+            Kind::Text(text) => text.value().map(str::to_owned),
+            Kind::Joined(values) => values.iter().map(|value| self.text(value)).collect(),
+            Kind::Call => {
+                let mut calls = self.facts.calls.iter();
+                self.called(calls.find(|call| call.at.range() == value.at.range())?)
             }
-            match self.source.as_bytes().get(at) {
-                Some(b'(' | b'[') => depth += 1,
-                Some(b')' | b']') => depth = depth.saturating_sub(1),
-                Some(b'.') if depth == 0 => {
-                    operands.push(start..at);
-                    start = at + 1;
-                }
-                _ => {}
-            }
-            at += 1;
+            _ => match value.at.text(self.source)? {
+                "__DIR__" => Some(self.directory.to_owned()),
+                written => self.property(written.strip_prefix("$this->")?),
+            },
         }
-        operands.push(start..bytes.end);
-        operands
     }
 
     /// The text a call to one of Laravel's helpers for paths makes.
@@ -132,7 +83,7 @@ impl Code<'_> {
         let given = |index: usize| {
             call.arguments
                 .get(index)
-                .map(|argument| self.text(argument.value.at.range()))
+                .map(|argument| self.text(&argument.value))
         };
         let under = |root: &str| match given(0) {
             Some(path) => Some(format!("{root}/{}", path?)),

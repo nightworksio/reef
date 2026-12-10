@@ -118,7 +118,7 @@ fn usages(index: &Index) {
         tally(index.problems().iter().map(|problem| problem.code))
     );
     for problem in index.problems().iter().take(40) {
-        let at = problem.at.line;
+        let at = problem.at.position.line;
         println!(
             "  {}:{at} {} {}",
             problem.file, problem.code, problem.message

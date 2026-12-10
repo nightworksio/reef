@@ -12,11 +12,22 @@ use crate::config::{
     Service,
 };
 use crate::error::{ConfigError, Errors};
-use crate::file::{self, File, Kind, Language, Or, RouteKey, Rule};
+use crate::file::{self, File, Kind, Language, Layout, Or, RouteKey, Rule};
 use crate::workflow::{Preset, Workflow};
 
 /// The name a person goes by in `[route]`.
 const HUMAN: &str = "human";
+
+/// The fields of a document's front matter that are translated, unless a
+/// catalog names its own: what static sites such as Hugo, Docusaurus and
+/// Jekyll show a reader.
+const FRONT_MATTER: [&str; 5] = [
+    "title",
+    "description",
+    "summary",
+    "sidebar_label",
+    "linkTitle",
+];
 
 /// The config that `text` holds, read from the file named `file`.
 ///
@@ -201,13 +212,49 @@ impl Reader<'_> {
             source,
             syntax,
             namespace,
+            layout,
+            front_matter,
         } = written;
+        let here = |key: &str| format!("catalog/{index}/{key}");
+        let document = matches!(format, FormatId::Markdown | FormatId::Email);
+        let (path, source) = match layout {
+            Some(_) if !document => {
+                self.wrong(
+                    &here("layout"),
+                    "only a document has a layout",
+                    "remove `layout`, and write `{locale}` in the path",
+                );
+                (path, source)
+            }
+            Some(_) if path.contains("{locale}") => {
+                self.wrong(
+                    &here("layout"),
+                    "the path says where the language is already",
+                    "remove `layout`, or `{locale}` from the path",
+                );
+                (path, source)
+            }
+            Some(layout) => (laid_out(&path, layout), source.or(Some(path))),
+            None => (path, source),
+        };
+        if front_matter.is_some() && format != FormatId::Markdown {
+            self.wrong(
+                &here("front_matter"),
+                "only Markdown has front matter",
+                "remove `front_matter`",
+            );
+        }
         // A String Catalog holds every language.
         if format != FormatId::Xcstrings && !path.contains("{locale}") {
+            let fix = if document {
+                "write `{locale}` there, or set `layout = \"directory\"` or `\"suffix\"`"
+            } else {
+                "write `{locale}` there, as in `lang/{locale}/*.php`"
+            };
             self.wrong(
-                &format!("catalog/{index}/path"),
+                &here("path"),
                 "the path does not say where the language is",
-                "write `{locale}` there, as in `lang/{locale}/*.php`",
+                fix,
             );
         }
         for (key, path) in [("path", Some(&path)), ("source", source.as_ref())] {
@@ -215,7 +262,7 @@ impl Reader<'_> {
                 path.starts_with('/') || path.split('/').any(|part| part == "..")
             }) {
                 self.wrong(
-                    &format!("catalog/{index}/{key}"),
+                    &here(key),
                     "the path leads out of the project",
                     "write it from the directory `reef.toml` is in",
                 );
@@ -232,6 +279,13 @@ impl Reader<'_> {
                 FormatId::IcuJson | FormatId::Arb => Syntax::Icu,
                 _ => Syntax::Plain,
             }),
+            front_matter: match format {
+                FormatId::Markdown => {
+                    front_matter.unwrap_or_else(|| FRONT_MATTER.map(str::to_owned).to_vec())
+                }
+                _ => Vec::new(),
+            },
+            states: None,
             namespace,
         }
     }
@@ -555,4 +609,31 @@ fn is_variable(name: &str) -> bool {
         && name
             .chars()
             .all(|character| matches!(character, 'A'..='Z' | '0'..='9' | '_'))
+}
+
+/// Where the translations of the documents `path` leads to are, by `layout`.
+///
+/// A directory for each language goes after the directories the path names
+/// before its first wildcard, so `docs/**/*.md` gives `docs/{locale}/**/*.md`.
+/// The language before the extension makes `docs/**/*.{locale}.md`.
+fn laid_out(path: &str, layout: Layout) -> String {
+    match layout {
+        Layout::Directory => {
+            let fixed = path
+                .match_indices('/')
+                .map(|(at, _)| at)
+                .take_while(|at| !path.get(..*at).is_some_and(|before| before.contains('*')))
+                .last();
+            match fixed.map(|at| path.split_at(at)) {
+                Some((directories, rest)) => format!("{directories}/{{locale}}{rest}"),
+                None => format!("{{locale}}/{path}"),
+            }
+        }
+        Layout::Suffix => match path.rsplit_once('.') {
+            Some((name, extension)) if !extension.contains('/') => {
+                format!("{name}.{{locale}}.{extension}")
+            }
+            _ => format!("{path}.{{locale}}"),
+        },
+    }
 }

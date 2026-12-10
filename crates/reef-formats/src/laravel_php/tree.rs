@@ -69,7 +69,7 @@ impl Source {
     pub(super) fn parse(text: &str) -> Result<Self, Error> {
         let facts = php::read(text);
         if let Some(error) = facts.errors.first() {
-            return Err(Error::at(text, error.at.start, error.message.clone()));
+            return Err(Error::at(text, error.at().start, error.message()));
         }
         let returned = facts
             .exits
@@ -233,7 +233,7 @@ impl Node {
             Kind::Boolean(_) => "`true` or `false`",
             Kind::Null => "`null`",
             Kind::Name => "a constant or a variable",
-            Kind::Joined => "texts joined by PHP",
+            Kind::Joined(_) => "texts joined by PHP",
             Kind::Call => "a call",
             _ => "PHP that is worked out when it runs",
         };

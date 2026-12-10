@@ -19,7 +19,7 @@ fn keys(text: &str) -> (Vec<String>, Vec<String>) {
     let problems = found.problems.iter().map(|problem| {
         format!(
             "{}:{} {}: {}",
-            problem.at.line, problem.at.column, problem.code, problem.message
+            problem.at.position.line, problem.at.position.column, problem.code, problem.message
         )
     });
     (keys.collect(), problems.collect())
@@ -86,7 +86,7 @@ fn every_kind_of_directive_holds_php() {
 fn a_directive_is_placed_where_it_is_written() {
     let found = view("<p>\n  @lang('a.b')</p>");
     let usage = &found.usages[0];
-    assert_eq!((usage.at.line, usage.at.column), (2, 3));
+    assert_eq!((usage.at.position.line, usage.at.position.column), (2, 3));
     assert_eq!(
         usage.at.text("<p>\n  @lang('a.b')</p>"),
         Some("@lang('a.b')")

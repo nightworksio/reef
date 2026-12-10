@@ -39,6 +39,7 @@ impl Format for LaravelPhp {
             message: laravel::message(file.files.syntax, &file.place.locale, text),
             description: None,
             state: None,
+            references: Vec::new(),
         });
         Ok(vec![Catalog {
             path: file.place.path.clone(),

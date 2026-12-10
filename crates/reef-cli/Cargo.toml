@@ -14,6 +14,8 @@ name = "reef"
 path = "src/main.rs"
 
 [dependencies]
+# A project's names, written so that they cannot drive the terminal.
+lunarlight-shown.workspace = true
 reef-config.workspace = true
 
 [lints]

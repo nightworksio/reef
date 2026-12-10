@@ -5,7 +5,7 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.95"
+rust-version = "1.98"
 license-file = "LICENSE"
 repository = "https://github.com/nightworksio/reef"
 authors = ["NightWorksIO"]
@@ -22,6 +22,10 @@ lunarlight-doctor = { path = "../lunarlight/crates/lunarlight-doctor" }
 # PHP only: a format reads no TypeScript and no Rust.
 lunarlight-facts = { path = "../lunarlight/crates/lunarlight-facts", default-features = false, features = ["php"] }
 lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
+lunarlight-markdown = { path = "../lunarlight/crates/lunarlight-markdown" }
+lunarlight-messageformat = { path = "../lunarlight/crates/lunarlight-messageformat" }
+lunarlight-shown = { path = "../lunarlight/crates/lunarlight-shown" }
+lunarlight-xml = { path = "../lunarlight/crates/lunarlight-xml" }
 
 serde = { version = "1", features = ["derive"] }
 # Reading catalogs and manifests while `reef init` looks around.
@@ -31,6 +35,8 @@ serde_json = "1"
 sha2 = { version = "0.11", default-features = false }
 # `reef.toml`, read with the place of every value, for the errors.
 toml = "1"
+# YAML front matter, with where each value is written.
+saphyr-parser = "0.4.1"
 # The dependency graph as cargo resolves it, for the architecture rules.
 cargo_metadata = "0.23"
 # The compiler's own token rules, so the architecture rules read a source the
@@ -71,3 +77,16 @@ opt-level = 3
 
 [profile.dev.package.lunarlight-facts]
 opt-level = 3
+
+# The golden tests read real documents many times over, and every write reads
+# what it wrote again. The Markdown parser is optimised in every build, so that
+# they take seconds and not minutes.
+[profile.dev.package.markdown]
+opt-level = 3
+
+# Matching a PO file's plural forms counts to a thousand, once for each read of
+# the file, and the golden tests read theirs thousands of times.
+[profile.dev.package.lunarlight-messageformat]
+opt-level = 2
+[profile.dev.package.fixed_decimal]
+opt-level = 2

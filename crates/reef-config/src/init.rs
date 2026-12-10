@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use reef_model::{FormatId, Locale, module_namespace};
+use reef_model::{FormatId, Listing, Locale, module_namespace};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -125,6 +125,9 @@ struct Found {
     locales: BTreeSet<Locale>,
     /// The source language, where a file says it.
     source: Option<Locale>,
+    /// The documents in no directory of a language and with none in their
+    /// names, which may be the sources of those that are.
+    documents: Vec<String>,
 }
 
 impl Found {
@@ -145,12 +148,26 @@ impl Found {
         };
         let catalogs = CATALOG_DIRECTORIES;
         let placed = match extension {
-            "php" => by_directory(directories, &["lang"], extension)
+            "php" => by_directory(directories, &["lang"], extension, &locale)
                 .or_else(|| vendor(directories, extension))
                 .map(|at| (FormatId::LaravelPhp, at)),
             "txt" if directories.contains(&"fastlane") => {
-                by_directory(directories, &["metadata", "android"], extension)
+                let listing = Listing::of(file);
+                let named = |name: &str| listing.locales(name).into_iter().next().filter(known);
+                by_directory(directories, &["metadata", "android"], extension, &named)
                     .map(|at| (FormatId::Fastlane, at))
+            }
+            "md" | "mdx" | "mjml" => {
+                let format = if extension == "mjml" {
+                    FormatId::Email
+                } else {
+                    FormatId::Markdown
+                };
+                let placed = document(directories, stem, extension);
+                if placed.is_none() {
+                    self.documents.push(file.to_owned());
+                }
+                placed.map(|at| (format, at))
             }
             "json" if laravel && is_laravel_lang(directories) => {
                 by_name(directories, stem, extension).map(|at| (FormatId::LaravelJson, at))
@@ -165,7 +182,7 @@ impl Found {
                 let here = directories
                     .last()
                     .is_some_and(|last| catalogs.contains(last));
-                by_directory(directories, catalogs, extension)
+                by_directory(directories, catalogs, extension, &locale)
                     .or_else(|| here.then(|| by_name(directories, stem, extension))?)
                     .and_then(|at| Some((format?, at)))
             }
@@ -209,16 +226,8 @@ impl Found {
         frameworks: BTreeSet<Framework>,
         registered: &[(String, String)],
     ) -> (Written, Vec<(String, String)>) {
-        // Most projects write their texts in English first. Where one does
-        // not, whoever runs `reef init` sees it in the first lines.
-        let english = |locale: &&Locale| locale.language() == Some("en");
-        let source = self.source.take();
-        let source = source
-            .or_else(|| self.locales.iter().find(english).cloned())
-            .or_else(|| self.locales.first().cloned())
-            .map_or_else(|| "en".to_owned(), |locale| locale.to_string());
-        let locales = self.locales.iter().map(ToString::to_string);
-        let named = self.paths.into_iter().map(|path| {
+        let paths = std::mem::take(&mut self.paths).into_iter();
+        let named = paths.map(|path| {
             let naming = naming(&path, registered);
             (path, naming)
         });
@@ -228,29 +237,50 @@ impl Found {
             .filter_map(|((_, parts), naming)| match naming {
                 Naming::Guessed(namespace) => Some((parts.join("/"), namespace.clone())),
                 _ => None,
-            });
-        let guessed = guessed.collect();
+            })
+            .collect();
+        let catalog: Vec<WrittenCatalog> = catalogs
+            .into_iter()
+            .map(|((format, parts), naming)| {
+                let path = parts.join("/");
+                let source = match format {
+                    FormatId::Android => Some(path.replace("values-{locale}", "values")),
+                    FormatId::Markdown | FormatId::Email => {
+                        sources(&parts, &self.documents).map(|source| source.join("/"))
+                    }
+                    _ => None,
+                };
+                WrittenCatalog {
+                    format,
+                    path,
+                    source,
+                    namespace: match naming {
+                        Naming::Registered(namespace) => Some(namespace),
+                        Naming::Directory | Naming::Guessed(_) => None,
+                    },
+                }
+            })
+            .collect();
+        // Most projects write their texts in English first. Where one does
+        // not, whoever runs `reef init` sees it in the first lines. Documents
+        // whose sources are in no language's directory are in none of the
+        // languages found, so those are English too.
+        let english = |locale: &&Locale| locale.language() == Some("en");
+        let elsewhere = catalog
+            .iter()
+            .any(|catalog| catalog.source.is_some() && catalog.format != FormatId::Android);
+        let source = self.source.take();
+        let source = source
+            .or_else(|| self.locales.iter().find(english).cloned())
+            .or_else(|| self.locales.first().filter(|_| !elsewhere).cloned())
+            .map_or_else(|| "en".to_owned(), |locale| locale.to_string());
+        let locales = self.locales.iter().map(ToString::to_string);
         let written = Written {
             project: WrittenProject {
                 locales: locales.filter(|locale| *locale != source).collect(),
                 source,
             },
-            catalog: catalogs
-                .into_iter()
-                .map(|((format, parts), naming)| {
-                    let path = parts.join("/");
-                    WrittenCatalog {
-                        source: (format == FormatId::Android)
-                            .then(|| path.replace("values-{locale}", "values")),
-                        format,
-                        path,
-                        namespace: match naming {
-                            Naming::Registered(namespace) => Some(namespace),
-                            Naming::Directory | Naming::Guessed(_) => None,
-                        },
-                    }
-                })
-                .collect(),
+            catalog,
             scan: (!frameworks.is_empty()).then_some(WrittenScan { frameworks }),
         };
         (written, guessed)
@@ -339,13 +369,18 @@ fn merged(mut paths: BTreeMap<Path, Naming>) -> BTreeMap<Path, Naming> {
 type Place = (Locale, Vec<String>);
 
 /// The place of a file under the directory of its language, which is in one
-/// of `parents`.
-fn by_directory(directories: &[&str], parents: &[&str], extension: &str) -> Option<Place> {
+/// of `parents`. `named` reads a directory's name as a language.
+fn by_directory(
+    directories: &[&str],
+    parents: &[&str],
+    extension: &str,
+    named: &dyn Fn(&str) -> Option<Locale>,
+) -> Option<Place> {
     let (at, locale) = directories
         .windows(2)
         .enumerate()
         .find_map(|(at, pair)| match pair {
-            [parent, name] if parents.contains(parent) => Some((at + 1, locale(name)?)),
+            [parent, name] if parents.contains(parent) => Some((at + 1, named(name)?)),
             _ => None,
         })?;
     let mut path = owned(directories);
@@ -406,8 +441,85 @@ fn is_laravel_lang(directories: &[&str]) -> bool {
 /// The language a file or directory is named after. Three letters are not
 /// taken as one: `app`, `lib` and `src` are languages too.
 fn locale(name: &str) -> Option<Locale> {
-    let locale = reef_model::spelled(name)?;
-    (locale.language()?.len() == 2 && locale.validate().is_ok()).then_some(locale)
+    reef_model::spelled(name).filter(|locale| {
+        locale
+            .language()
+            .is_some_and(|language| language.len() == 2)
+            && known(locale)
+    })
+}
+
+/// Whether every subtag of `locale` is in the registry.
+fn known(locale: &Locale) -> bool {
+    locale.validate().is_ok()
+}
+
+/// Where Docusaurus keeps the translations of a plugin's documents, and the
+/// directory of their sources.
+const DOCUSAURUS: [(&str, &str); 2] = [
+    ("docusaurus-plugin-content-docs/current", "docs"),
+    ("docusaurus-plugin-content-blog", "blog"),
+];
+
+/// The place of a document: under the directory of its language, with every
+/// directory below it, or with its language before its extension.
+fn document(directories: &[&str], stem: &str, extension: &str) -> Option<Place> {
+    let file = format!("*.{extension}");
+    let language = directories
+        .iter()
+        .enumerate()
+        .find_map(|(at, name)| Some((at, locale(name)?)));
+    if let Some((at, language)) = language {
+        let (before, after) = directories.split_at(at);
+        let mut path = owned(before);
+        path.push("{locale}".to_owned());
+        let rest = after.get(1..).unwrap_or_default().join("/");
+        path.extend(
+            DOCUSAURUS
+                .iter()
+                .find(|(plugin, _)| rest.starts_with(plugin))
+                .map(|(plugin, _)| (*plugin).to_owned()),
+        );
+        path.extend(["**".to_owned(), file]);
+        return Some((language, path));
+    }
+    let (_, name) = stem.rsplit_once('.')?;
+    let mut path = owned(directories);
+    path.push(format!("*.{{locale}}.{extension}"));
+    Some((locale(name)?, path))
+}
+
+/// Where the sources of the documents at `path` are, if they are elsewhere:
+/// beside them for a language before the extension, in Docusaurus's own
+/// directory, or around the directories of the languages.
+fn sources(parts: &[String], documents: &[String]) -> Option<Vec<String>> {
+    let (file, directories) = parts.split_last()?;
+    if let Some(extension) = file.strip_prefix("*.{locale}.") {
+        let mut source = directories.to_vec();
+        source.push(format!("*.{extension}"));
+        return Some(source);
+    }
+    let at = directories.iter().position(|part| part == "{locale}")?;
+    let (before, after) = directories.split_at(at);
+    let mut source = before.to_vec();
+    let docusaurus = after.get(1..).unwrap_or_default().join("/");
+    if let Some((_, directory)) = DOCUSAURUS
+        .iter()
+        .find(|(plugin, _)| docusaurus.starts_with(plugin))
+    {
+        source.pop();
+        source.push((*directory).to_owned());
+    } else {
+        let under = before
+            .iter()
+            .fold(String::new(), |under, part| under + part + "/");
+        let extension = file.trim_start_matches('*');
+        documents
+            .iter()
+            .find(|document| document.starts_with(&under) && document.ends_with(extension))?;
+    }
+    source.extend(["**".to_owned(), file.clone()]);
+    Some(source)
 }
 
 fn owned(parts: &[&str]) -> Vec<String> {

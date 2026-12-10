@@ -125,7 +125,7 @@ on Workers, because Playwright needs a container.
 
 ### 4.1 Workspace
 
-Rust, edition 2024, MSRV 1.95, built on Lunarlight. Crates:
+Rust, edition 2024, MSRV 1.98, built on Lunarlight. Crates:
 
 ```
 reef-model      Project, Catalog, Key, Message, Variant, Fingerprint, State, Usage, Context…

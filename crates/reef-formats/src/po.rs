@@ -74,8 +74,7 @@ impl Format for Po {
              \"Content-Transfer-Encoding: 8bit\\n\"\n",
             FormatId::Po.spell(locale)
         );
-        let forms =
-            plural::usual(locale).map(|(forms, _, _)| format!("\"Plural-Forms: {forms}\\n\"\n"));
+        let forms = plural::usual(locale).map(|forms| format!("\"Plural-Forms: {forms}\\n\"\n"));
         header + &forms.unwrap_or_default()
     }
 

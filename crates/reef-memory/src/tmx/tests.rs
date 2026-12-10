@@ -370,7 +370,11 @@ fn a_file_that_is_no_tmx_says_why_and_where() {
             "save the file as UTF-8".to_owned()
         )
     );
-    assert_eq!(wrong(b"\xc3\x28").1, "this is neither UTF-8 nor UTF-16");
+    let (line, what, _) = wrong(b"<tmx>\n\xc3\x28");
+    assert_eq!(
+        (line, what.as_str()),
+        (2, "this is neither UTF-8 nor UTF-16")
+    );
     assert_eq!(
         wrong(b"\xff\xfe\x00\xd8").1,
         "this is neither UTF-8 nor UTF-16"

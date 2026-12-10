@@ -13,8 +13,6 @@
 //! hold the native code, such as `:name` or `<b>`, and `<hi>` and `<sub>` hold
 //! text. So `Hello <ph x="1">:name</ph>` is `Hello :name`.
 
-use std::borrow::Cow;
-
 use lunarlight_xml::{Doctype, Element, Error, Event, Kind, Options, Reader};
 
 use crate::error::Mistake;
@@ -50,29 +48,6 @@ pub(crate) struct Tuv {
     pub(crate) seg: String,
     /// When it was changed or made. `OmegaT` dates segments, not units.
     pub(crate) date: Option<String>,
-}
-
-/// The text of a file in UTF-8, or `None` when it is neither UTF-8 nor UTF-16.
-/// A file in UTF-16 starts with a byte order mark or with `<`, as XML asks.
-pub(crate) fn decoded(bytes: &[u8]) -> Option<Cow<'_, str>> {
-    match bytes {
-        [0xEF, 0xBB, 0xBF, rest @ ..] => std::str::from_utf8(rest).ok().map(Cow::Borrowed),
-        [0xFF, 0xFE, rest @ ..] => utf16(rest, u16::from_le_bytes),
-        [0xFE, 0xFF, rest @ ..] => utf16(rest, u16::from_be_bytes),
-        [b'<', 0, ..] => utf16(bytes, u16::from_le_bytes),
-        [0, b'<', ..] => utf16(bytes, u16::from_be_bytes),
-        _ => std::str::from_utf8(bytes).ok().map(Cow::Borrowed),
-    }
-}
-
-fn utf16(bytes: &[u8], word: fn([u8; 2]) -> u16) -> Option<Cow<'static, str>> {
-    let (pairs, rest) = bytes.as_chunks::<2>();
-    if !rest.is_empty() {
-        return None;
-    }
-    let words = pairs.iter().map(|pair| word(*pair));
-    let text: Result<String, _> = char::decode_utf16(words).collect();
-    text.ok().map(Cow::Owned)
 }
 
 /// How deep elements nest in a TMX file at most. A segment is five deep, and

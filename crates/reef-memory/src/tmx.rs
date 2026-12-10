@@ -71,15 +71,19 @@ pub fn import(
     clock: &impl Clock,
 ) -> Result<Import, Errors> {
     let one = |mistake: Mistake| Errors::new(file, vec![mistake]);
-    let text = read::decoded(bytes).ok_or_else(|| {
-        one(Mistake::at(
-            "",
-            0,
-            "this is neither UTF-8 nor UTF-16",
-            "save the file as UTF-8",
-        ))
-    })?;
-    let document = read::read(&text).map_err(one)?;
+    // The file is in memory already, so how long it is bounds nothing more.
+    let decoded = lunarlight_xml::decoding(bytes.len())
+        .decode(bytes)
+        .map_err(|error| {
+            one(Mistake {
+                line: u32::try_from(error.line().unwrap_or(1)).unwrap_or(u32::MAX),
+                column: 1,
+                what: "this is neither UTF-8 nor UTF-16".to_owned(),
+                fix: "save the file as UTF-8".to_owned(),
+            })
+        })?;
+    let text = decoded.text();
+    let document = read::read(text).map_err(one)?;
     let tool = document.tool.unwrap_or_else(|| "tmx".to_owned());
     let mut import = Import::default();
     let mut mistakes = Vec::new();
@@ -92,7 +96,7 @@ pub fn import(
         let (meta, at, conditions) = match described(&tu, into, clock, &mut import.ignored) {
             Ok(described) => described,
             Err((what, fix)) => {
-                mistakes.push(Mistake::at(&text, tu.at, what, fix));
+                mistakes.push(Mistake::at(text, tu.at, what, fix));
                 continue;
             }
         };

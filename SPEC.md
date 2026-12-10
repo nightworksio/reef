@@ -341,7 +341,8 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   indentation), read again, and refused if it would not read back as itself
   or would change the blocks around it. A block is not added or taken out
   alone.
-  - **markdown/mdx** (`markdown-rs`: `CommonMark` + GFM, MDX for `.mdx`).
+  - **markdown/mdx** (`lunarlight-markdown`: `CommonMark` + GFM, MDX for
+    `.mdx`).
     Messages are headings, paragraphs and table cells, in lists, quotes,
     footnotes and JSX too, keyed `<section>.<n>` under the heading (`1`, or
     `#id` for `{#id}`/`[#id]`), and the front-matter fields named
@@ -353,8 +354,7 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
     like, and each `mj-image` `alt`; and plain text, with `Subject:` and
     `Preheader:` lines and a message per paragraph. `{{ }}`, `{!! !!}`,
     `{% %}`, `{# #}`, `<% %>`, `*| |*` and Blade's `@directive (…)` are
-    placeholders. HTML templates are not read yet: that needs an HTML reader
-    that keeps every byte.
+    placeholders. HTML templates are not read yet.
 - **fastlane**: `metadata/<locale>/*.txt` (App Store) and
   `metadata/android/<locale>/{title,short_description,full_description}.txt`
   and `changelogs/<n>.txt` (Play), a message per file, keyed by its name

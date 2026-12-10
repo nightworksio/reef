@@ -11,6 +11,9 @@ fn deepl_is_told_the_variety_of_english_portuguese_and_chinese() {
         ("pt", "PT-PT"),
         ("zh-TW", "ZH-HANT"),
         ("zh-Hant", "ZH-HANT"),
+        ("zh-HK", "ZH-HANT"),
+        ("zh-Hans-HK", "ZH-HANS"),
+        ("zh-SG", "ZH-HANS"),
         ("zh", "ZH-HANS"),
         ("nl-BE", "NL"),
     ];

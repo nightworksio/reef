@@ -456,23 +456,29 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
 
 ### 4.8 Engines
 
-- **The port** (`reef-engines`, a core crate): `Engine::propose(&[Ask]) ->
-  impl Future<Output = Vec<Result<Proposal, EngineError>>> + Send`. An `Ask`
-  is a `reef-context` payload, which only the redactor can fill, and the
-  earlier attempt to review, if any. A `Proposal` is plain text per
-  condition (`one`, `=0`, `ordinal:other&device=mac`, or empty for a message
-  without variants), an optional confidence and note, and the engine id.
-  Engines are built from `reef.toml` with their keys read through
+- **The port** (`reef-engines`, a core crate): `Engine::propose(&[Ask]) -> impl
+  Future<Output = Proposed> + Send`: a `Result<Proposal, EngineError>` for each
+  ask, and the tokens the call cost, whatever came of it. An `Ask` is a
+  `reef-context` payload, which only the redactor can fill, and the earlier
+  attempt to review, if any, whose texts and problems pass the redactor too: it
+  may come from the cache, a file anyone can write in. A `Proposal` is plain
+  text per condition (`one`, `=0`, `ordinal:other&device=mac`, or empty for a
+  message without variants), an optional confidence and note, and the engine
+  id. Engines are built from `reef.toml` with their keys read through
   `lunarlight-secret`, and only ever with an `Egress` client: the standard
-  policy for `timeout`, which may also reach the internal network only for
-  an engine at a `url` of `reef.toml` (Ollama, LibreTranslate). `reef doctor`
-  names each engine without its key, and the variable to set.
+  policy for `timeout`, which may also reach the internal network only for an
+  engine at a `url` of `reef.toml` (Ollama, LibreTranslate). A `url` with a
+  login in it is refused, and not shown. `reef doctor` names each engine
+  without its key, and the variable to set.
 - **Validation**: a proposal becomes a translation only through the checks.
   It must give a text for each condition the target needs: the source's,
   with plural and ordinal categories swapped for the target language's
   CLDR categories. Each text is checked against its source text:
-  - In plain text, placeholders and tags must be kept as a multiset. An
-    empty text or a redaction marker blocks.
+  - In plain text, tags must be kept as a multiset. A placeholder with a name
+    or a number (`:name`, `{0}`, `%1$s`) must be there, and may be moved and
+    repeated. A `printf` conversion without one (`%s`) takes its value by its
+    place, so these must be there as often and in the same order. An empty
+    text or a redaction marker blocks.
   - In ICU or MF2, the text must parse, every plural select must have the
     categories its language has, and arguments and markup must match the
     source through `lunarlight-messageformat`.
@@ -480,13 +486,16 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
   Each problem has the severity `[checks]` gives it for that locale, so what
   is `off` does not block and what is `warn` goes with the translation.
 - **LLM** (anthropic Messages, openai Responses, mistral and
-  openai-compatible Chat Completions, incl. Ollama):
+  openai-compatible Chat Completions, incl. Ollama), written and read by
+  `lunarlight-llm`:
   - Messages are batched by `batch` and by the request budget. The prompt is
     `reef-context`'s text rendering per message and the conditions to answer.
   - The answer is constrained by a strict JSON schema in each API's own form:
-    `output_config.format`, `text.format`, or `response_format`.
+    `output_config.format`, `text.format`, or `response_format`, and checked
+    against it again when it is read.
   - A refusal, a cut-off answer, an error status and an unreadable answer are
-    errors.
+    errors. An error quotes what the service said without anything that looks
+    like a credential, and without the key that was sent.
   - A proposal that fails the checks is asked for once more, with the
     problems listed. After that it is a check failure (`Outcome::Failed`),
     never written.
@@ -495,15 +504,17 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
     alone, numbered: `<x id="0">` with `tag_handling=xml` and
     `ignore_tags=x` for DeepL, and
     `<span translate="no" class="notranslate" id="0">` as HTML for Google,
-    Azure and LibreTranslate.
+    Azure and LibreTranslate. A message with a character markup cannot hold,
+    such as a control character, is not sent.
   - The elements are put back by number on return, and validated. An
     element that does not come back is a missing placeholder, which the
     checks find; nothing is guessed. An MT API never makes up a plural
     category the source lacks.
   - DeepL also gets context, formality (`prefer_more`/`prefer_less`) and a
-    glossary. In `sync`, Reef keeps one per language pair, named after a
-    hash of its entries, and makes a new one when the terms change. DeepL is
-    reached at `api-free` for a `:fx` key.
+    glossary. In `sync`, Reef makes one per language pair for the terms of
+    all the messages asked for together, named after a hash of its entries,
+    and uses the one of that name where DeepL has it. One that is no longer
+    used stays there. DeepL is reached at `api-free` for a `:fx` key.
   - Google v3 gets a named glossary.
 - **Human** sends nothing: it records the payload and the last proposal with
   its problems, for the editor's queue (R5).
@@ -513,20 +524,23 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
   - The first engine proposes. An LLM after it reviews and repairs the
     previous proposal against the checks. An MT API after a passing proposal
     is skipped, and proposes afresh otherwise.
-  - An engine that errs, declines, has no key or is over a request's budget
-    is passed over.
+  - An engine that errs, declines, leaves a message out, has no key or is
+    over a request's budget is passed over, and `Done::errors` says why.
   - A message the redactor took something out of is sent to no engine, and
     can only go to `human`.
   - `human`, written last, queues the message.
-- **Cache**: the key is a hash of the payload's hash (message, context and
-  the plan that made it), the engine id, its version (API, model and the
-  settings that change an answer) and the draft it reviewed, so nothing is
-  paid for twice. A cached proposal is checked again as it is taken. The
-  store is a small `Cache` port: in memory, or JSONL lines
-  (`.reef/cache/engines.jsonl`) that are only added to. The run's token
-  budget (`[context] budget`) is reserved before each request and settled to
-  what the service counted. A job that cannot be afforded is `Stopped`, and
-  the run ends cleanly.
+- **Cache**: the key is a hash of the payload's hash (message, context and the
+  plan that made it), the engine id, its version (API, model and the settings
+  that change an answer, a digest of the instructions and the schema) and the
+  draft it reviewed, so nothing is paid for twice. Messages of one run that
+  would be asked the same are asked once. A cached proposal is checked again as
+  it is taken. The store is a small `Cache` port: in memory, or JSONL lines
+  (`.reef/cache/engines.jsonl`) that are only added to. The run's token budget
+  (`[context] budget`) is reserved before each round at an estimate (the
+  payload, the draft and an answer about as long as the message) and settled to
+  what the service counted, of a refused or cut-off answer too. Because it is
+  an estimate, the last round may go over. A job that cannot be afforded is
+  `Stopped`, and the run ends cleanly.
 - Tests replay `lunarlight-cassette` exchanges per engine, written from each
   API's documented shapes, and assert that no planted credential is in any
   request body.

@@ -9,11 +9,9 @@ use lunarlight_http::Http;
 use lunarlight_secret::Secrets;
 use reef_config::{Config, Provider, Service};
 
-use crate::error::EngineError;
 use crate::llm::Llm;
 use crate::mt::Mt;
-use crate::port::{Ask, Engine, Kind};
-use crate::proposal::Proposal;
+use crate::port::{Ask, Engine, Kind, Proposed};
 
 /// Any engine `reef.toml` can name.
 #[derive(Debug)]
@@ -46,7 +44,7 @@ impl<C: Http> Engine for Any<C> {
         }
     }
 
-    async fn propose(&self, asks: &[Ask<'_>]) -> Vec<Result<Proposal, EngineError>> {
+    async fn propose(&self, asks: &[Ask<'_>]) -> Proposed {
         match self {
             Self::Llm(engine) => engine.propose(asks).await,
             Self::Mt(engine) => engine.propose(asks).await,
@@ -138,12 +136,15 @@ where
         let settings = &engine.settings;
         let made = match &engine.service {
             Service::Llm { provider, model } => {
-                Some(Any::Llm(Llm::new(id, provider, model, settings, key, http)))
+                Llm::new(id, provider, model, settings, key, http).map(Any::Llm)
             }
             service => Mt::new(id, service, settings, key, http).map(Any::Mt),
         };
-        if let Some(made) = made {
-            built.insert(id.clone(), made);
+        match made {
+            Ok(made) => {
+                built.insert(id.clone(), made);
+            }
+            Err(why) => unbuilt.push(why),
         }
     }
     (built, unbuilt)

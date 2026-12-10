@@ -14,22 +14,22 @@ use std::fmt::Write;
 use std::sync::{Mutex, PoisonError};
 
 use lunarlight_egress::{Egress, Resolver};
-use lunarlight_http::{Http, Method, Request};
+use lunarlight_http::{Base, Http, Method, Plain, Request};
 use lunarlight_secret::{Secret, SecretText};
 use reef_config::{GlossaryUse, Service, Settings};
-use reef_context::render::{self, Mt as Sent};
-use reef_context::{Clean, Payload, tokens};
+use reef_context::{Clean, Payload, render, tokens};
 use reef_memory::Formality;
 use reef_model::Locale;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
+use crate::build::Unbuilt;
 use crate::error::EngineError;
-use crate::port::{Ask, Engine, Kind};
+use crate::port::{Ask, Engine, Kind, Proposed};
 use crate::proposal::{Proposal, Said};
 use crate::protect::{Markup, Protected};
 use crate::validate::expected;
-use crate::wire;
+use crate::wire::{self, Failed};
 
 /// A translation API.
 #[derive(Debug)]
@@ -61,22 +61,32 @@ enum Api {
 }
 
 impl<H: Http, R: Resolver> Mt<Egress<H, R>> {
-    /// The engine `id` of `service`, asked through `http` with `key`, or
-    /// `None` where `service` is a language model.
-    #[must_use]
+    /// The engine `id` of `service`, asked through `http` with `key`.
+    ///
+    /// # Errors
+    ///
+    /// Where `service` is a language model, and where its `url` is not one a
+    /// key may be sent to: no URL of a host, or one with a login in it, which
+    /// the error leaves out.
     pub fn new(
         id: &str,
         service: &Service,
         settings: &Settings,
         key: Option<Secret<String>>,
         http: Egress<H, R>,
-    ) -> Option<Self> {
+    ) -> Result<Self, Unbuilt> {
+        let failed = |why: String| Unbuilt {
+            engine: id.to_owned(),
+            why,
+        };
         let named = match &settings.glossary {
             GlossaryUse::Named(id) => Some(id.clone()),
             _ => None,
         };
         let api = match service {
-            Service::Llm { .. } => return None,
+            Service::Llm { .. } => {
+                return Err(failed("a language model is no translation API".to_owned()));
+            }
             Service::Deepl => Api::Deepl {
                 glossary: settings.glossary.clone(),
             },
@@ -88,11 +98,15 @@ impl<H: Http, R: Resolver> Mt<Egress<H, R>> {
             Service::Azure => Api::Azure {
                 region: settings.region.clone(),
             },
-            Service::Libretranslate { url } => Api::Libretranslate {
-                url: url.trim_end_matches('/').to_owned(),
-            },
+            Service::Libretranslate { url } => {
+                let base = Base::new(url, Plain::Allowed)
+                    .map_err(|error| failed(format!("its `url`: {error}")))?;
+                Api::Libretranslate {
+                    url: base.as_str().trim_end_matches('/').to_owned(),
+                }
+            }
         };
-        Some(Self {
+        Ok(Self {
             id: id.to_owned(),
             api,
             key,
@@ -124,17 +138,52 @@ impl<C: Http> Engine for Mt<C> {
         }
     }
 
-    async fn propose(&self, asks: &[Ask<'_>]) -> Vec<Result<Proposal, EngineError>> {
-        let mut answered = Vec::with_capacity(asks.len());
+    async fn propose(&self, asks: &[Ask<'_>]) -> Proposed {
+        let terms = terms(asks);
+        let mut proposed = Proposed {
+            answers: Vec::with_capacity(asks.len()),
+            spent: 0,
+        };
         for ask in asks {
-            answered.push(self.one(ask.payload).await);
+            let (answer, spent) = self.one(ask.payload, &terms).await;
+            proposed.answers.push(answer);
+            proposed.spent += spent;
         }
-        answered
+        proposed
     }
 }
 
+/// The glossary's terms for a pair of languages, and how each is translated.
+type Terms = BTreeMap<(String, String), BTreeMap<String, String>>;
+
+/// The terms of all of `asks`, by their languages: one glossary serves every
+/// message of a call, rather than one for each set of terms a message has.
+fn terms(asks: &[Ask<'_>]) -> Terms {
+    let mut terms = Terms::new();
+    for ask in asks {
+        for (term, translation) in &render::mt(ask.payload).glossary {
+            let (term, translation) = (term.as_str(), translation.as_str());
+            // A glossary is lines of two columns, which neither can hold.
+            if !format!("{term}{translation}").contains(['\t', '\n', '\r']) {
+                let of_pair = terms.entry(pair(ask.payload)).or_default();
+                of_pair
+                    .entry(term.to_owned())
+                    .or_insert_with(|| translation.to_owned());
+            }
+        }
+    }
+    terms
+}
+
+/// The languages `payload` is translated between.
+fn pair(payload: &Payload) -> (String, String) {
+    (language(&payload.from), language(&payload.into))
+}
+
 impl<C: Http> Mt<C> {
-    async fn one(&self, payload: &Payload) -> Result<Proposal, EngineError> {
+    /// What is proposed for `payload`, and what asking cost. A request that
+    /// was not sent, or that the service turned away, costs nothing.
+    async fn one(&self, payload: &Payload, terms: &Terms) -> (Result<Proposal, EngineError>, u64) {
         let wanted = expected(payload);
         let syntax = payload.message.syntax;
         let texts: Vec<(String, Protected)> = payload
@@ -149,10 +198,41 @@ impl<C: Http> Mt<C> {
             Api::Deepl { .. } => Markup::Xml,
             _ => Markup::Html,
         };
-        let marked: Vec<String> = texts.iter().map(|(_, text)| text.marked(markup)).collect();
-        let sent = render::mt(payload);
-        let translated = match &self.api {
-            Api::Deepl { glossary } => self.deepl(payload, &sent, glossary, &marked).await?,
+        let marked: Result<Vec<String>, _> =
+            texts.iter().map(|(_, text)| text.marked(markup)).collect();
+        let marked = match marked {
+            Ok(marked) => marked,
+            Err(error) => return (Err(EngineError::Unsendable(error.to_string())), 0),
+        };
+        let cost = marked.iter().map(|text| u64::from(tokens(text))).sum();
+        let translated = match self.translated(payload, terms, &marked).await {
+            Ok(translated) => translated,
+            Err(failed) => return (Err(failed.error), if failed.free { 0 } else { cost }),
+        };
+        let texts = texts.iter().zip(&translated);
+        let proposal = Proposal {
+            engine: self.id.clone(),
+            texts: texts
+                .map(|((when, text), translated)| Said::new(when, &text.restored(translated)))
+                .collect(),
+            confidence: None,
+            note: None,
+        };
+        (Ok(proposal), cost)
+    }
+
+    /// What the service answers for each text of `marked`.
+    async fn translated(
+        &self,
+        payload: &Payload,
+        terms: &Terms,
+        marked: &[String],
+    ) -> Result<Vec<String>, Failed> {
+        match &self.api {
+            Api::Deepl { glossary } => {
+                let glossary = self.glossary(payload, terms, glossary).await?;
+                self.deepl(payload, glossary, marked).await
+            }
             Api::Google {
                 project,
                 location,
@@ -164,30 +244,20 @@ impl<C: Http> Mt<C> {
                 let url = format!(
                     "https://translation.googleapis.com/v3/projects/{project}/locations/{location}:translateText"
                 );
-                self.google(payload, &url, glossary, &marked).await?
+                self.google(payload, &url, glossary, marked).await
             }
-            Api::Azure { region } => self.azure(payload, region.as_deref(), &marked).await?,
-            Api::Libretranslate { url } => self.libretranslate(payload, url, &marked).await?,
-        };
-        let texts = texts.iter().zip(&translated);
-        Ok(Proposal {
-            engine: self.id.clone(),
-            texts: texts
-                .map(|((when, text), translated)| Said::new(when, &text.restored(translated)))
-                .collect(),
-            confidence: None,
-            note: None,
-            spent: marked.iter().map(|text| u64::from(tokens(text))).sum(),
-        })
+            Api::Azure { region } => self.azure(payload, region.as_deref(), marked).await,
+            Api::Libretranslate { url } => self.libretranslate(payload, url, marked).await,
+        }
     }
 
     async fn deepl(
         &self,
         payload: &Payload,
-        sent: &Sent,
-        glossary: &GlossaryUse,
+        glossary: Option<String>,
         marked: &[String],
-    ) -> Result<Vec<String>, EngineError> {
+    ) -> Result<Vec<String>, Failed> {
+        let sent = render::mt(payload);
         let mut body = Map::new();
         body.insert("text".to_owned(), json!(marked));
         body.insert(
@@ -203,42 +273,39 @@ impl<C: Http> Mt<C> {
         if let Some(formality) = sent.formality.and_then(deepl_formality) {
             body.insert("formality".to_owned(), json!(formality));
         }
-        if let Some(id) = self.glossary(payload, sent, glossary).await? {
+        if let Some(id) = glossary {
             body.insert("glossary_id".to_owned(), json!(id));
         }
         let request = self.deepl_request(Method::Post, "/v2/translate", &Value::Object(body));
-        let reply = wire::send(&self.http, request).await?;
+        let reply = self.send(request).await?;
         each(marked.len(), |index| {
             wire::text(&reply, &["translations", &index.to_string(), "text"])
         })
     }
 
-    /// The id of the glossary for `sent`'s terms: the one `reef.toml` names,
-    /// or one `DeepL` keeps for exactly these terms, made where it has none.
+    /// The id of the glossary for `payload`: the one `reef.toml` names, or one
+    /// `DeepL` keeps for exactly the `terms` of its languages, made where it
+    /// has none.
     async fn glossary(
         &self,
         payload: &Payload,
-        sent: &Sent,
+        terms: &Terms,
         glossary: &GlossaryUse,
-    ) -> Result<Option<String>, EngineError> {
+    ) -> Result<Option<String>, Failed> {
         match glossary {
             GlossaryUse::Off => return Ok(None),
             GlossaryUse::Named(id) => return Ok(Some(id.clone())),
             GlossaryUse::Sync => {}
         }
-        let entries: Vec<String> = sent
-            .glossary
+        let pair = pair(payload);
+        let Some(of_pair) = terms.get(&pair) else {
+            return Ok(None);
+        };
+        let (from, into) = pair;
+        let entries: Vec<String> = of_pair
             .iter()
-            .map(|(term, translation)| (term.as_str(), translation.as_str()))
-            .filter(|(term, translation)| {
-                !format!("{term}{translation}").contains(['\t', '\n', '\r'])
-            })
             .map(|(term, translation)| format!("{term}\t{translation}"))
             .collect();
-        if entries.is_empty() {
-            return Ok(None);
-        }
-        let (from, into) = (language(&payload.from), language(&payload.into));
         let entries = entries.join("\n");
         let digest = Sha256::digest(format!("{from}\n{into}\n{entries}"));
         let name = digest
@@ -250,7 +317,7 @@ impl<C: Http> Mt<C> {
             });
         if self.known(&name).is_none() {
             let listed = self.deepl_request(Method::Get, "/v3/glossaries", &Value::Null);
-            let listed = wire::send(&self.http, listed).await?;
+            let listed = self.send(listed).await?;
             let found = wire::at(&listed, &["glossaries"]).and_then(Value::as_array);
             let found = found.into_iter().flatten().filter_map(|glossary| {
                 let name = wire::text(glossary, &["name"])?;
@@ -274,7 +341,7 @@ impl<C: Http> Mt<C> {
             }],
         });
         let made = self.deepl_request(Method::Post, "/v3/glossaries", &body);
-        let made = wire::send(&self.http, made).await?;
+        let made = self.send(made).await?;
         let id = wire::text(&made, &["glossary_id"])
             .ok_or_else(|| {
                 EngineError::Malformed("the glossary that was made has no id".to_owned())
@@ -282,6 +349,10 @@ impl<C: Http> Mt<C> {
             .to_owned();
         self.held().get_or_insert_default().insert(name, id.clone());
         Ok(Some(id))
+    }
+
+    async fn send(&self, request: Request) -> Result<Value, Failed> {
+        wire::send(&self.http, request, self.key.as_ref()).await
     }
 
     fn held(&self) -> std::sync::MutexGuard<'_, Option<BTreeMap<String, String>>> {
@@ -319,7 +390,7 @@ impl<C: Http> Mt<C> {
         url: &str,
         glossary: Option<String>,
         marked: &[String],
-    ) -> Result<Vec<String>, EngineError> {
+    ) -> Result<Vec<String>, Failed> {
         let mut body = json!({
             "contents": marked,
             "mimeType": "text/html",
@@ -338,7 +409,7 @@ impl<C: Http> Mt<C> {
         if let Some(key) = &self.key {
             request = request.bearer(key.clone());
         }
-        let reply = wire::send(&self.http, request).await?;
+        let reply = self.send(request).await?;
         each(marked.len(), |index| {
             wire::text(&reply, &[list, &index.to_string(), "translatedText"])
         })
@@ -349,7 +420,7 @@ impl<C: Http> Mt<C> {
         payload: &Payload,
         region: Option<&str>,
         marked: &[String],
-    ) -> Result<Vec<String>, EngineError> {
+    ) -> Result<Vec<String>, Failed> {
         let url = format!(
             "https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&from={}&to={}&textType=html",
             payload.from.as_str(),
@@ -363,7 +434,7 @@ impl<C: Http> Mt<C> {
         if let Some(region) = region {
             request = request.header("Ocp-Apim-Subscription-Region", SecretText::plain(region));
         }
-        let reply = wire::send(&self.http, request).await?;
+        let reply = self.send(request).await?;
         each(marked.len(), |index| {
             wire::text(&reply, &[&index.to_string(), "translations", "0", "text"])
         })
@@ -374,7 +445,7 @@ impl<C: Http> Mt<C> {
         payload: &Payload,
         url: &str,
         marked: &[String],
-    ) -> Result<Vec<String>, EngineError> {
+    ) -> Result<Vec<String>, Failed> {
         let mut body = json!({
             "q": marked,
             "source": language(&payload.from),
@@ -387,7 +458,7 @@ impl<C: Http> Mt<C> {
             fields.insert("api_key".to_owned(), json!(key.expose()));
             request = request.sealed_body(body.to_string());
         }
-        let reply = wire::send(&self.http, request).await?;
+        let reply = self.send(request).await?;
         each(marked.len(), |index| {
             wire::text(&reply, &["translatedText", &index.to_string()])
         })
@@ -395,14 +466,12 @@ impl<C: Http> Mt<C> {
 }
 
 /// The `count` texts `text` finds in an answer, by their index.
-fn each<'v>(
-    count: usize,
-    text: impl Fn(usize) -> Option<&'v str>,
-) -> Result<Vec<String>, EngineError> {
+fn each<'v>(count: usize, text: impl Fn(usize) -> Option<&'v str>) -> Result<Vec<String>, Failed> {
     (0..count)
         .map(|index| {
             text(index).map(str::to_owned).ok_or_else(|| {
-                EngineError::Malformed(format!("the answer has no text {}", index + 1))
+                let what = format!("the answer has no text {}", index + 1);
+                Failed::from(EngineError::Malformed(what))
             })
         })
         .collect()
@@ -425,17 +494,21 @@ fn deepl_formality(formality: Formality) -> Option<&'static str> {
 }
 
 /// The target language as `DeepL` names it: English and Portuguese by their
-/// variety, Chinese by its script.
+/// variety, Chinese by its script, which CLDR knows of a region that a locale
+/// names alone.
 fn deepl_target(locale: &Locale) -> String {
     let region = locale.region().unwrap_or_default().to_ascii_uppercase();
-    let script = locale.script().unwrap_or_default().to_ascii_lowercase();
+    let script = || {
+        let likely = locale.maximize();
+        let likely = likely.as_ref().unwrap_or(locale);
+        likely.script().unwrap_or_default().to_ascii_uppercase()
+    };
     match (language(locale).as_str(), region.as_str()) {
         ("en", "GB") => "EN-GB".to_owned(),
         ("en", _) => "EN-US".to_owned(),
         ("pt", "BR") => "PT-BR".to_owned(),
         ("pt", _) => "PT-PT".to_owned(),
-        ("zh", "TW" | "HK" | "MO") => "ZH-HANT".to_owned(),
-        ("zh", _) if script == "hant" => "ZH-HANT".to_owned(),
+        ("zh", _) if script() == "HANT" => "ZH-HANT".to_owned(),
         ("zh", _) => "ZH-HANS".to_owned(),
         (other, _) => other.to_ascii_uppercase(),
     }

@@ -28,6 +28,9 @@ lunarlight-egress = { path = "../lunarlight/crates/lunarlight-egress" }
 # A request and a response as values, and the port one is sent through.
 lunarlight-http = { path = "../lunarlight/crates/lunarlight-http" }
 lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
+# What a language model is asked, in each provider's own form, and its answer
+# held to the schema.
+lunarlight-llm = { path = "../lunarlight/crates/lunarlight-llm" }
 lunarlight-messageformat = { path = "../lunarlight/crates/lunarlight-messageformat" }
 # What an outside engine is sent passes it first (AGENTS.md, rule 2).
 lunarlight-redact = { path = "../lunarlight/crates/lunarlight-redact" }

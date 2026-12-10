@@ -476,11 +476,25 @@ name = "lunarlight-json"
 version = "0.0.0"
 dependencies = [
  "lunarlight-lines",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
 name = "lunarlight-lines"
 version = "0.0.0"
+
+[[package]]
+name = "lunarlight-llm"
+version = "0.0.0"
+dependencies = [
+ "base64",
+ "lunarlight-http",
+ "lunarlight-json",
+ "lunarlight-secret",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "lunarlight-locale"
@@ -744,10 +758,12 @@ dependencies = [
  "lunarlight-doctor",
  "lunarlight-egress",
  "lunarlight-http",
+ "lunarlight-llm",
  "lunarlight-messageformat",
  "lunarlight-redact",
  "lunarlight-secret",
  "lunarlight-testkit",
+ "lunarlight-xml",
  "reef-config",
  "reef-context",
  "reef-memory",

@@ -2,7 +2,7 @@
 //!
 //! - [`Engine`], the port: it is handed an [`Ask`], which holds nothing but a
 //!   [`Payload`](reef_context::Payload) that `reef-context` assembled and
-//!   redacted, and an earlier [`Attempt`] an engine made. It answers a
+//!   redacted, and an earlier [`Attempt`], redacted as well. It answers a
 //!   [`Proposal`]: plain texts, a confidence and its id.
 //! - [`validate`] and [`accept`], which hold a proposal to the message: a
 //!   text for each condition the target language needs, its plural
@@ -10,7 +10,7 @@
 //!   reads. Only [`accept`] makes a [`Translation`]; what fails is a list of
 //!   [`Problem`]s, which are check results (AGENTS.md, rule 3).
 //! - [`Llm`]: Anthropic, `OpenAI`, Mistral and any `OpenAI`-compatible API
-//!   such as Ollama, with structured output.
+//!   such as Ollama, with structured output, through `lunarlight-llm`.
 //! - [`Mt`]: `DeepL` (glossaries, formality, context), Google Cloud
 //!   Translation v3 (glossaries), Azure AI Translator and `LibreTranslate`,
 //!   with placeholders kept from them as each API allows.
@@ -48,8 +48,8 @@ pub use chain::{Done, Job, MEMORY, Outcome, Run, prepare};
 pub use doctor::keys;
 pub use error::EngineError;
 pub use human::{Human, Wanted};
-pub use llm::{ANTHROPIC_VERSION, INSTRUCTIONS, Llm, schema};
+pub use llm::{INSTRUCTIONS, Llm, schema};
 pub use mt::Mt;
-pub use port::{Ask, Engine, Kind};
+pub use port::{Ask, Engine, Kind, Proposed};
 pub use proposal::{Attempt, Proposal, Said};
 pub use validate::{Problem, Translation, accept, validate};

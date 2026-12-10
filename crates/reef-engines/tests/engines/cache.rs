@@ -11,7 +11,6 @@ fn answer(engine: &str, text: &str) -> Proposal {
         texts: vec![Said::new("", text)],
         confidence: Some(90),
         note: Some("short".to_owned()),
-        spent: 12,
     }
 }
 
@@ -84,11 +83,11 @@ impl Engine for Fixed {
         "fixed".to_owned()
     }
 
-    fn propose(
-        &self,
-        asks: &[Ask<'_>],
-    ) -> impl Future<Output = Vec<Result<Proposal, EngineError>>> + Send {
-        std::future::ready(asks.iter().map(|_| Ok(self.0.clone())).collect())
+    fn propose(&self, asks: &[Ask<'_>]) -> impl Future<Output = Proposed> + Send {
+        std::future::ready(Proposed {
+            answers: asks.iter().map(|_| Ok(self.0.clone())).collect(),
+            spent: 12,
+        })
     }
 }
 
@@ -112,8 +111,8 @@ fn a_file_of_lines_is_read_kept_to_and_added_to() {
     let cache = Jsonl::read(text).expect("the cache reads");
     let found = now(cache.get("a")).expect("kept");
     assert_eq!(
-        (found.engine.as_str(), found.confidence, found.spent),
-        ("claude", Some(80), 0)
+        (found.engine.as_str(), found.confidence),
+        ("claude", Some(80))
     );
     assert_eq!(cache.fresh(), "");
     now(cache.put("b", &answer("gpt", "Betaal \"nu\"")));

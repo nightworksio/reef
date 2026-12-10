@@ -26,7 +26,7 @@ use lunarlight_secret::Secret;
 use lunarlight_testkit::{FakeResolver, FakeSecrets};
 use reef_config::Config;
 use reef_context::{Material, Payload, Plan, Subject};
-use reef_engines::{Any, Ask, Engine, EngineError, Kind, Proposal};
+use reef_engines::{Any, Ask, Engine, EngineError, Kind, Proposal, Proposed};
 use reef_memory::{Glossary, Memory};
 use reef_model::{Catalog, Entry, Key, Locale, Message, Syntax, Variant, When};
 
@@ -366,12 +366,20 @@ pub(crate) type Engines<'w> = BTreeMap<String, Any<Egress<&'w Wire, FakeResolver
 
 /// What `engine` answers for `payload` alone.
 pub(crate) fn ask(engine: &impl Engine, payload: &Payload) -> Result<Proposal, EngineError> {
-    let mut answered = now(engine.propose(&[Ask {
+    ask_counting(engine, payload).0
+}
+
+/// What `engine` answers for `payload` alone, and what asking cost.
+pub(crate) fn ask_counting(
+    engine: &impl Engine,
+    payload: &Payload,
+) -> (Result<Proposal, EngineError>, u64) {
+    let mut proposed = now(engine.propose(&[Ask {
         payload,
         draft: None,
     }]));
-    assert_eq!(answered.len(), 1);
-    answered.remove(0)
+    assert_eq!(proposed.answers.len(), 1);
+    (proposed.answers.remove(0), proposed.spent)
 }
 
 /// The client every engine sends through in these tests: the cassette,

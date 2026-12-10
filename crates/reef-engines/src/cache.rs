@@ -3,7 +3,7 @@
 //! An answer is kept under a hash of everything that made it: the payload's
 //! own hash (the message, its context and the plan that assembled it), the
 //! engine's id and version (its model, its API, the settings that change an
-//! answer) and the earlier attempt it reviewed. Only proposals are kept,
+//! answer) and the earlier attempt it reviewed, as it was sent. Only proposals are kept,
 //! never an error, and every proposal is checked again when it is taken
 //! from here, so a stricter `reef.toml` holds an old answer to its rules.
 //!
@@ -42,17 +42,20 @@ pub fn key(payload: &Payload, engine: &str, version: &str, draft: Option<&Attemp
         hash.update((text.len() as u64).to_le_bytes());
         hash.update(text);
     };
-    add("reef-engines 1");
+    // The number goes up when the words a message is put in change, so an
+    // answer to the old ones is not taken for one to the new.
+    add("reef-engines 2");
     add(&payload.hash());
     add(engine);
     add(version);
     if let Some(draft) = draft {
-        for said in &draft.proposal().texts {
-            add(&said.when);
-            add(&said.text);
+        add(&draft.shown().len().to_string());
+        for (when, text) in draft.shown() {
+            add(when.as_str());
+            add(text.as_str());
         }
-        for problem in draft.problems() {
-            add(&problem.to_string());
+        for problem in draft.told() {
+            add(problem.as_str());
         }
     }
     hash.finalize().iter().fold(String::new(), |mut hex, byte| {
@@ -156,7 +159,6 @@ impl Jsonl {
                 texts: read.texts,
                 confidence: read.confidence,
                 note: read.note,
-                spent: 0,
             };
             cache.held.held().insert(read.key, proposal);
         }

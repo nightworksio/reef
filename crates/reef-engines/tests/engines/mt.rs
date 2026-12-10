@@ -199,3 +199,89 @@ fn google_without_a_glossary_and_a_glossary_deepl_made_without_an_id() {
     );
     wire.finish();
 }
+
+#[test]
+fn deepl_is_given_one_glossary_for_the_terms_of_every_message_of_a_call() {
+    let terms = "[[term]]\nsource = \"invoice\"\nlocale.nl = { use = \"factuur\" }\n\
+                 [[term]]\nsource = \"paid\"\nlocale.nl = { use = \"betaald\" }\n\
+                 [[term]]\nsource = \"on\"\nlocale.nl = { use = \"op\\tde\" }\n";
+    let project = Project {
+        glossary: reef_memory::Glossary::read("glossary.toml", terms).expect("the glossary"),
+        ..Project::new()
+    };
+    let config = config("");
+    let exchange = |method: &str, path: &str, answer: &str| {
+        let body = if method == "GET" {
+            ""
+        } else {
+            "\"[REDACTED]\""
+        };
+        format!(
+            r#"{{ "request": {{ "method": "{method}", "url": "https://api.deepl.com{path}",
+                "headers": ["Authorization: DeepL-Auth-Key [REDACTED:DEEPL_KEY]"], "body": {{ "text": [{body}] }} }},
+              "response": {{ "status": 200, "headers": [], "body": {{ "text": [{}] }} }} }}"#,
+            serde_json::Value::from(answer)
+        )
+    };
+    let exchanges = [
+        exchange("GET", "/v3/glossaries", r#"{"glossaries": []}"#),
+        exchange("POST", "/v3/glossaries", r#"{"glossary_id": "one"}"#),
+        exchange(
+            "POST",
+            "/v2/translate",
+            r#"{"translations": [{"text": "a"}, {"text": "b"}]}"#,
+        ),
+        exchange(
+            "POST",
+            "/v2/translate",
+            r#"{"translations": [{"text": "c"}]}"#,
+        ),
+    ]
+    .join(", ");
+    let wire = Wire::new(&format!(
+        r#"{{ "version": 1, "exchanges": [{exchanges}] }}"#
+    ));
+    let engines = engines(&config, &wire);
+    let count = project.payload(&config, "deepl", "invoices.count", "nl");
+    let paid = project.payload(&config, "deepl", "invoices.paid", "nl");
+    let asks = [&count, &paid].map(|payload| Ask {
+        payload,
+        draft: None,
+    });
+    let proposed = now(engines["deepl"].propose(&asks));
+    assert!(
+        proposed.answers.iter().all(Result::is_ok),
+        "{:?}",
+        proposed.answers
+    );
+    wire.finish();
+    let bodies = wire.bodies();
+    assert!(
+        bodies[1].contains(r"invoice\tfactuur\npaid\tbetaald"),
+        "{}",
+        bodies[1]
+    );
+    // A tab would make three columns of two, so that term is left out.
+    assert!(!bodies[1].contains("op"), "{}", bodies[1]);
+    for body in &bodies[2..] {
+        assert!(body.contains(r#""glossary_id":"one""#), "{body}");
+    }
+}
+
+#[test]
+fn a_message_its_markup_cannot_hold_is_not_sent_without_what_it_cannot() {
+    let mut project = Project::new();
+    let odd = Message::new(Syntax::Plain, "Ring\u{7} the bell");
+    project.english.entries.push(entry("bell", odd, None));
+    let config = config("");
+    let wire = Wire::new(r#"{"version": 1, "exchanges": []}"#);
+    let engines = engines(&config, &wire);
+    let payload = project.payload(&config, "azure", "bell", "nl");
+    let (answered, spent) = ask_counting(&engines["azure"], &payload);
+    assert!(
+        matches!(&answered, Err(EngineError::Unsendable(why)) if why.starts_with("U+0007")),
+        "{answered:?}"
+    );
+    assert_eq!(spent, 0);
+    wire.finish();
+}

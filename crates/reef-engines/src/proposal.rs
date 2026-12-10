@@ -1,5 +1,7 @@
 //! What an engine answers, before anything has checked it.
 
+use lunarlight_redact::Redactor;
+use reef_context::Clean;
 use serde::{Deserialize, Serialize};
 
 use crate::validate::Problem;
@@ -43,27 +45,53 @@ pub struct Proposal {
     /// What it says a reviewer should know.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
-    /// What it cost, in tokens, as the service counted them or as they are
-    /// estimated. Not kept in a cache: an answer from there costs nothing.
-    #[serde(skip)]
-    pub spent: u64,
 }
 
 /// An earlier proposal, with what is wrong with it: what an engine reviews
-/// or repairs. Only a chain makes one, from what an engine answered, so an
-/// engine is never handed a text that did not come from an engine.
+/// or repairs. Only a chain makes one, from what an engine answered.
+///
+/// That answer may have come from a cache, which is a file anyone can write
+/// in, so what is sent to the next engine passes the redactor first: an
+/// engine is sent [`shown`](Self::shown) and [`told`](Self::told), and
+/// [`proposal`](Self::proposal) is for the checks and for a person.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Attempt {
     proposal: Proposal,
     problems: Vec<Problem>,
+    shown: Vec<(Clean, Clean)>,
+    told: Vec<Clean>,
 }
 
 impl Attempt {
-    pub(crate) fn new(proposal: Proposal, problems: Vec<Problem>) -> Self {
-        Self { proposal, problems }
+    pub(crate) fn new(proposal: Proposal, problems: Vec<Problem>, redactor: &Redactor) -> Self {
+        let clean = |text: &str| Clean::of(text, redactor);
+        let texts = proposal.texts.iter();
+        Self {
+            shown: texts
+                .map(|said| (clean(&said.when), clean(&said.text)))
+                .collect(),
+            told: problems
+                .iter()
+                .map(|problem| clean(&problem.to_string()))
+                .collect(),
+            proposal,
+            problems,
+        }
     }
 
-    /// What was proposed.
+    /// Its texts as an engine may be sent them, each after its condition.
+    #[must_use]
+    pub fn shown(&self) -> &[(Clean, Clean)] {
+        &self.shown
+    }
+
+    /// What is wrong with it, as an engine may be told.
+    #[must_use]
+    pub fn told(&self) -> &[Clean] {
+        &self.told
+    }
+
+    /// What was proposed, as it was: not for an engine.
     #[must_use]
     pub fn proposal(&self) -> &Proposal {
         &self.proposal

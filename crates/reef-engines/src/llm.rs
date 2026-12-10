@@ -6,30 +6,32 @@
 //! weighed, add up to no more than one request may carry. Each is written as
 //! `reef-context` renders it for a model, with the conditions a translation
 //! needs a text for, and an earlier attempt where there is one to review or
-//! repair. The answer is held to a JSON schema in the way each API offers:
-//! Anthropic's `output_config.format`, `OpenAI`'s `text.format` in the
-//! Responses API, and `response_format` in the chat API of Mistral and the
-//! rest. The model is the one `reef.toml` names; there is no default.
+//! repair. The request is written, and its answer held to a JSON schema and
+//! read, by `lunarlight-llm`, in the form each API has for it. The model is
+//! the one `reef.toml` names; there is no default.
 
 use std::fmt::Write;
 use std::ops::Range;
 
 use lunarlight_egress::Egress;
-use lunarlight_http::{Http, Method, Request};
-use lunarlight_secret::{Secret, SecretText};
+use lunarlight_http::Http;
+use lunarlight_llm::{ANTHROPIC_VERSION, Api, Message, Schema, Usage};
+use lunarlight_secret::Secret;
 use reef_config::{PerRequest, Provider, Settings};
-use reef_context::{render, tokens};
+use reef_context::render;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
+use crate::build::Unbuilt;
 use crate::error::EngineError;
-use crate::port::{Ask, Engine, Kind};
+use crate::port::{Ask, Engine, Kind, Proposed};
 use crate::proposal::{Proposal, Said};
 use crate::validate::expected;
 use crate::wire;
 
-/// The version of Anthropic's API the requests are written for.
-pub const ANTHROPIC_VERSION: &str = "2026-10-21";
+/// Where Mistral's chat API is.
+const MISTRAL_API: &str = "https://api.mistral.ai/v1";
 
 /// What a model is told before the messages.
 pub const INSTRUCTIONS: &str = "You translate the messages of a software application, \
@@ -55,28 +57,21 @@ pub struct Llm<C> {
     id: String,
     model: String,
     api: Api,
+    schema: Schema,
     key: Option<Secret<String>>,
     longest: u32,
     batch: usize,
     http: C,
 }
 
-/// The API a model is asked through.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Api {
-    /// Anthropic's Messages API.
-    Anthropic,
-    /// `OpenAI`'s Responses API.
-    Responses,
-    /// `OpenAI`'s chat API, as Mistral, Ollama and others offer it, at this
-    /// base URL.
-    Chat(String),
-}
-
 impl<H: Http, R: lunarlight_egress::Resolver> Llm<Egress<H, R>> {
     /// The engine `id`, asking `model` of `provider` through `http`, with
     /// `key` where the provider takes one.
-    #[must_use]
+    ///
+    /// # Errors
+    ///
+    /// Where the `url` of `reef.toml` is not one a key may be sent to: no
+    /// URL of a host, or one with a login in it, which the error leaves out.
     pub fn new(
         id: &str,
         provider: &Provider,
@@ -84,22 +79,37 @@ impl<H: Http, R: lunarlight_egress::Resolver> Llm<Egress<H, R>> {
         settings: &Settings,
         key: Option<Secret<String>>,
         http: Egress<H, R>,
-    ) -> Self {
+    ) -> Result<Self, Unbuilt> {
         let api = match provider {
-            Provider::Anthropic => Api::Anthropic,
-            Provider::Openai => Api::Responses,
-            Provider::Mistral => Api::Chat("https://api.mistral.ai/v1".to_owned()),
-            Provider::OpenaiCompatible { url } => Api::Chat(url.trim_end_matches('/').to_owned()),
+            Provider::Anthropic => Ok(Api::anthropic()),
+            Provider::Openai => Ok(Api::openai()),
+            Provider::Mistral => Api::chat(MISTRAL_API),
+            // A model on the project's own network may be reached over plain
+            // HTTP, as the egress policy lets it be reached at all.
+            Provider::OpenaiCompatible { url } => {
+                Api::chat(MISTRAL_API).and_then(|api| api.at_allowing_http(url))
+            }
         };
-        Self {
+        let held = Schema::new(schema()).and_then(|schema| schema.named("translations"));
+        let (api, schema) = api
+            .and_then(|api| Ok((api, held?)))
+            .map_err(|error| Unbuilt {
+                engine: id.to_owned(),
+                why: error.to_string(),
+            })?;
+        Ok(Self {
             id: id.to_owned(),
             model: model.to_owned(),
-            api,
+            api: match &key {
+                Some(key) => api.key(key.clone()),
+                None => api,
+            },
+            schema,
             key,
             longest: settings.longest,
             batch: usize::try_from(settings.batch).unwrap_or(usize::MAX),
             http,
-        }
+        })
     }
 }
 
@@ -113,143 +123,107 @@ impl<C: Http> Engine for Llm<C> {
     }
 
     fn version(&self) -> String {
-        let api = match &self.api {
-            Api::Anthropic => format!("anthropic {ANTHROPIC_VERSION}"),
-            Api::Responses => "openai responses".to_owned(),
-            Api::Chat(url) => format!("chat {url}"),
+        let api = match self.api.provider() {
+            lunarlight_llm::Provider::Anthropic => format!("anthropic {ANTHROPIC_VERSION}"),
+            provider => format!("{} {}", provider.name(), self.api.base()),
         };
-        format!("{api}; {}; {} tokens", self.model, self.longest)
+        format!(
+            "{api}; {}; {} tokens; told {}",
+            self.model,
+            self.longest,
+            told(&self.schema)
+        )
     }
 
-    async fn propose(&self, asks: &[Ask<'_>]) -> Vec<Result<Proposal, EngineError>> {
-        let mut answered = Vec::with_capacity(asks.len());
+    async fn propose(&self, asks: &[Ask<'_>]) -> Proposed {
+        let mut proposed = Proposed {
+            answers: Vec::with_capacity(asks.len()),
+            spent: 0,
+        };
         for range in batches(asks, self.batch) {
             let group = asks.get(range).unwrap_or_default();
-            answered.extend(self.ask(group).await);
+            let answered = self.ask(group).await;
+            proposed.answers.extend(answered.answers);
+            proposed.spent += answered.spent;
         }
-        answered
+        proposed
     }
 }
 
 impl<C: Http> Llm<C> {
     /// One request for `group`.
-    async fn ask(&self, group: &[Ask<'_>]) -> Vec<Result<Proposal, EngineError>> {
-        let request = self.request(&prompt(group));
-        let reply = wire::send(&self.http, request).await;
-        match reply.and_then(|reply| self.read(&reply)) {
-            Ok((text, spent)) => answers(&text, group.len(), &self.id, spent),
-            Err(error) => vec![Err(error); group.len()],
-        }
-    }
-
-    fn request(&self, prompt: &str) -> Request {
-        let model = &self.model;
-        let (url, body) = match &self.api {
-            Api::Anthropic => (
-                "https://api.anthropic.com/v1/messages".to_owned(),
-                json!({
-                    "model": model,
-                    "max_tokens": self.longest,
-                    "system": INSTRUCTIONS,
-                    "messages": [{ "role": "user", "content": prompt }],
-                    "output_config": { "format": { "type": "json_schema", "schema": schema() } },
-                }),
-            ),
-            Api::Responses => (
-                "https://api.openai.com/v1/responses".to_owned(),
-                json!({
-                    "model": model,
-                    "instructions": INSTRUCTIONS,
-                    "input": prompt,
-                    "max_output_tokens": self.longest,
-                    "store": false,
-                    "text": { "format": {
-                        "type": "json_schema", "name": "translations", "strict": true, "schema": schema(),
-                    } },
-                }),
-            ),
-            Api::Chat(base) => (
-                format!("{base}/chat/completions"),
-                json!({
-                    "model": model,
-                    "messages": [
-                        { "role": "system", "content": INSTRUCTIONS },
-                        { "role": "user", "content": prompt },
-                    ],
-                    "max_tokens": self.longest,
-                    "response_format": { "type": "json_schema", "json_schema": {
-                        "name": "translations", "strict": true, "schema": schema(),
-                    } },
-                }),
-            ),
+    async fn ask(&self, group: &[Ask<'_>]) -> Proposed {
+        let ask = lunarlight_llm::Ask::new(&self.model, self.schema.clone(), self.longest)
+            .system(INSTRUCTIONS)
+            .message(Message::user(prompt(group)));
+        let estimated = group.iter().map(Ask::cost).sum();
+        let answered = match self.api.call(&ask) {
+            Ok(call) => lunarlight_llm::run(call, &self.http).await,
+            Err(error) => Err(error),
         };
-        let request = wire::json(Method::Post, &url, &body);
-        match (&self.api, &self.key) {
-            (_, None) => request,
-            (Api::Anthropic, Some(key)) => request
-                .header("anthropic-version", SecretText::plain(ANTHROPIC_VERSION))
-                .header("x-api-key", SecretText::secret(key.clone())),
-            (_, Some(key)) => request.bearer(key.clone()),
+        match answered {
+            Ok(answer) => Proposed {
+                spent: answer.usage().map_or(estimated, total),
+                answers: answers(answer.into_value(), group.len(), &self.id),
+            },
+            Err(error) => Proposed {
+                spent: charged(&error, estimated),
+                answers: vec![Err(self.failed(&error)); group.len()],
+            },
         }
     }
 
-    /// The text of the answer, and the tokens it cost.
-    fn read(&self, reply: &Value) -> Result<(String, u64), EngineError> {
-        let malformed = || EngineError::Malformed("the answer holds no text".to_owned());
-        let spent = |input, output| wire::count(reply, input) + wire::count(reply, output);
-        match &self.api {
-            Api::Anthropic => {
-                let content = wire::at(reply, &["content"]).and_then(Value::as_array);
-                let text = content
-                    .into_iter()
-                    .flatten()
-                    .find(|block| wire::text(block, &["type"]) == Some("text"))
-                    .and_then(|block| wire::text(block, &["text"]));
-                match wire::text(reply, &["stop_reason"]) {
-                    Some("refusal") => {
-                        Err(EngineError::Refused(text.unwrap_or_default().to_owned()))
-                    }
-                    Some("max_tokens") => Err(EngineError::Truncated),
-                    _ => Ok((
-                        text.ok_or_else(malformed)?.to_owned(),
-                        spent(&["usage", "input_tokens"], &["usage", "output_tokens"]),
-                    )),
-                }
+    /// `error` as an engine's, with nothing in it that looks like a
+    /// credential, and not the key that was sent.
+    fn failed(&self, error: &lunarlight_llm::Error) -> EngineError {
+        use lunarlight_llm::Kind as Reason;
+
+        let clean = |text: String| wire::without_key(&text, self.key.as_ref());
+        let said = || clean(error.said().map_or_else(String::new, ToString::to_string));
+        match (error.reason(), error.status()) {
+            (Reason::Refused, _) => EngineError::Refused(said()),
+            (Reason::CutOff, _) => EngineError::Truncated,
+            (_, Some(status)) => EngineError::Status {
+                status,
+                said: said(),
+            },
+            (Reason::Unanswered(_), _) => {
+                let why = error.unanswered_by().map(ToString::to_string);
+                EngineError::Unanswered(clean(why.unwrap_or_default()))
             }
-            Api::Responses => {
-                if wire::text(reply, &["status"]) == Some("incomplete") {
-                    return Err(EngineError::Truncated);
-                }
-                let output = wire::at(reply, &["output"]).and_then(Value::as_array);
-                let messages = output.into_iter().flatten();
-                let parts = messages
-                    .filter_map(|item| wire::at(item, &["content"]).and_then(Value::as_array))
-                    .flatten();
-                for part in parts {
-                    if let Some(refusal) = wire::text(part, &["refusal"]) {
-                        return Err(EngineError::Refused(refusal.to_owned()));
-                    }
-                    if let Some(text) = wire::text(part, &["text"]) {
-                        let used = spent(&["usage", "input_tokens"], &["usage", "output_tokens"]);
-                        return Ok((text.to_owned(), used));
-                    }
-                }
-                Err(malformed())
-            }
-            Api::Chat(_) => {
-                let choice = wire::at(reply, &["choices", "0"]).ok_or_else(malformed)?;
-                if let Some(refusal) = wire::text(choice, &["message", "refusal"]) {
-                    return Err(EngineError::Refused(refusal.to_owned()));
-                }
-                if wire::text(choice, &["finish_reason"]) == Some("length") {
-                    return Err(EngineError::Truncated);
-                }
-                let text = wire::text(choice, &["message", "content"]).ok_or_else(malformed)?;
-                let used = spent(&["usage", "prompt_tokens"], &["usage", "completion_tokens"]);
-                Ok((text.to_owned(), used))
-            }
+            (reason, _) if reason.unasked() => EngineError::Unready(error.to_string()),
+            _ => EngineError::Malformed(clean(error.to_string())),
         }
     }
+}
+
+/// What a request cost that came to `error`: what the service counted, as it
+/// does for an answer it cut off, nothing where it was not sent or the
+/// service turned it away, and otherwise what it was `estimated` to.
+fn charged(error: &lunarlight_llm::Error, estimated: u64) -> u64 {
+    let unsent = match error.reason() {
+        lunarlight_llm::Kind::Unanswered(why) => !why.connected(),
+        reason => reason.unasked() || error.status().is_some(),
+    };
+    match error.usage() {
+        Some(usage) => total(usage),
+        None if unsent => 0,
+        None => estimated,
+    }
+}
+
+fn total(usage: Usage) -> u64 {
+    usage.input.saturating_add(usage.output)
+}
+
+/// A digest of what every request tells the model: the instructions and the
+/// schema. An answer to other ones is another answer.
+fn told(schema: &Schema) -> String {
+    let digest = Sha256::digest(format!("{INSTRUCTIONS}\n{}", schema.canonical()));
+    digest.iter().take(8).fold(String::new(), |mut hex, byte| {
+        let _ = write!(hex, "{byte:02x}");
+        hex
+    })
 }
 
 /// The asks, in groups of at most `most`, whose sizes add up to no more
@@ -259,7 +233,7 @@ fn batches(asks: &[Ask<'_>], most: usize) -> Vec<Range<usize>> {
     let mut groups = Vec::new();
     let (mut start, mut size) = (0, 0);
     for (index, ask) in asks.iter().enumerate() {
-        let cost = weight(ask);
+        let cost = u64::from(ask.payload.fit.size) + ask.drafted();
         let budget = match ask.payload.fit.request {
             PerRequest::Tokens(most) | PerRequest::Chars(most) => u64::from(most),
         };
@@ -273,15 +247,6 @@ fn batches(asks: &[Ask<'_>], most: usize) -> Vec<Range<usize>> {
         groups.push(start..asks.len());
     }
     groups
-}
-
-/// What an ask costs: its payload, and the draft it carries.
-fn weight(ask: &Ask<'_>) -> u64 {
-    let draft = ask.draft.map_or(0, |draft| {
-        let texts = draft.proposal().texts.iter();
-        texts.map(|said| u64::from(tokens(&said.text))).sum()
-    });
-    u64::from(ask.payload.fit.size) + draft
 }
 
 /// The prompt for `group`: each message as `reef-context` renders it, what
@@ -304,19 +269,18 @@ pub(crate) fn prompt(group: &[Ask<'_>]) -> String {
         }
         if let Some(draft) = ask.draft {
             out.push_str("\nAn earlier translation of it:\n");
-            for said in &draft.proposal().texts {
-                let when = if said.when.is_empty() {
-                    String::new()
-                } else {
-                    format!("[{}] ", said.when)
+            for (when, text) in draft.shown() {
+                let when = match when.as_str() {
+                    "" => String::new(),
+                    when => format!("[{when}] "),
                 };
-                let _ = writeln!(out, "  {when}{}", said.text);
+                let _ = writeln!(out, "  {when}{text}");
             }
-            if draft.problems().is_empty() {
+            if draft.told().is_empty() {
                 out.push_str("Review it against the message and what is said of it, and answer with the translation as it should be.\n");
             } else {
                 out.push_str("What is wrong with it:\n");
-                for problem in draft.problems() {
+                for problem in draft.told() {
                     let _ = writeln!(out, "  - {problem}");
                 }
                 out.push_str("Answer with a translation that has none of this wrong, and keeps what is right.\n");
@@ -354,7 +318,7 @@ pub fn schema() -> Value {
     })
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 struct Answers {
     translations: Vec<Answered>,
 }
@@ -363,28 +327,17 @@ struct Answers {
 struct Answered {
     id: String,
     texts: Vec<Said>,
-    #[serde(default)]
-    confidence: Option<f64>,
-    #[serde(default)]
-    note: Option<String>,
+    confidence: f64,
+    note: String,
 }
 
-/// The proposals in `text`, which answers `count` messages. What it cost is
-/// counted on the first, so a run counts it once.
-fn answers(
-    text: &str,
-    count: usize,
-    engine: &str,
-    spent: u64,
-) -> Vec<Result<Proposal, EngineError>> {
-    let parsed: Answers = match serde_json::from_str(text) {
-        Ok(parsed) => parsed,
-        Err(error) => return vec![Err(EngineError::Malformed(error.to_string())); count],
-    };
+/// The proposals in `value`, which answers `count` messages and was held to
+/// the schema.
+fn answers(value: Value, count: usize, engine: &str) -> Vec<Result<Proposal, EngineError>> {
+    let Answers { translations } = serde_json::from_value(value).unwrap_or_default();
     (1..=count)
         .map(|id| {
-            let found = parsed
-                .translations
+            let found = translations
                 .iter()
                 .find(|answer| answer.id.trim() == id.to_string());
             let answer = found.ok_or_else(|| {
@@ -393,9 +346,8 @@ fn answers(
             Ok(Proposal {
                 engine: engine.to_owned(),
                 texts: answer.texts.clone(),
-                confidence: answer.confidence.map(percent),
-                note: answer.note.clone().filter(|note| !note.trim().is_empty()),
-                spent: if id == 1 { spent } else { 0 },
+                confidence: Some(percent(answer.confidence)),
+                note: Some(answer.note.clone()).filter(|note| !note.trim().is_empty()),
             })
         })
         .collect()

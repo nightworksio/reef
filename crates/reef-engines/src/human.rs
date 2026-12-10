@@ -6,8 +6,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use reef_context::Payload;
 
 use crate::error::EngineError;
-use crate::port::{Ask, Engine, Kind};
-use crate::proposal::{Attempt, Proposal};
+use crate::port::{Ask, Engine, Kind, Proposed};
+use crate::proposal::Attempt;
 use crate::wire::awaited;
 
 /// The engine that asks people: it sends nothing anywhere, and records what
@@ -69,15 +69,15 @@ impl Engine for Human {
     }
 
     /// Records each ask, and answers that a person was asked.
-    fn propose(
-        &self,
-        asks: &[Ask<'_>],
-    ) -> impl Future<Output = Vec<Result<Proposal, EngineError>>> + Send {
+    fn propose(&self, asks: &[Ask<'_>]) -> impl Future<Output = Proposed> + Send {
         awaited(move || {
             for ask in asks {
                 self.record(ask);
             }
-            vec![Err(EngineError::Queued); asks.len()]
+            Proposed {
+                answers: vec![Err(EngineError::Queued); asks.len()],
+                spent: 0,
+            }
         })
     }
 }

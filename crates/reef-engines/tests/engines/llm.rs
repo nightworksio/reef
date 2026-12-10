@@ -12,7 +12,9 @@ fn anthropic_answers_in_the_schema_and_is_told_nothing_unredacted() {
     let engines = engines(&config, &wire);
     let claude = &engines["claude"];
     let payload = project.payload(&config, "claude", "invoices.pay", "nl");
-    let proposal = ask(claude, &payload).expect("a proposal");
+    let (answered, spent) = ask_counting(claude, &payload);
+    let proposal = answered.expect("a proposal");
+    assert_eq!(spent, 450);
     assert_eq!(
         proposal,
         Proposal {
@@ -20,32 +22,38 @@ fn anthropic_answers_in_the_schema_and_is_told_nothing_unredacted() {
             texts: vec![Said::new("", "Betaal <b>nu</b>")],
             confidence: Some(92),
             note: Some("Informal, as the rest of the app.".to_owned()),
-            spent: 450,
         }
     );
     let translation = accept(&payload, proposal, &config.checks).expect("it passes");
     assert_eq!(translation.texts(), [Said::new("", "Betaal <b>nu</b>")]);
+    // What was declined or cut off was paid for all the same.
     assert_eq!(
-        ask(claude, &payload),
-        Err(EngineError::Refused("I can't help with that.".to_owned()))
+        ask_counting(claude, &payload),
+        (
+            Err(EngineError::Refused("I can't help with that.".to_owned())),
+            421
+        )
     );
-    assert_eq!(ask(claude, &payload), Err(EngineError::Truncated));
+    assert_eq!(
+        ask_counting(claude, &payload),
+        (Err(EngineError::Truncated), 1436)
+    );
     assert!(matches!(
         ask(claude, &payload),
         Err(EngineError::Malformed(_))
     ));
-    let overloaded = ask(claude, &payload);
+    let (overloaded, spent) = ask_counting(claude, &payload);
+    assert_eq!(spent, 0, "a service that turned it away counted nothing");
     assert!(
         matches!(&overloaded, Err(EngineError::Status { status: 529, said }) if said.contains("Overloaded")),
         "{overloaded:?}"
     );
-    assert!(matches!(
-        ask(claude, &payload),
-        Err(EngineError::Unanswered(_))
-    ));
+    let (unanswered, spent) = ask_counting(claude, &payload);
+    assert!(matches!(unanswered, Err(EngineError::Unanswered(_))));
+    assert!(spent > 0, "it was sent, so it may have been paid for");
     wire.finish();
-    let sent = wire.bodies();
-    assert!(sent[0].contains("password=[REDACTED]"), "{}", sent[0]);
+    let bodies = wire.bodies();
+    assert!(bodies[0].contains("password=[REDACTED]"), "{}", bodies[0]);
 }
 
 #[test]
@@ -55,13 +63,10 @@ fn openai_answers_through_the_responses_api_with_every_plural_of_the_language() 
     let engines = engines(&config, &wire);
     let gpt = &engines["gpt"];
     let payload = project.payload(&config, "gpt", "invoices.count", "pl");
-    let proposal = ask(gpt, &payload).expect("a proposal");
+    let (answered, spent) = ask_counting(gpt, &payload);
+    let proposal = answered.expect("a proposal");
     assert_eq!(
-        (
-            proposal.confidence,
-            proposal.note.as_deref(),
-            proposal.spent
-        ),
+        (proposal.confidence, proposal.note.as_deref(), spent),
         (Some(80), None, 626)
     );
     let translation = accept(&payload, proposal, &config.checks).expect("it passes");
@@ -89,8 +94,9 @@ fn mistral_answers_an_icu_message_through_the_chat_api() {
     let engines = engines(&config, &wire);
     let mistral = &engines["mistral"];
     let payload = project.payload(&config, "mistral", "files", "pl");
-    let proposal = ask(mistral, &payload).expect("a proposal");
-    assert_eq!(proposal.spent, 532);
+    let (answered, spent) = ask_counting(mistral, &payload);
+    let proposal = answered.expect("a proposal");
+    assert_eq!(spent, 532);
     assert!(accept(&payload, proposal, &config.checks).is_ok());
     assert_eq!(
         ask(mistral, &payload),
@@ -124,6 +130,7 @@ fn ollama_is_asked_for_several_messages_at_once_on_this_machine() {
     ];
     let both = now(ollama.propose(&asks));
     let texts: Vec<Vec<Said>> = both
+        .answers
         .iter()
         .map(|one| one.clone().expect("a proposal").texts)
         .collect();
@@ -134,9 +141,8 @@ fn ollama_is_asked_for_several_messages_at_once_on_this_machine() {
             vec![Said::new("", "Rechnungen")]
         ]
     );
-    let spent: Vec<u64> = both.iter().flatten().map(|one| one.spent).collect();
-    assert_eq!(spent, [680, 0], "what a request cost is counted once");
-    let half = now(ollama.propose(&asks));
+    assert_eq!(both.spent, 680, "what a request cost is counted once");
+    let half = now(ollama.propose(&asks)).answers;
     assert!(half[0].is_ok());
     assert_eq!(
         half[1],
@@ -181,7 +187,7 @@ fn messages_are_asked_for_apart_where_a_batch_or_the_budget_says() {
                 draft: None,
             },
         ];
-        let answered = now(engines["ollama"].propose(&asks));
+        let answered = now(engines["ollama"].propose(&asks)).answers;
         assert!(answered.iter().all(Result::is_ok), "{answered:?}");
     }
     wire.finish();
@@ -218,9 +224,18 @@ fn an_engine_says_what_it_is_for_the_cache() {
     let config = config("");
     let wire = Wire::new(r#"{"version": 1,"exchanges":[]}"#);
     let engines = engines(&config, &wire);
+    // A model's says what every request tells it, by a digest, so that an
+    // answer to other instructions or another schema is not used again.
     let versions: Vec<(String, Kind)> = engines
         .values()
-        .map(|engine| (engine.version(), engine.kind()))
+        .map(|engine| {
+            let version = engine.version();
+            let Some((set_up, told)) = version.split_once("; told ") else {
+                return (version, engine.kind());
+            };
+            assert_eq!(told.len(), 16, "{told}");
+            (set_up.to_owned(), engine.kind())
+        })
         .collect();
     assert_eq!(
         versions,
@@ -236,7 +251,7 @@ fn an_engine_says_what_it_is_for_the_cache() {
                 Kind::Mt
             ),
             (
-                "openai responses; gpt-6.2-astra; 1024 tokens".to_owned(),
+                "openai https://api.openai.com/v1; gpt-6.2-astra; 1024 tokens".to_owned(),
                 Kind::Llm
             ),
             (
@@ -260,4 +275,54 @@ fn an_engine_says_what_it_is_for_the_cache() {
             "azure", "claude", "deepl", "google", "gpt", "libre", "mistral", "ollama"
         ]
     );
+}
+
+#[test]
+fn a_model_no_provider_names_is_never_asked_for() {
+    let (project, config) = (Project::new(), config(""));
+    let payload = project.payload(&config, "gpt", "invoices.title", "nl");
+    let mut config = config;
+    let gpt = config.engines.get_mut("gpt").expect("gpt");
+    if let reef_config::Service::Llm { model, .. } = &mut gpt.service {
+        "two\nlines".clone_into(model);
+    }
+    let wire = Wire::new(r#"{"version": 1, "exchanges": []}"#);
+    let engines = engines(&config, &wire);
+    let (answered, spent) = ask_counting(&engines["gpt"], &payload);
+    assert!(
+        matches!(&answered, Err(EngineError::Unready(why)) if why.contains("model")),
+        "{answered:?}"
+    );
+    assert_eq!(spent, 0);
+    wire.finish();
+}
+
+#[test]
+fn a_key_the_service_repeats_is_in_no_error() {
+    let (project, config) = (Project::new(), config(""));
+    let wire = Wire::new(
+        r#"{ "version": 1, "exchanges": [
+            { "request": { "method": "POST", "url": "https://api.mistral.ai/v1/chat/completions",
+                "headers": ["Authorization: Bearer [REDACTED:MISTRAL_API_KEY]"], "body": { "text": ["[REDACTED]"] } },
+              "response": { "status": 401, "headers": [], "body": { "text": ["{\"message\": \"no such account: test-mistral\"}"] } } },
+            { "request": { "method": "POST", "url": "https://api.deepl.com/v2/translate",
+                "headers": ["Authorization: DeepL-Auth-Key [REDACTED:DEEPL_KEY]"], "body": { "text": ["[REDACTED]"] } },
+              "response": { "status": 403, "headers": [], "body": { "text": ["{\"message\": \"no such account: test-deepl\"}"] } } }
+        ] }"#,
+    );
+    let engines = engines(&config, &wire);
+    for (engine, key, status) in [
+        ("mistral", "test-mistral", 401),
+        ("deepl", "test-deepl", 403),
+    ] {
+        let payload = project.payload(&config, engine, "invoices.title", "nl");
+        let (answered, spent) = ask_counting(&engines[engine], &payload);
+        let Err(EngineError::Status { status: was, said }) = answered else {
+            panic!("{answered:?}");
+        };
+        assert_eq!((was, spent), (status, 0));
+        assert!(said.contains("no such account"), "{said}");
+        assert!(!said.contains(key), "{said}");
+    }
+    wire.finish();
 }

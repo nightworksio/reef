@@ -34,6 +34,9 @@ pub enum EngineError {
     /// Something in the message was redacted, so it is not sent at all: a
     /// translation of what is left would lack it.
     Withheld,
+    /// The message has something the form it is sent in cannot hold, so it is
+    /// not sent: what was left out would be missing from the translation.
+    Unsendable(String),
     /// The engine has no key, or another setting it needs.
     Unready(String),
     /// A person was asked, through the editor's queue. There is no proposal
@@ -54,6 +57,7 @@ impl fmt::Display for EngineError {
                 "the message alone costs {size}, more than the {most} a request may"
             ),
             Self::Withheld => f.write_str("the message had something redacted, so it was not sent"),
+            Self::Unsendable(what) => write!(f, "the message cannot be sent: {what}"),
             Self::Unready(what) => write!(f, "the engine cannot be asked: {what}"),
             Self::Queued => f.write_str("a person was asked"),
         }

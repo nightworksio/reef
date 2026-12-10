@@ -18,6 +18,7 @@ use std::fmt::Write;
 use std::ops::Range;
 
 use lunarlight_messageformat as mf;
+use lunarlight_xml::{Escape, Unwritable};
 use reef_memory::{Abstracted, SlotKind};
 use reef_model::Syntax;
 
@@ -78,14 +79,20 @@ impl Protected {
     }
 
     /// The text as it is sent, marked as `markup` says.
-    pub(crate) fn marked(&self, markup: Markup) -> String {
+    ///
+    /// # Errors
+    ///
+    /// The first character neither XML nor HTML can hold, such as a control
+    /// character.
+    pub(crate) fn marked(&self, markup: Markup) -> Result<String, Unwritable> {
+        let escape = Escape::new().greater(true);
         let mut out = String::new();
         let mut kept = 0;
         for piece in &self.pieces {
             match piece {
-                Piece::Text(text) => out.push_str(&escaped(text)),
+                Piece::Text(text) => out.push_str(&escape.text(text)?),
                 Piece::Kept(text) => {
-                    let text = escaped(text);
+                    let text = escape.text(text)?;
                     let _ = match markup {
                         Markup::Xml => write!(out, "<x id=\"{kept}\">{text}</x>"),
                         Markup::Html => write!(
@@ -97,7 +104,7 @@ impl Protected {
                 }
             }
         }
-        out
+        Ok(out)
     }
 
     /// `translated`, which the API answered for [`marked`](Self::marked), with
@@ -205,12 +212,6 @@ fn element(text: &str) -> Option<(usize, &str)> {
     let close = format!("</{name}>");
     let at = after.find(&close)?;
     Some((id, after.get(at + close.len()..).unwrap_or_default()))
-}
-
-fn escaped(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
 }
 
 /// `text`, with the entities a translation API writes read back.

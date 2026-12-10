@@ -16,6 +16,8 @@ struct Scripted {
     kind: Kind,
     answers: Mutex<VecDeque<Result<Proposal, EngineError>>>,
     asked: Mutex<Vec<Draft>>,
+    /// What each call costs.
+    spent: u64,
 }
 
 impl Scripted {
@@ -24,6 +26,7 @@ impl Scripted {
             kind,
             answers: Mutex::new(answers.into()),
             asked: Mutex::new(Vec::new()),
+            spent: 10,
         }
     }
 
@@ -45,20 +48,22 @@ impl Engine for Scripted {
         "1".to_owned()
     }
 
-    fn propose(
-        &self,
-        asks: &[Ask<'_>],
-    ) -> impl Future<Output = Vec<Result<Proposal, EngineError>>> + Send {
-        let mut answered = Vec::new();
+    /// The next answers, as far as there are any: a test that gives fewer
+    /// than there are asks has an engine that leaves some out.
+    fn propose(&self, asks: &[Ask<'_>]) -> impl Future<Output = Proposed> + Send {
+        let mut answers = Vec::new();
         for ask in asks {
             let draft = ask
                 .draft
                 .map(|draft| (draft.proposal().texts.clone(), draft.problems().len()));
             self.asked.lock().unwrap().push(draft);
             let answer = self.answers.lock().unwrap().pop_front();
-            answered.push(answer.expect("an answer for every ask"));
+            answers.extend(answer);
         }
-        std::future::ready(answered)
+        std::future::ready(Proposed {
+            answers,
+            spent: self.spent,
+        })
     }
 }
 
@@ -71,7 +76,6 @@ fn proposal(engine: &str, texts: &[(&str, &str)]) -> Proposal {
             .collect(),
         confidence: None,
         note: None,
-        spent: 10,
     }
 }
 
@@ -396,7 +400,7 @@ fn a_run_stops_cleanly_when_its_budget_is_spent() {
     let done = now(run.translate(&jobs(&config, &["invoices.pay", "invoices.count"], None)));
     assert_eq!(translated(&done[0]).0, "claude");
     assert_eq!(done[1].outcome, Outcome::Stopped);
-    assert!(run.spent() > 0 && run.spent() <= 120, "{}", run.spent());
+    assert_eq!(run.spent(), 10, "what it came to, and not the estimate");
 }
 
 #[test]
@@ -465,7 +469,8 @@ fn people_are_asked_through_the_queue_and_answer_later() {
     let answered = now(human.propose(&[Ask {
         payload: &payload,
         draft: None,
-    }]));
+    }]))
+    .answers;
     assert_eq!(answered, [Err(EngineError::Queued)]);
     assert_eq!(human.wanted()[0].payload, payload);
 }
@@ -486,9 +491,12 @@ const COUNT_IN_DUTCH: &str = r#"{"version": 1, "exchanges": [{
 #[test]
 fn a_model_is_shown_each_text_of_a_draft_by_its_condition() {
     let config = routed("[\"deepl\", \"human\"]");
+    // What an engine answered may come from the cache, a file anyone can
+    // write in, so a credential in it is taken out before it is sent.
+    let planted = format!("Je hebt facturen, {KNOWN}");
     let texts = [
         ("one", "Je hebt :count factuur"),
-        ("other", "Je hebt facturen"),
+        ("other", planted.as_str()),
     ];
     let deepl = Scripted::new(Kind::Mt, vec![Ok(proposal("deepl", &texts))]);
     let engines = BTreeMap::from([("deepl".to_owned(), deepl)]);
@@ -501,11 +509,15 @@ fn a_model_is_shown_each_text_of_a_draft_by_its_condition() {
         payload: &payload,
         draft: Some(&draft),
     }];
-    let answered = now(engines["ollama"].propose(&asks));
+    let answered = now(engines["ollama"].propose(&asks)).answers;
     assert!(answered[0].is_ok(), "{answered:?}");
     let body = &wire.bodies()[0];
     assert!(body.contains("[one] Je hebt :count factuur"), "{body}");
-    assert!(body.contains("[other] Je hebt facturen"), "{body}");
+    assert!(
+        body.contains("[other] Je hebt facturen, [REDACTED"),
+        "{body}"
+    );
+    assert!(draft.proposal().texts[1].text.contains(KNOWN));
     assert!(body.contains("`:count` is missing"), "{body}");
     wire.finish();
 }
@@ -548,4 +560,59 @@ fn what_the_memory_has_is_held_to_the_checks_of_this_message() {
             );
         }
     }
+}
+
+#[test]
+fn an_engine_that_leaves_a_message_out_is_passed_over_for_it_and_not_asked_again() {
+    let config = routed("\"claude\"");
+    let claude = Scripted::new(Kind::Llm, vec![Ok(proposal("claude", PAY_OK))]);
+    let engines = BTreeMap::from([("claude".to_owned(), claude)]);
+    let jobs = jobs(&config, &["invoices.pay", "invoices.paid"], None);
+    let (done, _) = run(&config, &engines, &jobs);
+    assert_eq!(translated(&done[0]).0, "claude");
+    assert_eq!(
+        done[1].errors,
+        [(
+            "claude".to_owned(),
+            EngineError::Malformed("the engine left this message out".to_owned())
+        )]
+    );
+    assert!(matches!(done[1].outcome, Outcome::Failed { .. }));
+    assert_eq!(engines["claude"].asked().len(), 2);
+}
+
+#[test]
+fn the_same_message_twice_is_asked_for_once() {
+    let config = routed("\"claude\"");
+    let claude = Scripted::new(
+        Kind::Llm,
+        vec![
+            Ok(proposal("claude", PAY_BROKEN)),
+            Ok(proposal("claude", PAY_OK)),
+        ],
+    );
+    let engines = BTreeMap::from([("claude".to_owned(), claude)]);
+    let jobs = jobs(&config, &["invoices.pay", "invoices.pay"], None);
+    let (done, _) = run(&config, &engines, &jobs);
+    for done in &done {
+        assert_eq!(translated(done).1, [Said::new("", "Betaal <b>nu</b>")]);
+    }
+    assert_eq!(engines["claude"].asked().len(), 2, "once, and once more");
+}
+
+#[test]
+fn what_an_engine_declined_is_counted_as_what_it_cost() {
+    let config = routed("\"claude\"");
+    let refused = Err(EngineError::Refused("no".to_owned()));
+    let claude = Scripted {
+        spent: 4321,
+        ..Scripted::new(Kind::Llm, vec![refused])
+    };
+    let engines = BTreeMap::from([("claude".to_owned(), claude)]);
+    let (human, cache) = (Human::default(), InMemory::default());
+    let run = Run::new(&engines, &human, &cache, &config);
+    let done = now(run.translate(&jobs(&config, &["invoices.pay"], None)));
+    assert!(matches!(done[0].outcome, Outcome::Failed { .. }));
+    assert_eq!(run.spent(), 4321);
+    assert!(cache.is_empty(), "an error is never kept");
 }

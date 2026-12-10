@@ -79,11 +79,15 @@ fn a_request_the_policy_refuses_is_never_sent() {
     let wire = Wire::new(EMPTY);
     let nowhere = network_with(&wire, Some(FakeResolver::default));
     let (built, _) = now(build(&config, &secrets(), nowhere));
-    let payload = Project::new().payload(&config, "claude", "invoices.title", "nl");
-    let Err(EngineError::Unanswered(why)) = ask(&built["claude"], &payload) else {
-        panic!("answered");
-    };
-    assert_ne!(why, "");
+    for engine in ["claude", "azure"] {
+        let payload = Project::new().payload(&config, engine, "invoices.title", "nl");
+        let (answered, spent) = ask_counting(&built[engine], &payload);
+        let Err(EngineError::Unanswered(why)) = answered else {
+            panic!("{answered:?}");
+        };
+        assert_ne!(why, "");
+        assert_eq!(spent, 0, "what was never sent costs nothing");
+    }
     assert_eq!(wire.bodies(), [] as [String; 0]);
     wire.finish();
 }
@@ -126,7 +130,7 @@ fn a_language_model_is_no_translation_api() {
     let wire = Wire::new(EMPTY);
     let claude = &config.engines["claude"];
     let http = Egress::new(&wire, resolver(), Policy::STANDARD);
-    assert!(Mt::new("claude", &claude.service, &claude.settings, None, http).is_none());
+    assert!(Mt::new("claude", &claude.service, &claude.settings, None, http).is_err());
 }
 
 #[test]
@@ -169,5 +173,33 @@ fn an_error_says_what_happened_in_words() {
         said(EngineError::Unready("no key".to_owned())),
         "the engine cannot be asked: no key"
     );
+    assert_eq!(
+        said(EngineError::Unsendable("U+0001".to_owned())),
+        "the message cannot be sent: U+0001"
+    );
     assert_eq!(said(EngineError::Queued), "a person was asked");
+}
+
+#[test]
+fn an_engine_at_a_url_with_a_login_is_left_out_and_the_login_is_not_shown() {
+    let mut config = config("");
+    let url = "https://someone:hunter2@translate.example/v1";
+    for engine in config.engines.values_mut() {
+        match &mut engine.service {
+            reef_config::Service::Llm {
+                provider: reef_config::Provider::OpenaiCompatible { url: at },
+                ..
+            }
+            | reef_config::Service::Libretranslate { url: at } => url.clone_into(at),
+            _ => {}
+        }
+    }
+    let wire = Wire::new(EMPTY);
+    let (built, unbuilt) = now(build(&config, &secrets(), network(&wire)));
+    assert_eq!(built.len(), 6);
+    let left_out: Vec<&str> = unbuilt.iter().map(|one| one.engine.as_str()).collect();
+    assert_eq!(left_out, ["libre", "ollama"]);
+    for one in &unbuilt {
+        assert!(!one.to_string().contains("hunter2"), "{one}");
+    }
 }

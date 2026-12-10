@@ -25,26 +25,30 @@
 //!   key is passed over: the next one is asked.
 //! - `human` puts the message in the editor's queue, with the last proposal
 //!   to start from, and ends the chain.
+//! - What an engine proposed passes the redactor before another engine is
+//!   sent it: it may come from the cache, which is a file.
 //! - Nothing whose message lost something to the redactor is sent out: a
 //!   translation of what is left would lack it. A person can still be asked.
 //!
 //! Every answer is looked for in the [`Cache`] first, and kept there after,
-//! and the run stops asking when its token budget (`[context] budget`) is
-//! spent.
+//! and messages that would be asked the same are asked once. The run stops
+//! asking when its token budget (`[context] budget`) is spent: each request
+//! is reserved for at an estimate, and then counted as what it cost, whatever
+//! came of it.
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 use lunarlight_redact::Redactor;
 use reef_config::{Checks, Config, ContextPreset, PerRequest, Proposer};
-use reef_context::{Audience, Material, Payload, Plan, Subject, assemble, tokens};
+use reef_context::{Audience, Material, Payload, Plan, Subject, assemble};
 use reef_memory::Lookup;
 use reef_model::ContextLevel;
 
 use crate::cache::{self, Cache};
 use crate::error::EngineError;
 use crate::human::Human;
-use crate::port::{Ask, Engine, Kind};
+use crate::port::{Ask, Engine, Kind, Proposed};
 use crate::proposal::{Attempt, Proposal, Said};
 use crate::validate::{Problem, Translation, translation, validate, written};
 
@@ -58,6 +62,8 @@ pub struct Job {
     steps: Vec<Step>,
     remembered: Option<Proposal>,
     base: Payload,
+    /// What an engine proposed passes it before the next one is sent it.
+    redactor: Redactor,
 }
 
 #[derive(Debug, Clone)]
@@ -132,6 +138,7 @@ pub fn prepare(
         steps,
         remembered,
         base,
+        redactor: redactor.clone(),
     }
 }
 
@@ -152,7 +159,6 @@ fn exact(subject: &Subject<'_>, material: &Material<'_>) -> Option<Proposal> {
             .collect(),
         confidence: Some(100),
         note: None,
-        spent: 0,
     })
 }
 
@@ -347,18 +353,24 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
         let kind = engine.kind();
         let version = engine.version();
         let mut answers: Vec<Option<Result<Proposal, EngineError>>> = Vec::new();
-        let mut sent: Vec<(usize, String)> = Vec::new();
+        // What is asked, by its key, and every job it is asked for: two that
+        // would be asked the same are asked once.
+        let mut sent: Vec<(String, Vec<usize>)> = Vec::new();
         let mut reserved = 0;
         for (index, (job, state)) in at.iter_mut().enumerate() {
-            let payload = job.payload(state.at);
-            let draft = state.attempt.as_ref().filter(|_| kind == Kind::Llm);
-            let key = cache::key(payload, id, &version, draft);
+            let ask = asking(job, state, kind);
+            let key = cache::key(ask.payload, id, &version, ask.draft);
+            if let Some((_, members)) = sent.iter_mut().find(|(asked, _)| *asked == key) {
+                members.push(index);
+                answers.push(None);
+                continue;
+            }
             let cached = self.cache.get(&key).await;
             if cached.is_none() {
-                let cost = cost(payload);
+                let cost = ask.cost();
                 if self.afford(cost) {
                     reserved += cost;
-                    sent.push((index, key));
+                    sent.push((key, vec![index]));
                 } else {
                     state.outcome = Some(Outcome::Stopped);
                 }
@@ -367,26 +379,34 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
         }
         let asks: Vec<Ask<'_>> = sent
             .iter()
-            .filter_map(|(index, _)| at.get(*index))
-            .map(|(job, state)| Ask {
-                payload: job.payload(state.at),
-                draft: state.attempt.as_ref().filter(|_| kind == Kind::Llm),
-            })
+            .filter_map(|(_, members)| at.get(*members.first()?))
+            .map(|(job, state)| asking(job, state, kind))
             .collect();
-        let proposed = engine.propose(&asks).await;
+        let proposed = if asks.is_empty() {
+            Proposed::default()
+        } else {
+            engine.propose(&asks).await
+        };
         drop(asks);
-        let mut actual = 0;
-        for ((index, key), result) in sent.iter().zip(proposed) {
+        self.settle_budget(reserved, proposed.spent);
+        let mut proposed = proposed.answers.into_iter();
+        for (key, members) in sent {
+            // An engine that leaves one out is passed over for it, as for any
+            // other error: asked again, it would be paid again.
+            let result = proposed.next().unwrap_or_else(|| {
+                Err(EngineError::Malformed(
+                    "the engine left this message out".to_owned(),
+                ))
+            });
             if let Ok(proposal) = &result {
-                actual += proposal.spent;
-                self.cache.put(key, proposal).await;
+                self.cache.put(&key, proposal).await;
             }
-            if let Some(answer) = answers.get_mut(*index) {
-                *answer = Some(result);
+            for index in members {
+                if let Some(answer) = answers.get_mut(index) {
+                    *answer = Some(result.clone());
+                }
             }
         }
-        *self.spent.lock().unwrap_or_else(PoisonError::into_inner) +=
-            actual.saturating_sub(reserved);
         for ((job, state), answer) in at.iter_mut().zip(answers) {
             if let Some(answer) = answer {
                 self.settle(job, state, id, kind, answer);
@@ -404,6 +424,12 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
         true
     }
 
+    /// Counts what was `reserved` as what it came to, `spent`.
+    fn settle_budget(&self, reserved: u64, spent: u64) {
+        let mut total = self.spent.lock().unwrap_or_else(PoisonError::into_inner);
+        *total = total.saturating_sub(reserved).saturating_add(spent);
+    }
+
     /// What `answer` makes of `state`.
     fn settle(
         &self,
@@ -416,7 +442,7 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
         match answer {
             Ok(proposal) => {
                 let problems = validate(&job.base, &proposal.texts, self.checks);
-                let attempt = Attempt::new(proposal, problems);
+                let attempt = Attempt::new(proposal, problems, &job.redactor);
                 let again = kind == Kind::Llm && !attempt.passes() && !state.retried;
                 state.attempt = Some(attempt);
                 if again {
@@ -427,6 +453,15 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
             }
             Err(error) => state.erred(id, error),
         }
+    }
+}
+
+/// What an engine of `kind` is asked for `job`: a language model is handed
+/// the earlier attempt too.
+fn asking<'a>(job: &'a Job, state: &'a Progress, kind: Kind) -> Ask<'a> {
+    Ask {
+        payload: job.payload(state.at),
+        draft: state.attempt.as_ref().filter(|_| kind == Kind::Llm),
     }
 }
 
@@ -451,18 +486,5 @@ fn finish(job: &Job, state: &mut Progress) -> Outcome {
 fn most(request: PerRequest) -> u32 {
     match request {
         PerRequest::Tokens(most) | PerRequest::Chars(most) => most,
-    }
-}
-
-/// What sending `payload` is estimated to cost, in tokens.
-fn cost(payload: &Payload) -> u64 {
-    match payload.fit.request {
-        PerRequest::Tokens(_) => u64::from(payload.fit.size),
-        PerRequest::Chars(_) => {
-            let texts = payload.message.texts.iter();
-            texts
-                .map(|text| u64::from(tokens(text.text.as_str())))
-                .sum()
-        }
     }
 }

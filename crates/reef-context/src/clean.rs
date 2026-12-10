@@ -1,7 +1,8 @@
 //! Text that has passed `lunarlight-redact`, and the one way to make it.
 //!
 //! Every text an engine is given is a [`Clean`], and this module is the only
-//! place that makes one: by running the project's redactor over it. A type
+//! place that makes one: by running the project's redactor over it, while a
+//! payload is assembled or through [`Clean::of`]. A type
 //! that holds texts only as `Clean`, besides numbers and Reef's own words, has
 //! nothing in it that was not redacted. The types of [`crate::payload`] are
 //! such types, and they are `#[non_exhaustive]`, so no other crate can build
@@ -15,7 +16,7 @@ use serde::Serialize;
 /// Text that has passed `lunarlight-redact`.
 ///
 /// It has no `From`, no `Default` and no `Deserialize`: the only way to one is
-/// through the redactor, while a payload is assembled.
+/// through the redactor.
 ///
 /// ```compile_fail
 /// let clean = reef_context::Clean(String::from("anything"));
@@ -25,6 +26,13 @@ use serde::Serialize;
 pub struct Clean(String);
 
 impl Clean {
+    /// `text` after `redactor` read it: for what an engine is sent besides a
+    /// payload, such as an earlier translation it reviews.
+    #[must_use]
+    pub fn of(text: &str, redactor: &Redactor) -> Self {
+        Self(redactor.text(text).into_owned())
+    }
+
     /// The text.
     #[must_use]
     pub fn as_str(&self) -> &str {

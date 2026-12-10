@@ -394,6 +394,26 @@ impl Found<'_> {
         for value in needs.iter().filter(|value| !has.contains(value)) {
             self.add(Check::Placeholders, when, format!("`{value}` is missing"));
         }
+        let (has, needs) = (in_turn(&given), in_turn(&asked));
+        let (more, less) = (without(has.clone(), &needs), without(needs.clone(), &has));
+        // One the message has not at all was named above, and so was one that
+        // is gone altogether.
+        for value in more.iter().filter(|value| needs.contains(value)) {
+            let what = format!("`{value}` is there more often than in the message");
+            self.add(Check::Placeholders, when, what);
+        }
+        for value in less.iter().filter(|value| has.contains(value)) {
+            let what = format!("`{value}` is there less often than in the message");
+            self.add(Check::Placeholders, when, what);
+        }
+        if more.is_empty() && less.is_empty() && has != needs {
+            let what = format!(
+                "`{}` are in another order than the message's `{}`, and each takes the value of its place",
+                has.join("`, `"),
+                needs.join("`, `")
+            );
+            self.add(Check::Placeholders, when, what);
+        }
         let (has, needs) = (tags(&given), tags(&asked));
         for tag in without(needs.clone(), &has) {
             self.add(Check::Markup, when, format!("`{tag}` is missing"));
@@ -508,6 +528,20 @@ fn values(text: &Abstracted) -> Vec<String> {
         }
     }
     found
+}
+
+/// The `printf` conversions of a plain text that take their value by their
+/// place, such as `%s`, in order and as often as it has each. One with a
+/// number or a name, such as `%1$s`, says which value it takes, so it may be
+/// moved and repeated.
+fn in_turn(text: &Abstracted) -> Vec<String> {
+    let slots = text.slots().iter().enumerate();
+    slots
+        .filter(|(_, slot)| slot.kind == SlotKind::Placeholder)
+        .map(|(index, _)| text.written(index))
+        .filter(|written| written.starts_with('%') && !written.contains(['(', '$']))
+        .map(str::to_owned)
+        .collect()
 }
 
 /// The tags of a plain text, as often as it has each.

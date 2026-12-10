@@ -223,7 +223,6 @@ fn a_check_is_as_serious_as_reef_toml_makes_it_for_the_locale() {
         ],
         confidence: None,
         note: None,
-        spent: 0,
     };
     let translation = accept(&payload, proposal.clone(), &lenient).expect("only warned of");
     let warnings: Vec<(Check, Severity, bool)> = translation
@@ -296,7 +295,6 @@ fn a_translation_is_the_variants_of_a_message() {
             .collect(),
         confidence: Some(70),
         note: Some("n".to_owned()),
-        spent: 0,
     };
     let translation = accept(&payload, proposal, &checks("")).expect("it passes");
     assert_eq!(
@@ -373,4 +371,45 @@ fn a_problem_reads_as_a_check_result() {
         what: "it does not read".to_owned(),
     };
     assert_eq!(problem.to_string(), "it does not read (syntax)");
+}
+
+#[test]
+fn a_conversion_that_takes_its_value_by_its_place_keeps_its_place() {
+    let checks = checks("");
+    let payload = payload_of(Message::new(Syntax::Plain, "%s of %s: %d"), "nl", None);
+    let of = |text: &str| found(&payload, &[("", text)], &checks);
+    assert_eq!(of("%s van %s: %d"), [] as [&str; 0]);
+    assert_eq!(
+        of("%s: %d"),
+        ["`%s` is there less often than in the message (placeholders)"]
+    );
+    assert_eq!(
+        of("%s %s van %s: %d"),
+        ["`%s` is there more often than in the message (placeholders)"]
+    );
+    assert_eq!(
+        of("%d: %s van %s"),
+        [
+            "`%d`, `%s`, `%s` are in another order than the message's `%s`, `%s`, `%d`, \
+          and each takes the value of its place (placeholders)"
+        ]
+    );
+    assert_eq!(of("%s van %s"), ["`%d` is missing (placeholders)"]);
+}
+
+#[test]
+fn a_placeholder_with_a_number_or_a_name_may_be_moved_and_repeated() {
+    let checks = checks("");
+    for (source, text) in [
+        ("%1$s of %2$s", "%2$s: %1$s en %1$s"),
+        ("%(name)s of %(team)s", "%(team)s: %(name)s en %(name)s"),
+        ("{name} of :team", ":team: {name} en {name}"),
+    ] {
+        let payload = payload_of(Message::new(Syntax::Plain, source), "nl", None);
+        assert_eq!(
+            found(&payload, &[("", text)], &checks),
+            [] as [&str; 0],
+            "{text}"
+        );
+    }
 }

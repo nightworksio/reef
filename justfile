@@ -66,7 +66,7 @@ lines:
 secrets:
     gitleaks git --no-banner --redact --exit-code 1 .
 
-# Every commit ends with its author's sign-off.
+# Every commit main has not ends with its author's sign-off.
 signed-off:
     .github/scripts/signed-off.sh
 

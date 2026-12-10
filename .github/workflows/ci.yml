@@ -116,7 +116,11 @@ jobs:
             **/*.md
             !crates/reef-formats/tests/corpus/**
       - run: .github/scripts/line-cap.sh
-      - run: .github/scripts/signed-off.sh
+      # A pull request's new commits are those main has not, and a push's are
+      # those it added to main.
+      - run: .github/scripts/signed-off.sh "$BASE"
+        env:
+          BASE: ${{ github.event_name == 'push' && github.event.before || 'origin/main' }}
       - run: .github/scripts/install-tool.sh gitleaks
       - run: gitleaks git --no-banner --redact --exit-code 1 .
       - run: python3 -m unittest discover .github/scripts

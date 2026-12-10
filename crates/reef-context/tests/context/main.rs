@@ -8,6 +8,7 @@ mod levels;
 mod plan;
 mod redaction;
 mod render;
+mod shapes;
 mod window;
 
 use std::collections::BTreeMap;

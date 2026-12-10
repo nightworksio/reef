@@ -291,13 +291,19 @@ fn texts(variants: &[Variant], redaction: &mut Redaction<'_>, message: bool) -> 
         .iter()
         .map(|variant| {
             let conditions: Vec<String> = variant.when.iter().map(condition).collect();
-            let when = (!conditions.is_empty()).then(|| redaction.clean(&conditions.join("&")));
-            let text = if message {
-                redaction.message(&variant.text)
-            } else {
-                redaction.clean(&variant.text)
+            // A condition that lost something is none of the message's, so a
+            // translation could not be kept under it.
+            let mut clean = |text: &str| {
+                if message {
+                    redaction.message(text)
+                } else {
+                    redaction.clean(text)
+                }
             };
-            Text { when, text }
+            Text {
+                when: (!conditions.is_empty()).then(|| clean(&conditions.join("&"))),
+                text: clean(&variant.text),
+            }
         })
         .collect()
 }

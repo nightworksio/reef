@@ -616,3 +616,24 @@ fn what_an_engine_declined_is_counted_as_what_it_cost() {
     assert_eq!(run.spent(), 4321);
     assert!(cache.is_empty(), "an error is never kept");
 }
+
+#[test]
+fn a_draft_is_weighed_with_the_message_it_is_for() {
+    let config = routed("[\"deepl\", \"human\"]");
+    let deepl = Scripted::new(Kind::Mt, vec![Ok(proposal("deepl", PAY_BROKEN))]);
+    let engines = BTreeMap::from([("deepl".to_owned(), deepl)]);
+    let (_, human) = run(&config, &engines, &jobs(&config, &["invoices.pay"], None));
+    let draft = human.take().remove(0).draft.expect("a draft");
+    let mut payload = Project::new().payload(&config, "ollama", "invoices.pay", "nl");
+    payload.fit.request = reef_config::PerRequest::Tokens(payload.fit.size * 2);
+    let fresh = Ask {
+        payload: &payload,
+        draft: None,
+    };
+    let repair = Ask {
+        draft: Some(&draft),
+        ..fresh
+    };
+    assert_eq!(super::llm::requests(&config, 10, &[fresh, fresh]), 1);
+    assert_eq!(super::llm::requests(&config, 10, &[fresh, repair]), 2);
+}

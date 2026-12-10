@@ -1,5 +1,6 @@
 //! Language models, each through its own API, held to a JSON schema.
 
+use reef_config::PerRequest;
 use reef_engines::{EngineError, Said, accept, schema};
 use serde_json::Value;
 
@@ -325,4 +326,57 @@ fn a_key_the_service_repeats_is_in_no_error() {
         assert!(!said.contains(key), "{said}");
     }
     wire.finish();
+}
+
+/// How many requests Ollama is sent for `asks`, `batch` at a time. Nothing
+/// answers them.
+pub(crate) fn requests(config: &Config, batch: u32, asks: &[Ask<'_>]) -> usize {
+    let mut config = config.clone();
+    let ollama = config.engines.get_mut("ollama").expect("ollama");
+    ollama.settings.batch = batch;
+    let wire = Wire::new(r#"{"version": 1, "exchanges": []}"#);
+    let engines = engines(&config, &wire);
+    let answers = now(engines["ollama"].propose(asks)).answers;
+    assert_eq!(answers.len(), asks.len());
+    wire.bodies().len()
+}
+
+#[test]
+fn a_request_carries_as_many_messages_as_fit_it_and_no_more() {
+    let (project, config) = (Project::new(), config(""));
+    let mut payloads: Vec<Payload> = ["invoices.count", "invoices.paid", "invoices.title"]
+        .into_iter()
+        .map(|key| project.payload(&config, "ollama", key, "de"))
+        .collect();
+    let sizes: Vec<u32> = payloads.iter().map(|payload| payload.fit.size).collect();
+    let mut sent = |budget: u32| {
+        for payload in &mut payloads {
+            payload.fit.request = PerRequest::Tokens(budget);
+        }
+        let asks: Vec<Ask<'_>> = payloads
+            .iter()
+            .map(|payload| Ask {
+                payload,
+                draft: None,
+            })
+            .collect();
+        requests(&config, 10, &asks)
+    };
+    let all = sizes.iter().sum();
+    assert_eq!(sent(all), 1, "exactly what it may carry");
+    assert_eq!(sent(all - 1), 2);
+    assert_eq!(sent(sizes[1] + sizes[2]), 2, "the last two go together");
+    assert_eq!(sent(1), 3, "one that is over alone goes alone");
+}
+
+#[test]
+fn a_request_carries_no_more_messages_than_a_batch() {
+    let (project, config) = (Project::new(), config(""));
+    let payload = project.payload(&config, "ollama", "invoices.title", "de");
+    let ask = Ask {
+        payload: &payload,
+        draft: None,
+    };
+    let sent = |messages: usize| requests(&config, 2, &vec![ask; messages]);
+    assert_eq!([0, 1, 2, 3, 4, 5].map(sent), [0, 1, 1, 2, 2, 3]);
 }

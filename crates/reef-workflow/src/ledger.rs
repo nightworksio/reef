@@ -4,11 +4,18 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::future::Future;
+use std::slice;
 
+use lunarlight_files::{Below, Files, FilesError, Kept as Written};
+use lunarlight_shown::Shown;
 use reef_model::{Catalog, Key, Locale};
 
 use crate::Standing;
 use crate::sidecar::{Sidecar, SidecarError};
+
+/// The most bytes of a sidecar that are read: a few hundred thousand
+/// records, and more keys than a catalog has.
+const MOST: u64 = 64 * 1024 * 1024;
 
 /// One catalog in one locale: what a record is kept for.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -34,21 +41,21 @@ impl Sheet {
     /// the catalog's own path, so that every sidecar of a locale is in one
     /// directory, which a `CODEOWNERS` line can give to its reviewers.
     ///
+    /// # Errors
+    ///
+    /// The path leads out of the project: a catalog's path that climbs, as
+    /// `../en.json` does, is not followed.
+    ///
     /// ```
     /// use reef_workflow::Sheet;
     ///
     /// let sheet = Sheet { path: "lang/nl/auth.php".into(), locale: "nl".parse()? };
-    /// assert_eq!(sheet.sidecar(".reef/state"), ".reef/state/nl/lang/nl/auth.php.jsonl");
+    /// let sidecar = sheet.sidecar(".reef/state")?;
+    /// assert_eq!(sidecar.as_str(), ".reef/state/nl/lang/nl/auth.php.jsonl");
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    #[must_use]
-    pub fn sidecar(&self, dir: &str) -> String {
-        format!(
-            "{}/{}/{}.jsonl",
-            dir.trim_end_matches('/'),
-            self.locale,
-            self.path
-        )
+    pub fn sidecar(&self, dir: &str) -> Result<Below, lunarlight_files::Error> {
+        Below::new(&format!("{dir}/{}/{}.jsonl", self.locale, self.path))
     }
 }
 
@@ -63,28 +70,34 @@ pub struct Kept {
 }
 
 impl Kept {
+    /// What is kept for `key`: its standing, each of them for a key kept
+    /// twice, and nothing for one that is not there.
+    #[must_use]
+    pub fn of(&self, key: &Key) -> &[Standing] {
+        match self.twice.get(key) {
+            Some(twice) => twice,
+            None => self.standings.get(key).map_or(&[], slice::from_ref),
+        }
+    }
+
     /// The keys of `changes` that do not know what is kept: a change names
     /// what it saw as `was`, and that is not what is there now. A key kept
-    /// twice is known to whoever saw either record.
+    /// twice is known only to whoever saw every record of it: one who saw
+    /// the key before git merged the other in would overwrite it unseen.
     ///
     /// Changes are taken in turn, so a second change of a key knows what the
     /// first made of it.
     #[must_use]
     pub fn stale(&self, changes: &[Change]) -> Vec<Key> {
-        let mut now: BTreeMap<&Key, Option<&Standing>> = BTreeMap::new();
+        let mut now: BTreeMap<&Key, &[Standing]> = BTreeMap::new();
         let mut stale = Vec::new();
         for change in changes {
-            let known = match now.get(&change.key) {
-                Some(made) => change.was.as_ref() == *made,
-                None => match self.twice.get(&change.key) {
-                    Some(twice) => change.was.as_ref().is_some_and(|was| twice.contains(was)),
-                    None => change.was.as_ref() == self.standings.get(&change.key),
-                },
-            };
-            if !known && !stale.contains(&change.key) {
+            let kept = now.get(&change.key).copied();
+            let kept = kept.unwrap_or_else(|| self.of(&change.key));
+            if change.was != kept && !stale.contains(&change.key) {
                 stale.push(change.key.clone());
             }
-            now.insert(&change.key, change.now.as_ref());
+            now.insert(&change.key, change.now.as_slice());
         }
         stale
     }
@@ -106,10 +119,11 @@ impl Kept {
 pub struct Change {
     /// The key.
     pub key: Key,
-    /// What its writer saw kept for it, none for a key that was not there.
-    /// A write is refused when that is no longer so: someone else moved it
-    /// in between.
-    pub was: Option<Standing>,
+    /// What its writer saw kept for it ([`Kept::of`]): nothing for a key
+    /// that was not there, and every record of one that was kept twice. A
+    /// write is refused when that is no longer so: someone else moved it in
+    /// between.
+    pub was: Vec<Standing>,
     /// Where it stands now, none for a key that is no longer kept.
     pub now: Option<Standing>,
 }
@@ -151,6 +165,13 @@ pub trait Ledger: Sync {
 pub enum LedgerError<E> {
     /// The files or the store could not be reached.
     Port(E),
+    /// The sheet's record would be outside the project.
+    Outside {
+        /// The catalog's path.
+        path: String,
+        /// How it leads there.
+        error: lunarlight_files::Error,
+    },
     /// What is kept cannot be read.
     Unreadable {
         /// Where it is.
@@ -167,9 +188,17 @@ impl<E: fmt::Display> fmt::Display for LedgerError<E> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Port(error) => write!(f, "the record of the states cannot be reached: {error}"),
-            Self::Unreadable { path, error } => write!(f, "{path}: {error}"),
+            Self::Outside { path, error } => write!(
+                f,
+                "{}: the record of its states has no place in the project: {error}",
+                Shown(path)
+            ),
+            Self::Unreadable { path, error } => write!(f, "{}: {error}", Shown(path)),
             Self::Stale(keys) => {
-                let keys: Vec<String> = keys.iter().map(|key| format!("`{key}`")).collect();
+                let keys: Vec<String> = keys
+                    .iter()
+                    .map(|key| format!("`{}`", Shown(key.as_str())))
+                    .collect();
                 write!(
                     f,
                     "{} moved since; nothing was written, so look at where they stand now",
@@ -182,92 +211,81 @@ impl<E: fmt::Display> fmt::Display for LedgerError<E> {
 
 impl<E: fmt::Debug + fmt::Display> std::error::Error for LedgerError<E> {}
 
-/// Text files by their path from the project's root: a checkout, or a
-/// branch read and written through a forge's API.
-pub trait Texts: Sync {
-    /// Why a file could not be read or written.
-    type Error;
-
-    /// The text of the file at `path`, none where there is no file.
-    ///
-    /// # Errors
-    ///
-    /// The file is there and could not be read.
-    fn read(&self, path: &str) -> impl Future<Output = Result<Option<String>, Self::Error>> + Send;
-
-    /// Writes `text` to the file at `path`, with the directories it needs,
-    /// or removes the file for none.
-    ///
-    /// # Errors
-    ///
-    /// The file could not be written or removed.
-    fn write(
-        &self,
-        path: &str,
-        text: Option<&str>,
-    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
-}
-
 /// The ledger of `files` mode: a state sidecar for each sheet, in a
 /// directory of the project.
+///
+/// Its files are reached through Lunarlight's port, rooted at the project: a
+/// checkout, or a branch read and written through a forge's API. No path
+/// climbs out of it, and a write is whole or not at all.
 ///
 /// A write reads the sidecar again and writes only the lines that changed. A
 /// sidecar left with no record is removed. One process writes a checkout at
 /// a time, so what it read is what it writes over.
 #[derive(Debug, Clone)]
-pub struct Sidecars<T> {
+pub struct Sidecars<F> {
     dir: String,
-    texts: T,
+    files: F,
 }
 
-impl<T> Sidecars<T> {
-    /// The sidecars in `dir`, read and written through `texts`.
-    pub fn new(dir: impl Into<String>, texts: T) -> Self {
+impl<F> Sidecars<F> {
+    /// The sidecars in `dir`, read and written through `files`.
+    pub fn new(dir: impl Into<String>, files: F) -> Self {
         Self {
             dir: dir.into(),
-            texts,
+            files,
         }
     }
 
     /// The files they are read and written through.
-    pub const fn texts(&self) -> &T {
-        &self.texts
+    pub const fn files(&self) -> &F {
+        &self.files
     }
 }
 
-impl<T: Texts> Sidecars<T> {
+impl<F: Files> Sidecars<F> {
     /// The path of `sheet`'s sidecar, and its text: empty where there is
     /// none.
-    async fn text(&self, sheet: &Sheet) -> Result<(String, String), LedgerError<T::Error>> {
-        let path = sheet.sidecar(&self.dir);
-        let text = self.texts.read(&path).await.map_err(LedgerError::Port)?;
-        Ok((path, text.unwrap_or_default()))
+    async fn text(&self, sheet: &Sheet) -> Result<(Below, String), LedgerError<FilesError>> {
+        let path = sheet
+            .sidecar(&self.dir)
+            .map_err(|error| LedgerError::Outside {
+                path: sheet.path.clone(),
+                error,
+            })?;
+        let bytes = self.files.read(&path, MOST).await;
+        let bytes = bytes.map_err(LedgerError::Port)?.unwrap_or_default();
+        match String::from_utf8(bytes) {
+            Ok(text) => Ok((path, text)),
+            Err(error) => Err(unreadable(&path, SidecarError::not_text(&error))),
+        }
     }
 }
 
-/// The sidecar `text` at `path`.
-fn parsed<'t, E>(path: &str, text: &'t str) -> Result<Sidecar<'t>, LedgerError<E>> {
-    Sidecar::parse(text).map_err(|error| LedgerError::Unreadable {
-        path: path.to_owned(),
+/// That the sidecar at `path` cannot be read.
+fn unreadable(path: &Below, error: SidecarError) -> LedgerError<FilesError> {
+    LedgerError::Unreadable {
+        path: path.as_str().to_owned(),
         error,
-    })
+    }
 }
 
-impl<T: Texts> Ledger for Sidecars<T>
-where
-    T::Error: Send,
-{
-    type Error = T::Error;
+impl<F: Files> Ledger for Sidecars<F> {
+    type Error = FilesError;
 
-    async fn read(&self, sheet: &Sheet) -> Result<Kept, LedgerError<T::Error>> {
+    async fn read(&self, sheet: &Sheet) -> Result<Kept, LedgerError<FilesError>> {
         let (path, text) = self.text(sheet).await?;
-        Ok(parsed(&path, &text)?.kept())
+        let sidecar = Sidecar::parse(&text).map_err(|error| unreadable(&path, error))?;
+        Ok(sidecar.kept())
     }
 
-    async fn write(&self, sheet: &Sheet, changes: &[Change]) -> Result<(), LedgerError<T::Error>> {
+    async fn write(
+        &self,
+        sheet: &Sheet,
+        changes: &[Change],
+    ) -> Result<(), LedgerError<FilesError>> {
         let (path, text) = self.text(sheet).await?;
         let written = {
-            let sidecar = parsed(&path, &text)?;
+            let sidecar = Sidecar::parse(&text).map_err(|error| unreadable(&path, error))?;
             let stale = sidecar.kept().stale(changes);
             if !stale.is_empty() {
                 return Err(LedgerError::Stale(stale));
@@ -277,10 +295,12 @@ where
         if written == text {
             return Ok(());
         }
-        let written = (!written.is_empty()).then_some(written.as_str());
-        self.texts
-            .write(&path, written)
-            .await
-            .map_err(LedgerError::Port)
+        let done = if written.is_empty() {
+            self.files.remove(&path).await.map(drop)
+        } else {
+            let contents = written.into_bytes();
+            self.files.write(&path, contents, Written::SHARED).await
+        };
+        done.map_err(LedgerError::Port)
     }
 }

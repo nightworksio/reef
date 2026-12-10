@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use lunarlight_clock::Clock;
+use lunarlight_shown::Shown;
 use reef_config::Authority;
 use reef_model::{Catalog, Entry, Fingerprint, Key, State};
 
@@ -33,7 +34,9 @@ pub struct Reconciled {
     /// The state to write to the file for each translation whose file says
     /// a state its standing is not written as: Reef moved it, or the record
     /// won. Each goes to the format as its entry's state when the changes
-    /// are written, so that the file and the record say the same again.
+    /// are written, so that the file and the record say the same again. The
+    /// file is written first: a record that says more than its file reads as
+    /// a move made in the file.
     pub to_file: BTreeMap<Key, State>,
     /// What moved, and why, key by key.
     pub found: Vec<Found>,
@@ -77,8 +80,10 @@ pub enum Found {
         kept: Vec<Standing>,
     },
     /// The file says a state the record's is not written as, and the record
-    /// follows the file, which wins. Whoever moved it in the file had the
-    /// file's source in front of them, so it translates the source now.
+    /// follows the file, which wins. It translates the source now, unless the
+    /// source changed since the record and nobody was told yet: then whoever
+    /// moved it may have had the old one in front of them, and
+    /// [`Found::Outdated`] comes after.
     Followed {
         /// Its key.
         key: Key,
@@ -125,38 +130,55 @@ impl Found {
 
 impl fmt::Display for Found {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let key = Shown(self.key().as_str());
         match self {
-            Self::Untracked { key, state } => {
-                write!(f, "`{key}` had no record, and is recorded as `{state}`")
-            }
-            Self::Read { key, state } => write!(
+            Self::Untracked { state, .. } => write!(
                 f,
-                "`{key}` had no record, and is recorded as `{state}`, as its file says"
+                "`{key}` had no record, and is recorded as `{}`",
+                shown(state)
             ),
-            Self::Outdated { key, was, now } => write!(
+            Self::Read { state, .. } => write!(
                 f,
-                "the source of `{key}` changed, so it moved from `{was}` to `{now}`"
+                "`{key}` had no record, and is recorded as `{}`, as its file says",
+                shown(state)
             ),
-            Self::Pruned { key, .. } => write!(
+            Self::Outdated { was, now, .. } => write!(
+                f,
+                "the source of `{key}` changed, so it moved from `{}` to `{}`",
+                shown(was),
+                shown(now)
+            ),
+            Self::Pruned { .. } => write!(
                 f,
                 "`{key}` is no longer in the catalog, and its record is removed"
             ),
-            Self::Followed { key, was, now } => write!(
+            Self::Followed { was, now, .. } => write!(
                 f,
-                "the file moved `{key}` from `{was}` to `{now}`, and the record follows it"
+                "the file moved `{key}` from `{}` to `{}`, and the record follows it",
+                shown(was),
+                shown(now)
             ),
-            Self::Behind { key, file, kept } => write!(
+            Self::Behind { file, kept, .. } => write!(
                 f,
-                "the file says `{key}` is `{file}`, but the record holds `{kept}`, \
-                 which is written to the file with the message"
+                "the file says `{key}` is `{}`, but the record holds `{}`, \
+                 which is written to the file with the message",
+                shown(file),
+                shown(kept)
             ),
-            Self::Foreign { key, state } => write!(
+            Self::Foreign { state, .. } => write!(
                 f,
-                "the file says `{key}` is `{state}`, which the workflow has no state for, \
-                 so it is passed over"
+                "the file says `{key}` is `{}`, which the workflow has no state for, \
+                 so it is passed over",
+                shown(state)
             ),
         }
     }
+}
+
+/// `state` as a terminal may be given it: a record's and a file's are whatever
+/// someone wrote there.
+fn shown(state: &State) -> Shown<'_> {
+    Shown(state.as_str())
 }
 
 /// A translation whose standing only someone can decide. Nothing is changed
@@ -195,11 +217,12 @@ impl Conflict {
 
 impl fmt::Display for Conflict {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let key = Shown(self.key().as_str());
         match self {
-            Self::Twice { key, kept } => {
+            Self::Twice { kept, .. } => {
                 let states: Vec<String> = kept
                     .iter()
-                    .map(|kept| format!("`{}`", kept.state))
+                    .map(|kept| format!("`{}`", shown(&kept.state)))
                     .collect();
                 write!(
                     f,
@@ -207,10 +230,11 @@ impl fmt::Display for Conflict {
                     states.join(" and ")
                 )
             }
-            Self::Disagree { key, kept, file } => write!(
+            Self::Disagree { kept, file, .. } => write!(
                 f,
-                "the file says `{key}` is `{file}`, and the record `{}`; choose where it stands",
-                kept.state
+                "the file says `{key}` is `{}`, and the record `{}`; choose where it stands",
+                shown(file),
+                shown(&kept.state)
             ),
         }
     }
@@ -243,6 +267,8 @@ impl Reconcile<'_> {
     ///   a conflict ([`Conflict::Disagree`]).
     /// - One whose source changed since moves to the workflow's
     ///   `source_changed` ([`Flow::refresh`]).
+    /// - One recorded without a fingerprint, as its source was not there
+    ///   then, takes its source's, so that the next change is seen.
     /// - A record of a key the catalog no longer has goes ([`Found::Pruned`]).
     #[must_use]
     pub fn run(
@@ -267,11 +293,10 @@ impl Reconcile<'_> {
         for key in keys {
             let was = kept.standings.get(key);
             let Some(entry) = entries.get(key) else {
-                let all = kept.twice.get(key).cloned();
-                let all = all.unwrap_or_else(|| was.cloned().into_iter().collect());
+                let all = kept.of(key).to_vec();
                 reconciled.changes.push(Change {
                     key: key.clone(),
-                    was: all.first().cloned(),
+                    was: all.clone(),
                     now: None,
                 });
                 reconciled.found.push(Found::Pruned {
@@ -303,6 +328,9 @@ impl Reconcile<'_> {
                 });
                 standing = moved;
             }
+            if standing.fingerprint.is_none() && self.translates(&standing.state) {
+                standing.fingerprint = source.cloned();
+            }
             if let Some(file) = file
                 && !self.agree(&standing.state, &file)
             {
@@ -313,7 +341,7 @@ impl Reconcile<'_> {
             if was != Some(&standing) {
                 reconciled.changes.push(Change {
                     key: key.clone(),
-                    was: was.cloned(),
+                    was: kept.of(key).to_vec(),
                     now: Some(standing.clone()),
                 });
             }
@@ -373,14 +401,22 @@ impl Reconcile<'_> {
                     });
                     return None;
                 }
-                // Whoever moved it there had the file's source in front of
-                // them, which is the source now.
                 reconciled.found.push(Found::Followed {
                     key: key.clone(),
                     was: record.state.clone(),
                     now: file.clone(),
                 });
-                fresh(file)
+                // Whoever moved on one that was said to be outdated had its
+                // new source in front of them. Where nobody was told yet, the
+                // move may be older than the new source, so the record keeps
+                // the one it translates, and that outdates it.
+                let untold = self.translates(&record.state)
+                    && source.is_some_and(|source| record.is_behind(source));
+                let mut followed = fresh(file);
+                if untold {
+                    followed.fingerprint.clone_from(&record.fingerprint);
+                }
+                followed
             }
             (Some(record), _) => record.clone(),
         };
@@ -395,6 +431,12 @@ impl Reconcile<'_> {
             });
         }
         Some((standing, file))
+    }
+
+    /// Whether a translation in `state` is one of the source its record
+    /// names: it is there, and not known to be behind.
+    fn translates(&self, state: &State) -> bool {
+        state.as_str() != State::MISSING && *state != self.flow.workflow().source_changed
     }
 
     /// Whether a file that says `file` may hold a translation in `kept`.

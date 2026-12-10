@@ -34,8 +34,10 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::string::FromUtf8Error;
 
 use jiff::Timestamp;
+use lunarlight_shown::Shown;
 use reef_model::{Fingerprint, Key, State};
 use serde::Deserialize;
 use serde_json::Value;
@@ -50,9 +52,32 @@ pub fn gitattributes(dir: &str) -> String {
     format!(
         "# Reef's state sidecars hold a line for each key. A merge keeps the lines of\n\
          # both branches, and Reef reports a key both moved as a conflict.\n\
-         {}/** merge=union\n",
-        dir.trim_end_matches('/')
+         {} merge=union\n",
+        pattern(dir)
     )
+}
+
+/// The pattern of `.gitattributes` for every file in `dir`: what git reads as
+/// a wildcard escaped, and the whole in quotes where a space would end it.
+fn pattern(dir: &str) -> String {
+    let parts = dir.split('/').filter(|part| !matches!(*part, "" | "."));
+    let mut pattern = String::new();
+    for character in parts.flat_map(|part| part.chars().chain(['/'])) {
+        if matches!(character, '*' | '?' | '[') {
+            pattern.push('\\');
+        }
+        pattern.push(character);
+    }
+    pattern.push_str("**");
+    // A line that starts with `#` is a comment, and one with `!` is refused.
+    if pattern.starts_with(['#', '!']) {
+        pattern.insert(0, '\\');
+    }
+    if pattern.contains([' ', '\t', '"']) {
+        let quoted = pattern.replace('\\', "\\\\").replace('"', "\\\"");
+        return format!("\"{quoted}\"");
+    }
+    pattern
 }
 
 /// The suggestion of [`gitattributes`] for the default directory.
@@ -285,8 +310,10 @@ fn record(line: &str) -> Result<(Key, Standing), (String, String)> {
         let what = what.split(" at line ").next().unwrap_or_default();
         wrong(format!("this is not a record: {what}"))
     })?;
-    if line.key.is_empty() || line.state.is_empty() {
-        return Err(wrong("a record has a key and a state".to_owned()));
+    // A catalog may have an empty key, as JSON does, and no workflow a state
+    // without a name.
+    if line.state.is_empty() {
+        return Err(wrong("the record has no state".to_owned()));
     }
     let fingerprint = line
         .fingerprint
@@ -325,10 +352,9 @@ fn by(text: &str) -> Option<By> {
         return Some(By::Reef);
     }
     let (kind, id) = text.split_once(':')?;
-    let id = (!id.is_empty()).then(|| id.to_owned())?;
     match kind {
-        "person" => Some(By::Person(id)),
-        "engine" => Some(By::Engine(id)),
+        "person" => Some(By::Person(id.to_owned())),
+        "engine" => Some(By::Engine(id.to_owned())),
         _ => None,
     }
 }
@@ -373,9 +399,25 @@ pub struct SidecarError {
     pub fix: String,
 }
 
+impl SidecarError {
+    /// That the file is not text, at the line `error` found it on.
+    pub(crate) fn not_text(error: &FromUtf8Error) -> Self {
+        let text = error.as_bytes().get(..error.utf8_error().valid_up_to());
+        Self {
+            line: text
+                .unwrap_or_default()
+                .split(|byte| *byte == b'\n')
+                .count(),
+            what: "this is not UTF-8".to_owned(),
+            fix: "save the file as UTF-8, or take it back from git".to_owned(),
+        }
+    }
+}
+
 impl fmt::Display for SidecarError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "line {}: {}; {}", self.line, self.what, self.fix)
+        // What is wrong may quote the file.
+        write!(f, "line {}: {}; {}", self.line, Shown(&self.what), self.fix)
     }
 }
 

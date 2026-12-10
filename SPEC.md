@@ -424,21 +424,25 @@ mode, in a **state sidecar** per catalog and locale:
 - Reconciling a catalog puts the record, the catalog and its source's
   fingerprints together. A translation without a record is recorded as its
   file says, where the file is believed, or else as `[workflow] untracked`.
-  One whose source changed moves to `source_changed`. The record of a key the
-  catalog no longer has is pruned, and that is reported.
+  One whose source changed moves to `source_changed`. One recorded before its
+  source was there takes the source's fingerprint once it is. The record of a
+  key the catalog no longer has is pruned, and that is reported.
 - PO and XLIFF write states of their own, mapped both ways by a table per
   format, which a catalog may replace (`states`). The record keeps the finer
   workflow state while the file says what that state is written as: PO says
   `reviewed` and `approved` both as not fuzzy. Where the file says something
   else, `[state.authority]` decides per format: `file` (the record follows the
-  file, and says so), `sidecar` (the file is put right when the message is
+  file, and says so; a move that may be older than a new source nobody was told
+  of is then outdated), `sidecar` (the file is put right when the message is
   next written) or `both` (a conflict, for the queue). `both` is the preset
   for PO and XLIFF; a format that writes no state is held by the sidecar.
   `reef doctor` warns where `file` records a move made in the file as a
   coarser state, and where a file is read as a state its workflow lacks.
 - The record is reached through a port, so that the store keeps the same
-  data. A write names what it saw for each key, and is refused whole when
-  someone moved one since.
+  data. A write names what it saw for each key, every record of one kept twice,
+  and is refused whole when someone moved one since. A sidecar Reef cannot read
+  is named with its line and left as it is, and no path climbs out of the
+  project.
 
 ```toml
 [state]

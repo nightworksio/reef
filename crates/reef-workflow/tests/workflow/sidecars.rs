@@ -9,8 +9,9 @@ use reef_workflow::{By, Change, Kept, Sidecar, Standing};
 
 use crate::{at, fingerprint};
 
-/// A few keys, so that changes meet records, with a context and a quote.
-const KEYS: [&str; 6] = ["a", "b.c", "b\u{4}c", "d \"e\"", "f\ng", "zz"];
+/// A few keys, so that changes meet records, with a context, a quote and
+/// none, as JSON may have.
+const KEYS: [&str; 7] = ["", "a", "b.c", "b\u{4}c", "d \"e\"", "f\ng", "zz"];
 
 fn standings() -> impl Strategy<Value = Standing> {
     (
@@ -20,6 +21,7 @@ fn standings() -> impl Strategy<Value = Standing> {
             By::Reef,
             By::Person("ana".to_owned()),
             By::Engine("deepl".to_owned()),
+            By::Person(String::new()),
         ])),
         prop::option::of(0..2_000_000_000_i64),
     )
@@ -56,7 +58,7 @@ fn canonical(records: &BTreeMap<Key, Standing>) -> String {
         .iter()
         .map(|(key, standing)| Change {
             key: key.clone(),
-            was: None,
+            was: Vec::new(),
             now: Some(standing.clone()),
         })
         .collect();
@@ -72,7 +74,7 @@ fn made(
     let mut after = records.clone();
     let mut made = Vec::new();
     for (key, now) in changes {
-        let was = after.get(&key).cloned();
+        let was = after.get(&key).cloned().into_iter().collect();
         match &now {
             Some(now) => after.insert(key.clone(), now.clone()),
             None => after.remove(&key),

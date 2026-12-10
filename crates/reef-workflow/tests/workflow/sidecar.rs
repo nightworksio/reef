@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use lunarlight_testkit::mutate::{Mutator, round_trips};
+use lunarlight_testkit::round_trip;
 use reef_model::{Key, State};
 use reef_workflow::sidecar::{encode, gitattributes};
 use reef_workflow::{By, Change, GITATTRIBUTES, Kept, Sidecar, SidecarError, Standing};
@@ -38,7 +40,7 @@ pub(crate) fn written(records: &[(&str, &Standing)]) -> String {
 fn put(key: &str, was: Option<&Standing>, now: Option<&Standing>) -> Change {
     Change {
         key: Key::new(key),
-        was: was.cloned(),
+        was: was.into_iter().cloned().collect(),
         now: now.cloned(),
     }
 }
@@ -260,8 +262,12 @@ fn a_key_two_branches_moved_is_a_conflict_until_it_is_written_once() {
         ["a", "c"]
     );
     // Someone chooses; the key is written once, where it first was.
+    let settle = |now: Option<&Standing>| Change {
+        was: vec![b.clone(), b2.clone()],
+        ..put("b", None, now)
+    };
     assert_eq!(
-        write(&text, &[put("b", Some(&b), Some(&b2))]),
+        write(&text, &[settle(Some(&b2))]),
         format!(
             "{}\n\n{}\n\n{}\n{}\n",
             line("a", &a),
@@ -271,7 +277,7 @@ fn a_key_two_branches_moved_is_a_conflict_until_it_is_written_once() {
         )
     );
     assert_eq!(
-        write(&text, &[put("b", Some(&b), None)]),
+        write(&text, &[settle(None)]),
         format!(
             "{}\n\n{}\n{}\n",
             line("a", &a),
@@ -301,14 +307,7 @@ fn a_line_that_is_not_a_record_is_refused_where_it_is() {
             "this is not a record: unknown field `note`, expected one of `key`, `state`, \
              `fingerprint`, `by`, `at`",
         ),
-        (
-            "{\"key\":\"\",\"state\":\"b\"}",
-            "a record has a key and a state",
-        ),
-        (
-            "{\"key\":\"a\",\"state\":\"\"}",
-            "a record has a key and a state",
-        ),
+        ("{\"key\":\"a\",\"state\":\"\"}", "the record has no state"),
         (
             "{\"key\":\"a\",\"state\":\"b\",\"fingerprint\":\"x\"}",
             "a fingerprint is 32 digits of lowercase hexadecimal",
@@ -316,10 +315,6 @@ fn a_line_that_is_not_a_record_is_refused_where_it_is() {
         (
             "{\"key\":\"a\",\"state\":\"b\",\"by\":\"ana\"}",
             "`by` is `ana`, and not `reef`, `person:<id>` or `engine:<id>`",
-        ),
-        (
-            "{\"key\":\"a\",\"state\":\"b\",\"by\":\"person:\"}",
-            "`by` is `person:`, and not `reef`, `person:<id>` or `engine:<id>`",
         ),
         (
             "{\"key\":\"a\",\"state\":\"b\",\"by\":\"robot:x\"}",
@@ -347,7 +342,25 @@ fn a_line_that_is_not_a_record_is_refused_where_it_is() {
 #[test]
 fn git_is_told_to_keep_both_branches_lines() {
     assert_eq!(gitattributes(".reef/state/"), GITATTRIBUTES);
-    assert!(gitattributes("i18n/state").ends_with("\ni18n/state/** merge=union\n"));
+    for (dir, pattern) in [
+        ("i18n/state", "i18n/state/**"),
+        ("./i18n//state/", "i18n/state/**"),
+        (".", "**"),
+        // What git reads as something else, it is told to take as it is.
+        ("a*?[b", "a\\*\\?\\[b/**"),
+        ("#state", "\\#state/**"),
+        ("!state", "\\!state/**"),
+        ("my state", "\"my state/**\""),
+        ("a\tb", "\"a\tb/**\""),
+        ("a\"b*", "\"a\\\"b\\\\*/**\""),
+    ] {
+        let line = format!("\n{pattern} merge=union\n");
+        assert!(
+            gitattributes(dir).ends_with(&line),
+            "{}",
+            gitattributes(dir)
+        );
+    }
 }
 
 #[test]
@@ -362,9 +375,42 @@ fn what_is_kept_is_changed_in_turn() {
         put("a", None, Some(&a)),
         put("b", None, Some(&b)),
         put("a", Some(&a), None),
-        put("t", Some(&a), Some(&b)),
+        put("t", None, Some(&b)),
     ]);
     let keys: Vec<&str> = kept.standings.keys().map(Key::as_str).collect();
     assert_eq!(keys, ["b", "t"]);
     assert!(kept.twice.is_empty());
+}
+
+#[test]
+fn what_a_record_is_refused_for_is_shown_and_not_acted_on() {
+    let error = refused("{\"key\":\"a\",\"state\":\"b\",\"by\":\"\\u001b[2J\\nok\"}");
+    assert!(
+        error
+            .to_string()
+            .starts_with("line 1: `by` is `\\u{1b}[2J\\nok`, and not"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_damaged_sidecar_is_refused_or_written_as_it_was_read() {
+    let text = written(&[
+        ("a", &standing("machine", None, 1)),
+        ("b\u{4}c", &standing("reviewed", Some(ana()), 2)),
+        ("d", &standing("outdated", Some(By::Reef), 3)),
+    ]);
+    let sidecar = round_trip(
+        |bytes: &[u8]| {
+            let text = String::from_utf8(bytes.to_vec()).map_err(|error| error.to_string())?;
+            Sidecar::parse(&text).map_err(|error| error.to_string())?;
+            Ok::<String, String>(text)
+        },
+        |text: &String| Ok(write(text, &[]).into_bytes()),
+    );
+    let tried = Mutator::new(0x5eed)
+        .text()
+        .rounds(512)
+        .check([("sidecar", text.as_bytes())], round_trips(&sidecar));
+    assert!(tried.is_ok(), "{}", tried.unwrap_err());
 }

@@ -11,7 +11,6 @@ mod settled;
 mod ship;
 mod sidecar;
 mod sidecars;
-mod support;
 mod tables;
 
 use jiff::Timestamp;

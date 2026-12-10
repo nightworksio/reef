@@ -145,12 +145,12 @@ fn a_translation_without_a_record_waits_in_the_workflows_untracked_state() {
         [
             Change {
                 key: key("a"),
-                was: None,
+                was: Vec::new(),
                 now: Some(machine)
             },
             Change {
                 key: key("z"),
-                was: None,
+                was: Vec::new(),
                 now: Some(orphan)
             },
         ]
@@ -196,7 +196,7 @@ fn a_changed_source_outdates_its_translation() {
         reconciled.changes,
         [Change {
             key: key("a"),
-            was: Some(reviewed),
+            was: vec![reviewed],
             now: Some(outdated.clone())
         }]
     );
@@ -237,17 +237,17 @@ fn the_record_of_a_key_the_catalog_lost_is_pruned_and_said_so() {
         [
             Change {
                 key: key("a"),
-                was: Some(a.clone()),
+                was: vec![a.clone()],
                 now: None
             },
             Change {
                 key: key("b"),
-                was: Some(b.clone()),
+                was: vec![b.clone(), b2.clone()],
                 now: None
             },
             Change {
                 key: key("c"),
-                was: Some(a.clone()),
+                was: vec![a.clone()],
                 now: None
             },
         ]
@@ -328,7 +328,7 @@ fn where_the_file_wins_the_record_follows_a_move_made_in_it() {
         reconciled.changes,
         [Change {
             key: key("a"),
-            was: Some(reviewed),
+            was: vec![reviewed],
             now: Some(followed)
         }]
     );
@@ -627,5 +627,105 @@ fn a_file_that_does_not_say_where_a_translation_stands_is_told() {
     assert_eq!(
         reconciled.to_file,
         BTreeMap::from([(key("a"), state("reviewed"))])
+    );
+}
+
+#[test]
+fn a_move_in_the_file_that_may_be_older_than_its_new_source_is_outdated() {
+    let config = config("");
+    let po = po();
+    // On one branch someone approved it in the file, and on another its
+    // source changed from `Hi` to `Hello`.
+    let machine = recorded("machine", "Hi", None);
+    let target = catalog("nl", &[("a", "Hoi", Some("approved"))]);
+    let run = |kept: &Kept| reconcile(&config, Authority::File, Some(&po), &target, kept);
+    let reconciled = run(&kept(&[("a", &machine)]));
+    let outdated = Standing {
+        state: state("outdated"),
+        fingerprint: Some(fingerprint("Hi")),
+        by: Some(By::Reef),
+        at: Some(now()),
+    };
+    assert_eq!(reconciled.standings[&key("a")], outdated);
+    let then = Found::Outdated {
+        key: key("a"),
+        was: state("approved"),
+        now: state("outdated"),
+    };
+    let follows = |was: &str| Found::Followed {
+        key: key("a"),
+        was: state(was),
+        now: state("approved"),
+    };
+    assert_eq!(reconciled.found, [follows("machine"), then]);
+    assert_eq!(
+        reconciled.to_file,
+        BTreeMap::from([(key("a"), state("outdated"))])
+    );
+    // Moved on after the file said so, it translates the source there is.
+    let reconciled = run(&kept(&[("a", &outdated)]));
+    assert_eq!(reconciled.standings[&key("a")], fresh("approved", "Hello"));
+    assert_eq!(reconciled.found, [follows("outdated")]);
+}
+
+#[test]
+fn a_translation_recorded_before_its_source_was_there_takes_it_when_it_comes() {
+    let config = config("");
+    let orphan = |state: &str| Standing {
+        fingerprint: None,
+        ..recorded(state, "", Some(ana()))
+    };
+    let target = catalog(
+        "nl",
+        &[
+            ("a", "Hallo", None),
+            ("b", "Doei", None),
+            ("c", "Ja", None),
+            ("z", "Oud", None),
+        ],
+    );
+    let records = kept(&[
+        ("a", &orphan("reviewed")),
+        ("b", &orphan("outdated")),
+        ("c", &orphan("missing")),
+        ("z", &orphan("reviewed")),
+    ]);
+    let reconciled = reconcile(&config, Authority::Sidecar, None, &target, &records);
+    // Who reviewed it, and when, stays. One that is outdated or missing is
+    // no translation of the source there is.
+    let known = recorded("reviewed", "Hello", Some(ana()));
+    assert_eq!(
+        reconciled.changes,
+        [Change {
+            key: key("a"),
+            was: vec![orphan("reviewed")],
+            now: Some(known.clone())
+        }]
+    );
+    assert_eq!(reconciled.found, []);
+    assert_eq!(reconciled.standings[&key("a")], known);
+    assert_eq!(reconciled.standings[&key("z")], orphan("reviewed"));
+}
+
+#[test]
+fn what_is_said_of_a_key_never_acts_on_the_terminal() {
+    let hostile = key("a\u{1b}[2J\nok");
+    let said = Found::Pruned {
+        key: hostile.clone(),
+        kept: Vec::new(),
+    };
+    assert!(
+        said.to_string()
+            .starts_with("`a\\u{1b}[2J\\nok` is no longer")
+    );
+    let conflict = Conflict::Disagree {
+        key: hostile,
+        kept: recorded("x\ry", "Hello", None),
+        file: state("\u{202e}"),
+    };
+    assert_eq!(
+        conflict.to_string(),
+        "the file says `a\\u{1b}[2J\\nok` is `\\u{202e}`, and the record `x\\ry`; choose where \
+         it stands"
     );
 }

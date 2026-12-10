@@ -99,3 +99,28 @@ fn an_untracked_translation_is_in_a_state_that_is_there_and_not_missing() {
          `machine`, `reviewed`, `approved`, or add a `[[workflow.state]]`",
     );
 }
+
+#[test]
+fn a_path_with_a_backslash_is_told_to_have_slashes() {
+    refused(
+        "[[catalog]]\nformat = \"i18next\"\npath = 'lang\\{locale}\\a.json'\n\
+         [state]\ndir = 'i18n\\state'\n",
+        "reef.toml:9:1: the path has a `\\` in it, which not every system reads alike; \
+         write `/` between its parts\n\
+         reef.toml:11:1: the path has a `\\` in it, which not every system reads alike; \
+         write `/` between its parts",
+    );
+    refused(
+        "[state]\ndir = \"C:/state\"\n",
+        "reef.toml:8:1: the path leads out of the project; \
+         write it from the directory `reef.toml` is in",
+    );
+}
+
+#[test]
+fn a_state_has_a_name() {
+    refused(
+        "[workflow]\npreset = \"standard\"\n[[workflow.state]]\nid = \"\"\n",
+        "reef.toml:10:1: the state has no name; give it one",
+    );
+}

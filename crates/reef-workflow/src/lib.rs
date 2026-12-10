@@ -70,7 +70,7 @@ mod table;
 
 pub use doctor::{STATES, check};
 pub use flow::{Flow, Refusal};
-pub use ledger::{Change, Kept, Ledger, LedgerError, Sheet, Sidecars, Texts};
+pub use ledger::{Change, Kept, Ledger, LedgerError, Sheet, Sidecars};
 pub use reconcile::{Conflict, Found, Reconcile, Reconciled, fingerprints};
 pub use ship::{ID, Shipped, ship};
 pub use sidecar::{GITATTRIBUTES, Sidecar, SidecarError};

@@ -130,7 +130,9 @@ impl Reader<'_> {
         });
         for (index, file::NamedState { id }) in section.state.into_iter().enumerate() {
             let at = format!("{path}/state/{index}/id");
-            if draft.states.iter().any(|(state, _)| *state == id) {
+            if id.as_str().is_empty() {
+                self.wrong(&at, "the state has no name", "give it one");
+            } else if draft.states.iter().any(|(state, _)| *state == id) {
                 self.wrong(
                     &at,
                     format!("there is already a state `{id}`"),

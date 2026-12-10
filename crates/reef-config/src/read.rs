@@ -218,8 +218,8 @@ impl Reader<'_> {
             );
         }
         for (key, path) in [("path", Some(&path)), ("source", source.as_ref())] {
-            if path.is_some_and(|path| leaves(path)) {
-                self.outside(&format!("catalog/{index}/{key}"));
+            if let Some(path) = path {
+                self.below(&format!("catalog/{index}/{key}"), path);
             }
         }
         CatalogFiles {
@@ -233,13 +233,22 @@ impl Reader<'_> {
         }
     }
 
-    /// Adds that the path at `path` leads out of the project.
-    fn outside(&mut self, path: &str) {
-        self.wrong(
-            path,
-            "the path leads out of the project",
-            "write it from the directory `reef.toml` is in",
-        );
+    /// Adds that `written`, at `path`, is not a path in the project, where it
+    /// is not.
+    fn below(&mut self, path: &str, written: &str) {
+        match lunarlight_glob::stays_below(written) {
+            Ok(()) => {}
+            Err(lunarlight_glob::Error::Backslash) => self.wrong(
+                path,
+                "the path has a `\\` in it, which not every system reads alike",
+                "write `/` between its parts",
+            ),
+            Err(_) => self.wrong(
+                path,
+                "the path leads out of the project",
+                "write it from the directory `reef.toml` is in",
+            ),
+        }
     }
 
     /// `[state]`, where a format may be held to its own states only where
@@ -251,8 +260,8 @@ impl Reader<'_> {
                 "the sidecars have no directory",
                 "write one, such as `.reef/state`",
             );
-        } else if leaves(&written.dir) {
-            self.outside("state/dir");
+        } else {
+            self.below("state/dir", &written.dir);
         }
         for (format, authority) in &written.authority {
             if *authority != Authority::Sidecar && !Authority::keeps_states(*format) {
@@ -454,11 +463,6 @@ fn entry<'a, 't>(table: &'a DeTable<'t>, key: &str) -> Option<(usize, &'a Spanne
         .iter()
         .find(|(written, _)| written.get_ref() == key)
         .map(|(written, value)| (written.span().start, value))
-}
-
-/// Whether `path` leads out of the directory it is written from.
-fn leaves(path: &str) -> bool {
-    path.starts_with('/') || path.split('/').any(|part| part == "..")
 }
 
 /// Whether `name` is written as environment variables are, and keys are not.

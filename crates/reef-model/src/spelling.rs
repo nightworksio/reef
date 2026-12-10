@@ -84,6 +84,11 @@ mod tests {
         assert_eq!(spell(FormatId::Android, "pt-BR"), "pt-rBR");
         assert_eq!(spell(FormatId::Android, "es-419"), "b+es+419");
         assert_eq!(spell(FormatId::Android, "sr-Latn"), "b+sr+Latn");
+        // Android holds one variant, and a file is still named after two.
+        assert_eq!(
+            spell(FormatId::Android, "de-1996-fonipa"),
+            "b+de+1996+fonipa"
+        );
     }
 
     #[test]

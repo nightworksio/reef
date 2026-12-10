@@ -12,6 +12,7 @@ fn catalog(path: &str, source: Option<&str>) -> CatalogFiles {
         front_matter: ["title", "description", "hero.name", "hero.tagline"]
             .map(str::to_owned)
             .to_vec(),
+        states: None,
     }
 }
 

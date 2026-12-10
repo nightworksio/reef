@@ -10,23 +10,35 @@
 //!    `reef.toml`, and give `golden::check` the path that leads to them.
 //!
 //! What formats share is in [`json`], which is JSON that keeps every byte, and
-//! [`Edits`], for a parser that says where in the text things are. Documents,
-//! whose messages are their blocks, share how a block is read as a message
+//! [`Edits`], for a parser that says where in the text things are. XML is read
+//! with `lunarlight-xml`, which says where each part of it is. Documents, whose
+//! messages are their blocks, share how a block is read as a message
 //! with what is kept in it, and how a new text is laid out and read again.
 
 #![forbid(unsafe_code)]
 
+mod android;
+mod arb;
 mod document;
 mod edits;
 mod email;
 mod fastlane;
 mod format;
 mod front;
+mod i18next;
 mod icu_json;
 pub mod json;
 mod markdown;
+mod pieces;
 mod places;
+mod po;
 mod segment;
+mod strings;
+mod stringsdict;
+mod vue_i18n;
+mod xcstrings;
+mod xliff;
+mod xml;
 
 pub use edits::Edits;
 pub use format::{Change, Counted, Error, File, Format, Limit};
@@ -38,9 +50,18 @@ use reef_model::FormatId;
 pub const FORMATS: &[(FormatId, &dyn Format)] = &[
     // Laravel.
     // JavaScript.
+    (FormatId::I18next, &i18next::I18next),
+    (FormatId::VueI18n, &vue_i18n::VueI18n),
     (FormatId::IcuJson, &icu_json::IcuJson),
     // gettext and XLIFF.
+    (FormatId::Po, &po::Po),
+    (FormatId::Xliff, &xliff::Xliff),
     // Mobile.
+    (FormatId::Android, &android::Android),
+    (FormatId::Xcstrings, &xcstrings::Xcstrings),
+    (FormatId::Arb, &arb::Arb),
+    (FormatId::Strings, &strings::Strings),
+    (FormatId::Stringsdict, &stringsdict::Stringsdict),
     // Content and store listings.
     (FormatId::Markdown, &markdown::Markdown),
     (FormatId::Email, &email::Email),

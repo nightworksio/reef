@@ -25,6 +25,7 @@ pub(crate) fn catalog(format: FormatId, path: &str) -> CatalogFiles {
         source: None,
         syntax: Syntax::Plain,
         front_matter: vec![],
+        states: None,
     }
 }
 
@@ -115,6 +116,7 @@ pub(crate) fn entry(key: &str, text: &str) -> Entry {
         message: Message::new(Syntax::Plain, text),
         description: None,
         state: None,
+        references: Vec::new(),
     }
 }
 

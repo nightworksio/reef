@@ -80,6 +80,7 @@ mod tests {
             message: Message::new(Syntax::Plain, text),
             description: None,
             state: None,
+            references: Vec::new(),
         }
     }
 
@@ -126,10 +127,11 @@ mod tests {
     }
 
     #[test]
-    fn a_renamed_key_and_another_syntax_leave_it_where_it_was() {
+    fn a_renamed_key_another_syntax_and_references_leave_it_where_it_was() {
         let mut other = entry("Hello");
         other.key = Key::new("b");
         other.message.syntax = Syntax::Icu;
+        other.references = vec!["src/main.c:12".to_owned()];
         assert_eq!(Fingerprint::of(&other), Fingerprint::of(&entry("Hello")));
     }
 

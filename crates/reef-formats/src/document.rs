@@ -12,7 +12,7 @@ use reef_model::{Catalog, Entry, Key, Message};
 
 use crate::edits::Edits;
 use crate::segment::{self, Form, Segment};
-use crate::{Change, Error, File, front};
+use crate::{Change, Error, File, front, xml};
 
 /// A kind of document.
 pub(crate) trait Document {
@@ -25,8 +25,12 @@ pub(crate) trait Document {
     fn segments(&self, file: &File<'_>, text: &str) -> Result<Vec<Segment>, Error>;
 
     /// Text as `file` writes it.
-    fn escape(&self, _: &File<'_>, text: &str) -> String {
-        text.to_owned()
+    ///
+    /// # Errors
+    ///
+    /// Why not, when the document cannot hold it.
+    fn escape(&self, _: &File<'_>, text: &str) -> Result<String, String> {
+        Ok(text.to_owned())
     }
 
     /// Whether a word may start a line, where the document gives a line's
@@ -55,6 +59,7 @@ pub(crate) fn read(document: &dyn Document, file: &File<'_>) -> Result<Vec<Catal
             message: Message::new(file.files.syntax, segment.message),
             description: None,
             state: None,
+            references: Vec::new(),
         });
     Ok(vec![Catalog {
         path: file.place.path.clone(),
@@ -179,11 +184,10 @@ fn texts(
             &|word| document.starts(word),
         ),
         Form::Value(quoting) => Ok(front::written(message, quoting)),
-        Form::Attribute(quote) => Ok(vec![
-            lunarlight_xml::Escape::new()
-                .attribute(message, *quote)
-                .into_owned(),
-        ]),
+        Form::Attribute(quote) => {
+            let value = lunarlight_xml::Escape::new().attribute(message, *quote);
+            Ok(vec![value.map_err(xml::unwritable)?.into_owned()])
+        }
     }
 }
 

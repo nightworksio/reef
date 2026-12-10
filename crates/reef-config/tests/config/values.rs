@@ -31,6 +31,7 @@ fn a_few_lines_are_a_project() {
             source: None,
             syntax: Syntax::Plain,
             front_matter: vec![],
+            states: None,
         }]
     );
     assert_eq!(config.project.roots, ["."]);

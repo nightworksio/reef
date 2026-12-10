@@ -278,6 +278,7 @@ impl Reader<'_> {
                 }
                 _ => Vec::new(),
             },
+            states: None,
         }
     }
 

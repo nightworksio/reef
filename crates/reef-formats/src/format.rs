@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use reef_model::{Catalog, CatalogFiles, Entry, Key, Locale};
+use reef_model::{Catalog, CatalogFiles, Entry, Key, Locale, StateMap};
 
 use crate::Place;
 
@@ -48,6 +48,12 @@ pub trait Format: Sync {
     /// hold a translation to it.
     fn limit(&self, file: &File<'_>, key: &Key) -> Option<Limit> {
         let _ = (file, key);
+        None
+    }
+
+    /// How the states the format keeps are mapped to the workflow's, unless a
+    /// catalog sets its own. None for a format that keeps no state.
+    fn states(&self) -> Option<StateMap> {
         None
     }
 }

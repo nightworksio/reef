@@ -10,6 +10,7 @@ mod listing;
 mod message;
 mod project;
 mod spelling;
+mod states;
 
 pub use catalog::{Catalog, Entry};
 pub use context::{ContextLevel, Usage};
@@ -21,3 +22,4 @@ pub use lunarlight_locale::Tag as Locale;
 pub use message::{Message, Syntax, Variant, When};
 pub use project::{CatalogFiles, FormatId, Project};
 pub use spelling::spelled;
+pub use states::StateMap;

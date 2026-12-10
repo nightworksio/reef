@@ -243,7 +243,8 @@ impl Segment {
 
 /// One piece of a message to write.
 enum Piece<'m> {
-    Text(&'m str),
+    /// Text, as the message says it and as the document writes it.
+    Text(&'m str, String),
     Spaces(&'m str),
     Kept(&'m str),
     Hard,
@@ -257,27 +258,35 @@ enum Piece<'m> {
 ///
 /// # Errors
 ///
-/// What the message names that the segment does not have.
+/// What the message names that the segment does not have, or why the document
+/// cannot hold its text.
 pub(crate) fn written(
     message: &str,
     kept: &[String],
     lines: &Lines,
-    escape: &dyn Fn(&str) -> String,
+    escape: Escape<'_>,
     starts: &dyn Fn(&str) -> bool,
 ) -> Result<Vec<String>, String> {
-    let pieces = pieces(message, kept)?;
-    let mut texts = vec![layout(&pieces, lines, lines.wrap, escape, starts)];
+    let pieces = pieces(message, kept, escape)?;
+    let mut texts = vec![layout(&pieces, lines, lines.wrap, starts)];
     if lines.wrap != Wrap::Never {
-        texts.push(layout(&pieces, lines, Wrap::Never, escape, starts));
+        texts.push(layout(&pieces, lines, Wrap::Never, starts));
     }
     Ok(texts)
 }
 
-fn pieces<'m>(message: &'m str, kept: &'m [String]) -> Result<Vec<Piece<'m>>, String> {
+/// Writes text as a document does, or says why it cannot.
+type Escape<'e> = &'e dyn Fn(&str) -> Result<String, String>;
+
+fn pieces<'m>(
+    message: &'m str,
+    kept: &'m [String],
+    escape: Escape<'_>,
+) -> Result<Vec<Piece<'m>>, String> {
     let mut pieces = Vec::new();
     let mut rest = message;
     while let Some((before, named, after)) = placeholder(rest) {
-        words(before, &mut pieces);
+        words(before, escape, &mut pieces)?;
         let number: usize = named.trim_matches(['{', '}']).parse().unwrap_or_default();
         let raw = number
             .checked_sub(1)
@@ -286,12 +295,13 @@ fn pieces<'m>(message: &'m str, kept: &'m [String]) -> Result<Vec<Piece<'m>>, St
         pieces.push(Piece::Kept(raw));
         rest = after;
     }
-    words(rest, &mut pieces);
+    words(rest, escape, &mut pieces)?;
     Ok(pieces)
 }
 
 /// The words of `text`, with the spaces and the line ends between them.
-fn words<'m>(text: &'m str, pieces: &mut Vec<Piece<'m>>) {
+fn words<'m>(text: &'m str, escape: Escape<'_>, pieces: &mut Vec<Piece<'m>>) -> Result<(), String> {
+    let word = |text: &'m str| escape(text).map(|written| Piece::Text(text, written));
     for (at, line) in text.split('\n').enumerate() {
         if at > 0 {
             pieces.push(Piece::Hard);
@@ -299,15 +309,16 @@ fn words<'m>(text: &'m str, pieces: &mut Vec<Piece<'m>>) {
         let mut from = 0;
         for (start, run) in runs(line) {
             if start > from {
-                pieces.push(Piece::Text(line.get(from..start).unwrap_or_default()));
+                pieces.push(word(line.get(from..start).unwrap_or_default())?);
             }
             pieces.push(Piece::Spaces(run));
             from = start + run.len();
         }
         if from < line.len() {
-            pieces.push(Piece::Text(line.get(from..).unwrap_or_default()));
+            pieces.push(word(line.get(from..).unwrap_or_default())?);
         }
     }
+    Ok(())
 }
 
 /// Each run of spaces in `line`, with where it starts.
@@ -331,7 +342,6 @@ fn layout(
     pieces: &[Piece<'_>],
     lines: &Lines,
     wrap: Wrap,
-    escape: &dyn Fn(&str) -> String,
     starts: &dyn Fn(&str) -> bool,
 ) -> String {
     let mut written = String::new();
@@ -348,8 +358,8 @@ fn layout(
                     .unwrap_or_default()
                     .iter()
                     .map_while(|piece| match piece {
-                        Piece::Text(text) => Some(escape(text)),
-                        Piece::Kept(raw) => Some((*raw).to_owned()),
+                        Piece::Text(_, written) => Some(written.as_str()),
+                        Piece::Kept(raw) => Some(*raw),
                         Piece::Spaces(_) | Piece::Hard => None,
                     })
                     .collect();
@@ -371,10 +381,9 @@ fn layout(
                     column += run.len();
                 }
             }
-            Piece::Text(text) => {
-                let escaped = escape(text);
-                column += width(&escaped);
-                written.push_str(&escaped);
+            Piece::Text(text, escaped) => {
+                column += width(escaped);
+                written.push_str(escaped);
                 previous = text;
             }
             Piece::Kept(raw) => {

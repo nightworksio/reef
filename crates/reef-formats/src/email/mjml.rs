@@ -7,7 +7,7 @@ use lunarlight_xml::{Element, Escape, LineEnd, Node, Options};
 
 use crate::document::Document;
 use crate::segment::{self, Form, Lines, Part, Segment};
-use crate::{Error, File};
+use crate::{Error, File, xml};
 
 /// How deep elements are read.
 const DEPTH: usize = 128;
@@ -65,7 +65,7 @@ impl Document for Mjml {
             Error::at(
                 text,
                 error.at(),
-                format!("this is not MJML: {}", error.kind()),
+                format!("this is not MJML: {}", error.reason()),
             )
         })?;
         let mut reader = Reader {
@@ -77,17 +77,14 @@ impl Document for Mjml {
         Ok(reader.segments)
     }
 
-    fn escape(&self, file: &File<'_>, text: &str) -> String {
+    fn escape(&self, file: &File<'_>, text: &str) -> Result<String, String> {
         let line = if file.text.contains("\r\n") {
             LineEnd::CrLf
         } else {
             LineEnd::Lf
         };
-        Escape::new()
-            .line(line)
-            .greater(file.text.contains("&gt;"))
-            .text(text)
-            .into_owned()
+        let escape = Escape::new().line(line).greater(file.text.contains("&gt;"));
+        Ok(escape.text(text).map_err(xml::unwritable)?.into_owned())
     }
 }
 

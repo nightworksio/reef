@@ -83,6 +83,7 @@ impl Format for Fastlane {
             message: Message::new(file.files.syntax, message),
             description: None,
             state: None,
+            references: Vec::new(),
         });
         Ok(vec![Catalog {
             path: file.place.path.clone(),

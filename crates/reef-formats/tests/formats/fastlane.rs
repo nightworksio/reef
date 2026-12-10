@@ -10,6 +10,7 @@ fn catalog(path: &str) -> CatalogFiles {
         source: None,
         syntax: Syntax::Plain,
         front_matter: vec![],
+        states: None,
     }
 }
 

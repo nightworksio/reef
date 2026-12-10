@@ -10,6 +10,7 @@ fn catalog(path: &str) -> CatalogFiles {
         source: None,
         syntax: Syntax::Plain,
         front_matter: vec![],
+        states: None,
     }
 }
 
@@ -138,6 +139,21 @@ fn mjml_is_written_as_the_template_was() {
         content::refused(put(MJML, text, &[("1", "d\ne")]), "1"),
         "the text would not be read back as itself: it changes the document around it"
     );
+}
+
+#[test]
+fn what_mjml_cannot_hold_is_refused() {
+    // In a text, between its words and after a placeholder, and in an `alt`.
+    for (key, text) in [
+        ("3", "a\u{1} b"),
+        ("2", "Hallo {1}{2}{3} b\u{1}"),
+        ("1", "Het \u{1}"),
+    ] {
+        assert_eq!(
+            content::refused(put(MJML, TEMPLATE, &[(key, text)]), key),
+            "U+0001 is a character XML cannot hold"
+        );
+    }
 }
 
 #[test]

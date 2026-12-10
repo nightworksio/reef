@@ -1,8 +1,9 @@
 //! What a config says, and what it says when it says nothing.
 
 use reef_config::{
-    Budget, Check, ContextPreset, Engine, EngineContext, Framework, GlossaryUse, Layer, Limits,
-    PerRequest, Proposer, Provider, Service, Settings, Severity, SignIn, Truth,
+    Budget, Call, Callee, Check, ContextPreset, Engine, EngineContext, Framework, GlossaryUse,
+    IgnorePreset, Layer, Limits, PerRequest, Proposer, Provider, Scan, Service, Settings, Severity,
+    SignIn, Truth,
 };
 use reef_model::{CatalogFiles, ContextLevel, FormatId, Role, State, Syntax};
 
@@ -30,12 +31,18 @@ fn a_few_lines_are_a_project() {
             path: "lang/{locale}/*.php".to_owned(),
             source: None,
             syntax: Syntax::Plain,
+            namespace: None,
+            front_matter: vec![],
+            states: None,
         }]
     );
     assert_eq!(config.project.roots, ["."]);
     assert_eq!((config.truth, config.layer), (Truth::Files, Layer::Actions));
     assert_eq!(config.frameworks, Framework::ALL);
     assert!(config.hardcoded.enabled);
+    assert_eq!(config.scan, Scan::default());
+    assert_eq!(config.scan.ignore_presets, IgnorePreset::ALL);
+    assert!(config.scan.dynamic_presets);
     assert_eq!(config.context.levels.default, ContextLevel::Code);
     assert_eq!(config.context.limits, Limits::default());
     assert!(config.context.engines.is_empty());
@@ -54,13 +61,29 @@ fn a_few_lines_are_a_project() {
 }
 
 #[test]
+fn a_catalog_has_the_namespace_it_is_given() {
+    let config = config(&format!(
+        "{LEAST}[[catalog]]\nformat = \"laravel-php\"\n\
+         path = \"Modules/DriftAlerts/lang/{{locale}}/*.php\"\nnamespace = \"drift-alerts\"\n"
+    ));
+    let namespaces = config
+        .project
+        .catalogs
+        .iter()
+        .map(|catalog| catalog.namespace.as_deref());
+    assert_eq!(namespaces.collect::<Vec<_>>(), [None, Some("drift-alerts")]);
+}
+
+#[test]
 fn the_example_of_the_spec_is_a_config() {
     let (_, example) = SPEC
         .split_once("### 4.2 `reef.toml`\n\n```toml\n")
         .expect("the example");
     let (example, _) = example.split_once("```").expect("its end");
     let config = config(example);
-    assert_eq!(config.project.catalogs[1].syntax, Syntax::Icu);
+    let catalogs = &config.project.catalogs;
+    assert_eq!(catalogs[1].namespace.as_deref(), Some("invoices"));
+    assert_eq!(catalogs[2].syntax, Syntax::Icu);
     assert_eq!(config.project.roots, ["Modules", "app", "resources"]);
     assert_eq!(
         config.frameworks,
@@ -123,6 +146,61 @@ fn the_example_of_the_spec_is_a_config() {
 }
 
 #[test]
+fn the_scan_is_set_beside_its_presets() {
+    let config = config(&format!(
+        r#"{LEAST}[scan]
+frameworks = ["laravel", "i18next", "rust-i18n"]
+ignore = ["**/DevMode/**"]
+ignore_presets = ["vendor"]
+dynamic = ["errors.*"]
+dynamic_presets = false
+mentions = false
+[[scan.call]]
+framework = "laravel"
+name = "trans_db"
+[[scan.call]]
+framework = "i18next"
+name = "<Translate id>"
+[[scan.call]]
+framework = "rust-i18n"
+name = "tr!"
+key = 1
+"#
+    ));
+    let call = |framework, callee, key| Call {
+        framework,
+        callee,
+        key,
+    };
+    assert_eq!(
+        config.scan,
+        Scan {
+            ignore: vec!["**/DevMode/**".to_owned()],
+            ignore_presets: vec![IgnorePreset::Vendor],
+            dynamic: vec!["errors.*".to_owned()],
+            dynamic_presets: false,
+            mentions: false,
+            calls: vec![
+                call(
+                    Framework::Laravel,
+                    Callee::Function("trans_db".to_owned()),
+                    0
+                ),
+                call(
+                    Framework::I18next,
+                    Callee::Element {
+                        name: Some("Translate".to_owned()),
+                        attribute: "id".to_owned()
+                    },
+                    0
+                ),
+                call(Framework::RustI18n, Callee::Macro("tr".to_owned()), 1),
+            ],
+        }
+    );
+}
+
+#[test]
 fn icu_is_the_syntax_of_the_formats_that_have_no_other() {
     for (format, syntax) in [
         ("icu-json", Syntax::Icu),
@@ -140,6 +218,71 @@ fn a_string_catalog_needs_no_locale_in_its_path() {
         .replace("laravel-php", "xcstrings")
         .replace("lang/{locale}/*.php", "App/*.xcstrings");
     assert_eq!(config(&text).project.catalogs[0].path, "App/*.xcstrings");
+}
+
+#[test]
+fn a_document_is_laid_out_as_its_catalog_says() {
+    let catalog = |format: &str, path: &str, more: &str| {
+        let text = LEAST
+            .replace("laravel-php", format)
+            .replace("lang/{locale}/*.php", path);
+        let config = config(&format!("{text}{more}"));
+        let catalog = config.project.catalogs[0].clone();
+        (catalog.path, catalog.source, catalog.front_matter)
+    };
+    let preset = [
+        "title",
+        "description",
+        "summary",
+        "sidebar_label",
+        "linkTitle",
+    ]
+    .map(String::from);
+    assert_eq!(
+        catalog("markdown", "docs/**/*.md", "layout = \"directory\"\n"),
+        (
+            "docs/{locale}/**/*.md".to_owned(),
+            Some("docs/**/*.md".to_owned()),
+            preset.to_vec()
+        )
+    );
+    assert_eq!(
+        catalog("email", "*.mjml", "layout = \"directory\"\n").0,
+        "{locale}/*.mjml"
+    );
+    assert_eq!(
+        catalog("email", "mail/*.txt", "layout = \"suffix\"\n"),
+        (
+            "mail/*.{locale}.txt".to_owned(),
+            Some("mail/*.txt".to_owned()),
+            vec![]
+        )
+    );
+    assert_eq!(
+        catalog(
+            "markdown",
+            "docs/README",
+            "layout = \"suffix\"\nsource = \"x.md\"\n"
+        )
+        .0,
+        "docs/README.{locale}"
+    );
+    assert_eq!(
+        catalog("markdown", "a.b/c", "layout = \"suffix\"\n").0,
+        "a.b/c.{locale}"
+    );
+    assert_eq!(
+        catalog(
+            "markdown",
+            "docs/{locale}/*.mdx",
+            "front_matter = [\"title\", \"seo.title\"]\n"
+        ),
+        (
+            "docs/{locale}/*.mdx".to_owned(),
+            None,
+            vec!["title".to_owned(), "seo.title".to_owned()]
+        )
+    );
 }
 
 #[test]

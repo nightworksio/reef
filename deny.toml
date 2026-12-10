@@ -14,7 +14,9 @@ ignore = []
 multiple-versions = "deny"
 wildcards = "deny"
 allow-wildcard-paths = true
-skip = []
+skip = [
+  { crate = "syn@2.0.119", reason = "phf_macros, beneath oxc in lunarlight-facts, requires 2 and the rest of the graph requires 3" },
+]
 deny = [
   { crate = "amplitude", reason = "reports on the person running it" },
   { crate = "aptabase", reason = "reports on the person running it" },

@@ -3,8 +3,15 @@
 [files]
 # Hidden files are read, so `.docs` and `.github` are checked.
 ignore-hidden = false
-# The golden files are real files, in every language, and never corrected.
-extend-exclude = [".git/", "target/", "Cargo.lock", "crates/reef-formats/tests/corpus/"]
+# The golden files are real files, in every language, and never corrected. The
+# plural data names languages by their codes, which are no words.
+extend-exclude = [
+  ".git/",
+  "target/",
+  "Cargo.lock",
+  "crates/reef-formats/tests/corpus/",
+  "crates/reef-formats/src/po/plurals.txt",
+]
 
 [default]
 # A commit's hash is hex, not a word.
@@ -19,3 +26,5 @@ openen = "openen"
 sie = "sie"
 toi = "toi"
 wil = "wil"
+# Faroese, by its language code, in Laravel's plural rules.
+fo = "fo"

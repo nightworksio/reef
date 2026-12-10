@@ -21,6 +21,9 @@ fn catalog(format: FormatId, path: &str) -> CatalogFiles {
         path: path.to_owned(),
         source: None,
         syntax: Syntax::Plain,
+        namespace: None,
+        front_matter: vec![],
+        states: None,
     }
 }
 
@@ -157,4 +160,7 @@ fn a_path_says_the_group_and_the_module() {
     );
     assert_eq!(said("packages/tax/lang/en/page.php"), both("page", "tax"));
     assert_eq!(said("lang/vendor/courier/en/a.php"), both("a", "courier"));
+    // Laravel looks for a package's own in the directory of its namespace, as
+    // it is written.
+    assert_eq!(said("lang/vendor/MailKit/en/a.php"), both("a", "MailKit"));
 }

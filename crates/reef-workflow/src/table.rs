@@ -1,6 +1,6 @@
 //! How a format's own states and a workflow's meet.
 
-use reef_model::State;
+use reef_model::{State, StateMap};
 
 /// The states a catalog format writes, such as PO's `fuzzy` or XLIFF's
 /// `signed-off`, and the workflow states they stand for, both ways.
@@ -10,7 +10,7 @@ use reef_model::State;
 /// back: what a workflow state is written as, and so whether a file that says
 /// one state may still hold a translation recorded in another.
 ///
-/// The format's map of its states (`StateMap`, in `reef-model`) is one.
+/// The format's map of its states, [`StateMap`], is one.
 pub trait StateTable {
     /// Each of the format's states, with the workflow state it is read as.
     fn reads(&self) -> Vec<(&str, &State)>;
@@ -48,5 +48,18 @@ pub trait StateTable {
     /// as `file`, or it cannot say `kept` at all and leaves its state be.
     fn agrees(&self, kept: &State, file: &State) -> bool {
         kept == file || self.writes(kept).is_empty() || self.round_trip(kept).contains(&file)
+    }
+}
+
+impl StateTable for StateMap {
+    fn reads(&self) -> Vec<(&str, &State)> {
+        self.read
+            .iter()
+            .map(|(native, state)| (native.as_str(), state))
+            .collect()
+    }
+
+    fn writes(&self, state: &State) -> &[String] {
+        self.write.get(state).map_or(&[], Vec::as_slice)
     }
 }

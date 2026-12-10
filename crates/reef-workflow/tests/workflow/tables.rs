@@ -1,98 +1,30 @@
 //! The state tables a test holds reconciling and the doctor to: those the PO
-//! and XLIFF formats give, as `reef-formats` writes them.
+//! and XLIFF formats give.
 
-use std::collections::BTreeMap;
-
-use reef_model::State;
+use reef_model::{FormatId, State, StateMap};
 use reef_workflow::StateTable;
 
-/// A format's states, read and written.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Table {
-    reads: Vec<(String, State)>,
-    writes: BTreeMap<State, Vec<String>>,
-}
-
-impl Table {
-    pub(crate) fn of(reads: &[(&str, &str)], writes: &[(&str, &[&str])]) -> Self {
-        Self {
-            reads: reads
-                .iter()
-                .map(|(native, state)| ((*native).to_owned(), State::new(*state)))
-                .collect(),
-            writes: writes
-                .iter()
-                .map(|(state, natives)| {
-                    let natives = natives.iter().map(|native| (*native).to_owned());
-                    (State::new(*state), natives.collect())
-                })
-                .collect(),
-        }
-    }
-}
-
-impl StateTable for Table {
-    fn reads(&self) -> Vec<(&str, &State)> {
-        self.reads
-            .iter()
-            .map(|(native, state)| (native.as_str(), state))
-            .collect()
-    }
-
-    fn writes(&self, state: &State) -> &[String] {
-        self.writes.get(state).map_or(&[], Vec::as_slice)
-    }
+/// What `format` maps its states to, unless a catalog says otherwise.
+fn states(format: FormatId) -> StateMap {
+    reef_formats::format(format)
+        .and_then(reef_formats::Format::states)
+        .expect("the format keeps states")
 }
 
 /// PO's: a message is fuzzy, or it is not.
-pub(crate) fn po() -> Table {
-    Table::of(
-        &[("fuzzy", "machine"), ("translated", "approved")],
-        &[
-            ("missing", &["fuzzy"]),
-            ("outdated", &["fuzzy"]),
-            ("machine", &["fuzzy"]),
-            ("reviewed", &["translated"]),
-            ("reviewed-twice", &["translated"]),
-            ("approved", &["translated"]),
-            ("done", &["translated"]),
-        ],
-    )
+pub(crate) fn po() -> StateMap {
+    states(FormatId::Po)
 }
 
 /// XLIFF's, 1.2's and 2's.
-pub(crate) fn xliff() -> Table {
-    Table::of(
-        &[
-            ("new", "missing"),
-            ("needs-translation", "missing"),
-            ("needs-adaptation", "missing"),
-            ("needs-l10n", "missing"),
-            ("initial", "missing"),
-            ("needs-review-translation", "machine"),
-            ("needs-review-adaptation", "machine"),
-            ("needs-review-l10n", "machine"),
-            ("translated", "machine"),
-            ("signed-off", "reviewed"),
-            ("reviewed", "reviewed"),
-            ("final", "approved"),
-        ],
-        &[
-            ("missing", &["needs-translation", "initial"]),
-            ("outdated", &["needs-review-translation", "initial"]),
-            ("machine", &["translated"]),
-            ("reviewed", &["signed-off", "reviewed"]),
-            ("reviewed-twice", &["signed-off", "reviewed"]),
-            ("approved", &["final"]),
-            ("done", &["final"]),
-        ],
-    )
+pub(crate) fn xliff() -> StateMap {
+    states(FormatId::Xliff)
 }
 
 #[test]
 fn a_state_is_read_back_as_the_format_says_it() {
     let (po, xliff) = (po(), xliff());
-    let back = |table: &Table, state: &str| -> Vec<String> {
+    let back = |table: &StateMap, state: &str| -> Vec<String> {
         let back = table.round_trip(&State::new(state));
         back.iter().map(ToString::to_string).collect()
     };

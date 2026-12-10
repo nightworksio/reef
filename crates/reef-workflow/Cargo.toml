@@ -23,6 +23,7 @@ serde_json.workspace = true
 [dev-dependencies]
 lunarlight-testkit = { workspace = true, features = ["clock", "files"] }
 proptest.workspace = true
+reef-formats.workspace = true
 
 [lints]
 workspace = true

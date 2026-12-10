@@ -153,6 +153,30 @@ fn names_in_order_stay_in_order() {
 }
 
 #[test]
+fn a_file_known_to_be_sorted_is_kept_sorted() {
+    let sorted = |text: &str, path: &[&str]| {
+        let mut json = Json::parse(text).expect("it is JSON");
+        json.keep_sorted();
+        assert!(json.set(path, "x"));
+        json.to_string()
+    };
+    assert_eq!(sorted(r#"{"b":1}"#, &["a"]), r#"{"a":"x","b":1}"#);
+    assert_eq!(
+        sorted(r#"{"b":{}}"#, &["b", "c", "e"]),
+        r#"{"b":{"c":{"e":"x"}}}"#
+    );
+    assert_eq!(
+        sorted(r#"{"b":{"c":1}}"#, &["b", "a"]),
+        r#"{"b":{"a":"x","c":1}}"#
+    );
+    // Names that are in no order stay in theirs.
+    assert_eq!(
+        sorted(r#"{"c":1,"b":1}"#, &["a"]),
+        r#"{"c":1,"b":1,"a":"x"}"#
+    );
+}
+
+#[test]
 fn what_the_file_escapes_is_escaped() {
     assert_eq!(
         set(r#"{"a":"\u00e9"}"#, &["é"], "/€😀"),

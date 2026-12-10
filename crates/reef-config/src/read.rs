@@ -8,11 +8,12 @@ use toml::Spanned;
 use toml::de::{DeTable, DeValue, Deserializer};
 
 use crate::config::{
-    Authority, Budget, Check, Checks, Config, Context, Engine, EngineContext, GlossaryUse, Limits,
-    PerLocale, PerRequest, Proposer, Provider, Service, Settings, States,
+    Authority, Budget, Call, Check, Checks, Config, Context, Engine, EngineContext, Framework,
+    GlossaryUse, Limits, PerLocale, PerRequest, Proposer, Provider, Scan, Service, Settings,
+    States,
 };
 use crate::error::{ConfigError, Errors};
-use crate::file::{self, File, Kind, Language, Or, RouteKey, Rule};
+use crate::file::{self, File, Kind, Language, Layout, Or, RouteKey, Rule};
 
 mod workflow;
 
@@ -22,6 +23,17 @@ const HUMAN: &str = "human";
 /// The name the memory goes by in `[route]`, where only the same source
 /// counts.
 const MEMORY: &str = "tm-exact";
+
+/// The fields of a document's front matter that are translated, unless a
+/// catalog names its own: what static sites such as Hugo, Docusaurus and
+/// Jekyll show a reader.
+const FRONT_MATTER: [&str; 5] = [
+    "title",
+    "description",
+    "summary",
+    "sidebar_label",
+    "linkTitle",
+];
 
 /// The config that `text` holds, read from the file named `file`.
 ///
@@ -145,6 +157,7 @@ impl Reader<'_> {
         let catalogs = catalogs
             .map(|(index, catalog)| self.catalog(index, catalog))
             .collect();
+        let scan = self.scan(&file.scan);
         let project = self.project(&file.project, catalogs, file.scan.roots);
         let first = file.engine.first().map(|engine| engine.id.clone());
         let engines = self.engines(file.engine);
@@ -158,6 +171,7 @@ impl Reader<'_> {
             layer: file.project.layer,
             frameworks: file.scan.frameworks,
             hardcoded: file.scan.hardcoded,
+            scan,
             context,
             budget,
             route: self.route(file.route, first, &engines),
@@ -206,19 +220,59 @@ impl Reader<'_> {
             path,
             source,
             syntax,
+            namespace,
+            layout,
+            front_matter,
         } = written;
+        let here = |key: &str| format!("catalog/{index}/{key}");
+        let document = matches!(format, FormatId::Markdown | FormatId::Email);
+        let (path, source) = match layout {
+            Some(_) if !document => {
+                self.wrong(
+                    &here("layout"),
+                    "only a document has a layout",
+                    "remove `layout`, and write `{locale}` in the path",
+                );
+                (path, source)
+            }
+            Some(_) if path.contains("{locale}") => {
+                self.wrong(
+                    &here("layout"),
+                    "the path says where the language is already",
+                    "remove `layout`, or `{locale}` from the path",
+                );
+                (path, source)
+            }
+            Some(layout) => (laid_out(&path, layout), source.or(Some(path))),
+            None => (path, source),
+        };
+        if front_matter.is_some() && format != FormatId::Markdown {
+            self.wrong(
+                &here("front_matter"),
+                "only Markdown has front matter",
+                "remove `front_matter`",
+            );
+        }
         // A String Catalog holds every language.
         if format != FormatId::Xcstrings && !path.contains("{locale}") {
+            let fix = if document {
+                "write `{locale}` there, or set `layout = \"directory\"` or `\"suffix\"`"
+            } else {
+                "write `{locale}` there, as in `lang/{locale}/*.php`"
+            };
             self.wrong(
-                &format!("catalog/{index}/path"),
+                &here("path"),
                 "the path does not say where the language is",
-                "write `{locale}` there, as in `lang/{locale}/*.php`",
+                fix,
             );
         }
         for (key, path) in [("path", Some(&path)), ("source", source.as_ref())] {
             if let Some(path) = path {
-                self.below(&format!("catalog/{index}/{key}"), path);
+                self.below(&here(key), path);
             }
+        }
+        if let Some(namespace) = &namespace {
+            self.namespace(index, format, namespace);
         }
         CatalogFiles {
             format,
@@ -228,6 +282,36 @@ impl Reader<'_> {
                 FormatId::IcuJson | FormatId::Arb => Syntax::Icu,
                 _ => Syntax::Plain,
             }),
+            front_matter: match format {
+                FormatId::Markdown => {
+                    front_matter.unwrap_or_else(|| FRONT_MATTER.map(str::to_owned).to_vec())
+                }
+                _ => Vec::new(),
+            },
+            states: None,
+            namespace,
+        }
+    }
+
+    /// Whether a catalog of `format` can have `namespace` before the keys
+    /// code asks for, as Laravel does.
+    fn namespace(&mut self, index: usize, format: FormatId, namespace: &str) {
+        let at = format!("catalog/{index}/namespace");
+        if format != FormatId::LaravelPhp {
+            self.wrong(
+                &at,
+                "only Laravel's PHP files have a namespace",
+                "remove it, or set `format = \"laravel-php\"`",
+            );
+        } else if namespace.is_empty()
+            || namespace.contains("::")
+            || namespace.contains(char::is_whitespace)
+        {
+            self.wrong(
+                &at,
+                format!("`{namespace}` is no namespace"),
+                "write the one the service provider gives `loadTranslationsFrom`, as `billing`",
+            );
         }
     }
 
@@ -511,6 +595,43 @@ impl Reader<'_> {
         }
     }
 
+    /// How the code is read. Every pattern holds a part of a key that is
+    /// written out, and every call is of a framework the project uses.
+    fn scan(&mut self, written: &file::Scan) -> Scan {
+        for (index, pattern) in written.dynamic.iter().enumerate() {
+            if pattern.chars().all(|character| character == '*') {
+                self.wrong(
+                    &format!("scan/dynamic/{index}"),
+                    "the pattern is no part of a key, so every key would count as used",
+                    "write the part that is always there, as in `errors.*`",
+                );
+            }
+        }
+        let calls = written.call.iter().enumerate().map(|(index, call)| {
+            if !written.frameworks.contains(&call.framework) {
+                let name = framework(call.framework);
+                self.wrong(
+                    &format!("scan/call/{index}/framework"),
+                    format!("the project does not use `{name}`"),
+                    format!("add `{name}` to `frameworks` in `[scan]`, or remove this call"),
+                );
+            }
+            Call {
+                framework: call.framework,
+                callee: call.name.clone(),
+                key: call.key,
+            }
+        });
+        Scan {
+            calls: calls.collect(),
+            ignore: written.ignore.clone(),
+            ignore_presets: written.ignore_presets.clone(),
+            dynamic: written.dynamic.clone(),
+            dynamic_presets: written.dynamic_presets,
+            mentions: written.mentions,
+        }
+    }
+
     fn route(
         &mut self,
         written: BTreeMap<RouteKey, Or<Vec<String>>>,
@@ -606,10 +727,45 @@ fn entry<'a, 't>(table: &'a DeTable<'t>, key: &str) -> Option<(usize, &'a Spanne
         .map(|(written, value)| (written.span().start, value))
 }
 
+/// The name `reef.toml` gives `framework`.
+fn framework(framework: Framework) -> String {
+    toml::Value::try_from(framework)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
 /// Whether `name` is written as environment variables are, and keys are not.
 fn is_variable(name: &str) -> bool {
     name.starts_with(|first: char| first.is_ascii_uppercase())
         && name
             .chars()
             .all(|character| matches!(character, 'A'..='Z' | '0'..='9' | '_'))
+}
+
+/// Where the translations of the documents `path` leads to are, by `layout`.
+///
+/// A directory for each language goes after the directories the path names
+/// before its first wildcard, so `docs/**/*.md` gives `docs/{locale}/**/*.md`.
+/// The language before the extension makes `docs/**/*.{locale}.md`.
+fn laid_out(path: &str, layout: Layout) -> String {
+    match layout {
+        Layout::Directory => {
+            let fixed = path
+                .match_indices('/')
+                .map(|(at, _)| at)
+                .take_while(|at| !path.get(..*at).is_some_and(|before| before.contains('*')))
+                .last();
+            match fixed.map(|at| path.split_at(at)) {
+                Some((directories, rest)) => format!("{directories}/{{locale}}{rest}"),
+                None => format!("{{locale}}/{path}"),
+            }
+        }
+        Layout::Suffix => match path.rsplit_once('.') {
+            Some((name, extension)) if !extension.contains('/') => {
+                format!("{name}.{{locale}}.{extension}")
+            }
+            _ => format!("{path}.{{locale}}"),
+        },
+    }
 }

@@ -58,6 +58,7 @@ pub(crate) fn entry(key: &str, message: Message, description: Option<&str>) -> E
         message,
         description: description.map(str::to_owned),
         state: None,
+        references: Vec::new(),
     }
 }
 

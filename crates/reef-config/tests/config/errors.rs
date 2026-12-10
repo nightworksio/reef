@@ -139,6 +139,26 @@ fn context_for_an_engine_that_is_not_there() {
 }
 
 #[test]
+fn a_scan_that_cannot_be_done() {
+    refused(
+        "[scan]\ndynamic = [\"a.*\", \"**\"]\nignore_presets = [\"cache\"]\n",
+        "reef.toml:9:19: unknown variant `cache`; write one of `vendor`, `node-modules`, `build`, `hidden`, `tests`",
+    );
+    refused(
+        "[scan]\ndynamic = [\"a.*\", \"**\"]\n",
+        "reef.toml:8:19: the pattern is no part of a key, so every key would count as used; write the part that is always there, as in `errors.*`",
+    );
+    refused(
+        "[[scan.call]]\nframework = \"laravel\"\nname = \"t(\"\n",
+        "reef.toml:9:8: `t(` is not something code calls; write a function such as `__`, a static call such as `Lang::get`, a method such as `i18n.t`, a macro such as `t!`, or an element and its attribute such as `<Trans i18nKey>`",
+    );
+    refused(
+        "[scan]\nframeworks = [\"laravel\"]\n[[scan.call]]\nframework = \"vue-i18n\"\nname = \"tt\"\n",
+        "reef.toml:10:1: the project does not use `vue-i18n`; add `vue-i18n` to `frameworks` in `[scan]`, or remove this call",
+    );
+}
+
+#[test]
 fn a_locale_that_is_not_the_projects() {
     let no = |place: &str| {
         format!(
@@ -172,6 +192,42 @@ fn a_catalog_that_cannot_be_found() {
     refused(
         "[[catalog]]\nformat = \"po\"\npath = \"/po/{locale}.po\"\nsource = \"a/../../b.pot\"\n",
         &format!("reef.toml:9:1: {out}\nreef.toml:10:1: {out}"),
+    );
+}
+
+#[test]
+fn a_namespace_that_cannot_be_one() {
+    refused(
+        "[[catalog]]\nformat = \"po\"\npath = \"po/{locale}.po\"\nnamespace = \"x\"\n",
+        "reef.toml:10:1: only Laravel's PHP files have a namespace; remove it, or set `format = \"laravel-php\"`",
+    );
+    let fix = "write the one the service provider gives `loadTranslationsFrom`, as `billing`";
+    for namespace in ["", "tax::x", "drift alerts"] {
+        refused(
+            &format!(
+                "[[catalog]]\nformat = \"laravel-php\"\npath = \"Modules/X/lang/{{locale}}/*.php\"\n\
+                 namespace = \"{namespace}\"\n"
+            ),
+            &format!("reef.toml:10:1: `{namespace}` is no namespace; {fix}"),
+        );
+    }
+}
+
+#[test]
+fn a_layout_or_front_matter_where_there_is_none() {
+    refused(
+        "[[catalog]]\nformat = \"po\"\npath = \"po/*.po\"\nlayout = \"suffix\"\nfront_matter = []\n",
+        "reef.toml:9:1: the path does not say where the language is; write `{locale}` there, as in `lang/{locale}/*.php`\n\
+         reef.toml:10:1: only a document has a layout; remove `layout`, and write `{locale}` in the path\n\
+         reef.toml:11:1: only Markdown has front matter; remove `front_matter`",
+    );
+    refused(
+        "[[catalog]]\nformat = \"markdown\"\npath = \"docs/{locale}/*.md\"\nlayout = \"suffix\"\n",
+        "reef.toml:10:1: the path says where the language is already; remove `layout`, or `{locale}` from the path",
+    );
+    refused(
+        "[[catalog]]\nformat = \"email\"\npath = \"mail/*.mjml\"\n",
+        "reef.toml:9:1: the path does not say where the language is; write `{locale}` there, or set `layout = \"directory\"` or `\"suffix\"`",
     );
 }
 

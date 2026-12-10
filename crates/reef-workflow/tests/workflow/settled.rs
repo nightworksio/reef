@@ -84,6 +84,7 @@ fn entries(
                 message: Message::new(Syntax::Plain, text(index)),
                 description: None,
                 state: state.map(State::new),
+                references: Vec::new(),
             })
             .collect(),
     }

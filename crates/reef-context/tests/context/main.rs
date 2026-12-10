@@ -58,6 +58,7 @@ fn entry(key: &str, message: Message, description: Option<&str>) -> Entry {
         message,
         description: description.map(str::to_owned),
         state: None,
+        references: Vec::new(),
     }
 }
 

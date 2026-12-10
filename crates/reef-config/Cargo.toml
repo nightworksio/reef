@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 lunarlight-doctor.workspace = true
 lunarlight-glob.workspace = true
+lunarlight-facts.workspace = true
 reef-model.workspace = true
 serde.workspace = true
 serde_json.workspace = true

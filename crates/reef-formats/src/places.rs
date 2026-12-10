@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use reef_model::{CatalogFiles, Locale, Project, spelled};
+use reef_model::{CatalogFiles, FormatId, Listing, Locale, Project, module_namespace, spelled};
 
 /// What stands for something else in a path. `**/` is before `**`, which is
 /// how it starts.
@@ -10,9 +10,6 @@ const WILD: [&str; 4] = [LOCALE, DIRECTORIES, "**", "*"];
 const LOCALE: &str = "{locale}";
 /// Any directories, or none.
 const DIRECTORIES: &str = "**/";
-
-/// The directories that hold modules, each with catalogs of its own.
-const MODULES: [&str; 4] = ["app-modules", "modules", "packages", "vendor"];
 
 /// One file of a `[[catalog]]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,11 +34,24 @@ pub fn places(project: &Project, catalog: &CatalogFiles, files: &[String]) -> Ve
         .chain(&project.locales)
         .map(|locale| (locale.canonical(), locale))
         .collect();
-    let known = |name: &str| locales.get(&spelled(name)?.canonical()).copied();
-    let patterns = || catalog.source.iter().chain([&catalog.path]);
     let place = |path: &String| {
-        let found =
-            patterns().find_map(|pattern| found(pattern, path, &|name| known(name).is_some()))?;
+        // A store names some languages its own way: `nl-NL` is the project's
+        // `nl` where the store has no `nl`.
+        let listing = (catalog.format == FormatId::Fastlane).then(|| Listing::of(path));
+        let known = |name: &str| {
+            let named = spelled(name)
+                .into_iter()
+                .chain(listing.iter().flat_map(|listing| listing.locales(name)));
+            named
+                .map(|locale| locale.canonical())
+                .find_map(|locale| locales.get(&locale).copied())
+        };
+        // The translations first: a source's pattern may lead to them too, as
+        // `docs/**/*.md` does to `docs/a.nl.md`.
+        let patterns = [&catalog.path].into_iter().chain(&catalog.source);
+        let found = patterns
+            .into_iter()
+            .find_map(|pattern| found(pattern, path, &|name| known(name).is_some()))?;
         let wild = found.iter().filter(|(wild, _)| *wild != LOCALE);
         Some(Place {
             path: path.clone(),
@@ -68,7 +78,11 @@ impl Place {
         while let Some((text, wild, after)) = next(pattern) {
             path.push_str(text);
             if wild == LOCALE {
-                path.push_str(&catalog.format.spell(locale));
+                let spelled = match catalog.format {
+                    FormatId::Fastlane => Listing::of(&self.path).spell(locale),
+                    format => format.spell(locale),
+                };
+                path.push_str(&spelled);
             } else {
                 path.extend(parts.next().map(String::as_str));
             }
@@ -85,20 +99,21 @@ impl Place {
         Some(file.rsplit_once('.').map_or(file, |(name, _)| name))
     }
 
-    /// The module whose catalog this is, in lower case, as Laravel's modules
-    /// are registered: `tax` for `Modules/Tax/Resources/lang/en/page.php`.
-    ///
-    /// It is the part before `::` in the namespace of `laravel-php`. Without
-    /// it, the keys of two modules are the same.
+    /// The module or the package whose catalog this is, by its directory:
+    /// `tax` for `Modules/Tax/Resources/lang/en/page.php`, and `courier` for
+    /// `lang/vendor/courier/en/mail.php`. See [`module_namespace`].
     #[must_use]
     pub fn module(&self) -> Option<String> {
-        let (before, _) = self.around_language()?;
-        let is = |name: &str, names: &[&str]| names.contains(&name.to_lowercase().as_str());
-        let mut directories = before
-            .rsplit('/')
-            .skip_while(|name| is(name, &["", "lang", "resources"]));
-        let module = directories.next()?.to_lowercase();
-        is(directories.next()?, &MODULES).then_some(module)
+        module_namespace(self.around_language()?.0)
+    }
+
+    /// What Laravel puts before `::` in the keys of this file of `catalog`:
+    /// the namespace the catalog sets, or else [`module`](Self::module). It is
+    /// the part before `::` in the namespace of `laravel-php`. Without it, the
+    /// keys of two modules are the same.
+    #[must_use]
+    pub fn namespace(&self, catalog: &CatalogFiles) -> Option<String> {
+        catalog.module(self.around_language().map_or("", |(before, _)| before))
     }
 
     /// What is before the directory of its language, and what is after it.

@@ -31,6 +31,7 @@ fn catalog(tag: &str, entries: &[(&str, &str, Option<&str>)]) -> Catalog {
                 message: Message::new(Syntax::Plain, *text),
                 description: None,
                 state: state.map(State::new),
+                references: Vec::new(),
             })
             .collect(),
     }

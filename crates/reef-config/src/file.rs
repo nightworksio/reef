@@ -9,8 +9,10 @@ use serde::de::value::{MapAccessDeserializer, SeqAccessDeserializer};
 use serde::de::{self, DeserializeOwned, IntoDeserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
+use crate::Callee;
 use crate::config::{
-    Authority, Check, ContextPreset, Framework, Hardcoded, Layer, Severity, SignIn, Truth,
+    Authority, Check, ContextPreset, Framework, Hardcoded, IgnorePreset, Layer, Severity, SignIn,
+    Truth,
 };
 use crate::workflow::{Preset, Transition};
 
@@ -59,6 +61,21 @@ pub(crate) struct Catalog {
     pub(crate) path: String,
     pub(crate) source: Option<String>,
     pub(crate) syntax: Option<Syntax>,
+    pub(crate) namespace: Option<String>,
+    pub(crate) layout: Option<Layout>,
+    pub(crate) front_matter: Option<Vec<String>>,
+}
+
+/// Where a document's translations are, when its `path` leads to the source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Layout {
+    /// In a directory for each language beside the first directories of the
+    /// path: `docs/nl/guide/a.md` for `docs/guide/a.md`.
+    Directory,
+    /// Beside the source, with the language before the extension:
+    /// `docs/guide/a.nl.md`.
+    Suffix,
 }
 
 #[derive(Deserialize)]
@@ -67,20 +84,42 @@ pub(crate) struct Scan {
     pub(crate) roots: Vec<String>,
     pub(crate) frameworks: Vec<Framework>,
     pub(crate) hardcoded: Hardcoded,
+    pub(crate) ignore: Vec<String>,
+    pub(crate) ignore_presets: Vec<IgnorePreset>,
+    pub(crate) dynamic: Vec<String>,
+    pub(crate) dynamic_presets: bool,
+    pub(crate) call: Vec<Call>,
+    pub(crate) mentions: bool,
 }
 
 impl Default for Scan {
     fn default() -> Self {
+        let preset = crate::Scan::default();
         Self {
             roots: vec![".".to_owned()],
             frameworks: Framework::ALL.to_vec(),
             hardcoded: Hardcoded::default(),
+            ignore: preset.ignore,
+            ignore_presets: preset.ignore_presets,
+            dynamic: preset.dynamic,
+            dynamic_presets: preset.dynamic_presets,
+            call: Vec::new(),
+            mentions: preset.mentions,
         }
     }
 }
 
 /// `[context]`. What it shares with `[context.engine.<id>]` is written out in
 /// both, because serde refuses unknown fields only where nothing is flattened.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Call {
+    pub(crate) framework: Framework,
+    pub(crate) name: Callee,
+    #[serde(default)]
+    pub(crate) key: usize,
+}
+
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields, default)]
 pub(crate) struct Context {

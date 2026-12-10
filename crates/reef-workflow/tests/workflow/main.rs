@@ -37,6 +37,7 @@ fn fingerprint(text: &str) -> Fingerprint {
         message: Message::new(Syntax::Plain, text),
         description: None,
         state: None,
+        references: Vec::new(),
     })
 }
 

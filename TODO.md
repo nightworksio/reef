@@ -31,18 +31,18 @@ landed, take another package; don't write a private copy.
       `reef init` detection.
 - [x] **R1.2** CST + lossless writer framework, with the golden-test harness
       (read → write unchanged = same bytes).
-- [ ] **R1.3** `laravel-php` (Mago via `lunarlight-facts`) + `laravel-json`.
+- [x] **R1.3** `laravel-php` (via `lunarlight-facts`) + `laravel-json`.
       Golden corpus: every lang file in `beatrax-app/beatrax` (`lang/` and
-      `Modules/*/Resources/lang/`).
+      `Modules/*/Resources/lang/`), with `just corpus`, never copied.
 - [x] **R1.4** `i18next`, `vue-i18n`, `icu-json`.
-- [ ] **R1.5** `po` + `xliff` (1.2, 2.x), with state mapping.
-- [ ] **R1.6** `android`, `xcstrings` (+ read-only `.strings`/`.stringsdict`), `arb`.
-- [ ] **R1.7** `markdown`/`mdx`, email templates, `fastlane` metadata.
+- [x] **R1.5** `po` + `xliff` (1.2, 2.x), with state mapping.
+- [x] **R1.6** `android`, `xcstrings` (+ read-only `.strings`/`.stringsdict`), `arb`.
+- [x] **R1.7** `markdown`/`mdx`, email templates, `fastlane` metadata.
       Fuzz every reader.
 
 ## R2 — Scan and checks (agent: `reef-scan`)
 
-- [ ] **R2.1** Key usages via `lunarlight-facts` for Laravel, vue-i18n,
+- [x] **R2.1** Key usages via `lunarlight-facts` for Laravel, vue-i18n,
       i18next and Rust; Blade and Vue SFC template scanning; dynamic keys and
       declared patterns.
 - [ ] **R2.2** Hard-coded string detection with configurable heuristics,

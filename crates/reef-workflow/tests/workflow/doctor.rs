@@ -1,11 +1,11 @@
 //! What `reef doctor` says a catalog's format loses of the workflow's states.
 
 use lunarlight_doctor::Report;
-use reef_model::{CatalogFiles, FormatId};
+use reef_model::{CatalogFiles, FormatId, StateMap};
 use reef_workflow::{STATES, check};
 
 use crate::config;
-use crate::tables::{Table, po, xliff};
+use crate::tables::{po, xliff};
 
 const PO: &str = "[[catalog]]\nformat = \"po\"\npath = \"locale/{locale}/django.po\"\n";
 const XLIFF: &str = "[[catalog]]\nformat = \"xliff\"\npath = \"i18n/{locale}.xlf\"\n";
@@ -21,7 +21,7 @@ fn found(more: &str) -> Vec<String> {
 }
 
 /// Each finding, with the state tables `table` gives.
-fn found_with(more: &str, table: &dyn Fn(&CatalogFiles) -> Option<Table>) -> Vec<String> {
+fn found_with(more: &str, table: &dyn Fn(&CatalogFiles) -> Option<StateMap>) -> Vec<String> {
     let config = config(more);
     let mut report = Report::new("reef doctor");
     check("reef.toml", &config, table, &mut report);
@@ -115,7 +115,7 @@ fn a_format_without_states_has_nothing_to_lose() {
 
 #[test]
 fn a_format_that_says_every_state_loses_nothing() {
-    let all = Table::of(
+    let all = StateMap::of(
         &[
             ("machine", "machine"),
             ("outdated", "outdated"),
@@ -135,7 +135,7 @@ fn a_format_that_says_every_state_loses_nothing() {
         Vec::<String>::new()
     );
     // One state it cannot say is named alone.
-    let all_but_outdated = Table::of(
+    let all_but_outdated = StateMap::of(
         &[
             ("machine", "machine"),
             ("reviewed", "reviewed"),

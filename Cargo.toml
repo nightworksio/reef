@@ -17,6 +17,7 @@ publish = false
 [workspace.dependencies]
 reef-config = { path = "crates/reef-config" }
 reef-context = { path = "crates/reef-context" }
+reef-formats = { path = "crates/reef-formats" }
 reef-memory = { path = "crates/reef-memory" }
 reef-model = { path = "crates/reef-model" }
 reef-workflow = { path = "crates/reef-workflow" }
@@ -26,6 +27,8 @@ lunarlight-clock = { path = "../lunarlight/crates/lunarlight-clock" }
 lunarlight-doctor = { path = "../lunarlight/crates/lunarlight-doctor" }
 # Every request an engine sends passes its policy (AGENTS.md, rule 2).
 lunarlight-egress = { path = "../lunarlight/crates/lunarlight-egress" }
+# PHP only: a format reads no TypeScript and no Rust.
+lunarlight-facts = { path = "../lunarlight/crates/lunarlight-facts", default-features = false, features = ["php"] }
 lunarlight-files = { path = "../lunarlight/crates/lunarlight-files" }
 lunarlight-glob = { path = "../lunarlight/crates/lunarlight-glob" }
 # A request and a response as values, and the port one is sent through.
@@ -34,6 +37,7 @@ lunarlight-http = { path = "../lunarlight/crates/lunarlight-http" }
 # held to the schema.
 lunarlight-llm = { path = "../lunarlight/crates/lunarlight-llm" }
 lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
+lunarlight-markdown = { path = "../lunarlight/crates/lunarlight-markdown" }
 lunarlight-messageformat = { path = "../lunarlight/crates/lunarlight-messageformat" }
 # What an outside engine is sent passes it first (AGENTS.md, rule 2).
 lunarlight-redact = { path = "../lunarlight/crates/lunarlight-redact" }
@@ -60,6 +64,8 @@ sha2 = { version = "0.11", default-features = false }
 proptest = { version = "1", default-features = false, features = ["std"] }
 # `reef.toml`, read with the place of every value, for the errors.
 toml = "1"
+# YAML front matter, with where each value is written.
+saphyr-parser = "0.4.1"
 # The dependency graph as cargo resolves it, for the architecture rules.
 cargo_metadata = "0.23"
 # The compiler's own token rules, so the architecture rules read a source the
@@ -85,3 +91,31 @@ unimplemented = "deny"
 
 [profile.dev]
 debug = "line-tables-only"
+
+# The golden tests read real PHP files many times over, and `just corpus` reads
+# a whole project's. The parser is optimised in every build, so that they take
+# seconds and not minutes.
+[profile.dev.package.php-rs-parser]
+opt-level = 3
+
+[profile.dev.package.php-lexer]
+opt-level = 3
+
+[profile.dev.package.php-ast]
+opt-level = 3
+
+[profile.dev.package.lunarlight-facts]
+opt-level = 3
+
+# The golden tests read real documents many times over, and every write reads
+# what it wrote again. The Markdown parser is optimised in every build, so that
+# they take seconds and not minutes.
+[profile.dev.package.markdown]
+opt-level = 3
+
+# Matching a PO file's plural forms counts to a thousand, once for each read of
+# the file, and the golden tests read theirs thousands of times.
+[profile.dev.package.lunarlight-messageformat]
+opt-level = 2
+[profile.dev.package.fixed_decimal]
+opt-level = 2

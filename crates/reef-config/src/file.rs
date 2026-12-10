@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::marker::PhantomData;
 
-use reef_model::{ContextLevel, FormatId, Locale, State, Syntax};
+use reef_model::{ContextLevel, FormatId, Locale, Role, State, Syntax};
 use serde::de::value::{MapAccessDeserializer, SeqAccessDeserializer};
 use serde::de::{self, DeserializeOwned, IntoDeserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
@@ -134,19 +134,33 @@ pub(crate) enum Provider {
     OpenaiCompatible,
 }
 
+/// `[workflow]`, and each `[workflow.locale.<tag>]` in it. A locale has no
+/// roles or locales of its own, which the reader says.
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields, default)]
 pub(crate) struct Workflow {
     pub(crate) preset: Option<Preset>,
+    pub(crate) machine: Option<State>,
+    pub(crate) source_changed: Option<State>,
     pub(crate) state: Vec<NamedState>,
     pub(crate) transition: Vec<Transition>,
+    pub(crate) role: Vec<NamedRole>,
     pub(crate) ship: BTreeMap<String, Vec<State>>,
+    pub(crate) locale: BTreeMap<Language, Workflow>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct NamedState {
     pub(crate) id: State,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct NamedRole {
+    pub(crate) id: Role,
+    #[serde(default)]
+    pub(crate) includes: Vec<Role>,
 }
 
 #[derive(Deserialize)]

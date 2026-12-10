@@ -29,8 +29,8 @@ pub struct Config {
     /// Who translates, in turn: the first proposes, and each one after it
     /// reviews and repairs.
     pub route: PerLocale<Vec<Proposer>>,
-    /// The states a translation goes through.
-    pub workflow: Workflow,
+    /// The states a translation goes through, and who moves it, by locale.
+    pub workflow: PerLocale<Workflow>,
     /// How strict the gate is.
     pub checks: Checks,
     /// The glossary's file.

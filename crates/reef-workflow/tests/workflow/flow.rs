@@ -1,0 +1,231 @@
+//! Who may move a translation where.
+
+use reef_model::{Role, State};
+use reef_workflow::{By, Flow, Refusal, Standing};
+
+use crate::{at, config, engine, fingerprint, locale, person};
+
+fn state(id: &str) -> State {
+    State::new(id)
+}
+
+#[test]
+fn an_engines_translation_waits_and_a_reviewer_takes_it_on() {
+    let config = config("");
+    let flow = Flow::of(&config, &locale("nl"));
+    let source = fingerprint("Save");
+    let machine = flow
+        .propose(&Standing::missing(), "deepl", &source, at(1))
+        .unwrap();
+    assert_eq!(
+        machine,
+        Standing {
+            state: state("machine"),
+            fingerprint: Some(source.clone()),
+            by: Some(By::Engine("deepl".to_owned())),
+            at: Some(at(1)),
+        }
+    );
+    assert_eq!(flow.moves(&machine, &engine("deepl")), Vec::<&State>::new());
+    let ana = person("ana", &[Role::REVIEWER]);
+    assert_eq!(flow.moves(&machine, &ana), [&state("reviewed")]);
+    let reviewed = flow
+        .advance(&machine, &state("reviewed"), &ana, &source, at(2))
+        .unwrap();
+    assert_eq!(reviewed.by, Some(By::Person("ana".to_owned())));
+    // The standard preset asks for no second person.
+    let approved = flow.advance(&reviewed, &state("approved"), &ana, &source, at(3));
+    assert_eq!(
+        approved.map(|standing| standing.state),
+        Ok(state("approved"))
+    );
+}
+
+#[test]
+fn a_move_is_refused_with_its_reason() {
+    let config = config("");
+    let flow = Flow::new(config.workflow.get(&locale("de")));
+    assert_eq!(flow.workflow(), &config.workflow.default);
+    let source = fingerprint("Save");
+    let machine = flow
+        .propose(&Standing::missing(), "deepl", &source, at(1))
+        .unwrap();
+    let approved = state("approved");
+    assert_eq!(
+        flow.may(&machine, &approved, &person("ana", &[Role::ADMIN])),
+        Err(Refusal::NoWay {
+            from: state("machine"),
+            to: approved,
+        })
+    );
+    let needed = Err(Refusal::Role {
+        needed: Role::new(Role::REVIEWER),
+    });
+    let reviewed = state("reviewed");
+    assert_eq!(
+        flow.may(&machine, &reviewed, &person("bo", &[Role::TRANSLATOR])),
+        needed
+    );
+    assert_eq!(flow.may(&machine, &reviewed, &engine("deepl")), needed);
+    let way = flow.may(&machine, &reviewed, &person("cy", &[Role::ADMIN]));
+    assert_eq!(way.map(|way| &way.to), Ok(&reviewed));
+}
+
+#[test]
+fn the_strict_preset_needs_two_people() {
+    let config = config("[workflow]\npreset = \"strict\"\n");
+    let flow = Flow::of(&config, &locale("nl"));
+    let source = fingerprint("Save");
+    let (ana, bo) = (
+        person("ana", &[Role::REVIEWER]),
+        person("bo", &[Role::REVIEWER]),
+    );
+    let reviewed = flow
+        .advance(
+            &Standing::missing(),
+            &state("reviewed"),
+            &ana,
+            &source,
+            at(1),
+        )
+        .unwrap();
+    let twice = state("reviewed-twice");
+    assert_eq!(
+        flow.advance(&reviewed, &twice, &ana, &source, at(2)),
+        Err(Refusal::SomeoneElse)
+    );
+    let twice = flow
+        .advance(&reviewed, &twice, &bo, &source, at(2))
+        .unwrap();
+    assert_eq!(flow.moves(&twice, &bo), Vec::<&State>::new());
+    assert_eq!(flow.moves(&twice, &ana), [&state("approved")]);
+}
+
+#[test]
+fn a_changed_source_outdates_a_translation_once() {
+    let config = config("");
+    let flow = Flow::of(&config, &locale("nl"));
+    let (before, after) = (fingerprint("Save"), fingerprint("Save all"));
+    let ana = person("ana", &[Role::REVIEWER]);
+    let reviewed = flow
+        .advance(
+            &Standing::missing(),
+            &state("reviewed"),
+            &ana,
+            &before,
+            at(1),
+        )
+        .unwrap();
+    assert_eq!(flow.refresh(&reviewed, &before, at(2)), None);
+    assert_eq!(flow.refresh(&Standing::missing(), &after, at(2)), None);
+    let outdated = flow.refresh(&reviewed, &after, at(2)).unwrap();
+    assert_eq!(
+        outdated,
+        Standing {
+            state: state("outdated"),
+            fingerprint: Some(before.clone()),
+            by: Some(By::Reef),
+            at: Some(at(2)),
+        }
+    );
+    assert_eq!(flow.refresh(&outdated, &after, at(3)), None);
+    assert_eq!(
+        flow.advance(&reviewed, &state("approved"), &ana, &after, at(3)),
+        Err(Refusal::Behind {
+            changed: state("outdated")
+        })
+    );
+    // From where a changed source left it, it is translated again.
+    let machine = flow.propose(&outdated, "deepl", &after, at(4)).unwrap();
+    assert_eq!(
+        (machine.state, machine.fingerprint),
+        (state("machine"), Some(after))
+    );
+}
+
+#[test]
+fn an_engine_proposes_only_into_the_state_that_waits_for_it() {
+    let config = config("");
+    let flow = Flow::of(&config, &locale("nl"));
+    let source = fingerprint("Save");
+    let machine = flow
+        .propose(&Standing::missing(), "deepl", &source, at(1))
+        .unwrap();
+    let again = flow.propose(&machine, "claude", &source, at(2)).unwrap();
+    assert_eq!(again.by, Some(By::Engine("claude".to_owned())));
+    assert_eq!(again.state, state("machine"));
+    let reviewed = flow
+        .advance(
+            &machine,
+            &state("reviewed"),
+            &person("ana", &[Role::REVIEWER]),
+            &source,
+            at(3),
+        )
+        .unwrap();
+    assert_eq!(
+        flow.propose(&reviewed, "deepl", &source, at(4)),
+        Err(Refusal::NoWay {
+            from: state("reviewed"),
+            to: state("machine"),
+        })
+    );
+    let own = "[[workflow.state]]\nid = \"done\"\n\
+               [[workflow.transition]]\nfrom = \"missing\"\nto = \"done\"\n\
+               [[workflow.transition]]\nfrom = \"outdated\"\nto = \"done\"\n";
+    let config = crate::config(own);
+    let flow = Flow::of(&config, &locale("nl"));
+    assert_eq!(
+        flow.propose(&Standing::missing(), "deepl", &source, at(1)),
+        Err(Refusal::NoMachine)
+    );
+}
+
+#[test]
+fn a_refusal_says_what_to_do() {
+    let refusals = [
+        (
+            Refusal::NoWay {
+                from: state("machine"),
+                to: state("approved"),
+            },
+            "no transition leads from `machine` to `approved`; \
+             add a `[[workflow.transition]]`, or move it where one leads",
+        ),
+        (
+            Refusal::Role {
+                needed: Role::new(Role::REVIEWER),
+            },
+            "the move needs the role `reviewer`; ask someone who holds it in this locale",
+        ),
+        (
+            Refusal::SomeoneElse,
+            "the move needs someone other than who made the one before; ask someone else",
+        ),
+        (
+            Refusal::NoMachine,
+            "the workflow keeps no engine's translation; set `machine` in `[workflow]`",
+        ),
+        (
+            Refusal::Behind {
+                changed: state("outdated"),
+            },
+            "its source changed since it was translated; move it to `outdated` first",
+        ),
+    ];
+    for (refusal, said) in refusals {
+        assert_eq!(refusal.to_string(), said);
+        let error: &dyn std::error::Error = &refusal;
+        assert!(error.source().is_none());
+    }
+}
+
+#[test]
+fn a_translation_read_without_a_fingerprint_is_not_behind() {
+    let standing = Standing {
+        state: state("approved"),
+        ..Standing::missing()
+    };
+    assert!(!standing.is_behind(&fingerprint("Save")));
+    assert_eq!(person("ana", &[]).by(), By::Person("ana".to_owned()));
+}

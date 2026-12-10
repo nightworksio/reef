@@ -50,6 +50,29 @@ pub fn check(file: &str, text: &str, report: &mut Report) -> Option<Config> {
             );
         }
     }
+    let stranded: Vec<String> = config
+        .project
+        .locales
+        .iter()
+        .filter(|locale| config.workflow.get(locale).machine.is_none())
+        .filter(|locale| {
+            let chain = config.route.get(locale);
+            chain
+                .iter()
+                .any(|proposer| matches!(proposer, Proposer::Engine(_)))
+        })
+        .map(|locale| format!("`{locale}`"))
+        .collect();
+    if !stranded.is_empty() {
+        warn(
+            format!(
+                "the workflow of {} has no state for an engine's translation",
+                stranded.join(", ")
+            ),
+            "Reef keeps nothing the engines routed there propose.",
+            "set `machine` in `[workflow]` to the state their translations wait in",
+        );
+    }
     add(Finding::ok(format!("{file} can be read")));
     Some(config)
 }

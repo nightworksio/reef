@@ -10,7 +10,7 @@ fn errors(text: &str) -> String {
 
 /// The mistakes in what follows the least a project writes, which is six lines.
 #[track_caller]
-fn refused(more: &str, expected: &str) {
+pub(crate) fn refused(more: &str, expected: &str) {
     assert_eq!(errors(&format!("{LEAST}{more}")), expected, "{more}");
 }
 
@@ -70,9 +70,9 @@ fn a_mistake_in_a_list_is_on_its_own_line() {
 #[test]
 fn a_column_is_counted_in_characters() {
     refused(
-        "[workflow]\nship = { \"é\" = [\"x\"], \"ü\" = [\"approved\"] }\n[[workflow.state]]\nid = \"y\"\n",
-        "reef.toml:8:17: there is no state `x`; write one of `missing`, `outdated`, `y`, or add a `[[workflow.state]]`\n\
-         reef.toml:8:30: there is no state `approved`; write one of `missing`, `outdated`, `y`, or add a `[[workflow.state]]`",
+        "[workflow]\npreset = \"simple\"\nship = { \"é\" = [\"x\"], \"ü\" = [\"approved\"] }\n",
+        "reef.toml:9:17: there is no state `x`; write one of `missing`, `outdated`, `done`, or add a `[[workflow.state]]`\n\
+         reef.toml:9:30: there is no state `approved`; write one of `missing`, `outdated`, `done`, or add a `[[workflow.state]]`",
     );
 }
 
@@ -192,7 +192,9 @@ fn a_state_that_is_not_there_or_is_there_twice() {
     );
     refused(
         "[[workflow.state]]\nid = \"missing\"\n",
-        "reef.toml:8:1: there is already a state `missing`; remove this one, or give it another id",
+        "reef.toml:7:3: nothing leads on from `missing`; add a `[[workflow.transition]]` with `from = \"missing\"`\n\
+         reef.toml:7:3: nothing leads on from `outdated`; add a `[[workflow.transition]]` with `from = \"outdated\"`\n\
+         reef.toml:8:1: there is already a state `missing`; remove this one, or give it another id",
     );
 }
 

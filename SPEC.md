@@ -415,16 +415,34 @@ PO states are mapped both ways where the format has them.
   `[[workflow.state]] id = "reviewed"`,
   `[[workflow.transition]] from = "machine" to = "reviewed" role = "reviewer"`.
 - Presets: `simple` (missing → done), `standard` (missing → machine →
-  reviewed → approved), `strict` (adds a second review, `reviewed-twice`).
-  A project's states and transitions add to the preset it names, and a
-  transition replaces the preset's between the same two states. A project that
-  names states and no preset has only its own.
+  reviewed → approved), `strict` (adds a second review, `reviewed-twice`, and
+  its two later steps are each made by someone other than who made the one
+  before). A project's states and transitions add to the preset it names, and
+  a transition replaces the preset's between the same two states. A project
+  that names states and no preset has only its own.
 - `missing` and `outdated` are in every workflow. A transition without a `role`
-  is open to anyone, and to an engine.
-- A source change moves every translation of that key to `outdated`,
-  which keeps its old text as a suggestion.
+  is open to anyone, and to an engine. `someone_else = true` on a transition
+  asks for a second pair of eyes.
+- Roles: `translator`, `reviewer` (includes translator) and `admin` (includes
+  reviewer) are in every project; `[[workflow.role]] id = "legal" includes =
+  ["reviewer"]` adds one. Who holds which role in which locale is `reef-auth`'s.
+- An engine's translation lands in `machine` (the preset's: `done` for
+  `simple`, `machine` otherwise), only through a transition from `missing`
+  without a role, and is never moved further by the engine.
+- A source change moves every translation of that key to `source_changed`
+  (`outdated` unless set), which keeps its old text as a suggestion.
+- `[workflow.locale.<tag>]` takes the same settings but roles: without a
+  `preset` it adds to the project's workflow, with one it starts from that
+  preset.
+- `reef.toml` is refused, with the line and the fix, for a workflow a
+  translation can get stuck in: a state nothing leads to, a transition from a
+  state to itself, nothing leading on from `missing` or from `source_changed`,
+  a `machine` no open transition leads to, and a role that is not there or
+  lets no one make any transition.
 - Ship rules per environment (`[workflow.ship]`). The gate fails a build
-  that would ship a state the environment does not allow.
+  that would ship a state the environment does not allow, or a state its
+  workflow does not have. An environment the rules do not name ships every
+  state.
 
 ### 4.11 Server, editor, auth
 

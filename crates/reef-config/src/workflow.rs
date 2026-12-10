@@ -1,21 +1,92 @@
-//! The states a translation goes through, and the presets for them.
+//! The states a translation goes through, who moves it, and the presets for
+//! them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use reef_model::State;
+use reef_model::{Role, State};
 use serde::Deserialize;
 
-/// The states a translation goes through.
+/// The states a translation in one locale goes through, and who moves it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Workflow {
     /// Every state, starting with `missing` and `outdated`.
     pub states: Vec<State>,
     /// The ways from one to another. A change of the source, which moves every
-    /// translation to `outdated`, needs none.
+    /// translation to [`source_changed`](Self::source_changed), needs none.
     pub transitions: Vec<Transition>,
+    /// Every role, with the roles it includes: whoever holds it may make
+    /// their transitions too.
+    pub roles: BTreeMap<Role, BTreeSet<Role>>,
+    /// The state an engine's translation lands in. Without one, no engine's
+    /// translation is kept.
+    pub machine: Option<State>,
+    /// The state a translation moves to when its source changes.
+    pub source_changed: State,
     /// The states each environment may ship. Any may go to one that is not
     /// here.
     pub ship: BTreeMap<String, Vec<State>>,
+}
+
+impl Workflow {
+    /// Every state a translation in `from` can be moved to, in any number of
+    /// transitions by anyone, `from` among them.
+    ///
+    /// ```
+    /// # use reef_model::State;
+    /// let text = "[project]\nsource = \"en\"\n[workflow]\npreset = \"simple\"\n";
+    /// let config = reef_config::read("reef.toml", text)?;
+    /// let reached = config.workflow.default.reachable(&State::new("missing"));
+    /// assert_eq!(reached.len(), 2);
+    /// assert!(reached.contains(&State::new("done")));
+    /// # Ok::<(), reef_config::Errors>(())
+    /// ```
+    #[must_use]
+    pub fn reachable(&self, from: &State) -> BTreeSet<State> {
+        closure(from.clone(), |state| {
+            self.transitions
+                .iter()
+                .filter(|way| &way.from == state)
+                .map(|way| way.to.clone())
+                .collect()
+        })
+    }
+
+    /// Whether whoever holds `held` may make a transition that needs
+    /// `needed`: it is that role, or includes it, at any depth.
+    #[must_use]
+    pub fn holds(&self, held: &Role, needed: &Role) -> bool {
+        closure(held.clone(), |role| {
+            self.roles
+                .get(role)
+                .into_iter()
+                .flatten()
+                .cloned()
+                .collect()
+        })
+        .contains(needed)
+    }
+
+    /// The transition from `from` to `to`, where there is one.
+    #[must_use]
+    pub fn transition(&self, from: &State, to: &State) -> Option<&Transition> {
+        self.transitions
+            .iter()
+            .find(|way| &way.from == from && &way.to == to)
+    }
+}
+
+/// `start`, and everything `step` leads to from it, in any number of steps.
+fn closure<T: Ord + Clone>(start: T, step: impl Fn(&T) -> Vec<T>) -> BTreeSet<T> {
+    let mut reached = BTreeSet::from([start.clone()]);
+    let mut next = vec![start];
+    while let Some(at) = next.pop() {
+        for to in step(&at) {
+            if reached.insert(to.clone()) {
+                next.push(to);
+            }
+        }
+    }
+    reached
 }
 
 /// A way from one state to another.
@@ -28,26 +99,42 @@ pub struct Transition {
     pub to: State,
     /// Who may make it. Without one anyone may, and so may an engine.
     pub role: Option<Role>,
+    /// Whether whoever makes it must be someone other than who made the move
+    /// before it: the second pair of eyes.
+    #[serde(default)]
+    pub someone_else: bool,
 }
 
-/// What someone may do, in the locales they were given.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Role {
-    /// Translates.
-    Translator,
-    /// Reviews what others translated.
-    Reviewer,
-    /// Runs the project.
-    Admin,
+/// The roles of every project: a translator, a reviewer who may translate,
+/// and an admin who may review.
+pub(crate) fn roles() -> BTreeMap<Role, BTreeSet<Role>> {
+    let role = Role::new;
+    BTreeMap::from([
+        (role(Role::TRANSLATOR), BTreeSet::new()),
+        (
+            role(Role::REVIEWER),
+            BTreeSet::from([role(Role::TRANSLATOR)]),
+        ),
+        (role(Role::ADMIN), BTreeSet::from([role(Role::REVIEWER)])),
+    ])
 }
+
+/// A preset's transitions out of `missing` and `outdated`: where to, and the
+/// role it needs.
+type First = &'static [(&'static str, Option<&'static str>)];
+
+/// A preset's later transitions: from, to, and whether it needs someone else.
+type Later = &'static [(&'static str, &'static str, bool)];
 
 /// A workflow to start from.
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Preset {
+    /// One step: whoever translates, a person or an engine, is trusted.
     Simple,
+    /// An engine's translation is reviewed, and then approved.
     Standard,
+    /// Two people review, the second someone other than the first.
     Strict,
 }
 
@@ -62,34 +149,50 @@ impl Preset {
         states.iter().map(|id| State::new(*id)).collect()
     }
 
+    /// The state an engine's translation lands in.
+    pub(crate) fn machine(self) -> State {
+        State::new(match self {
+            Self::Simple => "done",
+            Self::Standard | Self::Strict => "machine",
+        })
+    }
+
     /// Its transitions. What a person translates themselves is not first
-    /// `machine`.
+    /// `machine`, and each later one is a reviewer's, made by someone else
+    /// where the preset asks for two people.
     pub(crate) fn transitions(self) -> Vec<Transition> {
-        use Role::{Reviewer, Translator};
-        let (first, later): (&[_], &[_]) = match self {
+        let (first, later): (First, Later) = match self {
             Self::Simple => (&[("done", None)], &[]),
             Self::Standard => (
-                &[("machine", None), ("reviewed", Some(Translator))],
-                &[("machine", "reviewed"), ("reviewed", "approved")],
+                &[("machine", None), ("reviewed", Some(Role::TRANSLATOR))],
+                &[
+                    ("machine", "reviewed", false),
+                    ("reviewed", "approved", false),
+                ],
             ),
             Self::Strict => (
-                &[("machine", None), ("reviewed", Some(Translator))],
+                &[("machine", None), ("reviewed", Some(Role::TRANSLATOR))],
                 &[
-                    ("machine", "reviewed"),
-                    ("reviewed", "reviewed-twice"),
-                    ("reviewed-twice", "approved"),
+                    ("machine", "reviewed", false),
+                    ("reviewed", "reviewed-twice", true),
+                    ("reviewed-twice", "approved", true),
                 ],
             ),
         };
-        let way = |from: &str, to: &str, role| Transition {
+        let way = |from: &str, to: &str, role: Option<&str>, someone_else| Transition {
             from: State::new(from),
             to: State::new(to),
-            role,
+            role: role.map(Role::new),
+            someone_else,
         };
         [State::MISSING, State::OUTDATED]
             .iter()
-            .flat_map(|from| first.iter().map(|(to, role)| way(from, to, *role)))
-            .chain(later.iter().map(|(from, to)| way(from, to, Some(Reviewer))))
+            .flat_map(|from| first.iter().map(|(to, role)| way(from, to, *role, false)))
+            .chain(
+                later
+                    .iter()
+                    .map(|(from, to, other)| way(from, to, Some(Role::REVIEWER), *other)),
+            )
             .collect()
     }
 }

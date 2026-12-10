@@ -1,0 +1,49 @@
+//! A translation, held to its workflow.
+
+#![cfg(test)]
+
+mod flow;
+mod properties;
+mod ship;
+
+use jiff::Timestamp;
+use reef_config::Config;
+use reef_model::{Entry, Fingerprint, Key, Locale, Message, Role, Syntax};
+use reef_workflow::Actor;
+
+/// The least a project writes, translated into Dutch and German.
+const LEAST: &str = "[project]\nsource = \"en\"\nlocales = [\"nl\", \"de\"]\n";
+
+fn config(more: &str) -> Config {
+    reef_config::read("reef.toml", &format!("{LEAST}{more}"))
+        .unwrap_or_else(|errors| panic!("{errors}"))
+}
+
+fn locale(tag: &str) -> Locale {
+    tag.parse().expect("a language tag")
+}
+
+/// The fingerprint of a source message written `text`.
+fn fingerprint(text: &str) -> Fingerprint {
+    Fingerprint::of(&Entry {
+        key: Key::new("a"),
+        message: Message::new(Syntax::Plain, text),
+        description: None,
+        state: None,
+    })
+}
+
+fn person(id: &str, roles: &[&str]) -> Actor {
+    Actor::Person {
+        id: id.to_owned(),
+        roles: roles.iter().copied().map(Role::new).collect(),
+    }
+}
+
+fn engine(id: &str) -> Actor {
+    Actor::Engine(id.to_owned())
+}
+
+fn at(second: i64) -> Timestamp {
+    Timestamp::from_second(second).expect("a time")
+}

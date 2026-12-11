@@ -192,6 +192,11 @@ fn what_the_file_cannot_hold_is_refused() {
     ] {
         assert_eq!(refused(change), error);
     }
+    let number = r#"{"a": "x", "@a": {"description": 3}}"#;
+    assert_eq!(
+        write(number, &[put(entry("a", "y", None))]),
+        Ok(number.replace("\"x\"", "\"y\""))
+    );
     let odd = r#"{"a": {}, "@b": 1}"#;
     assert_eq!(
         write(odd, &[put(entry("a", "x", None))])

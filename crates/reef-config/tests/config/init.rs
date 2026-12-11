@@ -401,6 +401,24 @@ fn a_module_is_named_as_its_provider_registers_it() {
     );
 }
 
+#[test]
+fn only_a_modules_own_php_has_a_namespace_to_guess() {
+    let files = [
+        LARAVEL,
+        ("Modules/Tax/Resources/lang/en.json", ""),
+        ("lang/vendor/courier/en/mail.php", ""),
+    ];
+    let (catalogs, guessed) = named(&files);
+    assert_eq!(
+        catalogs,
+        [
+            "lang/vendor/*/{locale}/*.php",
+            "Modules/Tax/Resources/lang/{locale}.json",
+        ]
+    );
+    assert_eq!(guessed, Vec::<String>::new());
+}
+
 /// nwidart's provider, as `module:make` writes it now and as it did before.
 const NWIDART: &str = "protected string $name = 'Blog';\n\
                        protected string $nameLower = 'blog';";

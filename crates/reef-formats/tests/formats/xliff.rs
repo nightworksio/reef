@@ -112,6 +112,26 @@ fn put(tag: &str, entry: &Entry) -> Change {
     }
 }
 
+#[test]
+fn only_xliffs_own_markup_is_written_as_markup() {
+    let written = write(
+        ONE,
+        &[put(
+            "nl",
+            &entry(
+                "bye",
+                "<b>1 < 2</b> <x id=\"1\"/><x/> <g id=\"2\">a</g > <xliff:ph id=\"3\">b</xliff:ph>",
+            ),
+        )],
+    );
+    assert!(
+        written.contains(
+            "<target>&lt;b>1 &lt; 2&lt;/b> <x id=\"1\"/><x/> <g id=\"2\">a</g > <xliff:ph id=\"3\">b</xliff:ph></target>"
+        ),
+        "{written}"
+    );
+}
+
 fn remove(tag: &str, key: &str) -> Change {
     Change::Remove {
         locale: locale(tag),

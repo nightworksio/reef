@@ -100,6 +100,15 @@ fn a_strings_file_is_read_with_its_comments() {
         ),
         Ok(vec![text("k", "v", Some("b")), text("l", "w", None)])
     );
+    // A comment of `//` goes on with one of its own kind only, and four
+    // digits are digits.
+    assert_eq!(
+        read(
+            FormatId::Strings,
+            "/* a */\n// b\n\"k\" = \"\\U+0e9 \\U00e\";"
+        ),
+        Ok(vec![text("k", "U+0e9 U00e", Some("b"))])
+    );
 }
 
 #[test]
@@ -107,6 +116,7 @@ fn what_is_not_a_strings_file_is_an_error() {
     for (file, error) in [
         ("/* a", "line 1: `*/` was expected"),
         ("\n\"a\" \"b\";", "line 2: `=` was expected"),
+        ("\"a\" \"b\";\n\n\n", "line 1: `=` was expected"),
         ("\"a\" = \"b\"", "line 1: `;` was expected"),
         ("\"a\" = ;", "line 1: a string was expected"),
         ("\"a\" = \"b", "line 1: the string does not end"),
@@ -142,6 +152,8 @@ fn a_stringsdict_is_read_as_a_string_catalog_tells_its_variants() {
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
 			<string>NSStringOtherRuleType</string>
+			<key>one</key>
+			<string>Not a plural</string>
 		</dict>
 	</dict>
 	<key>tap</key>

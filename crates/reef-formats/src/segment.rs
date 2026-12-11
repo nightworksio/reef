@@ -50,18 +50,14 @@ fn push(parts: &mut Vec<Part>, text: &str) {
 
 /// The first `{digits}` in `text`, with what is before and after it.
 fn placeholder(text: &str) -> Option<(&str, &str, &str)> {
-    let mut from = 0;
-    while let Some(open) = text.get(from..)?.find('{') {
-        let at = from + open;
-        let digits = text.get(at + 1..)?;
-        let length = digits.find(|char: char| !char.is_ascii_digit())?;
-        if length > 0 && digits.get(length..)?.starts_with('}') {
-            let end = at + length + 2;
-            return Some((text.get(..at)?, text.get(at..end)?, text.get(end..)?));
-        }
-        from = at + 1;
-    }
-    None
+    text.match_indices('{').find_map(|(at, _)| {
+        let (before, inside) = text.split_at_checked(at)?;
+        let after = inside.strip_prefix('{')?;
+        let after = after.trim_start_matches(|char: char| char.is_ascii_digit());
+        let after = after.strip_prefix('}')?;
+        let (named, after) = inside.split_at_checked(inside.len() - after.len())?;
+        (named != "{}").then_some((before, named, after))
+    })
 }
 
 /// How a segment's lines are laid out, so that a new text is laid out alike.
@@ -386,36 +382,18 @@ fn words<'m>(text: &'m str, escape: &Escape, pieces: &mut Vec<Piece<'m>>) -> Res
         if at > 0 {
             pieces.push(Piece::Hard);
         }
-        let mut from = 0;
-        for (start, run) in runs(line) {
-            if start > from {
-                pieces.push(word(line.get(from..start).unwrap_or_default())?);
-            }
-            pieces.push(Piece::Spaces(run));
-            from = start + run.len();
-        }
-        if from < line.len() {
-            pieces.push(word(line.get(from..).unwrap_or_default())?);
+        let alike = |one: &u8, next: &u8| (*one == b' ') == (*next == b' ');
+        for run in line.as_bytes().chunk_by(alike) {
+            // It ends beside a space, so it holds whole characters.
+            let run = std::str::from_utf8(run).unwrap_or_default();
+            pieces.push(if run.starts_with(' ') {
+                Piece::Spaces(run)
+            } else {
+                word(run)?
+            });
         }
     }
     Ok(())
-}
-
-/// Each run of spaces in `line`, with where it starts.
-fn runs(line: &str) -> Vec<(usize, &str)> {
-    let mut runs = Vec::new();
-    let mut start = None;
-    for (at, char) in line.char_indices().chain([(line.len(), 'x')]) {
-        match (char == ' ', start) {
-            (true, None) => start = Some(at),
-            (false, Some(from)) => {
-                runs.push((from, line.get(from..at).unwrap_or_default()));
-                start = None;
-            }
-            _ => {}
-        }
-    }
-    runs
 }
 
 fn layout(
@@ -428,8 +406,7 @@ fn layout(
     let mut column = lines.first;
     let indent = width(&lines.prefix);
     let mut previous = "";
-    let mut at = 0;
-    while let Some(piece) = pieces.get(at) {
+    for (at, piece) in pieces.iter().enumerate() {
         match piece {
             Piece::Spaces(run) => {
                 // The word that follows, up to the next space or line.
@@ -444,8 +421,7 @@ fn layout(
                     })
                     .collect();
                 let long = width(last_line(&word));
-                let breaks = !word.is_empty()
-                    && column > indent
+                let breaks = column > indent
                     && starts(&word)
                     && match wrap {
                         Wrap::Never => false,
@@ -482,7 +458,6 @@ fn layout(
                 column = indent;
             }
         }
-        at += 1;
     }
     written
 }

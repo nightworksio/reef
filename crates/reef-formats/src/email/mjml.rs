@@ -210,42 +210,35 @@ impl Inline<'_> {
     }
 
     fn chars(&mut self, chars: lunarlight_xml::Chars<'_>) {
-        let chars: Vec<(Range<usize>, char)> = chars
-            .filter(|(at, _)| at.start >= self.range.start && at.end <= self.range.end)
-            .collect();
-        let mut at = 0;
-        while let Some((range, char)) = chars.get(at) {
+        let within = self.range.clone();
+        let mut chars = chars
+            .filter(|(at, _)| at.start >= within.start && at.end <= within.end)
+            .peekable();
+        while let Some((range, char)) = chars.next() {
             let found = self
                 .template
                 .at(range.start - self.range.start, self.before);
             if let Some(length) = found {
                 let end = range.start + length;
                 self.kept(range.start..end);
-                while chars.get(at).is_some_and(|(range, _)| range.start < end) {
-                    at += 1;
-                }
+                while chars.next_if(|(range, _)| range.start < end).is_some() {}
                 continue;
             }
-            if char.is_whitespace() {
-                let run: Vec<char> = chars
-                    .get(at..)
-                    .unwrap_or_default()
-                    .iter()
-                    .map_while(|(_, char)| char.is_whitespace().then_some(*char))
-                    .collect();
-                if run.contains(&'\n') {
-                    self.flush();
-                    self.parts.push(Part::Soft);
-                } else {
-                    self.words.extend(&run);
-                }
-                at += run.len();
-                self.before = Some(' ');
+            self.before = Some(char);
+            if !char.is_whitespace() {
+                self.words.push(char);
                 continue;
             }
-            self.words.push(*char);
-            self.before = Some(*char);
-            at += 1;
+            let mut run = String::from(char);
+            while let Some((_, char)) = chars.next_if(|(_, char)| char.is_whitespace()) {
+                run.push(char);
+            }
+            if run.contains('\n') {
+                self.flush();
+                self.parts.push(Part::Soft);
+            } else {
+                self.words.push_str(&run);
+            }
         }
     }
 }

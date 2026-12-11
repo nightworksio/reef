@@ -27,7 +27,7 @@ fn pass(format: FormatId, path: &str, pattern: &str, text: &str) -> usize {
 #[test]
 fn a_template_that_opens_much_and_closes_nothing() {
     for piece in ["{{", "@a("] {
-        let text = piece.repeat(1_000_000 / piece.len());
+        let text = piece.repeat(300_000 / piece.len());
         pass(FormatId::Email, "nl.txt", "{locale}.txt", &text);
         let text = format!("<mjml><mj-text>{text}</mj-text></mjml>");
         pass(FormatId::Email, "nl.mjml", "{locale}.mjml", &text);

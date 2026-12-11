@@ -121,7 +121,7 @@ impl<'t> Template<'t> {
             return None;
         }
         let after = name.trim_start_matches(|char: char| char.is_ascii_alphabetic());
-        let word = name.strip_suffix(after)?;
+        let (word, _) = name.split_at_checked(name.len() - after.len())?;
         let known = DIRECTIVES.contains(&word);
         let arguments = after.trim_start_matches(' ');
         if arguments.starts_with('(') && (known || arguments.len() == after.len()) {

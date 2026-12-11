@@ -30,7 +30,7 @@ pub(crate) trait Document {
     }
 
     /// Whether a word may start a line, where the document gives a line's
-    /// start a meaning.
+    /// start a meaning. An empty one, which is none, starts no line.
     fn starts(&self, word: &str) -> bool {
         !word.is_empty()
     }

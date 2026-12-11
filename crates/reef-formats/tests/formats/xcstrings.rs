@@ -457,6 +457,51 @@ fn a_changed_message_changes_only_what_changed() {
 }
 
 #[test]
+fn each_substitution_keeps_a_state_of_its_own() {
+    let file = r#"{
+  "strings" : {
+    "%lld in %lld" : {
+      "localizations" : {
+        "nl" : {
+          "substitutions" : {
+            "a" : {
+              "stringUnit" : {
+                "state" : "new",
+                "value" : "%arg apps"
+              }
+            },
+            "b" : {
+              "stringUnit" : {
+                "state" : "translated",
+                "value" : "%arg mappen"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}"#;
+    let entry = |text: &str| {
+        entry(
+            "%lld in %lld",
+            &[
+                (vec![is("substitution", "a")], "%arg apps"),
+                (vec![is("substitution", "b")], text),
+            ],
+            None,
+            Some("missing"),
+        )
+    };
+    let catalogs = read(file).expect("it is read");
+    assert_eq!(catalogs[1].entries, [entry("%arg mappen")]);
+    assert_eq!(
+        write(file, &[put("nl", entry("%arg folders"))]),
+        Ok(file.replace("mappen", "folders"))
+    );
+}
+
+#[test]
 fn a_key_that_no_language_has_is_gone() {
     let written = write(
         FILE,
@@ -475,6 +520,12 @@ fn a_key_that_no_language_has_is_gone() {
     let written = write(FILE, &[remove("de", "Hello")]).expect("it is written");
     assert!(written.contains("\"Hello\""));
     assert!(!written.contains("\"de\""));
+    // One that is not to be translated, and one that no language had, stay.
+    let kept = r#"{"strings": {"a": {"shouldTranslate": false, "localizations": {"nl": {"stringUnit": {"value": "x"}}}}, "b": {}}}"#;
+    assert_eq!(
+        write(kept, &[remove("nl", "a"), remove("nl", "b")]),
+        Ok(kept.to_owned())
+    );
     assert_eq!(
         write(
             FILE,
@@ -537,6 +588,8 @@ fn what_the_file_cannot_hold_is_refused() {
         "`a` cannot be written: something else is where its text goes"
     );
     let crowded = r#"{"strings": {"a": {"comment": 1}}}"#;
+    let written = write(crowded, &[put_a(None)]).expect("it is written");
+    assert!(written.contains("\"comment\": 1"), "{written}");
     assert_eq!(
         write(crowded, &[put_a(Some("d"))])
             .expect_err("it is refused")

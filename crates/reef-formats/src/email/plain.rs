@@ -101,26 +101,25 @@ fn prose(text: &str, key: String, range: Range<usize>) -> Segment {
 fn line(parts: &mut Vec<Part>, line: &str) {
     let line = line.trim_end_matches(['\r', ' ', '\t']);
     let template = Template::new(line);
+    // Where what was kept last ends.
     let mut from = 0;
-    let mut at = 0;
     let mut before = None;
-    while let Some(rest) = line.get(at..).filter(|rest| !rest.is_empty()) {
+    for (at, char) in line.char_indices() {
+        if at < from {
+            continue;
+        }
         let found = template
             .at(at, before)
             .or_else(|| address(&template, at, before));
         if let Some(length) = found {
             segment::text(parts, line.get(from..at).unwrap_or_default());
-            parts.push(Part::Kept(
-                rest.get(..length).unwrap_or_default().to_owned(),
-            ));
-            at += length;
-            from = at;
+            from = at + length;
+            let kept = line.get(at..from).unwrap_or_default();
+            parts.push(Part::Kept(kept.to_owned()));
             before = None;
-            continue;
+        } else {
+            before = Some(char);
         }
-        let char = rest.chars().next().unwrap_or(' ');
-        before = Some(char);
-        at += char.len_utf8();
     }
     segment::text(parts, line.get(from..).unwrap_or_default());
 }

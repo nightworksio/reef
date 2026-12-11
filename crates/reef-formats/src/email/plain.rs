@@ -3,8 +3,9 @@
 
 use std::ops::Range;
 
+use super::Template;
 use crate::document::Document;
-use crate::segment::{self, Lines, Part, Segment};
+use crate::segment::{self, Part, Prefix, Segment};
 use crate::{Error, File};
 
 /// What says a template is HTML, which is not read as text.
@@ -15,7 +16,7 @@ pub(crate) struct Plain;
 
 impl Document for Plain {
     fn segments(&self, _: &File<'_>, text: &str) -> Result<Vec<Segment>, Error> {
-        let lower = text.to_lowercase();
+        let lower = text.to_ascii_lowercase();
         if let Some(at) = HTML.iter().filter_map(|tag| lower.find(tag)).min() {
             return Err(Error::at(
                 text,
@@ -92,19 +93,21 @@ fn prose(text: &str, key: String, range: Range<usize>) -> Segment {
         parts.push(Part::Hard);
         line(&mut parts, next.get(indent..).unwrap_or_default());
     }
-    let lines = Lines::of(text, &range, &parts, &|_| indent, "");
-    Segment::prose(key, range, &parts, lines)
+    Segment::prose(key, range, &parts, Prefix::Bytes(indent), "".into())
 }
 
 /// The parts of one line: what a template fills in and addresses kept, and
 /// the rest as it is.
 fn line(parts: &mut Vec<Part>, line: &str) {
     let line = line.trim_end_matches(['\r', ' ', '\t']);
+    let template = Template::new(line);
     let mut from = 0;
     let mut at = 0;
     let mut before = None;
     while let Some(rest) = line.get(at..).filter(|rest| !rest.is_empty()) {
-        let found = super::template(rest, before).or_else(|| address(rest, before));
+        let found = template
+            .at(at, before)
+            .or_else(|| address(&template, at, before));
         if let Some(length) = found {
             segment::text(parts, line.get(from..at).unwrap_or_default());
             parts.push(Part::Kept(
@@ -122,9 +125,10 @@ fn line(parts: &mut Vec<Part>, line: &str) {
     segment::text(parts, line.get(from..).unwrap_or_default());
 }
 
-/// How long the web address at the start of `rest` is, without the
-/// punctuation that ends a sentence after it.
-fn address(rest: &str, before: Option<char>) -> Option<usize> {
+/// How long the web address at the byte `at` is, without the punctuation that
+/// ends a sentence after it.
+fn address(template: &Template<'_>, at: usize, before: Option<char>) -> Option<usize> {
+    let rest = template.text.get(at..)?;
     if before.is_some_and(char::is_alphanumeric)
         || !(rest.starts_with("https://") || rest.starts_with("http://"))
     {
@@ -133,13 +137,10 @@ fn address(rest: &str, before: Option<char>) -> Option<usize> {
     // Up to a space, a quote or a bracket, or what a template fills in.
     let end = rest
         .char_indices()
-        .find(|(at, char)| {
+        .find(|(after, char)| {
             char.is_whitespace()
                 || "<>\"'".contains(*char)
-                || rest
-                    .get(*at..)
-                    .and_then(|from| super::template(from, None))
-                    .is_some()
+                || template.at(at + after, None).is_some()
         })
         .map_or(rest.len(), |(at, _)| at);
     let address = rest

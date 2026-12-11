@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use reef_model::{Catalog, Entry, Key, Message};
 
 use crate::edits::Edits;
-use crate::segment::{self, Form, Segment};
+use crate::segment::{self, Form, Lines, Page, Segment};
 use crate::{Change, Error, File, front, xml};
 
 /// A kind of document.
@@ -24,13 +24,9 @@ pub(crate) trait Document {
     /// When the text is not this kind of document.
     fn segments(&self, file: &File<'_>, text: &str) -> Result<Vec<Segment>, Error>;
 
-    /// Text as `file` writes it.
-    ///
-    /// # Errors
-    ///
-    /// Why not, when the document cannot hold it.
-    fn escape(&self, _: &File<'_>, text: &str) -> Result<String, String> {
-        Ok(text.to_owned())
+    /// How `file` writes text, or why it cannot hold it.
+    fn escape(&self, _: &File<'_>) -> Box<Escape> {
+        Box::new(|text| Ok(text.to_owned()))
     }
 
     /// Whether a word may start a line, where the document gives a line's
@@ -39,6 +35,9 @@ pub(crate) trait Document {
         !word.is_empty()
     }
 }
+
+/// Writes text as a document does, or says why it cannot.
+pub(crate) type Escape = dyn Fn(&str) -> Result<String, String>;
 
 /// Whether the name of `file` ends in `.extension`, in any case.
 pub(crate) fn extension(file: &File<'_>, extension: &str) -> bool {
@@ -76,6 +75,11 @@ pub(crate) fn write(
     changes: &[Change],
 ) -> Result<String, Error> {
     let segments = document.segments(file, file.text)?;
+    // Of two with one key, the first is the one a change is for.
+    let places = segments.iter().enumerate().rev();
+    let places: BTreeMap<&str, usize> = places
+        .map(|(at, segment)| (segment.key.as_str(), at))
+        .collect();
     let mut wanted: BTreeMap<usize, String> = BTreeMap::new();
     for change in changes {
         let (locale, key) = match change {
@@ -89,9 +93,7 @@ pub(crate) fn write(
         if *locale != file.place.locale {
             return Err(refused("it belongs in another file"));
         }
-        let at = segments
-            .iter()
-            .position(|segment| segment.key == key.as_str());
+        let at = places.get(key.as_str()).copied();
         match change {
             Change::Put { entry, .. } => {
                 let at = at.ok_or_else(|| {
@@ -119,15 +121,18 @@ pub(crate) fn write(
             .get(*at)
             .is_some_and(|segment| segment.message != *text)
     });
+    let escape = document.escape(file);
+    let mut page = Page::new(file.text);
     let mut options = Vec::new();
     for (at, segment, text) in wanted
         .iter()
         .filter_map(|(at, text)| Some((*at, segments.get(*at)?, text)))
     {
-        let texts = texts(document, file, segment, text).map_err(|why| Error::Refused {
-            key: Key::new(segment.key.clone()),
-            why,
-        })?;
+        let texts =
+            texts(document, &*escape, &mut page, segment, text).map_err(|why| Error::Refused {
+                key: Key::new(segment.key.clone()),
+                why,
+            })?;
         options.push((at, text.clone(), texts));
     }
     // All at once, as the file has them, and one by one where that is not
@@ -171,18 +176,17 @@ pub(crate) fn write(
 /// The texts a segment's `message` may be written as, the first first.
 fn texts(
     document: &dyn Document,
-    file: &File<'_>,
+    escape: &Escape,
+    page: &mut Page<'_>,
     segment: &Segment,
     message: &str,
 ) -> Result<Vec<String>, String> {
     match &segment.form {
-        Form::Prose { kept, lines } => segment::written(
-            message,
-            kept,
-            lines,
-            &|text| document.escape(file, text),
-            &|word| document.starts(word),
-        ),
+        Form::Prose { kept, shape } => {
+            let lines = Lines::of(page, &segment.range, shape);
+            let starts = |word: &str| document.starts(word);
+            segment::written(message, kept, &lines, escape, &starts)
+        }
         Form::Value(quoting) => Ok(front::written(message, quoting)),
         Form::Attribute(quote) => {
             let value = lunarlight_xml::Escape::new().attribute(message, *quote);

@@ -107,6 +107,10 @@ opt-level = 3
 [profile.dev.package.lunarlight-facts]
 opt-level = 3
 
+# A scan holds the path of every file against every glob it passes over.
+[profile.dev.package.lunarlight-glob]
+opt-level = 3
+
 # The golden tests read real documents many times over, and every write reads
 # what it wrote again. The Markdown parser is optimised in every build, so that
 # they take seconds and not minutes.

@@ -72,14 +72,14 @@ pub(crate) fn fields(
 ) -> Result<Vec<Segment>, Error> {
     let written = text.get(inner.clone()).unwrap_or_default();
     let mut found = match matter {
-        Matter::Yaml => yaml(written).map_err(|(at, what)| {
+        Matter::Yaml => yaml(written, wanted).map_err(|(at, what)| {
             Error::at(
                 text,
                 inner.start + at,
                 format!("the front matter is not YAML: {what}"),
             )
         })?,
-        Matter::Toml => toml(written).map_err(|(at, what)| {
+        Matter::Toml => toml(written, wanted).map_err(|(at, what)| {
             Error::at(
                 text,
                 inner.start + at,
@@ -87,7 +87,6 @@ pub(crate) fn fields(
             )
         })?,
     };
-    found.retain(|(name, ..)| wanted.contains(name));
     found.sort_by_key(|(name, ..)| wanted.iter().position(|wanted| wanted == name));
     // A field written twice would be two messages of one name.
     if let Some((_, (name, _, range, _))) = found
@@ -115,8 +114,31 @@ pub(crate) fn fields(
 /// A field: its name, its value, where its value is written and how.
 type Field = (String, String, Range<usize>, Quoting);
 
-/// The text fields of YAML, by the keys of the mappings that lead to them.
-fn yaml(written: &str) -> Result<Vec<Field>, (usize, String)> {
+/// The one of `wanted` that the keys of `path` lead to, with a dot between
+/// them. It stops at the first key that leads to none, so that front matter
+/// many tables deep is not joined for each of its values.
+fn field<'p>(
+    path: &(impl Iterator<Item = Option<&'p str>> + Clone),
+    wanted: &[String],
+) -> Option<String> {
+    let leads = |field: &&String| {
+        let mut path = path.clone();
+        let first = path.next().flatten();
+        let mut rest = first.and_then(|key| field.strip_prefix(key));
+        for key in path {
+            rest = rest.and_then(|rest| rest.strip_prefix('.')?.strip_prefix(key?));
+            if rest.is_none() {
+                break;
+            }
+        }
+        rest == Some("")
+    };
+    wanted.iter().find(leads).cloned()
+}
+
+/// The text fields of YAML that are in `wanted`, by the keys of the mappings
+/// that lead to them.
+fn yaml(written: &str, wanted: &[String]) -> Result<Vec<Field>, (usize, String)> {
     // The parser counts characters, and the text is cut in bytes.
     let bytes: Vec<usize> = written
         .char_indices()
@@ -141,16 +163,13 @@ fn yaml(written: &str) -> Result<Vec<Field>, (usize, String)> {
             Event::Scalar(value, style, ..) => match frames.last_mut() {
                 Some(Frame::Mapping(key @ None)) => *key = Some(value.into_owned()),
                 Some(Frame::Mapping(Some(_))) => {
-                    let path: Option<Vec<&str>> = frames
-                        .iter()
-                        .map(|frame| match frame {
-                            Frame::Mapping(key) => key.as_deref(),
-                            Frame::Sequence => None,
-                        })
-                        .collect();
-                    if let Some(path) = path {
+                    let path = frames.iter().map(|frame| match frame {
+                        Frame::Mapping(key) => key.as_deref(),
+                        Frame::Sequence => None,
+                    });
+                    if let Some(name) = field(&path, wanted) {
                         let quoting = quoting(written, &range, style);
-                        fields.push((path.join("."), value.into_owned(), range, quoting));
+                        fields.push((name, value.into_owned(), range, quoting));
                     }
                     done(&mut frames);
                 }
@@ -209,20 +228,33 @@ fn quoting(written: &str, range: &Range<usize>, style: ScalarStyle) -> Quoting {
     }
 }
 
-/// The text fields of TOML, by the keys of the tables that lead to them.
-fn toml(written: &str) -> Result<Vec<Field>, (usize, String)> {
+/// The text fields of TOML that are in `wanted`, by the keys of the tables
+/// that lead to them.
+fn toml(written: &str, wanted: &[String]) -> Result<Vec<Field>, (usize, String)> {
     let table = DeTable::parse(written).map_err(|error| {
         let at = error.span().map_or(0, |span| span.start);
         (at, error.message().to_owned())
     })?;
     let mut fields = Vec::new();
-    strings(written, table.get_ref(), &mut Vec::new(), &mut fields);
+    strings(
+        written,
+        table.get_ref(),
+        &mut Vec::new(),
+        wanted,
+        &mut fields,
+    );
     Ok(fields)
 }
 
-fn strings(written: &str, table: &DeTable<'_>, path: &mut Vec<String>, fields: &mut Vec<Field>) {
+fn strings<'t>(
+    written: &str,
+    table: &'t DeTable<'_>,
+    path: &mut Vec<&'t str>,
+    wanted: &[String],
+    fields: &mut Vec<Field>,
+) {
     for (key, value) in table {
-        path.push(key.get_ref().to_string());
+        path.push(key.get_ref());
         match value.get_ref() {
             DeValue::String(text) => {
                 let range = value.span();
@@ -242,9 +274,10 @@ fn strings(written: &str, table: &DeTable<'_>, path: &mut Vec<String>, fields: &
                 } else {
                     Quoting::Basic
                 };
-                fields.push((path.join("."), text.to_string(), range, quoting));
+                let name = field(&path.iter().copied().map(Some), wanted);
+                fields.extend(name.map(|name| (name, text.to_string(), range, quoting)));
             }
-            DeValue::Table(inner) => strings(written, inner, path, fields),
+            DeValue::Table(inner) => strings(written, inner, path, wanted, fields),
             _ => {}
         }
         path.pop();

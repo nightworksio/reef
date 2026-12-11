@@ -46,6 +46,7 @@ mod read;
 mod script;
 mod settings;
 mod sfc;
+mod source;
 mod usage;
 
 use lunarlight_facts::{blade as template, php, rust};

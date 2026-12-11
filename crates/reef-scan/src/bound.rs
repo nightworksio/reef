@@ -5,9 +5,11 @@
 //! namespace and prefix of the very call that gave it, so that two `t`s in one
 //! component are told apart.
 
+use std::collections::BTreeSet;
+
 use lunarlight_facts::{Binding, Call, CallKind, DeclarationKind, Facts, Kind, Step};
 
-use crate::read::ancestors;
+use crate::source::{Nearest, Source};
 
 /// The functions that answer what looks a key up.
 const SETUPS: [&str; 3] = ["useI18n", "useTranslation", "getFixedT"];
@@ -21,49 +23,35 @@ pub(crate) struct Bound<'f> {
     pub(crate) setup: usize,
 }
 
-/// The names a source gives what a framework set up.
-pub(crate) struct Bounds<'f> {
-    facts: &'f Facts,
-    /// Each binding of one of those names, and what it is, where a
-    /// framework gave it.
-    bindings: Vec<(&'f Binding, Option<Bound<'f>>)>,
-}
+/// The names a source gives what a framework set up, and what each is: another
+/// value may hide it.
+pub(crate) struct Bounds<'f>(Nearest<&'f str, Option<Bound<'f>>>);
 
 impl<'f> Bounds<'f> {
-    /// Those of `facts`.
-    pub(crate) fn of(facts: &'f Facts) -> Self {
-        let given: Vec<_> = (facts.bindings.iter())
-            .map(|binding| (binding, given(facts, binding)))
+    /// Those of `source`.
+    pub(crate) fn of(source: &Source<'f>) -> Self {
+        let bindings = source.facts.bindings.iter();
+        let given: Vec<_> = bindings
+            .map(|binding| (binding, given(source, binding)))
             .collect();
-        let ours = |name: &str| {
-            let mut given = given.iter();
-            given.any(|(binding, bound)| bound.is_some() && binding.name == name)
-        };
-        let bindings = given.iter().filter(|(binding, _)| ours(&binding.name));
-        Self {
-            facts,
-            bindings: bindings.copied().collect(),
-        }
+        let ours: BTreeSet<&str> = (given.iter())
+            .filter(|(_, bound)| bound.is_some())
+            .map(|(binding, _)| binding.name.as_str())
+            .collect();
+        let bindings = (given.iter()).filter(|(binding, _)| ours.contains(binding.name.as_str()));
+        Self(Nearest::of(bindings.map(|(binding, bound)| {
+            let within = scope(source.facts, binding);
+            (binding.name.as_str(), within, binding.at.start, *bound)
+        })))
     }
 
-    /// What `call` calls, where it calls a name a framework gave: the last
-    /// one before it in the innermost function that has the name, which may
-    /// be another value that hides it.
-    pub(crate) fn of_call(&self, call: &Call) -> Option<Bound<'f>> {
-        let name = call.name.as_ref()?;
-        if call.kind != CallKind::Function || self.bindings.is_empty() {
+    /// What `call` calls, where it calls a name a framework gave.
+    pub(crate) fn of_call(&self, source: &Source<'_>, call: &Call) -> Option<Bound<'f>> {
+        let name = call.name.as_deref()?;
+        if call.kind != CallKind::Function {
             return None;
         }
-        let outside = ancestors(self.facts, call.within).map(|outer| outer.within);
-        let mut functions = std::iter::once(call.within).chain(outside);
-        functions.find_map(|within| {
-            let mut named = (self.bindings.iter()).filter(|(binding, _)| {
-                binding.name == *name
-                    && scope(self.facts, binding) == within
-                    && binding.at.start <= call.at.start
-            });
-            named.next_back().map(|(_, bound)| *bound)
-        })?
+        *self.0.before(source, name, call)?
     }
 }
 
@@ -83,13 +71,12 @@ fn scope(facts: &Facts, binding: &Binding) -> Option<usize> {
 
 /// What `binding` gives its name, where its value is what a framework
 /// answers.
-fn given<'f>(facts: &'f Facts, binding: &'f Binding) -> Option<Bound<'f>> {
+fn given<'f>(source: &Source<'f>, binding: &'f Binding) -> Option<Bound<'f>> {
     let value = binding.value.as_ref()?;
     if value.kind != Kind::Call {
         return None;
     }
-    let mut calls = facts.calls.iter();
-    let setup = calls.find(|call| call.at.range() == value.at.range())?;
+    let setup = source.call(value)?;
     let name = setup.name.as_deref().filter(|name| SETUPS.contains(name))?;
     let name = match (name, binding.path.as_slice()) {
         // `const t = i18n.getFixedT('en')`, and `const [t] = useTranslation()`.

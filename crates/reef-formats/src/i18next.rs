@@ -168,23 +168,23 @@ impl Group {
 /// file's order. A message is where its first form is.
 fn groups(object: &Object<'_>, path: &mut Vec<String>, found: &mut Vec<Group>) {
     let texts = texts(object);
-    let mine = found.len();
+    // Where each message of this object is in what is found.
+    let mut mine: BTreeMap<&str, usize> = BTreeMap::new();
     for (name, value) in object.members() {
         match value {
             Value::Text(_, text) => {
                 let (root, when) = parse(name, &texts);
                 let form = (name.to_owned(), when, text.clone());
-                let group = found
-                    .iter_mut()
-                    .skip(mine)
-                    .find(|group| group.path == *path && group.root == root);
-                match group {
-                    Some(group) => group.forms.push(form),
-                    None => found.push(Group {
+                let group = mine.get(root).and_then(|at| found.get_mut(*at));
+                if let Some(group) = group {
+                    group.forms.push(form);
+                } else {
+                    mine.insert(root, found.len());
+                    found.push(Group {
                         path: path.clone(),
                         root: root.to_owned(),
                         forms: vec![form],
-                    }),
+                    });
                 }
             }
             Value::Object(inner) | Value::Array(inner) => {

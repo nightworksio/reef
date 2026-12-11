@@ -333,3 +333,31 @@ fn a_key_that_is_one_of_several_may_be_built_too() {
         ]
     );
 }
+
+/// Looking through every name, or every setup, for each call would take the
+/// square of these files' length, and longer than a test may.
+#[test]
+fn a_file_of_very_many_calls_is_read_in_one_go() {
+    let count = 20_000;
+    for (framework, piece, each) in [
+        (
+            Framework::VueI18n,
+            "const { t } = useI18n(); t('a.b');\n",
+            1,
+        ),
+        (
+            Framework::I18next,
+            "const { t } = useTranslation('n'); t('a.b');\n",
+            1,
+        ),
+        (
+            Framework::I18next,
+            "useTranslation('n'); t(a && 'b.c');\n",
+            1,
+        ),
+    ] {
+        let settings = reef_scan::Settings::of(&[framework], &reef_config::Scan::default());
+        let found = reef_scan::scan(&settings, "src/a.ts", &piece.repeat(count)).unwrap();
+        assert_eq!(found.usages.len(), count * each, "{piece}");
+    }
+}

@@ -11,6 +11,7 @@ mod email;
 mod fastlane;
 mod fuzz;
 mod golden;
+mod hostile;
 mod i18next;
 mod icu_json;
 mod json;

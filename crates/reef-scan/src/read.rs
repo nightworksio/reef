@@ -1,13 +1,14 @@
 //! Usages, from the facts of a source, for every language alike.
 
 use lunarlight_facts::{
-    Call, CallKind, Declaration, DeclarationKind, Facts, Kind, Literal, Location, Piece, Position,
-    Quote, Text, Value,
+    Call, CallKind, DeclarationKind, Facts, Kind, Literal, Location, Piece, Position, Quote, Text,
+    Value,
 };
 use reef_config::{Call as Taker, Callee, Framework};
 
 use crate::bound::Bounds;
 use crate::pattern::Part;
+use crate::source::Source;
 use crate::{Confidence, Mention, Pattern, Problem, Scanned, Usage, Written, i18next};
 
 /// Functions that other code may have too, which are a framework's only in a
@@ -93,13 +94,14 @@ impl<'a> Reader<'a> {
                 self.found.mentions.push(Mention { file, at, key });
             }
         }
-        let scopes = i18next::scopes(facts);
-        let bounds = Bounds::of(facts);
+        let source = Source::of(facts);
+        let scopes = i18next::scopes(&source);
+        let bounds = Bounds::of(&source);
         for (index, call) in facts.calls.iter().enumerate() {
             let Some(written) = call.name.as_deref() else {
                 continue;
             };
-            let bound = bounds.of_call(call);
+            let bound = bounds.of_call(&source, call);
             let name = match (bound, call.kind) {
                 (Some(bound), _) => bound.name.to_owned(),
                 (None, CallKind::Directive) => format!("@{written}"),
@@ -122,7 +124,7 @@ impl<'a> Reader<'a> {
                     trust: self.trust(taker, on),
                     setup: bound.map(|bound| bound.setup),
                 };
-                self.usages(facts, &scopes, &found);
+                self.usages(&source, &scopes, &found);
             }
         }
     }
@@ -144,17 +146,17 @@ impl<'a> Reader<'a> {
     }
 
     /// Keeps the usages of one call that takes a key.
-    fn usages(&mut self, facts: &Facts, scopes: &[i18next::Scope], found: &Found<'_>) {
+    fn usages(&mut self, source: &Source<'_>, scopes: &i18next::Scopes, found: &Found<'_>) {
         let Found { call, taker, .. } = found;
         let Some((key, value)) = argument(call, taker) else {
             return;
         };
         let framework = taker.framework;
-        let component = (self.component.clone()).or_else(|| component(facts, call.within));
+        let component = (self.component.clone()).or_else(|| component(source, call.within));
         let variables = variables(call, key, framework);
-        for (written, sure) in keys(facts, found.index, value) {
+        for (written, sure) in keys(source, found.index, value) {
             let targets = if framework == Framework::I18next {
-                i18next::targets(facts, scopes, found, key, &written)
+                i18next::targets(source, scopes, found, key, &written)
             } else {
                 match &written {
                     Written::Unknown => Vec::new(),
@@ -273,7 +275,7 @@ fn argument<'c>(call: &'c Call, taker: &Taker) -> Option<(usize, &'c Value)> {
 }
 
 /// The keys `value` may be, as an argument of the call at `call`.
-fn keys(facts: &Facts, call: usize, value: &Value) -> Vec<(Written, Confidence)> {
+fn keys(source: &Source<'_>, call: usize, value: &Value) -> Vec<(Written, Confidence)> {
     match &value.kind {
         Kind::Text(text) => written(parts(text)).into_iter().collect(),
         Kind::Joined(values) => written(values.iter().flat_map(joined).collect())
@@ -285,28 +287,28 @@ fn keys(facts: &Facts, call: usize, value: &Value) -> Vec<(Written, Confidence)>
                 .iter()
                 .find(|element| element.key.as_ref().and_then(text) == Some("path"));
             if let Some(path) = path {
-                keys(facts, call, &path.value)
+                keys(source, call, &path.value)
             } else if elements.iter().all(|element| element.key.is_none()) {
                 let each = elements.iter();
-                each.flat_map(|element| keys(facts, call, &element.value))
+                each.flat_map(|element| keys(source, call, &element.value))
                     .collect()
             } else {
                 vec![(Written::Unknown, Confidence::Low)]
             }
         }
         Kind::Choice(values) => {
-            let each = values.iter().flat_map(|value| keys(facts, call, value));
+            let each = values.iter().flat_map(|value| keys(source, call, value));
             one_of(each.map(|(key, _)| key))
         }
         // Something with a literal in it that it may be, such as the right
         // side of `&&` or of an assignment.
         Kind::Other => {
-            let each = literals(facts, call, value).filter_map(|literal| literal.text.value());
+            let each = literals(source, call, value).filter_map(|literal| literal.text.value());
             let each = each.filter(|key| !key.is_empty());
             one_of(each.map(|key| Written::Literal(key.to_owned())))
         }
         Kind::Call => {
-            let formatted = printf(facts, value).and_then(written);
+            let formatted = printf(source, value).and_then(written);
             vec![formatted.unwrap_or((Written::Unknown, Confidence::Low))]
         }
         Kind::Number | Kind::Boolean(_) | Kind::Null | Kind::Function => Vec::new(),
@@ -331,11 +333,8 @@ fn one_of(each: impl Iterator<Item = Written>) -> Vec<(Written, Confidence)> {
 /// The parts of a key that `value` formats with PHP's `sprintf` or
 /// `vsprintf`, from a format that is written out: `sprintf('errors.%s', $x)`
 /// is `errors.` and `*`.
-fn printf(facts: &Facts, value: &Value) -> Option<Vec<Part>> {
-    let call = facts
-        .calls
-        .iter()
-        .find(|call| call.at.range() == value.at.range())?;
+fn printf(source: &Source<'_>, value: &Value) -> Option<Vec<Part>> {
+    let call = source.call(value)?;
     let name = last(call.name.as_deref()?);
     let format = (call.kind == CallKind::Function && matches!(name, "sprintf" | "vsprintf"))
         .then(|| call.arguments.first())
@@ -397,17 +396,19 @@ fn joined(value: &Value) -> Vec<Part> {
 
 /// The literals inside `value` that are its own, and not those of a call, a
 /// key or a comparison in it.
-fn literals<'f>(facts: &'f Facts, call: usize, value: &Value) -> impl Iterator<Item = &'f Literal> {
-    let (start, end) = (value.at.start, value.at.end);
-    facts.strings.iter().filter(move |literal| {
+fn literals<'f>(
+    source: &Source<'f>,
+    call: usize,
+    value: &Value,
+) -> impl Iterator<Item = &'f Literal> {
+    source.literals(value).filter(move |literal| {
         // What a value is compared with, in `$a === 'x' ? 'k.a' : 'k.b'`, is
         // no key it may be.
-        let ours = match literal.position {
+        match literal.position {
             Position::Argument { call: of, .. } => of == call,
             Position::Key | Position::Compared => false,
             _ => true,
-        };
-        ours && literal.at.start >= start && literal.at.end <= end
+        }
     })
 }
 
@@ -467,19 +468,11 @@ fn variables(call: &Call, key: usize, framework: Framework) -> Vec<String> {
     names
 }
 
-/// The declarations `within` is in, from the innermost out.
-pub(crate) fn ancestors(
-    facts: &Facts,
-    within: Option<usize>,
-) -> impl Iterator<Item = &Declaration> {
-    let declaration = |within: Option<usize>| within.and_then(|at| facts.declarations.get(at));
-    std::iter::successors(declaration(within), move |inner| declaration(inner.within))
-        .take(facts.declarations.len())
-}
-
 /// The function, method or class a fact is in: `Class::method`.
-fn component(facts: &Facts, within: Option<usize>) -> Option<String> {
-    let mut named = ancestors(facts, within).filter(|declaration| declaration.name.is_some());
+fn component(source: &Source<'_>, within: Option<usize>) -> Option<String> {
+    let mut named = source
+        .ancestors(within)
+        .filter(|declaration| declaration.name.is_some());
     let inner = named.next()?;
     let name = inner.name.clone().unwrap_or_default();
     let owner = named.find(|outer| OWNERS.contains(&outer.kind));

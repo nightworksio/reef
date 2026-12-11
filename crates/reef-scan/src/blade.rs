@@ -9,7 +9,6 @@
 //! - Between the attributes of a component, `{{-- … --}}` is read as an echo.
 
 use std::borrow::Cow;
-use std::ops::Range;
 
 /// The name of the view at `path`, as Laravel names it: `checkout.summary`
 /// for `resources/views/checkout/summary.blade.php`, and `tax::page` for a
@@ -29,10 +28,6 @@ pub(crate) fn view(path: &str) -> Option<String> {
     })
 }
 
-/// How far what a directive is given is followed. Each one that nothing
-/// closes is followed this far again.
-const FURTHEST: usize = 16 * 1024;
-
 /// `text` without its comments, and with a space for each quote and bracket
 /// in a comment of PHP in what a directive is given. Every other character is
 /// where it was.
@@ -45,17 +40,23 @@ pub(crate) fn plain(text: &str) -> Cow<'_, str> {
 
 /// `text` with spaces for what is in `{{-- … --}}`, as Blade takes those out
 /// before it reads anything else. Lines stay lines, and a character of more
-/// than one byte stays, so that what follows keeps its line and column.
+/// than one byte stays, so that what follows keeps its line and column. A
+/// comment that is not closed is left for the reader to say so.
 fn uncommented(text: &str) -> Cow<'_, str> {
+    const MARK: &str = "    ";
     let mut written = String::new();
     let mut rest = text;
-    while let Some((before, comment, after)) = comment(rest) {
+    while let Some((before, comment)) = rest.split_once("{{--")
+        && let Some((inside, after)) = comment.split_once("--}}")
+    {
         written.push_str(before);
-        written.extend(comment.chars().map(|character| match character {
+        written.push_str(MARK);
+        written.extend(inside.chars().map(|character| match character {
             '\n' | '\r' => character,
             character if character.is_ascii() => ' ',
             character => character,
         }));
+        written.push_str(MARK);
         rest = after;
     }
     if written.is_empty() {
@@ -65,39 +66,37 @@ fn uncommented(text: &str) -> Cow<'_, str> {
     Cow::Owned(written)
 }
 
-/// The first comment in `text`, with what is before and after it. One that is
-/// not closed is left for the reader to say so.
-fn comment(text: &str) -> Option<(&str, &str, &str)> {
-    let start = text.find("{{--")?;
-    let inner = start + "{{--".len();
-    let end = inner + text.get(inner..)?.find("--}}")? + "--}}".len();
-    Some((text.get(..start)?, text.get(start..end)?, text.get(end..)?))
-}
+/// How far what a directive is given is followed, in bytes.
+const FURTHEST: usize = 16 * 1024;
+
+/// How many directives that nothing closes in that far are passed over. Each
+/// is followed to the end of it, so a file of nothing else would be read that
+/// many times. After them, the rest of the text stays as it is.
+const UNCLOSED: usize = 64;
 
 /// `text` with a space for each quote and bracket in a comment of PHP in what
 /// a directive is given.
 fn unmarked(text: &str) -> Cow<'_, str> {
     let bytes = text.as_bytes();
     let mut marks = Vec::new();
-    let mut at = 0;
-    while let Some(found) = text.get(at..).and_then(|rest| rest.find('@')) {
-        let name = at + found + 1;
-        let rest = bytes.get(name..).unwrap_or_default();
-        let word = |byte: &&u8| byte.is_ascii_alphanumeric() || matches!(**byte, b'_' | b':');
-        let word = rest.iter().take_while(word).count();
-        let blank = |byte: &&u8| matches!(**byte, b' ' | b'\t');
-        let blanks = rest.iter().skip(word).take_while(blank).count();
-        let open = name + word + blanks;
-        let given = (word > 0 && bytes.get(open) == Some(&b'('))
-            .then(|| commented(bytes, open))
-            .flatten();
-        at = match given {
-            Some((end, found)) => {
-                marks.extend(found);
-                end
-            }
-            None => name,
+    let mut unclosed = 0;
+    let mut from = 0;
+    for (at, _) in text.match_indices('@') {
+        if at < from {
+            continue;
+        }
+        let Some(open) = opening(bytes, at) else {
+            continue;
         };
+        if let Some((end, found)) = commented(bytes, open) {
+            marks.extend(found);
+            from = end;
+        } else {
+            unclosed += 1;
+            if unclosed == UNCLOSED {
+                break;
+            }
+        }
     }
     if marks.is_empty() {
         return Cow::Borrowed(text);
@@ -113,67 +112,97 @@ fn unmarked(text: &str) -> Cow<'_, str> {
     Cow::Owned(written)
 }
 
+/// Where the `(` is of the directive whose `@` is at `at`.
+fn opening(bytes: &[u8], at: usize) -> Option<usize> {
+    let mut rest = bytes.iter().enumerate().skip(at + 1).peekable();
+    let word = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b':');
+    rest.next_if(|(_, byte)| word(**byte))?;
+    let mut rest = rest
+        .skip_while(|(_, byte)| word(**byte))
+        .skip_while(|(_, byte)| matches!(byte, b' ' | b'\t'));
+    let (open, byte) = rest.next()?;
+    (*byte == b'(').then_some(open)
+}
+
 /// The byte after the `)` that closes the `(` at `open`, and where the quotes
-/// and brackets are in the comments between them.
+/// and brackets are in the comments between them. None where nothing closes
+/// it in [`FURTHEST`] bytes, and no byte after those is looked at.
 fn commented(bytes: &[u8], open: usize) -> Option<(usize, Vec<usize>)> {
+    let within = bytes.get(open..)?;
+    let within = within.get(..FURTHEST).unwrap_or(within);
     let mut marks = Vec::new();
     let mut depth = 0_usize;
     let mut quote = None;
-    let mut at = open;
-    while at < open + FURTHEST {
-        let byte = *bytes.get(at)?;
-        let next = bytes.get(at + 1);
-        at += 1;
-        match (quote, byte) {
-            // The character after a backslash is the text's.
-            (Some(_), b'\\') => at += 1,
-            (Some(mark), _) if mark == byte => quote = None,
-            (None, b'\'' | b'"') => quote = Some(byte),
-            (None, b'(' | b'[') => depth += 1,
+    let mut from = 0;
+    for (at, byte) in within.iter().enumerate() {
+        if at < from {
+            continue;
+        }
+        let next = within.get(at + 1);
+        let comment = match (quote, byte) {
+            (Some(_), b'\\') => {
+                // The character after a backslash is the text's.
+                from = at + 2;
+                None
+            }
+            (Some(mark), byte) if mark == *byte => {
+                quote = None;
+                None
+            }
+            (None, b'\'' | b'"') => {
+                quote = Some(*byte);
+                None
+            }
+            (None, b'(' | b'[') => {
+                depth += 1;
+                None
+            }
             (None, b')' | b']') => {
-                depth = depth.saturating_sub(1);
+                depth -= 1;
                 if depth == 0 {
-                    return Some((at, marks));
+                    return Some((open + at + 1, marks));
                 }
+                None
             }
-            (None, b'/') if next == Some(&b'*') => {
-                let end = until(bytes, at, b"*/");
-                marks.extend(marked(bytes, at..end));
-                at = end;
-            }
+            (None, b'/') if next == Some(&b'*') => Some(("/*", "*/")),
+            (None, b'/') if next == Some(&b'/') => Some(("//", "\n")),
             // `#[` starts an attribute.
-            (None, b'/' | b'#')
-                if (byte == b'/' && next == Some(&b'/'))
-                    || (byte == b'#' && next != Some(&b'[')) =>
-            {
-                let end = until(bytes, at, b"\n");
-                marks.extend(marked(bytes, at..end));
-                at = end;
-            }
-            _ => {}
+            (None, b'#') if next != Some(&b'[') => Some(("#", "\n")),
+            _ => None,
+        };
+        if let Some((opens, closes)) = comment {
+            let start = at + opens.len();
+            let rest = within.get(start..).unwrap_or_default();
+            let length = before(rest, closes.as_bytes());
+            let found = marked(rest.get(..length).unwrap_or_default());
+            marks.extend(found.map(|mark| open + start + mark));
+            from = start + length + closes.len();
         }
     }
     None
 }
 
-/// Where `end` is next from `at`, or the end.
-fn until(bytes: &[u8], at: usize, end: &[u8]) -> usize {
-    let rest = bytes.get(at..).unwrap_or_default();
-    let found = rest.windows(end.len()).position(|window| window == end);
-    found.map_or(bytes.len(), |found| at + found)
+/// How many bytes of `bytes` are before `end`, or all of them.
+fn before(bytes: &[u8], end: &[u8]) -> usize {
+    let mut windows = bytes.windows(end.len());
+    windows
+        .position(|window| window == end)
+        .unwrap_or(bytes.len())
 }
 
-/// Where the quotes and brackets are in the comment at `comment`. One with an
-/// echo in it may be no comment, but the text a directive that Blade does not
-/// know is given, and is left as it is.
-fn marked(bytes: &[u8], comment: Range<usize>) -> Vec<usize> {
-    let written = bytes.get(comment.clone()).unwrap_or_default();
-    if until(written, 0, b"{{").min(until(written, 0, b"{!!")) < written.len() {
-        return Vec::new();
-    }
-    let mark = |byte: &u8| matches!(byte, b'\'' | b'"' | b'(' | b')' | b'[' | b']');
-    let found = comment.zip(written).filter(|(_, byte)| mark(byte));
-    found.map(|(at, _)| at).collect()
+/// Where the quotes and brackets are in `comment`. One with an echo in it may
+/// be no comment, but the text a directive that Blade does not know is given,
+/// and is left as it is.
+fn marked(comment: &[u8]) -> impl Iterator<Item = usize> {
+    let has = |mark: &[u8]| before(comment, mark) < comment.len();
+    let comment = if has(b"{{") || has(b"{!!") {
+        &[]
+    } else {
+        comment
+    };
+    let mark = |byte: u8| matches!(byte, b'\'' | b'"' | b'(' | b')' | b'[' | b']');
+    let found = comment.iter().enumerate();
+    found.filter_map(move |(at, byte)| mark(*byte).then_some(at))
 }
 
 #[cfg(test)]
@@ -195,9 +224,24 @@ mod tests {
             assert_eq!(plain(text), expected);
             assert_eq!(text.len(), expected.len());
         }
+        for (text, expected) in [
+            // `/*/` closes nothing, and what closes one opens no other.
+            ("@x(/*/ ' */ $a) '", "@x(/*/   */ $a) '"),
+            ("@x(/* ' *// 2, $b) // '", "@x(/*   *// 2, $b) // '"),
+            ("@x(#'\n$c, '#(') '", "@x(# \n$c, '#(') '"),
+            (
+                "@x([1, [2]], /* ( */ 3) @_y::z\t(/*)*/)",
+                "@x([1, [2]], /*   */ 3) @_y::z\t(/* */)",
+            ),
+        ] {
+            assert_eq!(plain(text), expected);
+        }
         for same in [
             "",
             "@",
+            "@(/*'*/)",
+            "@a-(/*'*/)",
+            "@a",
             "me@example.com // it's",
             "@lang('a' // it's",
             "@lang('a\\",
@@ -208,8 +252,43 @@ mod tests {
         ] {
             assert!(matches!(plain(same), Cow::Borrowed(_)), "{same}");
         }
-        let long = format!("@a({} // it's\n)", " ".repeat(FURTHEST));
-        assert_eq!(plain(&long), long);
+    }
+
+    #[test]
+    fn no_byte_past_the_window_is_read() {
+        // A comment that closes inside it, and its directive with its last
+        // byte.
+        let filled = |length: usize| format!("@a(/*{}'*/)", " ".repeat(length));
+        let most = FURTHEST - "(/*'*/)".len();
+        let (last, past) = (filled(most), filled(most + 1));
+        let blank = last.replace('\'', " ");
+        assert_eq!(plain(&last), blank);
+        assert_eq!(
+            commented(last.as_bytes(), 2),
+            Some((last.len(), vec![5 + most]))
+        );
+        assert_eq!(plain(&past), past);
+        assert_eq!(commented(past.as_bytes(), 2), None);
+        // Comments that close after it, or never do.
+        for open in ["/*", "//", "#"] {
+            let text = format!("@a({open}{}'*/\n)", " ".repeat(FURTHEST));
+            assert_eq!(commented(text.as_bytes(), 2), None, "{open}");
+            let never = text.get(..FURTHEST).unwrap_or_default();
+            assert_eq!(commented(never.as_bytes(), 2), None, "{open}");
+        }
+    }
+
+    #[test]
+    fn directives_that_nothing_closes_are_not_followed_without_end() {
+        // The innermost is closed, and those around it are not.
+        let text = |unclosed: usize| format!("{}) @b(/*'*/)", "@a( ".repeat(unclosed + 1));
+        assert!(plain(&text(UNCLOSED - 1)).ends_with("@b(/* */)"));
+        assert_eq!(plain(&text(UNCLOSED)), text(UNCLOSED));
+        // A file made to have each of them read to its end.
+        for piece in ["@a(/*", "@a(//", "@a(#", "@a(", "@a('", "{{--", "@a(/*{{"] {
+            let text = piece.repeat(400_000);
+            assert_eq!(plain(&text), text, "{piece}");
+        }
     }
 
     #[test]

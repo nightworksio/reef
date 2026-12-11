@@ -923,3 +923,253 @@ fn a_catalog_names_its_namespace_where_its_directory_does_not() {
     let refused = format().write(&file, &[put("driftalerts::alert.body", "Melding")]);
     assert!(refused.is_err(), "{refused:?}");
 }
+
+#[test]
+fn a_new_count_is_written_as_laravel_reads_it() {
+    let text = "<?php return [\n    'a' => ['n' => '{0}  None |[1,5]  Some'],\n];\n";
+    let counted = |key: &str, some: &str| {
+        let texts = [
+            (count(Some(0), Some(0)), "None"),
+            (count(Some(1), Some(5)), some),
+        ];
+        put_in("nl", entry(key, &texts))
+    };
+    assert_eq!(
+        each(text, vec![counted("a.b", "Few"), counted("a.a.n", "Few")]),
+        [
+            "<?php return [\n    'a' => ['n' => '{0}  None |[1,5]  Some'],\n    'b' => '{0} None|[1,5] Few',\n];\n",
+            // One it has keeps the space it was written with.
+            "<?php return [\n    'a' => ['n' => '{0}  None |[1,5]  Few'],\n];\n",
+        ]
+    );
+}
+
+#[test]
+fn a_name_that_leads_through_a_text_or_to_an_array_is_no_message() {
+    let text = "<?php return [\n    'a' => 'A',\n    'b' => 'B',\n    'c' => ['d' => 'D'],\n];\n";
+    assert_eq!(
+        each(
+            text,
+            vec![
+                remove("a.a.b"),
+                put("a.a.b", "X"),
+                put("a.c", "X"),
+                remove("a.c")
+            ]
+        ),
+        [
+            text,
+            "`a.a.b` cannot be written: another message is where its name leads",
+            "`a.c` cannot be written: another message is where its name leads",
+            text,
+        ]
+    );
+}
+
+#[test]
+fn the_array_a_file_returns_is_not_one_a_function_in_it_returns() {
+    let text = "<?php\nfunction f() { return ['x' => 'X']; }\nreturn ['a' => 'A'];\n";
+    assert_eq!(texts("lang/nl/a.php", text), ["a.a = A"]);
+}
+
+#[test]
+fn a_key_leads_through_as_many_arrays_as_are_read() {
+    let name = |length: usize| format!("a.{}", vec!["k"; length].join("."));
+    let empty = "<?php\n\nreturn [];\n";
+    let deepest = write("lang/nl/a.php", empty, &[put(&name(48), "X")]).expect("it is written");
+    assert_eq!(
+        texts("lang/nl/a.php", &deepest),
+        [format!("{} = X", name(48))]
+    );
+    assert_eq!(
+        each(empty, vec![put(&name(49), "X")]),
+        [format!(
+            "`{}` cannot be written: its key leads through too many arrays",
+            name(49)
+        )]
+    );
+}
+
+#[test]
+fn a_key_written_very_many_times_is_not_taken_out() {
+    let copies =
+        |count: usize| format!("<?php return [\n{}];\n", "    'a' => 'A',\n".repeat(count));
+    assert_eq!(
+        each(&copies(100), vec![remove("a.a")]),
+        ["<?php return [];\n"]
+    );
+    assert_eq!(
+        each(&copies(101), vec![remove("a.a")]),
+        ["`a.a` cannot be written: it is written too many times to be taken out"]
+    );
+}
+
+#[test]
+fn a_new_key_is_aligned_only_where_the_others_are() {
+    // Two keys of one length say nothing of a column, nor does one key of an
+    // order.
+    assert_eq!(
+        each(
+            "<?php return [\n    'ab'  => 'A',\n    'cd'  => 'C',\n];\n",
+            vec![put("a.e", "E")]
+        ),
+        ["<?php return [\n    'ab'  => 'A',\n    'cd'  => 'C',\n    'e' => 'E',\n];\n"]
+    );
+    assert_eq!(
+        each(
+            "<?php return [\n    'b' => 'B',\n];\n",
+            vec![put("a.a", "A")]
+        ),
+        ["<?php return [\n    'b' => 'B',\n    'a' => 'A',\n];\n"]
+    );
+    // An arrow with a comment beside it is not one to write another like.
+    for arrow in ["/* c */=>", "=>/* c */"] {
+        let text = format!("<?php return ['a'{arrow}'A', 'b' => 'B'];");
+        assert_eq!(
+            each(&text, vec![put("a.c", "C")]),
+            [format!(
+                "<?php return ['a'{arrow}'A', 'b' => 'B', 'c' => 'C'];"
+            )]
+        );
+    }
+}
+
+#[test]
+fn what_is_between_two_keys_on_one_line_is_not_written_twice() {
+    assert_eq!(
+        each(
+            "<?php return ['a' => 'A', /* b */ 'b' => 'B'];",
+            vec![put("a.c", "C")]
+        ),
+        ["<?php return ['a' => 'A', /* b */ 'b' => 'B', 'c' => 'C'];"]
+    );
+    assert_eq!(
+        each(
+            "<?php return ['a' => 'A',\t'b' => 'B'];",
+            vec![put("a.c", "C")]
+        ),
+        ["<?php return ['a' => 'A',\t'b' => 'B',\t'c' => 'C'];"]
+    );
+}
+
+#[test]
+fn a_comma_is_found_after_every_kind_of_comment() {
+    for comment in [
+        "// a, b\n    ",
+        "# a, b\n    ",
+        "/* a, b */",
+        "/**/ /* // */ # */\n  // x\n",
+    ] {
+        let text = format!("<?php return [\n    'a' => 'A' {comment},\n];\n");
+        assert_eq!(
+            each(&text, vec![put("a.b", "B")]),
+            [format!(
+                "<?php return [\n    'a' => 'A' {comment},\n    'b' => 'B',\n];\n"
+            )]
+        );
+    }
+    for comment in ["// b", "# b", "/* b */", "/* b */ // c"] {
+        let text = format!("<?php return [\n    'a' => 'A', {comment}\n    'c' => 'C',\n];\n");
+        assert_eq!(
+            each(&text, vec![remove("a.a")]),
+            ["<?php return [\n    'c' => 'C',\n];\n"],
+            "{comment}"
+        );
+    }
+}
+
+#[test]
+fn only_the_comment_right_above_a_key_is_its_own() {
+    let text = |above: &str| {
+        format!("<?php return [\n    'a' => 'A',\n{above}    'b' => 'B',\n    'c' => 'C',\n];\n")
+    };
+    for (above, left) in [
+        ("    /** b */\n", ""),
+        ("    /* b */\n", "    /* b */\n"),
+        ("    /** a */ /* b */\n", "    /** a */ /* b */\n"),
+        ("    /** a */\n    /** b */\n", "    /** a */\n"),
+        ("    /** a */\n    // b\n", "    /** a */\n    // b\n"),
+    ] {
+        let without = format!("<?php return [\n    'a' => 'A',\n{left}    'c' => 'C',\n];\n");
+        assert_eq!(
+            each(&text(above), vec![remove("a.b")]),
+            [without],
+            "{above}"
+        );
+    }
+}
+
+#[test]
+fn an_apostrophe_is_written_as_the_file_writes_it() {
+    let text = |own: &str| format!("<?php return ['a' => 'A', 'b' => 'B', 'c' => {own}];");
+    for (own, new) in [
+        ("\"it's\"", "\"don't\""),
+        ("\"its\"", "'don\\'t'"),
+        ("\"it's\", 'd' => \"its\"", "\"don't\""),
+    ] {
+        let expected = text(&format!("{own}, 'e' => {new}"));
+        assert_eq!(each(&text(own), vec![put("a.e", "don't")]), [expected]);
+    }
+}
+
+#[test]
+fn every_escape_is_kept_where_the_text_around_it_changes() {
+    // Each is written otherwise than Reef would, so what is kept shows.
+    let escapes = r"\x41\n\t\r\v\e\f\\\$\x4g\101\1018\7\541\u{e9}\q\u41}\xg";
+    let said = "A\n\t\r\u{b}\u{1b}\u{c}\\$\u{4}gAA8\u{7}aé\\q\\u41}\\xg";
+    let text = format!("<?php return ['a' => \"{escapes}\"];");
+    assert_eq!(texts("lang/nl/a.php", &text), [format!("a.a = {said}")]);
+    assert_eq!(
+        each(
+            &text,
+            vec![
+                put("a.a", &format!("{said}!")),
+                put("a.a", &format!("!{said}")),
+                put("a.a", &format!("{said}{said}")),
+            ]
+        ),
+        [
+            format!("<?php return ['a' => \"{escapes}!\"];"),
+            format!("<?php return ['a' => \"!{escapes}\"];"),
+            format!(
+                "<?php return ['a' => \"{escapes}{}\"];",
+                r"A\n\t\r\u{b}\u{1b}\u{c}\\\$\u{4}gAA8\u{7}aé\\q\\u41}\\xg"
+            ),
+        ]
+    );
+    // A character that is there twice and goes once, and one beside another.
+    assert_eq!(
+        each(
+            r#"<?php return ['a' => "\x41\x41"];"#,
+            vec![put("a.a", "A"), put("a.a", "ABA")]
+        ),
+        [
+            r#"<?php return ['a' => "\x41"];"#,
+            r#"<?php return ['a' => "\x41B\x41"];"#,
+        ]
+    );
+    // Beside `\x4`, a digit would be part of it.
+    assert_eq!(
+        each(
+            r#"<?php return ['a' => "\x4"];"#,
+            vec![put("a.a", "\u{4}1")]
+        ),
+        [r#"<?php return ['a' => "\u{4}1"];"#]
+    );
+    // A byte that is no character on its own.
+    assert_eq!(
+        each(
+            r#"<?php return ['a' => "\xc3\xa9 \x41"];"#,
+            vec![put("a.a", "é B")]
+        ),
+        [r#"<?php return ['a' => "é B"];"#]
+    );
+}
+
+#[test]
+fn the_line_of_what_is_kept_is_counted_from_one() {
+    let text = "<?php return ['a' => 1,\n\n'b' => 2, 'c' => f(),\r\n    'd' => 3];\n";
+    let kept = file("lang/nl/a.php", text, |file| format().kept(file)).expect("it is read");
+    let lines: Vec<usize> = kept.iter().map(|kept| kept.line).collect();
+    assert_eq!(lines, [1, 3, 3, 4]);
+}

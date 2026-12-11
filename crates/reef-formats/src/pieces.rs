@@ -31,6 +31,14 @@ pub(crate) struct Replace {
 }
 
 impl Pieces {
+    /// What its pieces say together.
+    pub(crate) fn said(&self) -> String {
+        self.pieces
+            .iter()
+            .map(|piece| piece.text.as_str())
+            .collect()
+    }
+
     /// The smallest replacement that makes the text `new`: the pieces that
     /// both start and end it are kept as they are written. None when it is
     /// `new` already, and an error when the change is in several places.

@@ -509,11 +509,12 @@ impl<'f> Write<'f> {
             }
             return;
         }
-        let order = |kind: char| ORDER.iter().position(|known| *known == kind);
+        let after = ORDER.iter().skip_while(|known| **known != kind);
+        let after: Vec<char> = after.skip(1).copied().collect();
         let later = unit
             .comments
             .iter()
-            .find(|comment| order(comment.kind) > order(kind))
+            .find(|comment| after.contains(&comment.kind))
             .map(|comment| comment.line.start);
         let keyword = unit
             .context
@@ -626,14 +627,12 @@ impl<'f> Write<'f> {
             .filter(|unit| is_message(unit))
             .filter_map(|unit| Some((unit, key_of(unit)?)))
             .collect();
-        let sorted = messages.len() > 1
-            && messages
-                .iter()
-                .zip(messages.iter().skip(1))
-                .all(|((_, first), (_, second))| first < second);
+        let sorted = messages.len() > 1 && messages.is_sorted_by_key(|(_, key)| key);
+        // It is none of them, so this is where it would be.
         let next = messages
-            .iter()
-            .find(|(_, other)| other > key)
+            .binary_search_by_key(&key, |(_, other)| other)
+            .err()
+            .and_then(|at| messages.get(at))
             .filter(|_| sorted);
         let last = units.iter().rev().find(|unit| !unit.obsolete);
         let (at, block) = match (next, last, units.first()) {

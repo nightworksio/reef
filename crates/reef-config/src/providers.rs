@@ -171,3 +171,57 @@ pub(crate) fn normal(path: &str) -> Option<String> {
     }
     Some(parts.join("/"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_provider_has_laravels_name_or_is_php_in_its_directory() {
+        for file in [
+            "app/Providers/AppServiceProvider.php",
+            "src/TaxServiceProvider.php",
+            "Modules/Core/Providers/LoadsResources.php",
+        ] {
+            assert!(is_provider(file), "{file}");
+        }
+        for file in [
+            "app/Http/Kernel.php",
+            "app/Providers/readme.md",
+            "app/Providers/php",
+            "Providers.php",
+        ] {
+            assert!(!is_provider(file), "{file}");
+        }
+    }
+
+    #[test]
+    fn a_directory_is_worked_out_as_laravels_helpers_do() {
+        let directory = |written: &str| {
+            let source = format!(
+                "<?php class A {{ function boot() {{ $this->loadTranslationsFrom({written}, 'a'); }} }}"
+            );
+            let found = registered("src/Tax/Providers/TaxServiceProvider.php", &source);
+            found.into_iter().next().map(|(directory, _)| directory)
+        };
+        for (written, expected) in [
+            ("resource_path('lang')", Some("resources/lang")),
+            ("resource_path()", Some("resources")),
+            ("lang_path('a')", Some("lang/a")),
+            ("app_path('a')", Some("app/a")),
+            ("base_path('a')", Some("a")),
+            ("\\base_path('a' . '/b')", Some("a/b")),
+            ("__DIR__ . '/../lang'", Some("src/Tax/lang")),
+            ("dirname(__DIR__) . '/lang'", Some("src/Tax/lang")),
+            ("dirname(__DIR__, 2) . '/lang'", Some("src/lang")),
+            ("dirname('a') . '/lang'", None),
+            ("dirname('a')", Some("")),
+            ("dirname('a', 2)", None),
+            ("dirname('a/b', 3)", None),
+            ("other_path('a')", None),
+            ("'a' . $b", None),
+        ] {
+            assert_eq!(directory(written).as_deref(), expected, "{written}");
+        }
+    }
+}

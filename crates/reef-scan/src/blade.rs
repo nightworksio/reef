@@ -67,7 +67,7 @@ fn uncommented(text: &str) -> Cow<'_, str> {
 }
 
 /// How far what a directive is given is followed, in bytes.
-const FURTHEST: usize = 16 * 1024;
+const FURTHEST: usize = 16 << 10;
 
 /// How many directives that nothing closes in that far are passed over. Each
 /// is followed to the end of it, so a file of nothing else would be read that
@@ -320,6 +320,7 @@ mod tests {
             Some("tax::page")
         );
         assert_eq!(view("views/a.blade.php").as_deref(), Some("a"));
+        assert_eq!(view("Modules/views/a.blade.php").as_deref(), Some("a"));
         assert_eq!(view("resources/reviews/a.blade.php"), None);
         assert_eq!(view("resources/views/a.php"), None);
     }

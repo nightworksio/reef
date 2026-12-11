@@ -171,4 +171,10 @@ fn the_text_of_a_page_mentions_no_key() {
     let mentions = found.mentions.iter().map(|mention| mention.key.pattern());
     let mentions: Vec<String> = mentions.map(|pattern| pattern.to_string()).collect();
     assert_eq!(mentions, ["cart.title", "cart.pay"]);
+    // Text alone between two echoes is the page's too, and a text of the
+    // code is not, shown or without quotes.
+    let found = view("{{ $a }}example.com{{ 'cart.title' }}<x-a name=cart.size />");
+    let mentions = found.mentions.iter().map(|mention| mention.key.pattern());
+    let mentions: Vec<String> = mentions.map(|pattern| pattern.to_string()).collect();
+    assert_eq!(mentions, ["cart.title", "cart.size"]);
 }

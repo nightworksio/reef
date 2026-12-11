@@ -114,7 +114,7 @@ impl<'a> Reader<'a> {
             for taker in takers {
                 let shown = match bound {
                     Some(_) => written.to_owned(),
-                    None => shown(&taker.callee, call, &name, on),
+                    None => shown(&taker.callee, &name, on),
                 };
                 let found = Found {
                     index,
@@ -245,13 +245,13 @@ fn takes(taker: &Taker, call: &Call, name: &str, on: Option<&str>) -> bool {
 
 /// What is called, as a usage names it: as `taker` writes it, with the names
 /// the code gives.
-fn shown(callee: &Callee, call: &Call, name: &str, on: Option<&str>) -> String {
+fn shown(callee: &Callee, name: &str, on: Option<&str>) -> String {
     let name = name.to_owned();
     let on = on.unwrap_or_default().to_owned();
     match callee {
         Callee::Static { .. } => Callee::Static { class: on, name },
         Callee::Method { .. } => Callee::Method { on: Some(on), name },
-        Callee::Element { attribute, .. } if call.kind == CallKind::Element => Callee::Element {
+        Callee::Element { attribute, .. } => Callee::Element {
             name: Some(name),
             attribute: attribute.clone(),
         },

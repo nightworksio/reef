@@ -125,6 +125,24 @@ fn found(frameworks: &[Framework], path: &str, text: &str) -> (Vec<String>, Vec<
 }
 
 #[test]
+fn a_key_may_follow_other_attributes_and_a_module_is_none() {
+    let settings = reef_scan::Settings::of(&[Framework::VueI18n], &reef_config::Scan::default());
+    let text = "<script setup>\nimport a from 'cart.utils';\n</script>\n\
+                <template><p id=\"x\" v-t=\"'cart.title'\" /></template>";
+    let scanned = reef_scan::scan(&settings, "src/A.vue", text).unwrap();
+    let usages: Vec<String> = scanned.usages.iter().map(crate::short).collect();
+    assert_eq!(
+        usages,
+        ["src/A.vue:4:11 <p v-t> 'cart.title' [cart.title] High in A"]
+    );
+    let mentions = scanned.mentions.iter();
+    let mentions: Vec<String> = mentions
+        .map(|mention| mention.key.pattern().to_string())
+        .collect();
+    assert_eq!(mentions, ["cart.title"]);
+}
+
+#[test]
 fn a_file_is_read_for_the_framework_it_names() {
     let i18next = "import i18next from 'i18next';\ni18next.t('a');";
     let (usages, _) = found(&BOTH, "src/a.ts", i18next);
@@ -134,6 +152,9 @@ fn a_file_is_read_for_the_framework_it_names() {
     );
     let vue = "import { createI18n } from 'vue-i18n';\nt('a');";
     let (usages, _) = found(&[Framework::I18next, Framework::VueI18n], "src/a.ts", vue);
+    assert_eq!(usages, ["src/a.ts:2:1 t 'a' [a] High"]);
+    let nuxt = "import { useI18n } from '@nuxtjs/i18n';\nt('a');";
+    let (usages, _) = found(&[Framework::I18next, Framework::VueI18n], "src/a.ts", nuxt);
     assert_eq!(usages, ["src/a.ts:2:1 t 'a' [a] High"]);
     let (usages, _) = found(&BOTH, "src/a.jsx", "t('a');");
     assert_eq!(usages, ["src/a.jsx:1:1 t 'a' [translation:a, a] Medium"]);
@@ -320,7 +341,8 @@ fn a_key_that_is_one_of_several_may_be_built_too() {
         &[Framework::VueI18n],
         "src/a.ts",
         "import { useI18n } from 'vue-i18n';\n\
-         t(a ? 'x.' + b : 'y.c');\nt(a ?? 'z');\nt(a && 'w.d');\nt('v.' + (a ? 'e' : 'f') + '.g');",
+         t(a ? 'x.' + b : 'y.c');\nt(a ?? 'z');\nt(a && 'w.d');\nt('v.' + (a ? 'e' : 'f') + '.g');\n\
+         t(a === 'not.a.key' && 'u.h');\nt(a && other('not.a.key'));",
     );
     assert_eq!(
         usages,
@@ -330,6 +352,8 @@ fn a_key_that_is_one_of_several_may_be_built_too() {
             "src/a.ts:3:1 t 'z' [z] Medium",
             "src/a.ts:4:1 t 'w.d' [w.d] Medium",
             "src/a.ts:5:1 t ~v.*.g [v.*.g] Medium",
+            "src/a.ts:6:1 t 'u.h' [u.h] Medium",
+            "src/a.ts:7:1 t ? [] Low",
         ]
     );
 }

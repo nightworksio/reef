@@ -77,6 +77,7 @@ fn a_text_with_the_shape_of_a_key_is_a_mention() {
         $inside = 'core::help.hint';\n\
         $built = 'core::nav.' . $item;\n\
         $named = \"core::menu.{$item}\";\n\
+        $tab = \"core::tab{$item}\";\n\
         $plain = 'a b.c';\n\
         $dot = '.title';\n\
         $none = 'title';\n\
@@ -95,7 +96,8 @@ fn a_text_with_the_shape_of_a_key_is_a_mention() {
             "core::page",
             "core::help.hint",
             "~core::nav.*",
-            "~core::menu.*"
+            "~core::menu.*",
+            "~core::tab*"
         ]
     );
     let all = keys(&[

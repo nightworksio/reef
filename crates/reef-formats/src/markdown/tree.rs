@@ -13,7 +13,7 @@ use crate::segment::{self, Part, Prefix, Segment};
 
 /// The largest document that is read, in bytes. A page is tens of kilobytes,
 /// and a whole book in one file a few megabytes.
-const LARGEST: usize = 4 * 1024 * 1024;
+const LARGEST: usize = 4 << 20;
 
 /// The longest `{#id}` that is read as one, in bytes. It is in the key of each
 /// block of its section.

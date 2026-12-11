@@ -97,3 +97,6 @@ pub(crate) fn at<'v>(value: &'v Value, path: &[&str]) -> Option<&'v Value> {
             Err(_) => value.get(*step),
         })
 }
+
+#[cfg(test)]
+mod tests;

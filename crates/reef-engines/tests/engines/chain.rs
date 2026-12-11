@@ -637,3 +637,76 @@ fn a_draft_is_weighed_with_the_message_it_is_for() {
     assert_eq!(super::llm::requests(&config, 10, &[fresh, fresh]), 1);
     assert_eq!(super::llm::requests(&config, 10, &[fresh, repair]), 2);
 }
+
+#[test]
+fn the_memory_is_only_believed_where_it_knows_exactly_this_message() {
+    let line = |source: &str, target: &str, origin: &str| {
+        format!(
+            "{{\"source\":\"{source}\",\"target\":\"{target}\",\"origin\":\"{origin}\",\"at\":\"2026-12-01T10:00:00Z\"}}\n"
+        )
+    };
+    // The title is nearly the one it knows. The other it knows twice, and
+    // what a person made of it has lost the date: that is no reason to take
+    // what an engine once made of it unseen.
+    let known = line("Invoice", "Factuur", "human")
+        + &line("Paid on :date", "Betaald", "human")
+        + &line("Paid on :date", "Voldaan op :date", "engine:deepl");
+    let memory = Memory::read(locale("en"), locale("nl"), "en-nl.jsonl", &known);
+    let memory = memory.expect("the memory");
+    let config = routed("[\"tm-exact\", \"claude\"]");
+    let answers = vec![
+        Ok(proposal("claude", &[("", "Facturen")])),
+        Ok(proposal("claude", &[("", "Betaald op :date")])),
+    ];
+    let engines = BTreeMap::from([("claude".to_owned(), Scripted::new(Kind::Llm, answers))]);
+    let keys = ["invoices.title", "invoices.paid"];
+    let (done, _) = run(&config, &engines, &jobs(&config, &keys, Some(&memory)));
+    assert_eq!(
+        translated(&done[0]),
+        ("claude", vec![Said::new("", "Facturen")])
+    );
+    assert_eq!(
+        translated(&done[1]),
+        ("claude", vec![Said::new("", "Betaald op :date")])
+    );
+}
+
+#[test]
+fn a_run_asks_up_to_exactly_its_budget() {
+    let routed = |budget: u64| {
+        config(&format!(
+            "[route]\nnl = \"claude\"\n[context.budget]\ntokens = {budget}\n"
+        ))
+    };
+    // What a model answers that is wrong, and then, where the budget has
+    // room to ask it again, what is right. The first is free.
+    let outcome = |budget: u64| {
+        let claude = Scripted {
+            spent: 0,
+            ..Scripted::new(
+                Kind::Llm,
+                vec![
+                    Ok(proposal("claude", PAY_BROKEN)),
+                    Ok(proposal("claude", PAY_OK)),
+                ],
+            )
+        };
+        let config = routed(budget);
+        let engines = BTreeMap::from([("claude".to_owned(), claude)]);
+        let (done, _) = run(&config, &engines, &jobs(&config, &["invoices.pay"], None));
+        (engines["claude"].asked().len(), done[0].outcome.clone())
+    };
+    let tokens = |text: &str| u64::from(reef_context::tokens(text));
+    let payload = Project::new().payload(&routed(1), "claude", "invoices.pay", "nl");
+    // The payload, and an answer about as long as the message.
+    let fresh = u64::from(payload.fit.size) + tokens("Pay <b>now</b>");
+    assert_eq!(outcome(fresh - 1), (0, Outcome::Stopped));
+    assert_eq!(outcome(fresh), (1, Outcome::Stopped));
+    // Asked again, it is sent its draft too, and what is wrong with it.
+    let wrong = ["`<b>` is missing (markup)", "`</b>` is missing (markup)"];
+    let again = fresh + tokens("Betaal nu") + wrong.map(tokens).iter().sum::<u64>();
+    assert_eq!(outcome(again - 1), (1, Outcome::Stopped));
+    let (asked, last) = outcome(again);
+    assert_eq!(asked, 2);
+    assert!(matches!(last, Outcome::Translated(_)), "{last:?}");
+}

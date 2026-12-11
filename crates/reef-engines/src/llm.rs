@@ -230,21 +230,23 @@ fn told(schema: &Schema) -> String {
 /// than one request may carry. One that is over alone goes alone: the chain
 /// sends no payload that is over by itself.
 fn batches(asks: &[Ask<'_>], most: usize) -> Vec<Range<usize>> {
-    let mut groups = Vec::new();
-    let (mut start, mut size) = (0, 0);
+    let mut groups: Vec<Range<usize>> = Vec::new();
+    let mut size = 0;
     for (index, ask) in asks.iter().enumerate() {
         let cost = u64::from(ask.payload.fit.size) + ask.drafted();
         let budget = match ask.payload.fit.request {
             PerRequest::Tokens(most) | PerRequest::Chars(most) => u64::from(most),
         };
-        if index > start && (index - start >= most || size + cost > budget) {
-            groups.push(start..index);
-            (start, size) = (index, 0);
+        match groups.last_mut() {
+            Some(group) if group.len() < most && size + cost <= budget => {
+                group.end = index + 1;
+                size += cost;
+            }
+            _ => {
+                groups.push(index..index + 1);
+                size = cost;
+            }
         }
-        size += cost;
-    }
-    if start < asks.len() {
-        groups.push(start..asks.len());
     }
     groups
 }

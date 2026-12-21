@@ -553,6 +553,7 @@ dependencies = [
  "lunarlight-ip",
  "lunarlight-port",
  "lunarlight-secret",
+ "lunarlight-socket",
  "url",
 ]
 
@@ -692,6 +693,16 @@ name = "lunarlight-shown"
 version = "0.0.0"
 dependencies = [
  "lunarlight-lines",
+]
+
+[[package]]
+name = "lunarlight-socket"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-http",
+ "lunarlight-port",
+ "lunarlight-secret",
+ "zeroize",
 ]
 
 [[package]]

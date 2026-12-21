@@ -1,16 +1,11 @@
 //! The architecture rules of this workspace, held as tests.
 //!
-//! A rule that is only written down is kept until the first deadline, so each
-//! one is a function here that names every place the workspace breaks it, and
-//! a test that fails while any place is named. [`graph`] reads the dependency
-//! graph, [`source`] reads every `src/` as tokens, and [`table`] is the one
-//! place the facts live.
+//! A rule that is only written down is kept until the first deadline.
+//! `lunarlight-arch` has the rules: it reads the dependency graph and every
+//! `src/` as tokens, and names every place the workspace breaks one. What is
+//! Reef's own is [`table`], which places every crate, and is the one place
+//! the facts live.
 
 #![forbid(unsafe_code)]
 
-pub mod graph;
-pub mod source;
 pub mod table;
-pub mod workspace;
-
-pub use workspace::{ReadError, Workspace};

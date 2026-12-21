@@ -477,6 +477,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "lunarlight-arch"
+version = "0.0.0"
+dependencies = [
+ "cargo_metadata",
+ "proc-macro2",
+ "serde_json",
+]
+
+[[package]]
 name = "lunarlight-bytes"
 version = "0.0.0"
 
@@ -1251,8 +1260,7 @@ dependencies = [
 name = "reef-arch"
 version = "0.0.0"
 dependencies = [
- "cargo_metadata",
- "proc-macro2",
+ "lunarlight-arch",
 ]
 
 [[package]]
@@ -1289,6 +1297,7 @@ dependencies = [
 name = "reef-context"
 version = "0.0.0"
 dependencies = [
+ "lunarlight-crypto",
  "lunarlight-messageformat",
  "lunarlight-redact",
  "lunarlight-secret",
@@ -1297,7 +1306,6 @@ dependencies = [
  "reef-model",
  "serde",
  "serde_json",
- "sha2",
 ]
 
 [[package]]
@@ -1309,6 +1317,7 @@ name = "reef-engines"
 version = "0.0.0"
 dependencies = [
  "lunarlight-cassette",
+ "lunarlight-crypto",
  "lunarlight-doctor",
  "lunarlight-egress",
  "lunarlight-http",
@@ -1324,7 +1333,6 @@ dependencies = [
  "reef-model",
  "serde",
  "serde_json",
- "sha2",
 ]
 
 [[package]]
@@ -1332,8 +1340,11 @@ name = "reef-formats"
 version = "0.0.0"
 dependencies = [
  "lunarlight-facts",
+ "lunarlight-glob",
+ "lunarlight-lines",
  "lunarlight-markdown",
  "lunarlight-messageformat",
+ "lunarlight-testkit",
  "lunarlight-xml",
  "reef-model",
  "saphyr-parser",
@@ -1366,10 +1377,11 @@ dependencies = [
 name = "reef-model"
 version = "0.0.0"
 dependencies = [
+ "lunarlight-crypto",
+ "lunarlight-lines",
  "lunarlight-locale",
  "serde",
  "serde_json",
- "sha2",
 ]
 
 [[package]]

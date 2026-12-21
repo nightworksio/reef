@@ -46,6 +46,7 @@ fn an_engine_whose_client_cannot_be_made_is_left_out() {
         }
     );
     assert_eq!(unbuilt.len(), 8);
+    wire.finish();
 }
 
 #[test]
@@ -149,6 +150,7 @@ fn a_language_model_is_no_translation_api() {
     let claude = &config.engines["claude"];
     let http = Egress::new(&wire, resolver(), Policy::STANDARD);
     assert!(Mt::new("claude", &claude.service, &claude.settings, None, http).is_err());
+    wire.finish();
 }
 
 #[test]
@@ -220,4 +222,5 @@ fn an_engine_at_a_url_with_a_login_is_left_out_and_the_login_is_not_shown() {
     for one in &unbuilt {
         assert!(!one.to_string().contains("hunter2"), "{one}");
     }
+    wire.finish();
 }

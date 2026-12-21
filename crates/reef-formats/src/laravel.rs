@@ -219,3 +219,30 @@ pub(crate) fn categories(locale: &Locale) -> &'static [&'static str] {
         _ => &[OTHER],
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One language for each of the ways Laravel counts in.
+    #[test]
+    fn each_place_of_a_text_has_the_plural_laravel_gives_it() {
+        for (locale, expected) in [
+            ("nl", "one other"),
+            ("pt-BR", "one other"),
+            ("uk", "one few many"),
+            ("cs", "one few other"),
+            ("ro", "one few other"),
+            ("ga", "one two other"),
+            ("sl", "one two few other"),
+            ("mt", "one few many other"),
+            ("lv", "zero one other"),
+            ("cy", "one two many other"),
+            ("ar", "zero one two few many other"),
+            ("ja", "other"),
+        ] {
+            let locale = locale.parse().expect("it is a tag");
+            assert_eq!(categories(&locale).join(" "), expected, "{locale}");
+        }
+    }
+}

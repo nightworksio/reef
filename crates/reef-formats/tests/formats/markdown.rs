@@ -132,6 +132,12 @@ fn a_container_and_an_included_file_are_kept() {
             ("0.6", "in"),
         ])
     );
+    // A hard break before the line that closes it ends no line of the text.
+    assert_eq!(read("::: tip\nText  \n:::\n"), pairs(&[("0.1", "Text")]));
+    assert_eq!(
+        read("> ::: tip\n> Text\n> :::\n"),
+        pairs(&[("0.1", "Text")])
+    );
     let written = put(text, &[("0.1", "Hoofd"), ("0.3", "Haken"), ("0.4", "meer")]);
     assert_eq!(
         written.expect("it is written"),
@@ -230,6 +236,38 @@ fn a_field_is_written_as_the_value_was() {
 }
 
 #[test]
+fn a_value_its_quotes_cannot_hold_takes_others() {
+    let yaml = "---\ntitle: Hello\nhero:\n  name: 'Reef'\n---\n";
+    assert_eq!(
+        put(yaml, &[("title", "a\nb"), ("hero.name", "c\n\nd\r")]),
+        Ok("---\ntitle: \"a\\nb\"\nhero:\n  name: \"c\\n\\nd\\r\"\n---\n".to_owned())
+    );
+    let toml = "+++\ntitle = 'Hello'\n[hero]\nname = '''Reef'''\n+++\n";
+    for (value, written) in [
+        ("a\nb", "\"a\\nb\""),
+        ("a\u{1}", "\"a\\u0001\""),
+        ("a'\nname = 'b", "\"a'\\nname = 'b\""),
+    ] {
+        assert_eq!(
+            put(toml, &[("title", value)]),
+            Ok(toml.replace("'Hello'", written)),
+            "{value}"
+        );
+    }
+    for (value, written) in [
+        ("a\nb", "'''a\nb'''"),
+        ("a'''b", "\"a'''b\""),
+        ("a\u{1}", "\"a\\u0001\""),
+    ] {
+        assert_eq!(
+            put(toml, &[("hero.name", value)]),
+            Ok(toml.replace("'''Reef'''", written)),
+            "{value}"
+        );
+    }
+}
+
+#[test]
 fn a_text_is_laid_out_as_the_block_was() {
     let cases = [
         (
@@ -259,6 +297,11 @@ fn a_text_is_laid_out_as_the_block_was() {
             "Harde\\\nbreuk\\\nnog\n",
         ),
         ("Text\n", "Woord\nnieuw", "Woord\\\nnieuw\n"),
+        // The line after a hard break starts as the block does.
+        ("> Text\n", "Woord\nnieuw", "> Woord\\\n> nieuw\n"),
+        ("- Text\n", "Woord\nnieuw", "- Woord\\\n  nieuw\n"),
+        // On a line of its own, `___` is no text.
+        ("aaaa bb\ncccc\n", "woord ___ woord", "woord ___ woord\n"),
         (
             "Link [text](http://a) here and on\nand on\n",
             "Hier [woord]({1}) - 1",
@@ -288,6 +331,54 @@ fn a_text_is_laid_out_as_the_block_was() {
             "{text:?}"
         );
     }
+}
+
+#[test]
+fn a_link_keeps_its_address_or_label() {
+    let text = "See [the docs][d], [it][], [that], [][d], ![a][d] and [this]( /b 'c' ).\n\n\
+                [d]: x\n[it]: y\n[that]: z\n";
+    assert_eq!(
+        read(text),
+        pairs(&[(
+            "0.1",
+            "See [the docs][{1}], [it][{2}], [that][{3}], [][{4}], ![a][{5}] and [this]( {6} 'c' )."
+        )])
+    );
+    let dutch =
+        "Zie [de docs][{1}], [het][{2}], [dat][{3}], [][{4}], ![een][{5}] en [dit]( {6} 'd' ).";
+    let first = text.lines().next().unwrap_or_default();
+    assert_eq!(
+        put(text, &[("0.1", dutch)]),
+        Ok(text.replace(
+            first,
+            "Zie [de docs][d], [het][it], [dat][that], [][d], ![een][d] en [dit]( /b 'd' )."
+        ))
+    );
+}
+
+#[test]
+fn the_description_of_an_image_ends_at_its_own_bracket() {
+    assert_eq!(
+        read("![a [b](c) d](e) ![f\\](g](h)\n"),
+        pairs(&[("0.1", "![a [b](c) d]({1}) ![f\\](g]({2})")])
+    );
+}
+
+#[test]
+fn a_block_of_yaml_keeps_its_indentation() {
+    let text = "---\ndescription: |\n\n    One\n    two\n---\n";
+    assert_eq!(
+        put(text, &[("description", "\nEen\ntwee\n")]),
+        Ok(text.replace("One", "Een").replace("two", "twee"))
+    );
+}
+
+#[test]
+fn a_hard_break_is_written_as_the_documents_first() {
+    assert_eq!(
+        put("> a  \n> b\n\nc\n", &[("0.2", "x\ny")]),
+        Ok("> a  \n> b\n\nx  \ny\n".to_owned())
+    );
 }
 
 #[test]

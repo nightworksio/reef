@@ -125,6 +125,24 @@ fn found(frameworks: &[Framework], path: &str, text: &str) -> (Vec<String>, Vec<
 }
 
 #[test]
+fn a_key_may_follow_other_attributes_and_a_module_is_none() {
+    let settings = reef_scan::Settings::of(&[Framework::VueI18n], &reef_config::Scan::default());
+    let text = "<script setup>\nimport a from 'cart.utils';\n</script>\n\
+                <template><p id=\"x\" v-t=\"'cart.title'\" /></template>";
+    let scanned = reef_scan::scan(&settings, "src/A.vue", text).unwrap();
+    let usages: Vec<String> = scanned.usages.iter().map(crate::short).collect();
+    assert_eq!(
+        usages,
+        ["src/A.vue:4:11 <p v-t> 'cart.title' [cart.title] High in A"]
+    );
+    let mentions = scanned.mentions.iter();
+    let mentions: Vec<String> = mentions
+        .map(|mention| mention.key.pattern().to_string())
+        .collect();
+    assert_eq!(mentions, ["cart.title"]);
+}
+
+#[test]
 fn a_file_is_read_for_the_framework_it_names() {
     let i18next = "import i18next from 'i18next';\ni18next.t('a');";
     let (usages, _) = found(&BOTH, "src/a.ts", i18next);
@@ -134,6 +152,9 @@ fn a_file_is_read_for_the_framework_it_names() {
     );
     let vue = "import { createI18n } from 'vue-i18n';\nt('a');";
     let (usages, _) = found(&[Framework::I18next, Framework::VueI18n], "src/a.ts", vue);
+    assert_eq!(usages, ["src/a.ts:2:1 t 'a' [a] High"]);
+    let nuxt = "import { useI18n } from '@nuxtjs/i18n';\nt('a');";
+    let (usages, _) = found(&[Framework::I18next, Framework::VueI18n], "src/a.ts", nuxt);
     assert_eq!(usages, ["src/a.ts:2:1 t 'a' [a] High"]);
     let (usages, _) = found(&BOTH, "src/a.jsx", "t('a');");
     assert_eq!(usages, ["src/a.jsx:1:1 t 'a' [translation:a, a] Medium"]);
@@ -273,4 +294,108 @@ fn options_that_are_no_object_say_nothing() {
         "useTranslation('n', options);\nt('a', options);",
     );
     assert_eq!(usages, ["src/a.ts:2:1 t 'a' [n:a] High"]);
+}
+
+#[test]
+fn a_name_given_what_a_framework_set_up_is_followed() {
+    let (usages, _) = found(
+        &[Framework::I18next],
+        "src/a.tsx",
+        "import { useTranslation } from 'react-i18next';\n\
+         function A() {\n\
+           const { t } = useTranslation('one');\n\
+           const { t: shared, i18n: other } = useTranslation('two', { keyPrefix: 'p' });\n\
+           const [tr] = useTranslation('three');\n\
+           const fixed = getFixedT('en', 'four');\n\
+           other('x');\n\
+           early('x');\n\
+           const { t: early } = useTranslation('five');\n\
+           const mine = format('x');\n\
+           mine('x');\n\
+           return [t('a'), shared('b'), tr('c'), fixed('d'), items.map((item) => shared(item))];\n\
+         }\n\
+         function B(shared) { const tr = shared; return [shared('x'), tr('x')]; }",
+    );
+    assert_eq!(
+        usages,
+        [
+            "src/a.tsx:12:9 t 'a' [one:a] High in A",
+            "src/a.tsx:12:17 shared 'b' [two:p.b] High in A",
+            "src/a.tsx:12:30 tr 'c' [three:c] High in A",
+            "src/a.tsx:12:39 fixed 'd' [four:d] High in A",
+            "src/a.tsx:12:71 shared ? [] Low in A",
+        ]
+    );
+    let (usages, _) = found(
+        &[Framework::VueI18n],
+        "src/A.vue",
+        "<script setup>\nconst { t: label } = useI18n();\n</script>\n\
+         <template>{{ label('a.b') }}</template>",
+    );
+    assert_eq!(usages, ["src/A.vue:4:14 label 'a.b' [a.b] High in A"]);
+}
+
+#[test]
+fn a_key_that_is_one_of_several_may_be_built_too() {
+    let (usages, _) = found(
+        &[Framework::VueI18n],
+        "src/a.ts",
+        "import { useI18n } from 'vue-i18n';\n\
+         t(a ? 'x.' + b : 'y.c');\nt(a ?? 'z');\nt(a && 'w.d');\nt('v.' + (a ? 'e' : 'f') + '.g');\n\
+         t(a === 'not.a.key' && 'u.h');\nt(a && other('not.a.key'));\nt(a = 's.i');",
+    );
+    assert_eq!(
+        usages,
+        [
+            "src/a.ts:2:1 t ~x.* [x.*] Medium",
+            "src/a.ts:2:1 t 'y.c' [y.c] Medium",
+            "src/a.ts:3:1 t 'z' [z] Medium",
+            "src/a.ts:4:1 t 'w.d' [w.d] Medium",
+            "src/a.ts:5:1 t ~v.*.g [v.*.g] Medium",
+            "src/a.ts:6:1 t 'u.h' [u.h] Medium",
+            "src/a.ts:7:1 t ? [] Low",
+            "src/a.ts:8:1 t 's.i' [s.i] Medium",
+        ]
+    );
+}
+
+#[test]
+fn what_is_taken_out_of_a_setup_otherwise_is_no_function_of_it() {
+    // The second of the array is i18next's instance, and the first is `t`.
+    let (usages, _) = found(
+        &[Framework::I18next],
+        "src/a.ts",
+        "import { useTranslation } from 'react-i18next';\n\
+         const [, other] = useTranslation('n');\nother('a');\n\
+         const [label] = useTranslation('n');\nlabel('b');",
+    );
+    assert_eq!(usages, ["src/a.ts:5:1 label 'b' [n:b] High"]);
+}
+
+/// Looking through every name, or every setup, for each call would take the
+/// square of these files' length, and longer than a test may.
+#[test]
+fn a_file_of_very_many_calls_is_read_in_one_go() {
+    let count = 20_000;
+    for (framework, piece, each) in [
+        (
+            Framework::VueI18n,
+            "const { t } = useI18n(); t('a.b');\n",
+            1,
+        ),
+        (
+            Framework::I18next,
+            "const { t } = useTranslation('n'); t('a.b');\n",
+            1,
+        ),
+        (
+            Framework::I18next,
+            "useTranslation('n'); t(a && 'b.c');\n",
+            1,
+        ),
+    ] {
+        let settings = reef_scan::Settings::of(&[framework], &reef_config::Scan::default());
+        let found = reef_scan::scan(&settings, "src/a.ts", &piece.repeat(count)).unwrap();
+        assert_eq!(found.usages.len(), count * each, "{piece}");
+    }
 }

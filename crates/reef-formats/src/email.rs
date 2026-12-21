@@ -23,6 +23,8 @@
 mod mjml;
 mod plain;
 
+use std::collections::BTreeMap;
+
 use reef_model::{Catalog, Locale};
 
 use crate::document::{self, Document};
@@ -58,49 +60,76 @@ impl Format for Email {
     }
 }
 
-/// How long what a template engine fills in is, at the start of `rest`.
+/// What opens and what closes what a template engine fills in.
+const PAIRS: [(&str, &str); 8] = [
+    ("{{--", "--}}"),
+    ("{{{", "}}}"),
+    ("{{", "}}"),
+    ("{!!", "!!}"),
+    ("{%", "%}"),
+    ("{#", "#}"),
+    ("<%", "%>"),
+    ("*|", "|*"),
+];
+
+/// What a template engine fills in, in one text.
 ///
-/// Blade's `@directive` counts where it starts a word, so `before` is the
-/// character before it, if there is one.
-pub(crate) fn template(rest: &str, before: Option<char>) -> Option<usize> {
-    const PAIRS: [(&str, &str); 8] = [
-        ("{{--", "--}}"),
-        ("{{{", "}}}"),
-        ("{{", "}}"),
-        ("{!!", "!!}"),
-        ("{%", "%}"),
-        ("{#", "#}"),
-        ("<%", "%>"),
-        ("*|", "|*"),
-    ];
-    if let Some((open, close)) = PAIRS.iter().find(|(open, _)| rest.starts_with(open)) {
-        let end = rest.get(open.len()..)?.find(close)?;
-        return Some(open.len() + end + close.len());
-    }
-    let name = rest.strip_prefix('@')?;
-    if before.is_some_and(|before| !before.is_whitespace()) {
-        return None;
-    }
-    let length = name
-        .find(|char: char| !char.is_ascii_alphabetic())
-        .unwrap_or(name.len());
-    let (word, after) = name.split_at(length);
-    let known = DIRECTIVES.contains(&word);
-    let spaces = after.len() - after.trim_start_matches(' ').len();
-    let arguments = match after.trim_start_matches(' ') {
-        brackets if brackets.starts_with('(') && (known || spaces == 0) => brackets,
-        _ => return (known && length > 0).then_some(1 + length),
-    };
-    let mut depth = 0_usize;
-    for (at, char) in arguments.char_indices() {
-        match char {
-            '(' => depth += 1,
-            ')' if depth == 1 => return Some(1 + length + spaces + at + 1),
-            ')' => depth -= 1,
-            _ => {}
+/// What closes each is found once. A text that opens many and closes none is
+/// otherwise searched to its end for every one of them.
+struct Template<'t> {
+    text: &'t str,
+    /// Where each of [`PAIRS`] is last closed.
+    last: [Option<usize>; 8],
+    /// The `)` of each `(` that has one.
+    brackets: BTreeMap<usize, usize>,
+}
+
+impl<'t> Template<'t> {
+    fn new(text: &'t str) -> Self {
+        let mut open = Vec::new();
+        let mut brackets = BTreeMap::new();
+        for (at, bracket) in text.match_indices(['(', ')']) {
+            if bracket == "(" {
+                open.push(at);
+            } else {
+                brackets.extend(open.pop().map(|open| (open, at)));
+            }
+        }
+        Self {
+            text,
+            last: PAIRS.map(|(_, close)| text.rfind(close)),
+            brackets,
         }
     }
-    None
+
+    /// How long what a template engine fills in is, at the byte `at`.
+    ///
+    /// Blade's `@directive` counts where it starts a word, so `before` is the
+    /// character before it, if there is one.
+    fn at(&self, at: usize, before: Option<char>) -> Option<usize> {
+        let rest = self.text.get(at..)?;
+        let mut pairs = PAIRS.iter().zip(self.last);
+        if let Some(((open, close), last)) = pairs.find(|((open, _), _)| rest.starts_with(open)) {
+            let inside = rest.get(open.len()..)?;
+            let end = last
+                .filter(|last| (at + open.len()..).contains(last))
+                .and_then(|_| inside.find(close))?;
+            return Some(open.len() + end + close.len());
+        }
+        let name = rest.strip_prefix('@')?;
+        if before.is_some_and(|before| !before.is_whitespace()) {
+            return None;
+        }
+        let after = name.trim_start_matches(|char: char| char.is_ascii_alphabetic());
+        let (word, _) = name.split_at_checked(name.len() - after.len())?;
+        let known = DIRECTIVES.contains(&word);
+        let arguments = after.trim_start_matches(' ');
+        if arguments.starts_with('(') && (known || arguments.len() == after.len()) {
+            let open = self.text.len() - arguments.len();
+            return Some(self.brackets.get(&open)? + 1 - at);
+        }
+        known.then_some(1 + word.len())
+    }
 }
 
 /// Blade's directives, which need no brackets after them to be read as one.

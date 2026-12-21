@@ -1,9 +1,8 @@
 //! Finds which keys the code uses.
 //!
-//! Code is read through `lunarlight-facts`: PHP for Laravel, TypeScript,
-//! JavaScript and components of Vue for vue-i18n and i18next, and Rust. A
-//! Blade template is HTML with PHP in some places, and Reef finds those
-//! places for the PHP reader. Nothing here reads a file: the caller walks the
+//! Code is read through `lunarlight-facts`: PHP and Blade for Laravel,
+//! TypeScript, JavaScript and components of Vue for vue-i18n and i18next, and
+//! Rust. Nothing here reads a file: the caller walks the
 //! project and hands each file's text to [`scan`], and [`Settings::skips`]
 //! says which directories need no walk.
 //!
@@ -39,7 +38,7 @@
 #![forbid(unsafe_code)]
 
 mod blade;
-mod glob;
+mod bound;
 mod i18next;
 mod index;
 mod pattern;
@@ -47,15 +46,16 @@ mod read;
 mod script;
 mod settings;
 mod sfc;
+mod source;
 mod usage;
 
-use lunarlight_facts::{php, rust};
+use lunarlight_facts::{blade as template, php, rust};
 
 pub use index::{Index, Keys};
 /// Where something is in a file: its bytes, line and column.
 pub use lunarlight_facts::Location;
 pub use pattern::Pattern;
-use read::{Reader, Source};
+use read::Reader;
 pub use settings::{Language, Settings};
 pub use usage::{Confidence, Mention, Problem, Scanned, Usage, Written};
 
@@ -67,20 +67,17 @@ pub fn scan(settings: &Settings, path: &str, text: &str) -> Option<Scanned> {
     if let Language::Script(dialect) = language {
         return Some(script::read(settings, path, text, dialect));
     }
-    let mut reader = Reader::new(path, text, settings.calls(language.frameworks()));
+    let mut reader = Reader::new(path, settings.calls(language.frameworks()));
     if language == Language::Blade {
         reader.component = blade::view(path);
-        blade::read(&mut reader, text);
+        reader.read(text, &template::read(&blade::plain(text)));
+    } else if language == Language::Php {
+        reader.read(text, &php::read(text));
     } else {
-        let facts = if language == Language::Php {
-            php::read(text)
-        } else {
-            let facts = rust::read(text);
-            // The parser keeps every source it read until it is told.
-            rust::proc_macro2::extra::invalidate_current_thread_spans();
-            facts
-        };
-        reader.read(&Source::whole(text, &facts));
+        let facts = rust::read(text);
+        // The parser keeps every source it read until it is told.
+        rust::proc_macro2::extra::invalidate_current_thread_spans();
+        reader.read(text, &facts);
     }
     Some(reader.found)
 }

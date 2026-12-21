@@ -5,8 +5,9 @@ use std::ops::Range;
 
 use lunarlight_xml::{Element, Escape, LineEnd, Node, Options};
 
-use crate::document::Document;
-use crate::segment::{self, Form, Lines, Part, Segment};
+use super::Template;
+use crate::document::{self, Document};
+use crate::segment::{self, Form, Part, Prefix, Segment};
 use crate::{Error, File, xml};
 
 /// How deep elements are read.
@@ -77,14 +78,14 @@ impl Document for Mjml {
         Ok(reader.segments)
     }
 
-    fn escape(&self, file: &File<'_>, text: &str) -> Result<String, String> {
+    fn escape(&self, file: &File<'_>) -> Box<document::Escape> {
         let line = if file.text.contains("\r\n") {
             LineEnd::CrLf
         } else {
             LineEnd::Lf
         };
         let escape = Escape::new().line(line).greater(file.text.contains("&gt;"));
-        Ok(escape.text(text).map_err(xml::unwritable)?.into_owned())
+        Box::new(move |text| Ok(escape.text(text).map_err(xml::unwritable)?.into_owned()))
     }
 }
 
@@ -146,6 +147,7 @@ impl Reader<'_> {
         }
         let mut inline = Inline {
             text: self.text,
+            template: Template::new(self.text.get(start..end).unwrap_or_default()),
             range: start..end,
             parts: Vec::new(),
             words: String::new(),
@@ -153,10 +155,8 @@ impl Reader<'_> {
         };
         inline.nodes(element.content());
         inline.flush();
-        let indent = |line: &str| line.len() - line.trim_start().len();
-        let lines = Lines::of(self.text, &inline.range, &inline.parts, &indent, "");
-        self.segments
-            .push(Segment::prose(key, start..end, &inline.parts, lines));
+        let segment = Segment::prose(key, start..end, &inline.parts, Prefix::Space, "".into());
+        self.segments.push(segment);
     }
 }
 
@@ -165,6 +165,8 @@ struct Inline<'t> {
     text: &'t str,
     /// Where the text is, without the space around it.
     range: Range<usize>,
+    /// What a template engine fills in, in that text.
+    template: Template<'t>,
     parts: Vec<Part>,
     /// The words read since the last part.
     words: String,
@@ -208,43 +210,35 @@ impl Inline<'_> {
     }
 
     fn chars(&mut self, chars: lunarlight_xml::Chars<'_>) {
-        let chars: Vec<(Range<usize>, char)> = chars
-            .filter(|(at, _)| at.start >= self.range.start && at.end <= self.range.end)
-            .collect();
-        let mut at = 0;
-        while let Some((range, char)) = chars.get(at) {
-            let rest = self
-                .text
-                .get(range.start..self.range.end)
-                .unwrap_or_default();
-            if let Some(length) = super::template(rest, self.before) {
+        let within = self.range.clone();
+        let mut chars = chars
+            .filter(|(at, _)| at.start >= within.start && at.end <= within.end)
+            .peekable();
+        while let Some((range, char)) = chars.next() {
+            let found = self
+                .template
+                .at(range.start - self.range.start, self.before);
+            if let Some(length) = found {
                 let end = range.start + length;
                 self.kept(range.start..end);
-                while chars.get(at).is_some_and(|(range, _)| range.start < end) {
-                    at += 1;
-                }
+                while chars.next_if(|(range, _)| range.start < end).is_some() {}
                 continue;
             }
-            if char.is_whitespace() {
-                let run: Vec<char> = chars
-                    .get(at..)
-                    .unwrap_or_default()
-                    .iter()
-                    .map_while(|(_, char)| char.is_whitespace().then_some(*char))
-                    .collect();
-                if run.contains(&'\n') {
-                    self.flush();
-                    self.parts.push(Part::Soft);
-                } else {
-                    self.words.extend(&run);
-                }
-                at += run.len();
-                self.before = Some(' ');
+            self.before = Some(char);
+            if !char.is_whitespace() {
+                self.words.push(char);
                 continue;
             }
-            self.words.push(*char);
-            self.before = Some(*char);
-            at += 1;
+            let mut run = String::from(char);
+            while let Some((_, char)) = chars.next_if(|(_, char)| char.is_whitespace()) {
+                run.push(char);
+            }
+            if run.contains('\n') {
+                self.flush();
+                self.parts.push(Part::Soft);
+            } else {
+                self.words.push_str(&run);
+            }
         }
     }
 }

@@ -31,33 +31,32 @@ pub(crate) struct Replace {
 }
 
 impl Pieces {
+    /// What its pieces say together.
+    pub(crate) fn said(&self) -> String {
+        self.pieces
+            .iter()
+            .map(|piece| piece.text.as_str())
+            .collect()
+    }
+
     /// The smallest replacement that makes the text `new`: the pieces that
     /// both start and end it are kept as they are written. None when it is
     /// `new` already, and an error when the change is in several places.
     pub(crate) fn replace(&self, new: &str) -> Result<Option<Replace>, ()> {
-        let pieces = &self.pieces;
-        let (mut start, mut before) = (0, 0);
-        while let Some(piece) = pieces.get(start)
-            && new
-                .get(before..)
-                .is_some_and(|rest| rest.starts_with(&piece.text))
+        let mut text = new;
+        let mut changed = self.pieces.as_slice();
+        let mut before = None;
+        while let [piece, pieces @ ..] = changed
+            && let Some(rest) = text.strip_prefix(piece.text.as_str())
         {
-            before += piece.text.len();
-            start += 1;
+            (text, changed, before) = (rest, pieces, Some(piece.at.end));
         }
-        let (mut end, mut after) = (pieces.len(), new.len());
-        while end > start
-            && let Some(piece) = pieces.get(end - 1)
-            && after >= before + piece.text.len()
-            && new
-                .get(..after)
-                .is_some_and(|rest| rest.ends_with(&piece.text))
+        while let [pieces @ .., piece] = changed
+            && let Some(rest) = text.strip_suffix(piece.text.as_str())
         {
-            after -= piece.text.len();
-            end -= 1;
+            (text, changed) = (rest, pieces);
         }
-        let text = new.get(before..after).unwrap_or_default().to_owned();
-        let changed = pieces.get(start..end).unwrap_or_default();
+        let text = text.to_owned();
         let at = match (changed.first(), changed.last()) {
             (Some(first), Some(last)) => {
                 if changed.iter().any(|piece| piece.place != first.place) {
@@ -67,12 +66,8 @@ impl Pieces {
             }
             _ if text.is_empty() => return Ok(None),
             _ => {
-                let at = start
-                    .checked_sub(1)
-                    .and_then(|before| pieces.get(before))
-                    .map(|piece| piece.at.end)
-                    .or_else(|| pieces.first().map(|piece| piece.at.start))
-                    .unwrap_or(self.empty);
+                let first = self.pieces.first().map(|piece| piece.at.start);
+                let at = before.or(first).unwrap_or(self.empty);
                 at..at
             }
         };

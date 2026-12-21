@@ -58,9 +58,42 @@ impl Random {
     }
 }
 
+/// One test for each, so that they run side by side.
+const PARTS: usize = 6;
+
 #[test]
 fn a_scrambled_file_is_read_or_refused() {
-    for (format, _) in reef_formats::FORMATS {
+    part(0);
+}
+
+#[test]
+fn a_scrambled_file_is_read_or_refused_2() {
+    part(1);
+}
+
+#[test]
+fn a_scrambled_file_is_read_or_refused_3() {
+    part(2);
+}
+
+#[test]
+fn a_scrambled_file_is_read_or_refused_4() {
+    part(3);
+}
+
+#[test]
+fn a_scrambled_file_is_read_or_refused_5() {
+    part(4);
+}
+
+#[test]
+fn a_scrambled_file_is_read_or_refused_6() {
+    part(5);
+}
+
+/// Scrambles the files of each format that is this part's.
+fn part(part: usize) {
+    for (format, _) in reef_formats::FORMATS.iter().skip(part).step_by(PARTS) {
         let name = serde_json::to_value(format).expect("a format has a name");
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/corpus")

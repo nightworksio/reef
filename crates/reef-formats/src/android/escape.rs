@@ -196,24 +196,22 @@ fn decode(pieces: &[Piece<'_>]) -> String {
 
 /// `text` escaped for `style`, or none where the style cannot hold it.
 fn escaped(text: &str, style: Style, markup: bool) -> Option<String> {
-    let characters: Vec<char> = text.chars().collect();
-    let last = characters.len().saturating_sub(1);
     let mut written = String::new();
     // Whether the last character written is a space that runs together with
     // one after it.
     let mut space = false;
-    let mut at = 0;
-    while let Some(&character) = characters.get(at) {
-        let tag = (markup && character == '<')
-            .then(|| tag(characters.get(at..).unwrap_or_default()))
-            .flatten();
-        if let Some(tag) = tag {
-            written.extend(tag);
-            at += tag.len();
+    let mut characters = text.chars();
+    while let Some(character) = characters.next() {
+        let rest = characters.as_str();
+        let tag = (markup && character == '<').then(|| tag(rest)).flatten();
+        if let Some((tag, after)) = tag {
+            written.extend(["<", tag, ">"]);
+            characters = after.chars();
             space = false;
             continue;
         }
-        let soft = style != Style::Quoted && character == ' ' && at != 0 && at != last && !space;
+        let (first, last) = (written.is_empty(), rest.is_empty());
+        let soft = style != Style::Quoted && character == ' ' && !first && !last && !space;
         space = soft;
         match character {
             _ if soft => written.push(' '),
@@ -222,7 +220,7 @@ fn escaped(text: &str, style: Style, markup: bool) -> Option<String> {
             '\'' if style != Style::Quoted => written.push_str("\\'"),
             '\n' => written.push_str("\\n"),
             '\t' => written.push_str("\\t"),
-            '@' | '?' if at == 0 => {
+            '@' | '?' if first => {
                 written.push('\\');
                 written.push(character);
             }
@@ -238,7 +236,6 @@ fn escaped(text: &str, style: Style, markup: bool) -> Option<String> {
             }
             _ => written.push(character),
         }
-        at += 1;
     }
     match style {
         Style::Plain => Some(written),
@@ -247,16 +244,15 @@ fn escaped(text: &str, style: Style, markup: bool) -> Option<String> {
     }
 }
 
-/// The tag at the start of `characters`, if one is: `<b>`, `</b>` or
-/// `<xliff:g id="n">`.
-fn tag(characters: &[char]) -> Option<&[char]> {
-    let first = characters.get(1)?;
-    if !(first.is_alphabetic() || *first == '/' || *first == '_') {
+/// What is in the tag that a `<` starts, and what is after the tag, where
+/// `rest` after the `<` is one: `b>`, `/b>` or `xliff:g id="n">`.
+fn tag(rest: &str) -> Option<(&str, &str)> {
+    let first = rest.chars().next()?;
+    if !(first.is_alphabetic() || matches!(first, '/' | '_')) {
         return None;
     }
-    let end = characters.iter().position(|character| *character == '>')?;
-    let tag = characters.get(..=end)?;
-    (!tag.iter().skip(1).any(|character| *character == '<')).then_some(tag)
+    let (tag, after) = rest.split_at_checked(rest.find(['<', '>'])?)?;
+    Some((tag, after.strip_prefix('>')?))
 }
 
 /// The space that runs together outside quotes.
@@ -283,6 +279,7 @@ mod tests {
             ("a\\nb\\tc", "a\nb\tc"),
             ("\\@home \\?mark", "@home ?mark"),
             ("\\u00e9\\u0020", "é "),
+            ("\\u00e9a", "éa"),
             ("\\u00zz", "u00zz"),
             ("\\uD800", "uD800"),
             ("  a \n\t  b  ", "a b"),
@@ -330,6 +327,8 @@ mod tests {
             ("a & b < c ]]>", "a &amp; b &lt; c ]]&gt;"),
             ("<b>bold</b> <i>x", "&lt;b>bold&lt;/b> &lt;i>x"),
             ("<b>bold</b>", "<b>bold</b>"),
+            ("<_b>x</_b>", "<_b>x</_b>"),
+            ("a <b <i>x</i>", "a &lt;b <i>x</i>"),
             ("1 < 2 <3", "1 &lt; 2 &lt;3"),
             ("\r\u{1}\u{ffff}😀", "\\u000d\\u0001\\uffff😀"),
             ("", ""),
@@ -350,7 +349,12 @@ mod tests {
             write("<b>Don't</b>", Style::CData),
             "\n  <![CDATA[<b>Don\\'t</b>]]>\n"
         );
+        assert_eq!(
+            write("a < b & c", Style::CData),
+            "\n  <![CDATA[a < b & c]]>\n"
+        );
         assert_eq!(write("a]]>b", Style::CData), "\n  a]]&gt;b\n");
+        assert_eq!(write("a]]><b>c", Style::CData), "\n  a]]&gt;&lt;b>c\n");
         assert_eq!(
             written("<b>x</b>", Style::Plain, false, ("", "")),
             Some("&lt;b>x&lt;/b>".to_owned())

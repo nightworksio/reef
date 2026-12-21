@@ -136,7 +136,8 @@ pub(super) fn insert(
         && items.is_sorted_by_key(|item| item.name.as_deref())
         && items.iter().all(|item| item.name.is_some());
     let at = if sorted {
-        items.partition_point(|item| item.name.as_deref() < Some(name))
+        let place = items.binary_search_by_key(&Some(name), |item| item.name.as_deref());
+        place.unwrap_or_else(|at| at)
     } else {
         items.len()
     };
@@ -200,13 +201,7 @@ pub(super) fn insert(
     let between = items
         .get(1)
         .and_then(|second| text.get(first.at.end..second.at.start))
-        .filter(|between| {
-            between
-                .trim_start_matches(',')
-                .trim_matches([' ', '\t'])
-                .is_empty()
-                && between.starts_with(',')
-        });
+        .filter(|between| between.strip_prefix(',').is_some_and(blank));
     let between = between.unwrap_or(", ");
     match at.checked_sub(1).and_then(|before| items.get(before)) {
         Some(before) => edits.replace(
@@ -260,12 +255,12 @@ pub(super) fn remove(text: &str, array: &Array, at: usize) -> Option<Edits> {
 fn arrow<'t>(text: &'t str, item: &Item) -> Option<(&'t str, &'t str)> {
     let between = text.get(item.key.as_ref()?.end..value(item).start)?;
     let (before, after) = between.split_once("=>")?;
-    let space = |space: &str| {
-        space
-            .chars()
-            .all(|character| character == ' ' || character == '\t')
-    };
-    (space(before) && space(after)).then_some((before, after))
+    (blank(before) && blank(after)).then_some((before, after))
+}
+
+/// Whether `text` is only space within a line.
+fn blank(text: &str) -> bool {
+    text.trim_matches([' ', '\t']).is_empty()
 }
 
 /// Where the value of an element is.
@@ -278,18 +273,17 @@ fn value(item: &Item) -> std::ops::Range<usize> {
 
 /// The first byte after the space and comments at `from`.
 fn skip(text: &str, from: usize) -> usize {
-    let mut at = from;
+    let mut rest = text.get(from..).unwrap_or_default();
     loop {
-        let rest = text.get(at..).unwrap_or_default();
         let code = rest.trim_start();
-        at += rest.len() - code.len();
-        if code.starts_with("//") || (code.starts_with('#') && !code.starts_with("#[")) {
-            at += code.find('\n').unwrap_or(code.len());
+        let after = if code.starts_with("//") || code.starts_with('#') {
+            code.split_once('\n')
         } else if let Some(comment) = code.strip_prefix("/*") {
-            at += comment.find("*/").map_or(code.len(), |end| end + 4);
+            comment.split_once("*/")
         } else {
-            return at;
-        }
+            return text.len() - code.len();
+        };
+        rest = after.map_or("", |(_, after)| after);
     }
 }
 
@@ -309,24 +303,20 @@ fn line_start(text: &str, at: usize) -> Option<usize> {
 /// The byte after the line `at` is on, where only space and comments are
 /// after it there.
 fn line_end(text: &str, at: usize) -> Option<usize> {
-    let mut at = at;
+    let mut rest = text.get(at..)?;
     loop {
-        let rest = text.get(at..)?;
         let code = rest.trim_start_matches([' ', '\t']);
-        at += rest.len() - code.len();
         if code.starts_with("//") || code.starts_with('#') {
-            at += code.find('\n')?;
+            rest = code.get(code.find('\n')?..)?;
         } else if let Some(comment) = code.strip_prefix("/*") {
-            let end = comment.find("*/")?;
-            if comment.get(..end)?.contains('\n') {
+            let (inside, after) = comment.split_once("*/")?;
+            if inside.contains('\n') {
                 return None;
             }
-            at += end + 4;
+            rest = after;
         } else {
-            let end = ["\r\n", "\n"]
-                .into_iter()
-                .find(|end| code.starts_with(end))?;
-            return Some(at + end.len());
+            let after = code.strip_prefix("\r\n").or(code.strip_prefix('\n'))?;
+            return Some(text.len() - after.len());
         }
     }
 }
@@ -346,13 +336,11 @@ fn first_line(text: &str, array: &Array, at: usize) -> Option<usize> {
         .strip_suffix('\r')
         .unwrap_or(above)
         .trim_end_matches([' ', '\t']);
-    let doc = above.rfind("/**").filter(|doc| {
-        above.ends_with("*/")
-            && above
-                .get(doc + 2..)
-                .is_some_and(|inside| inside.matches("*/").count() == 1)
-    });
-    let doc = doc.and_then(|doc| line_start(text, limit + doc));
+    let doc = above
+        .strip_suffix("*/")
+        .and_then(|above| above.rsplit_once("/**"))
+        .filter(|(_, inside)| !inside.contains("*/"));
+    let doc = doc.and_then(|(before, _)| line_start(text, limit + before.len()));
     Some(doc.unwrap_or(start))
 }
 

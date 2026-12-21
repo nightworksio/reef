@@ -1,9 +1,10 @@
 //! PHP's string literals: what each piece of one stands for, and how a text is
 //! written as one.
 
-use std::ops::Range;
-
 use lunarlight_facts::Quote;
+
+use crate::Edits;
+use crate::pieces::{Piece, Pieces, Replace};
 
 /// How a file puts its texts in quotes.
 #[derive(Debug, Clone, Copy)]
@@ -62,57 +63,22 @@ pub(super) fn changed(
         }
         _ => quoting.quoted(new),
     };
-    let read = pieces(written, quote).filter(|(_, pieces)| said(pieces) == old);
-    let Some((inside, written_pieces)) = read else {
+    let read = pieces(written, quote).filter(|read| read.said() == old);
+    let Some(read) = read else {
         return rewritten();
     };
-    let (mut first, mut before) = (0, 0);
-    while let Some((_, text)) = written_pieces.get(first)
-        && new
-            .get(before..)
-            .is_some_and(|rest| rest.starts_with(text.as_str()))
-    {
-        before += text.len();
-        first += 1;
-    }
-    let (mut last, mut after) = (written_pieces.len(), new.len());
-    while last > first
-        && let Some((_, text)) = written_pieces.get(last - 1)
-        && after >= before + text.len()
-        && new
-            .get(..after)
-            .is_some_and(|rest| rest.ends_with(text.as_str()))
-    {
-        after -= text.len();
-        last -= 1;
-    }
-    let from = written_pieces
-        .get(first)
-        .map_or(inside.end, |(at, _)| at.start);
-    let to = written_pieces
-        .get(last.wrapping_sub(1))
-        .filter(|_| last > first)
-        .map_or(from, |(at, _)| at.end);
-    let middle = escaped(new.get(before..after).unwrap_or_default(), quote);
-    let made = [
-        written.get(..from),
-        Some(middle.as_str()),
-        written.get(to..),
-    ];
-    let made: String = made.into_iter().flatten().collect();
+    // All of it is in one place, so there is one replacement or none.
+    let Ok(Some(Replace { at, text })) = read.replace(new) else {
+        return written.to_owned();
+    };
+    let mut edits = Edits::default();
+    edits.replace(at, escaped(&text, quote));
+    let made = edits.apply(written);
     // An escape that the change put beside another may read as one more.
     match pieces(&made, quote) {
-        Some((_, read)) if said(&read) == new => made,
+        Some(read) if read.said() == new => made,
         _ => rewritten(),
     }
-}
-
-/// Each piece of a literal: where it is written, and what it stands for.
-type Pieces = Vec<(Range<usize>, String)>;
-
-/// What the pieces say together.
-fn said(pieces: &[(Range<usize>, String)]) -> String {
-    pieces.iter().map(|(_, text)| text.as_str()).collect()
 }
 
 /// `text`, escaped to stand between the quotes of `quote`.
@@ -137,23 +103,25 @@ fn escaped(text: &str, quote: Quote) -> String {
     escaped
 }
 
-/// Where the inside of a single- or double-quoted literal is, and each of its
-/// pieces with what it stands for. None for another literal, or for one with
-/// a byte that is not UTF-8 on its own.
-fn pieces(written: &str, quote: Quote) -> Option<(Range<usize>, Pieces)> {
+/// The pieces of what is inside a single- or double-quoted literal, each with
+/// what it stands for. None for another literal, or for one with a byte that
+/// is not UTF-8 on its own.
+fn pieces(written: &str, quote: Quote) -> Option<Pieces> {
     let mark = match quote {
         Quote::Single => '\'',
         Quote::Double => '"',
         _ => return None,
     };
-    let start = written.find(mark)? + 1;
-    let end = written.len().checked_sub(1).filter(|end| *end >= start)?;
-    let inside = written.get(start..end)?;
+    // PHP lets a `b` stand before the quotes.
+    let (before, quoted) = written.split_once(mark)?;
+    let inside = quoted.strip_suffix(mark)?;
+    let empty = before.len() + mark.len_utf8();
     let mut pieces = Vec::new();
     let mut rest = inside;
-    while let Some(character) = rest.chars().next() {
-        let at = start + inside.len() - rest.len();
-        let next = rest.chars().nth(1);
+    let mut characters = rest.chars();
+    while let Some(character) = characters.next() {
+        let after = characters.as_str();
+        let next = characters.next();
         // A quote would end the literal, and a backslash last would take the
         // closing quote as its own.
         let ends = character == mark || (character == '\\' && next.is_none());
@@ -167,15 +135,23 @@ fn pieces(written: &str, quote: Quote) -> Option<(Range<usize>, Pieces)> {
         if ends || works_out {
             return None;
         }
-        let (length, text) = match (quote, character, next) {
-            (Quote::Single, '\\', Some(next @ ('\\' | '\''))) => (2, next.to_string()),
-            (Quote::Double, '\\', Some(next)) => escape(rest, next)?,
-            _ => (character.len_utf8(), character.to_string()),
+        let (text, after) = match (quote, character, next) {
+            (Quote::Single, '\\', Some(next @ ('\\' | '\''))) => {
+                (next.to_string(), characters.as_str())
+            }
+            (Quote::Double, '\\', Some(next)) => escape(after, next)?,
+            _ => (character.to_string(), after),
         };
-        pieces.push((at..at + length, text));
-        rest = rest.get(length..)?;
+        let place = |rest: &str| empty + inside.len() - rest.len();
+        pieces.push(Piece {
+            at: place(rest)..place(after),
+            text,
+            place: 0,
+        });
+        rest = after;
+        characters = rest.chars();
     }
-    Some((start..end, pieces))
+    Some(Pieces { pieces, empty })
 }
 
 /// Whether PHP reads a `$` before `next` in double quotes as the start of
@@ -184,10 +160,11 @@ fn interpolates(next: char) -> bool {
     next == '{' || next == '_' || next.is_alphabetic() || !next.is_ascii()
 }
 
-/// How long the escape at the start of `rest` is, whose second character is
-/// `next`, and what it stands for. A backslash that starts no escape is
-/// itself.
-fn escape(rest: &str, next: char) -> Option<(usize, String)> {
+/// What the escape stands for whose backslash is before `escape` and whose
+/// second character is `next`, and what is after it. A backslash that starts
+/// no escape is itself.
+fn escape(escape: &str, next: char) -> Option<(String, &str)> {
+    let after = escape.strip_prefix(next)?;
     let simple = match next {
         'n' => Some('\n'),
         't' => Some('\t'),
@@ -199,37 +176,38 @@ fn escape(rest: &str, next: char) -> Option<(usize, String)> {
         _ => None,
     };
     if let Some(simple) = simple {
-        return Some((2, simple.to_string()));
+        return Some((simple.to_string(), after));
     }
-    let digits = |radix: u32, skip: usize, most: usize| {
-        let digits = rest.get(skip..).unwrap_or_default();
-        let length = digits
-            .chars()
-            .take(most)
-            .take_while(|digit| digit.is_digit(radix))
-            .count();
-        let value = u32::from_str_radix(digits.get(..length)?, radix).ok()?;
-        Some((skip + length, value))
+    // PHP keeps the last byte of an octal escape that is too large, which a
+    // text holds only where it is ASCII.
+    let byte = |digits: &str, after, radix: u32| {
+        let value = u32::from_str_radix(digits, radix).ok()?;
+        let byte = u8::try_from(value & 0xff).ok().filter(u8::is_ascii)?;
+        Some((char::from(byte).to_string(), after))
     };
-    let code = match next {
-        '0'..='7' => digits(8, 1, 3),
-        'x' => digits(16, 2, 2),
-        'u' if rest.get(2..3) == Some("{") => {
-            let close = rest.find('}')?;
-            let value = u32::from_str_radix(rest.get(3..close)?, 16).ok()?;
-            return Some((close + 1, char::from_u32(value)?.to_string()));
-        }
-        _ => None,
-    };
-    match code {
-        // PHP keeps the last byte of an octal escape that is too large.
-        Some((length, value)) => {
-            let byte = u8::try_from(value & 0xff).ok()?;
-            byte.is_ascii()
-                .then(|| (length, char::from(byte).to_string()))
-        }
-        None => Some((1, "\\".to_owned())),
+    let code = after.strip_prefix('{').filter(|_| next == 'u');
+    let octal = digits(escape, 8, 3);
+    let hexadecimal = digits(after, 16, 2);
+    if let Some(code) = code {
+        let (digits, after) = code.split_once('}')?;
+        let code = char::from_u32(u32::from_str_radix(digits, 16).ok()?)?;
+        Some((code.to_string(), after))
+    } else if next.is_digit(8) {
+        byte(octal.0, octal.1, 8)
+    } else if next == 'x' && !hexadecimal.0.is_empty() {
+        byte(hexadecimal.0, hexadecimal.1, 16)
+    } else {
+        Some(("\\".to_owned(), escape))
     }
+}
+
+/// The digits `text` starts with, `most` of them at most, and what is after
+/// them.
+fn digits(text: &str, radix: u32, most: usize) -> (&str, &str) {
+    let digit = |(_, character): &(usize, char)| character.is_digit(radix);
+    let mut after = text.char_indices().skip_while(digit);
+    let end = after.next().map_or(text.len(), |(at, _)| at);
+    text.split_at(end.min(most))
 }
 
 #[cfg(test)]
@@ -280,6 +258,18 @@ mod tests {
     }
 
     #[test]
+    fn a_literal_of_another_kind_is_written_as_the_file_writes_a_text() {
+        let quoting = Quoting {
+            double: false,
+            apostrophes: true,
+        };
+        let heredoc = "<<<A\na\nA";
+        for (new, made) in [("b", "'b'"), ("it's", "\"it's\"")] {
+            assert_eq!(changed(heredoc, Quote::Heredoc, "a", new, quoting), made);
+        }
+    }
+
+    #[test]
     fn a_changed_literal_says_the_new_text_and_nothing_else() {
         let written = [
             "a", "b", "_", " ", "$", "{", "}", "é", "\\\\", "\\$", "\\\"", "\\'", "\\n", "\\q",
@@ -302,11 +292,11 @@ mod tests {
             // agree on.
             let read = pieces(&literal, quote);
             assert_eq!(read.is_none(), unsafe_in(&literal, quote), "{literal}");
-            let Some((_, pieces)) = read else {
+            let Some(pieces) = read else {
                 continue;
             };
             tried += 1;
-            let old = super::said(&pieces);
+            let old = pieces.said();
             let new = random.text(&said);
             let quoting = Quoting {
                 double: false,
@@ -314,7 +304,7 @@ mod tests {
             };
             let made = changed(&literal, quote, &old, &new, quoting);
             assert!(!unsafe_in(&made, quote), "{literal} to {new:?} made {made}");
-            let read = super::pieces(&made, quote).map(|(_, pieces)| super::said(&pieces));
+            let read = super::pieces(&made, quote).map(|pieces| pieces.said());
             assert_eq!(
                 read.as_deref(),
                 Some(new.as_str()),

@@ -143,6 +143,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_modules_directory_gives_its_files_their_namespace() {
+        for (directory, expected) in [
+            ("Modules/Tax/Resources/lang", Some("tax")),
+            ("app-modules/Tax/lang", Some("tax")),
+            ("packages/acme/resources/lang/", Some("acme")),
+            ("lang/vendor/Courier", Some("Courier")),
+            ("app/Tax/lang", None),
+            ("Modules", None),
+            ("lang", None),
+            ("", None),
+        ] {
+            assert_eq!(
+                module_namespace(directory).as_deref(),
+                expected,
+                "{directory}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_catalogs_own_namespace_goes_before_that_of_its_directory() {
+        let mut files = CatalogFiles {
+            format: FormatId::LaravelPhp,
+            path: "Modules/Tax/lang/{locale}/*.php".to_owned(),
+            source: None,
+            syntax: Syntax::Plain,
+            namespace: None,
+            front_matter: Vec::new(),
+            states: None,
+        };
+        assert_eq!(files.module("Modules/Tax/lang").as_deref(), Some("tax"));
+        assert_eq!(files.module("lang"), None);
+        files.namespace = Some("vat".to_owned());
+        assert_eq!(files.module("Modules/Tax/lang").as_deref(), Some("vat"));
+    }
+
+    #[test]
     fn a_format_is_named_as_reef_toml_names_it() {
         use serde::de::IntoDeserializer;
         use serde::de::value::{Error, StrDeserializer};

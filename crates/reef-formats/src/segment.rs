@@ -7,6 +7,9 @@
 //! the file as it is there.
 
 use std::ops::Range;
+use std::sync::Arc;
+
+use crate::document::Escape;
 
 /// One part of a segment, as the file has it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,13 +28,12 @@ pub(crate) enum Part {
 /// The parts of a text, with what is in the form of a placeholder kept as it
 /// is, so that `{1}` written in a document is never read as one.
 pub(crate) fn text(parts: &mut Vec<Part>, text: &str) {
-    let mut rest = text;
-    while let Some((before, kept, after)) = placeholder(rest) {
+    let (placeholders, after) = placeholders(text);
+    for (before, kept) in placeholders {
         push(parts, before);
         parts.push(Part::Kept(kept.to_owned()));
-        rest = after;
     }
-    push(parts, rest);
+    push(parts, after);
 }
 
 fn push(parts: &mut Vec<Part>, text: &str) {
@@ -45,20 +47,28 @@ fn push(parts: &mut Vec<Part>, text: &str) {
     }
 }
 
-/// The first `{digits}` in `text`, with what is before and after it.
-fn placeholder(text: &str) -> Option<(&str, &str, &str)> {
+/// Each `{digits}` in `text` after the text before it, and the text after
+/// the last.
+fn placeholders(text: &str) -> (Vec<(&str, &str)>, &str) {
+    let mut found = Vec::new();
     let mut from = 0;
-    while let Some(open) = text.get(from..)?.find('{') {
-        let at = from + open;
-        let digits = text.get(at + 1..)?;
-        let length = digits.find(|char: char| !char.is_ascii_digit())?;
-        if length > 0 && digits.get(length..)?.starts_with('}') {
-            let end = at + length + 2;
-            return Some((text.get(..at)?, text.get(at..end)?, text.get(end..)?));
+    for (at, _) in text.match_indices('{') {
+        let named = text.get(at..).and_then(placeholder);
+        if let Some(named) = named {
+            found.push((text.get(from..at).unwrap_or_default(), named));
+            from = at + named.len();
         }
-        from = at + 1;
     }
-    None
+    (found, text.get(from..).unwrap_or_default())
+}
+
+/// The `{digits}` that `text` starts with.
+fn placeholder(text: &str) -> Option<&str> {
+    let after = text.strip_prefix('{')?;
+    let after = after.trim_start_matches(|char: char| char.is_ascii_digit());
+    let after = after.strip_prefix('}')?;
+    let named = text.get(..text.len() - after.len())?;
+    (named != "{}").then_some(named)
 }
 
 /// How a segment's lines are laid out, so that a new text is laid out alike.
@@ -90,76 +100,144 @@ pub(crate) enum Wrap {
     Width(usize),
 }
 
+/// What a segment says of how its lines are laid out. [`Lines::of`] works out
+/// the rest where a text is written in its place, so that a document of many
+/// segments on one line does not measure the line for each.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Shape {
+    prefix: Prefix,
+    /// What ends a line before its end at a line's end the text keeps.
+    hard: Arc<str>,
+    breaks: Breaks,
+}
+
+/// What starts a line of a segment after its first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Prefix {
+    /// Its space.
+    Space,
+    /// Its space and the `>` of the quotes it is in.
+    Quote,
+    /// This many bytes.
+    Bytes(usize),
+}
+
+/// Where the text runs over a line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Breaks {
+    Never,
+    Sentences,
+    Width,
+}
+
+impl Prefix {
+    /// What starts `line`.
+    fn of(self, line: &str) -> &str {
+        let text = match self {
+            Self::Space => line.trim_start(),
+            Self::Quote => line.trim_start_matches([' ', '\t', '>']),
+            Self::Bytes(length) => line.get(length..).unwrap_or_default(),
+        };
+        line.strip_suffix(text).unwrap_or_default()
+    }
+}
+
+/// The lines of a text, read from its start to its end.
+pub(crate) struct Page<'t> {
+    text: &'t str,
+    /// Its line end.
+    newline: &'static str,
+    /// The byte that was asked for last, where its line starts, and how many
+    /// characters are between them.
+    at: usize,
+    line: usize,
+    column: usize,
+}
+
+impl<'t> Page<'t> {
+    pub(crate) fn new(text: &'t str) -> Self {
+        Self {
+            text,
+            newline: if text.contains("\r\n") { "\r\n" } else { "\n" },
+            at: 0,
+            line: 0,
+            column: 0,
+        }
+    }
+
+    /// Goes on to the byte at `at`, which is none before the last.
+    fn go(&mut self, at: usize) {
+        let passed = self.text.get(self.at..at).unwrap_or_default();
+        match passed.rsplit_once('\n') {
+            Some((_, after)) => {
+                self.line = at - after.len();
+                self.column = width(after);
+            }
+            None => self.column += width(passed),
+        }
+        self.at = at;
+    }
+}
+
+/// The longest indentation that is taken from the first line of a segment, in
+/// characters. A text further into its line is no block that is indented.
+const INDENT: usize = 200;
+
 impl Lines {
-    /// How the segment at `range` of `text` is laid out. `prefix` says how
-    /// long the prefix of a line is, and `hard` how a line the text keeps ends.
-    pub(crate) fn of(
-        text: &str,
-        range: &Range<usize>,
-        parts: &[Part],
-        prefix: &dyn Fn(&str) -> usize,
-        hard: &str,
-    ) -> Self {
-        let start = text
-            .get(..range.start)
-            .and_then(|before| before.rfind('\n'))
-            .map_or(0, |end| end + 1);
-        let inside = text.get(start..range.end).unwrap_or_default();
-        let mut lines = inside.split('\n');
-        let first_line = lines.next().unwrap_or_default();
-        let first = width(text.get(start..range.start).unwrap_or_default());
-        let second = lines.next().map(|line| {
-            let line = line.trim_end_matches('\r');
-            line.get(..prefix(line)).unwrap_or_default().to_owned()
-        });
-        let widest = inside
-            .split('\n')
-            .map(|line| width(line.trim_end_matches('\r')))
-            .max()
-            .unwrap_or_default();
+    /// How the segment at `range` of `page` is laid out, which is after every
+    /// one that was asked for before it.
+    pub(crate) fn of(page: &mut Page<'_>, range: &Range<usize>, shape: &Shape) -> Self {
+        page.go(range.start);
+        let lines = page.text.get(range.clone()).unwrap_or_default();
+        let mut lines = lines.split('\n').map(|line| line.trim_end_matches('\r'));
+        let first = page.column;
+        let one = first + lines.next().map(width).unwrap_or_default();
+        let lines: Vec<&str> = lines.collect();
+        let widest = lines.iter().map(|line| width(line)).fold(one, usize::max);
         let derived = || {
-            first_line
-                .get(..range.start - start)
-                .unwrap_or_default()
-                .chars()
-                .map(|char| {
-                    if char == '>' || char.is_whitespace() {
-                        char
-                    } else {
-                        ' '
-                    }
-                })
-                .collect()
+            let before = page.text.get(page.line..range.start).unwrap_or_default();
+            let space = |char: char| {
+                if char == '>' || char.is_whitespace() {
+                    char
+                } else {
+                    ' '
+                }
+            };
+            before.chars().take(INDENT).map(space).collect()
         };
         Self {
             first,
-            prefix: second.unwrap_or_else(derived),
-            hard: hard.to_owned(),
-            newline: if text.contains("\r\n") { "\r\n" } else { "\n" },
-            wrap: wrap(parts, widest),
+            prefix: match lines.first() {
+                Some(second) => shape.prefix.of(second).to_owned(),
+                None => derived(),
+            },
+            hard: shape.hard.to_string(),
+            newline: page.newline,
+            wrap: match shape.breaks {
+                Breaks::Never => Wrap::Never,
+                Breaks::Sentences => Wrap::Sentences,
+                Breaks::Width => Wrap::Width(widest),
+            },
         }
     }
 }
 
 /// How lines end: with sentences where every line the text runs over ends
 /// one, and at the widest line where not.
-fn wrap(parts: &[Part], widest: usize) -> Wrap {
-    let mut soft = parts
-        .iter()
-        .enumerate()
+fn breaks(parts: &[Part]) -> Breaks {
+    let before = std::iter::once(None).chain(parts.iter().map(Some));
+    let mut soft = before
+        .zip(parts)
         .filter(|(_, part)| **part == Part::Soft)
         .peekable();
     if soft.peek().is_none() {
-        return Wrap::Never;
-    }
-    let sentence = |at: usize| {
-        let before = at.checked_sub(1).and_then(|before| parts.get(before));
-        matches!(before, Some(Part::Text(text)) if ends_sentence(text))
-    };
-    if soft.all(|(at, _)| sentence(at)) {
-        Wrap::Sentences
+        Breaks::Never
+    } else if soft
+        .all(|(before, _)| matches!(before, Some(Part::Text(text)) if ends_sentence(text)))
+    {
+        Breaks::Sentences
     } else {
-        Wrap::Width(widest)
+        Breaks::Width
     }
 }
 
@@ -193,7 +271,7 @@ pub(crate) enum Form {
         /// What each placeholder stands for, the first first.
         kept: Vec<String>,
         /// How its lines are laid out.
-        lines: Lines,
+        shape: Shape,
     },
     /// A value in front matter, written as the value was.
     Value(crate::front::Quoting),
@@ -202,8 +280,20 @@ pub(crate) enum Form {
 }
 
 impl Segment {
-    /// The segment of prose at `range` of `text`, made of `parts`.
-    pub(crate) fn prose(key: String, range: Range<usize>, parts: &[Part], lines: Lines) -> Self {
+    /// The segment of prose at `range`, made of `parts`. `prefix` is what
+    /// starts its lines, and `hard` what ends one the text keeps.
+    pub(crate) fn prose(
+        key: String,
+        range: Range<usize>,
+        parts: &[Part],
+        prefix: Prefix,
+        hard: Arc<str>,
+    ) -> Self {
+        let shape = Shape {
+            prefix,
+            hard,
+            breaks: breaks(parts),
+        };
         let mut message = String::new();
         let mut kept = Vec::new();
         for part in parts {
@@ -223,21 +313,16 @@ impl Segment {
             key,
             range,
             message,
-            form: Form::Prose { kept, lines },
+            form: Form::Prose { kept, shape },
         }
     }
 
     /// Whether it has anything to translate: a letter outside its
     /// placeholders.
     pub(crate) fn has_words(&self) -> bool {
-        let mut rest = self.message.as_str();
-        while let Some((before, _, after)) = placeholder(rest) {
-            if before.contains(char::is_alphabetic) {
-                return true;
-            }
-            rest = after;
-        }
-        rest.contains(char::is_alphabetic)
+        let (placeholders, after) = placeholders(&self.message);
+        let mut texts = placeholders.iter().map(|(before, _)| *before);
+        texts.any(|text| text.contains(char::is_alphabetic)) || after.contains(char::is_alphabetic)
     }
 }
 
@@ -264,7 +349,7 @@ pub(crate) fn written(
     message: &str,
     kept: &[String],
     lines: &Lines,
-    escape: Escape<'_>,
+    escape: &Escape,
     starts: &dyn Fn(&str) -> bool,
 ) -> Result<Vec<String>, String> {
     let pieces = pieces(message, kept, escape)?;
@@ -275,17 +360,14 @@ pub(crate) fn written(
     Ok(texts)
 }
 
-/// Writes text as a document does, or says why it cannot.
-type Escape<'e> = &'e dyn Fn(&str) -> Result<String, String>;
-
 fn pieces<'m>(
     message: &'m str,
     kept: &'m [String],
-    escape: Escape<'_>,
+    escape: &Escape,
 ) -> Result<Vec<Piece<'m>>, String> {
     let mut pieces = Vec::new();
-    let mut rest = message;
-    while let Some((before, named, after)) = placeholder(rest) {
+    let (placeholders, after) = placeholders(message);
+    for (before, named) in placeholders {
         words(before, escape, &mut pieces)?;
         let number: usize = named.trim_matches(['{', '}']).parse().unwrap_or_default();
         let raw = number
@@ -293,49 +375,30 @@ fn pieces<'m>(
             .and_then(|index| kept.get(index))
             .ok_or_else(|| format!("it names {named}, which the text does not have"))?;
         pieces.push(Piece::Kept(raw));
-        rest = after;
     }
-    words(rest, escape, &mut pieces)?;
+    words(after, escape, &mut pieces)?;
     Ok(pieces)
 }
 
 /// The words of `text`, with the spaces and the line ends between them.
-fn words<'m>(text: &'m str, escape: Escape<'_>, pieces: &mut Vec<Piece<'m>>) -> Result<(), String> {
+fn words<'m>(text: &'m str, escape: &Escape, pieces: &mut Vec<Piece<'m>>) -> Result<(), String> {
     let word = |text: &'m str| escape(text).map(|written| Piece::Text(text, written));
     for (at, line) in text.split('\n').enumerate() {
         if at > 0 {
             pieces.push(Piece::Hard);
         }
-        let mut from = 0;
-        for (start, run) in runs(line) {
-            if start > from {
-                pieces.push(word(line.get(from..start).unwrap_or_default())?);
-            }
-            pieces.push(Piece::Spaces(run));
-            from = start + run.len();
-        }
-        if from < line.len() {
-            pieces.push(word(line.get(from..).unwrap_or_default())?);
+        let alike = |one: &u8, next: &u8| (*one == b' ') == (*next == b' ');
+        for run in line.as_bytes().chunk_by(alike) {
+            // It ends beside a space, so it holds whole characters.
+            let run = std::str::from_utf8(run).unwrap_or_default();
+            pieces.push(if run.starts_with(' ') {
+                Piece::Spaces(run)
+            } else {
+                word(run)?
+            });
         }
     }
     Ok(())
-}
-
-/// Each run of spaces in `line`, with where it starts.
-fn runs(line: &str) -> Vec<(usize, &str)> {
-    let mut runs = Vec::new();
-    let mut start = None;
-    for (at, char) in line.char_indices().chain([(line.len(), 'x')]) {
-        match (char == ' ', start) {
-            (true, None) => start = Some(at),
-            (false, Some(from)) => {
-                runs.push((from, line.get(from..at).unwrap_or_default()));
-                start = None;
-            }
-            _ => {}
-        }
-    }
-    runs
 }
 
 fn layout(
@@ -348,8 +411,7 @@ fn layout(
     let mut column = lines.first;
     let indent = width(&lines.prefix);
     let mut previous = "";
-    let mut at = 0;
-    while let Some(piece) = pieces.get(at) {
+    for (at, piece) in pieces.iter().enumerate() {
         match piece {
             Piece::Spaces(run) => {
                 // The word that follows, up to the next space or line.
@@ -364,9 +426,7 @@ fn layout(
                     })
                     .collect();
                 let long = width(last_line(&word));
-                let breaks = !word.is_empty()
-                    && column > indent
-                    && starts(&word)
+                let breaks = starts(&word)
                     && match wrap {
                         Wrap::Never => false,
                         Wrap::Sentences => ends_sentence(previous),
@@ -402,7 +462,6 @@ fn layout(
                 column = indent;
             }
         }
-        at += 1;
     }
     written
 }

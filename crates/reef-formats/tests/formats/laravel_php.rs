@@ -68,7 +68,7 @@ fn read(path: &str, text: &str) -> Result<Vec<Catalog>, Error> {
 }
 
 /// The keys and the texts of a file, a variant to a line.
-fn texts(path: &str, text: &str) -> Vec<String> {
+pub(crate) fn texts(path: &str, text: &str) -> Vec<String> {
     let catalogs = read(path, text).expect("it is read");
     let entries = catalogs.iter().flat_map(|catalog| &catalog.entries);
     let lines = entries.flat_map(|entry| {
@@ -110,7 +110,7 @@ fn entry(key: &str, texts: &[(Option<When>, &str)]) -> Entry {
     }
 }
 
-fn put(key: &str, text: &str) -> Change {
+pub(crate) fn put(key: &str, text: &str) -> Change {
     put_in("nl", entry(key, &[(None, text)]))
 }
 
@@ -121,7 +121,7 @@ fn put_in(locale: &str, entry: Entry) -> Change {
     }
 }
 
-fn remove(key: &str) -> Change {
+pub(crate) fn remove(key: &str) -> Change {
     Change::Remove {
         locale: tag("nl"),
         key: Key::new(key),
@@ -129,7 +129,7 @@ fn remove(key: &str) -> Change {
 }
 
 /// `text`, with each change made to `lang/nl/a.php` on its own.
-fn each(text: &str, changes: Vec<Change>) -> Vec<String> {
+pub(crate) fn each(text: &str, changes: Vec<Change>) -> Vec<String> {
     changes
         .into_iter()
         .map(|change| {
@@ -922,4 +922,78 @@ fn a_catalog_names_its_namespace_where_its_directory_does_not() {
     // The directory's own name is no key of this catalog.
     let refused = format().write(&file, &[put("driftalerts::alert.body", "Melding")]);
     assert!(refused.is_err(), "{refused:?}");
+}
+
+#[test]
+fn a_new_count_is_written_as_laravel_reads_it() {
+    let text = "<?php return [\n    'a' => ['n' => '{0}  None |[1,5]  Some'],\n];\n";
+    let counted = |key: &str, some: &str| {
+        let texts = [
+            (count(Some(0), Some(0)), "None"),
+            (count(Some(1), Some(5)), some),
+        ];
+        put_in("nl", entry(key, &texts))
+    };
+    assert_eq!(
+        each(text, vec![counted("a.b", "Few"), counted("a.a.n", "Few")]),
+        [
+            "<?php return [\n    'a' => ['n' => '{0}  None |[1,5]  Some'],\n    'b' => '{0} None|[1,5] Few',\n];\n",
+            // One it has keeps the space it was written with.
+            "<?php return [\n    'a' => ['n' => '{0}  None |[1,5]  Few'],\n];\n",
+        ]
+    );
+}
+
+#[test]
+fn a_name_that_leads_through_a_text_or_to_an_array_is_no_message() {
+    let text = "<?php return [\n    'a' => 'A',\n    'b' => 'B',\n    'c' => ['d' => 'D'],\n];\n";
+    assert_eq!(
+        each(
+            text,
+            vec![
+                remove("a.a.b"),
+                put("a.a.b", "X"),
+                put("a.c", "X"),
+                remove("a.c")
+            ]
+        ),
+        [
+            text,
+            "`a.a.b` cannot be written: another message is where its name leads",
+            "`a.c` cannot be written: another message is where its name leads",
+            text,
+        ]
+    );
+}
+
+#[test]
+fn the_array_a_file_returns_is_not_one_a_function_in_it_returns() {
+    let text = "<?php\nfunction f() { return ['x' => 'X']; }\nreturn ['a' => 'A'];\n";
+    assert_eq!(texts("lang/nl/a.php", text), ["a.a = A"]);
+}
+
+#[test]
+fn a_key_leads_through_as_many_arrays_as_are_read() {
+    let name = |length: usize| format!("a.{}", vec!["k"; length].join("."));
+    let empty = "<?php\n\nreturn [];\n";
+    let deepest = write("lang/nl/a.php", empty, &[put(&name(48), "X")]).expect("it is written");
+    assert_eq!(
+        texts("lang/nl/a.php", &deepest),
+        [format!("{} = X", name(48))]
+    );
+    assert_eq!(
+        each(empty, vec![put(&name(49), "X")]),
+        [format!(
+            "`{}` cannot be written: its key leads through too many arrays",
+            name(49)
+        )]
+    );
+}
+
+#[test]
+fn the_line_of_what_is_kept_is_counted_from_one() {
+    let text = "<?php return ['a' => 1,\n\n'b' => 2, 'c' => f(),\r\n    'd' => 3];\n";
+    let kept = file("lang/nl/a.php", text, |file| format().kept(file)).expect("it is read");
+    let lines: Vec<usize> = kept.iter().map(|kept| kept.line).collect();
+    assert_eq!(lines, [1, 3, 3, 4]);
 }

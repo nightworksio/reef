@@ -75,17 +75,17 @@ impl Str {
     pub(super) fn pieces(&self, text: &str) -> Pieces {
         let mut pieces = Vec::new();
         for string in &self.strings {
-            let inside = text.get(string.clone()).unwrap_or_default();
-            let mut at = 0;
-            while let Some((length, decoded)) = unescape(inside.get(at..).unwrap_or_default()) {
+            let mut rest = text.get(string.clone()).unwrap_or_default();
+            while let Some((length, decoded)) = unescape(rest) {
+                let at = string.end - rest.len();
                 if let Decoded::Char(char) = decoded {
                     pieces.push(Piece {
-                        at: string.start + at..string.start + at + length,
+                        at: at..at + length,
                         text: char.to_string(),
                         place: 0,
                     });
                 }
-                at += length;
+                rest = rest.get(length..).unwrap_or_default();
             }
         }
         Pieces {
@@ -255,28 +255,26 @@ fn comment(rest: &str, line: Range<usize>) -> Comment {
 /// `end`: within its quotes, and what it says.
 fn string(text: &str, quote: usize, end: usize) -> Result<(Range<usize>, String), Error> {
     let wrong = |what: &str| Error::at(text, quote, what);
-    let inside = text
+    let mut rest = text
         .get(quote..end)
         .and_then(|line| line.strip_prefix('"'))
         .ok_or_else(|| wrong("a keyword has no string"))?;
     let mut value = String::new();
-    let mut at = 0;
-    loop {
-        let rest = inside.get(at..).unwrap_or_default();
-        if rest.starts_with('"') {
-            break;
+    let after = loop {
+        if let Some(after) = rest.strip_prefix('"') {
+            break after;
         }
         let (length, decoded) = unescape(rest).ok_or_else(|| wrong("a string has no end"))?;
         let Decoded::Char(char) = decoded else {
             return Err(wrong("a string has an escape gettext does not know"));
         };
         value.push(char);
-        at += length;
-    }
-    if !inside.get(at + 1..).unwrap_or_default().trim().is_empty() {
+        rest = rest.get(length..).unwrap_or_default();
+    };
+    if !after.trim().is_empty() {
         return Err(wrong("there is more after a string"));
     }
-    Ok((quote + 1..quote + 1 + at, value))
+    Ok((quote + 1..end - after.len() - 1, value))
 }
 
 /// One character of a string, as it is written and what it says.
@@ -287,7 +285,8 @@ enum Decoded {
 }
 
 /// The first character of `text`, inside a string: how long it is written, and
-/// what it says. None at a closing `"` or at the end.
+/// what it says. None at a closing `"` or at the end. Of an escape that is
+/// none, the length is that of its backslash.
 fn unescape(text: &str) -> Option<(usize, Decoded)> {
     let mut chars = text.chars();
     let first = chars.next().filter(|first| *first != '"')?;
@@ -314,7 +313,7 @@ fn unescape(text: &str) -> Option<(usize, Decoded)> {
     let (radix, digits, skip) = match escaped {
         '0'..='7' => (8, 3, 1),
         'x' => (16, 2, 2),
-        _ => return Some((1 + escaped.len_utf8(), Decoded::Wrong)),
+        _ => return Some((1, Decoded::Wrong)),
     };
     let number: String = text
         .chars()
@@ -363,6 +362,12 @@ mod tests {
         let (_, value) = string(text, 0, text.len()).expect("it is a string");
         assert_eq!(value, "\n\t\r\u{7}\u{8}\u{c}\u{b}\\\"'?AB\u{7}");
         assert_eq!(escape(&value), r#"\n\t\r\a\b\f\v\\\"'?AB\a"#);
+        // Where it is within its quotes, whatever space is after them.
+        let spaced = "msgid \"a\"  ";
+        assert_eq!(
+            string(spaced, 6, spaced.len()).expect("it is a string"),
+            (7..8, "a".to_owned())
+        );
     }
 
     #[test]

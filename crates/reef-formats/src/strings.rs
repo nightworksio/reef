@@ -107,7 +107,7 @@ impl<'t> Reader<'t> {
                 let (said, after) = inside.split_at(end);
                 let said = said.trim();
                 comment = Some(match comment.take() {
-                    Some(above) if by_line && lines == 1 => format!("{above}\n{said}"),
+                    Some(above) if by_line => format!("{above}\n{said}"),
                     _ => said.to_owned(),
                 });
                 by_line = true;
@@ -158,11 +158,16 @@ impl<'t> Reader<'t> {
                         'f' => text.push('\u{c}'),
                         'v' => text.push('\u{b}'),
                         'u' | 'U' => {
-                            let hex: String =
-                                characters.clone().take(4).map(|(_, digit)| digit).collect();
-                            match u32::from_str_radix(&hex, 16) {
-                                Ok(unit) if hex.len() == 4 => {
+                            let digits: Vec<u32> = characters
+                                .clone()
+                                .take(4)
+                                .map_while(|(_, digit)| digit.to_digit(16))
+                                .collect();
+                            match digits.as_slice() {
+                                [_, _, _, _] => {
                                     characters.nth(3);
+                                    let unit =
+                                        digits.iter().fold(0, |unit, digit| unit * 16 + digit);
                                     // A character beyond the first plane is
                                     // two units, written one after another.
                                     let first = high.take();

@@ -234,6 +234,10 @@ fn a_new_message_is_written_as_the_others_are() {
         write("<resources></resources>", &[put(string("a", "b"))]),
         Ok("<resources>\n    <string name=\"a\">b</string></resources>".to_owned())
     );
+    assert_eq!(
+        write("<resources/>", &[put(string("_new.name2", "b"))]),
+        Ok("<resources>\n    <string name=\"_new.name2\">b</string>\n</resources>".to_owned())
+    );
 }
 
 #[test]
@@ -316,6 +320,17 @@ fn a_message_is_taken_out_with_its_line() {
         write(one_line, &[remove("a")]),
         Ok("<resources><string name=\"b\">B</string></resources>".to_owned())
     );
+    // A line goes with its end and the space before that, but not where
+    // something else is on it.
+    let shared = "<resources>\r\n  <string name=\"a\">A</string> \t\r\n  <string name=\"b\">B</string><string name=\"c\">C</string>\r\n  <string name=\"d\">D</string> <!-- d -->\r\n</resources>";
+    for (key, line) in [
+        ("a", "  <string name=\"a\">A</string> \t\r\n"),
+        ("b", "<string name=\"b\">B</string>"),
+        ("c", "<string name=\"c\">C</string>"),
+        ("d", "<string name=\"d\">D</string>"),
+    ] {
+        assert_eq!(write(shared, &[remove(key)]), Ok(shared.replace(line, "")));
+    }
     assert_eq!(
         write(FILE, &[put(string("new", "x")), remove("new")]),
         Ok(FILE.to_owned())
@@ -336,6 +351,23 @@ fn what_the_file_cannot_hold_is_refused() {
         (
             put(string("a b", "x")),
             "`a b` cannot be written: Android does not allow that name",
+        ),
+        (
+            put(string("1a", "x")),
+            "`1a` cannot be written: Android does not allow that name",
+        ),
+        (
+            put(entry(
+                "e",
+                &[(
+                    vec![When::Is {
+                        what: "device".to_owned(),
+                        value: "0".to_owned(),
+                    }],
+                    "x",
+                )],
+            )),
+            "`e` cannot be written: Android keeps only plurals and the items of an array apart",
         ),
         (
             put(entry("e", &[])),

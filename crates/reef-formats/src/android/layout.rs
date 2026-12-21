@@ -152,9 +152,9 @@ impl<'d, 't> Layout<'d, 't> {
         kept.sort_by_key(|(item, ..)| item.outer().start);
         for (category, text) in new {
             let wanted_rank = category.and_then(Category::named);
-            let before = kept
-                .iter()
-                .rfind(|(_, kept, _)| Category::named(kept) < wanted_rank || category.is_none());
+            let before = kept.iter().rfind(|(_, kept, _)| {
+                category.is_none() || Category::named(kept).cmp(&wanted_rank).is_lt()
+            });
             let item = held(wanted.key, self.item(category, text))?;
             let indent = |item: &Element<'_>| {
                 leading(self.text, item.outer().start)

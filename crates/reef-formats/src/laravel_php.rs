@@ -20,6 +20,10 @@ use crate::{Change, Edits, Error, File, Format, Kept, laravel};
 /// whose arrays are deeper.
 const DEEPEST: usize = 48;
 
+/// The most times a key may be written in one file for it to be taken out.
+/// The file is read again after each.
+const COPIES: usize = 100;
+
 /// Laravel's lang files: `lang/en/auth.php`, and those of modules and
 /// packages.
 ///
@@ -77,24 +81,27 @@ impl Format for LaravelPhp {
             if path.len() > DEEPEST {
                 return Err(refused("its key leads through too many arrays"));
             }
+            if let Change::Put { entry, .. } = change {
+                let old = text_at(&source, &path);
+                let new =
+                    laravel::written(locale, &entry.message, old).map_err(|why| refused(&why))?;
+                let style = Style::of(&text, &source);
+                if let Some(edits) = put(&text, &source, &path, &new, &style).map_err(refused)? {
+                    text = edits.apply(&text);
+                    source = Source::parse(&text)?;
+                }
+                continue;
+            }
             // Taking out a key that is written twice takes out both.
-            loop {
-                let edits = match change {
-                    Change::Put { entry, .. } => {
-                        let old = text_at(&source, &path);
-                        let new = laravel::written(locale, &entry.message, old)
-                            .map_err(|why| refused(&why))?;
-                        let style = Style::of(&text, &source);
-                        put(&text, &source, &path, &new, &style).map_err(refused)?
-                    }
-                    Change::Remove { .. } => remove(&text, &source, &path),
+            for copies in 0.. {
+                let Some(edits) = remove(&text, &source, &path) else {
+                    break;
                 };
-                let Some(edits) = edits else { break };
+                if copies == COPIES {
+                    return Err(refused("it is written too many times to be taken out"));
+                }
                 text = edits.apply(&text);
                 source = Source::parse(&text)?;
-                if matches!(change, Change::Put { .. }) {
-                    break;
-                }
             }
         }
         Ok(text)
@@ -103,8 +110,11 @@ impl Format for LaravelPhp {
     fn kept(&self, file: &File<'_>) -> Result<Vec<Kept>, Error> {
         let source = Source::parse(file.text)?;
         let names = Names::of(file);
+        let ends: Vec<usize> = file.text.match_indices('\n').map(|(at, _)| at).collect();
+        // Counted from one.
+        let line = |at: usize| ends.binary_search(&at).unwrap_or_else(|before| before) + 1;
         let kept = source.messages().kept.into_iter().map(|unread| Kept {
-            line: line(file.text, unread.at),
+            line: line(unread.at),
             key: unread.path.map(|path| names.key(&path)),
             what: unread.what.to_owned(),
         });
@@ -237,11 +247,4 @@ fn remove(text: &str, source: &Source, path: &[String]) -> Option<Edits> {
         (array, at) = outer;
     }
     layout::remove(text, array, at)
-}
-
-/// The line the byte `at` is on, counted from one.
-fn line(text: &str, at: usize) -> usize {
-    text.get(..at)
-        .map_or(0, |before| before.matches('\n').count())
-        + 1
 }

@@ -49,9 +49,10 @@ pub fn places(project: &Project, catalog: &CatalogFiles, files: &[String]) -> Ve
         // The translations first: a source's pattern may lead to them too, as
         // `docs/**/*.md` does to `docs/a.nl.md`.
         let patterns = [&catalog.path].into_iter().chain(&catalog.source);
-        let found = patterns
-            .into_iter()
-            .find_map(|pattern| found(pattern, path, &|name| known(name).is_some()))?;
+        let found = patterns.into_iter().find_map(|pattern| {
+            let (wilds, after) = wilds(pattern);
+            found(&wilds, after, path, &|name| known(name).is_some())
+        })?;
         let wild = found.iter().filter(|(wild, _)| *wild != LOCALE);
         Some(Place {
             path: path.clone(),
@@ -73,9 +74,9 @@ impl Place {
     #[must_use]
     pub fn translated(&self, catalog: &CatalogFiles, locale: &Locale) -> String {
         let mut path = String::new();
-        let mut pattern = catalog.path.as_str();
         let mut parts = self.wild.iter();
-        while let Some((text, wild, after)) = next(pattern) {
+        let (wilds, after) = wilds(&catalog.path);
+        for (text, wild) in wilds {
             path.push_str(text);
             if wild == LOCALE {
                 let spelled = match catalog.format {
@@ -86,9 +87,8 @@ impl Place {
             } else {
                 path.extend(parts.next().map(String::as_str));
             }
-            pattern = after;
         }
-        path + pattern
+        path + after
     }
 
     /// The file within the directory of its language, without its extension:
@@ -129,39 +129,53 @@ impl Place {
     }
 }
 
-/// The first of [`WILD`] in a pattern, with what is before and after it.
-fn next(pattern: &str) -> Option<(&str, &'static str, &str)> {
-    WILD.into_iter()
-        .filter_map(|wild| {
-            let (before, after) = pattern.split_once(wild)?;
-            Some((before, wild, after))
-        })
-        // Of two that start in one place, the first is the longer.
-        .min_by_key(|(before, _, _)| before.len())
+/// One of [`WILD`] in a pattern, after the text before it.
+type Wild<'p> = (&'p str, &'static str);
+
+/// Each of [`WILD`] in `pattern`, and the text after the last.
+fn wilds(pattern: &str) -> (Vec<Wild<'_>>, &str) {
+    let mut wilds = Vec::new();
+    let mut rest = pattern;
+    for (at, _) in pattern.match_indices(['{', '*']) {
+        // None where it is in the one before: the second `*` of `**`.
+        let here = rest.len().checked_sub(pattern.len() - at);
+        let Some((text, here)) = here.and_then(|start| rest.split_at_checked(start)) else {
+            continue;
+        };
+        let wild = WILD
+            .into_iter()
+            .find_map(|wild| Some((wild, here.strip_prefix(wild)?)));
+        if let Some((wild, after)) = wild {
+            wilds.push((text, wild));
+            rest = after;
+        }
+    }
+    (wilds, rest)
 }
 
-/// What each of [`WILD`] in `pattern` stands for in `path`, if it leads there.
-/// Each is as short as the rest of the pattern lets it be.
+/// What each of `wilds`, with the text `last` after them, stands for in
+/// `path`, if they lead there. Each is as short as those after it let it be.
 fn found<'p>(
-    pattern: &str,
+    wilds: &[Wild<'_>],
+    last: &str,
     path: &'p str,
     known: &dyn Fn(&str) -> bool,
 ) -> Option<Vec<(&'static str, &'p str)>> {
-    let Some((text, wild, after)) = next(pattern) else {
-        return (pattern == path).then(Vec::new);
+    let Some(((text, wild), after)) = wilds.split_first() else {
+        return (last == path).then(Vec::new);
     };
     let path = path.strip_prefix(text)?;
     let ends = path.char_indices().map(|(at, _)| at).chain([path.len()]);
     ends.map(|end| path.split_at(end))
-        .filter(|(part, _)| match wild {
+        .filter(|(part, _)| match *wild {
             LOCALE => known(part),
             DIRECTORIES => part.is_empty() || part.ends_with('/'),
             "*" => !part.contains('/'),
             _ => true,
         })
         .find_map(|(part, rest)| {
-            let mut parts = found(after, rest, known)?;
-            parts.insert(0, (wild, part));
+            let mut parts = found(after, last, rest, known)?;
+            parts.insert(0, (*wild, part));
             Some(parts)
         })
 }

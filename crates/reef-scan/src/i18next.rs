@@ -4,33 +4,44 @@
 //! `getFixedT(lng, 'ns', 'p')` set them for the code after them, in the
 //! function they are called in and every function inside it. A call says
 //! its own with `{ ns: 'x' }`, `<Trans ns="x">` or a key that starts with
-//! one, `x:key`, which takes no prefix. Without a namespace, a key is the
+//! one, `x:key`, which takes no prefix. Where the code says which of them gave
+//! it its `t`, as `const { t: shared } = useTranslation('shared')` does, it is
+//! that one. Without a namespace, a key is the
 //! default namespace's, `translation`, or that of a catalog without any.
 //!
 //! `<Trans>` looks its key up itself, in its `ns` or the default namespace,
 //! so what the code around it set is not its own. Given `t={t}`, it would
 //! be, which this does not follow.
 
-use lunarlight_facts::{Call, CallKind, Facts, Kind, Value};
+use std::collections::BTreeMap;
 
-use crate::read::{ancestors, text};
+use lunarlight_facts::{CallKind, Kind, Value};
+
+use crate::read::{Found, text};
+use crate::source::{Nearest, Source};
 use crate::{Pattern, Written};
 
 /// What a call sets for the code after it.
 #[derive(Debug)]
 pub(crate) struct Scope {
-    /// The declaration it is in.
-    within: Option<usize>,
-    /// Where the call starts.
-    start: usize,
     namespaces: Vec<String>,
     prefix: Option<String>,
 }
 
-/// The scopes that `facts` set.
-pub(crate) fn scopes(facts: &Facts) -> Vec<Scope> {
-    let mut scopes = Vec::new();
-    for call in &facts.calls {
+/// What every call of a source sets.
+#[derive(Debug)]
+pub(crate) struct Scopes {
+    /// By where the call starts. Of two that start there, the first.
+    each: BTreeMap<usize, Scope>,
+    /// Where each starts, for the code after it.
+    starts: Nearest<(), usize>,
+}
+
+/// The scopes that `source` sets.
+pub(crate) fn scopes(source: &Source<'_>) -> Scopes {
+    let mut each = BTreeMap::new();
+    let mut starts = Vec::new();
+    for call in &source.facts.calls {
         let argument = |at: usize| call.arguments.get(at).map(|given| &given.value);
         let (namespaces, prefix) = match (call.kind, call.name.as_deref()) {
             (CallKind::Function, Some("useTranslation" | "withTranslation")) => (
@@ -42,14 +53,16 @@ pub(crate) fn scopes(facts: &Facts) -> Vec<Scope> {
             }
             _ => continue,
         };
-        scopes.push(Scope {
-            within: call.within,
-            start: call.at.start,
+        starts.push(((), call.within, call.at.start, call.at.start));
+        each.entry(call.at.start).or_insert_with(|| Scope {
             namespaces: namespaces.map(names).unwrap_or_default(),
             prefix: prefix.and_then(text).map(str::to_owned),
         });
     }
-    scopes
+    Scopes {
+        each,
+        starts: Nearest::of(starts.into_iter()),
+    }
 }
 
 /// The namespaces a value names: one, or a list of them.
@@ -74,15 +87,16 @@ fn option<'v>(options: &'v Value, name: &str) -> Option<&'v Value> {
     named.next().map(|element| &element.value)
 }
 
-/// The keys of a catalog that `written`, the key of `call` at its argument
+/// The keys of a catalog that `written`, the key of a call at its argument
 /// `key`, may be.
 pub(crate) fn targets(
-    facts: &Facts,
-    scopes: &[Scope],
-    call: &Call,
+    source: &Source<'_>,
+    scopes: &Scopes,
+    found: &Found<'_>,
     key: usize,
     written: &Written,
 ) -> Vec<Pattern> {
+    let call = found.call;
     if *written == Written::Unknown {
         return Vec::new();
     }
@@ -102,7 +116,10 @@ pub(crate) fn targets(
     let mut targets = if pattern.prefix().contains(':') {
         vec![pattern]
     } else {
-        let scope = scope(facts, scopes, call).filter(|_| call.kind != CallKind::Element);
+        let given = found.setup.and_then(|start| scopes.each.get(&start));
+        let nearest = || scopes.each.get(scopes.starts.before(source, (), call)?);
+        let scope = given.or_else(nearest);
+        let scope = scope.filter(|_| call.kind != CallKind::Element);
         let prefix = scope.and_then(|scope| scope.prefix.as_deref());
         let pattern = match prefix {
             Some(prefix) => pattern.prefixed(&format!("{prefix}.")),
@@ -123,26 +140,4 @@ pub(crate) fn targets(
         targets.extend(contexts);
     }
     targets
-}
-
-/// The scope `call` is in: the nearest before it, in the innermost
-/// function that has one.
-fn scope<'s>(facts: &Facts, scopes: &'s [Scope], call: &Call) -> Option<&'s Scope> {
-    let mut around: Vec<Option<usize>> = Vec::new();
-    let mut within = call.within;
-    around.push(within);
-    for declaration in ancestors(facts, call.within) {
-        within = declaration.within;
-        around.push(within);
-    }
-    let depth = |scope: &Scope| {
-        around.len()
-            - around
-                .iter()
-                .position(|at| *at == scope.within)
-                .unwrap_or_default()
-    };
-    (scopes.iter())
-        .filter(|scope| scope.start <= call.at.start && around.contains(&scope.within))
-        .max_by_key(|scope| (depth(scope), scope.start))
 }

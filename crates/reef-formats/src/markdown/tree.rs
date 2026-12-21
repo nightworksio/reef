@@ -2,17 +2,22 @@
 
 use std::collections::BTreeSet;
 use std::ops::Range;
+use std::sync::Arc;
 
 use lunarlight_markdown::mdast::Node;
 use lunarlight_markdown::{Document, Language, Limits, Options};
 
 use crate::Error;
 use crate::front::{self, Matter};
-use crate::segment::{self, Lines, Part, Segment};
+use crate::segment::{self, Part, Prefix, Segment};
 
 /// The largest document that is read, in bytes. A page is tens of kilobytes,
 /// and a whole book in one file a few megabytes.
-const LARGEST: usize = 4 * 1024 * 1024;
+const LARGEST: usize = 4 << 20;
+
+/// The longest `{#id}` that is read as one, in bytes. It is in the key of each
+/// block of its section.
+const LONGEST: usize = 200;
 
 /// Every segment of `text`, in order. `mdx` reads it as MDX, and `fields` are
 /// the fields of its front matter that are translated.
@@ -29,7 +34,7 @@ pub(crate) fn segments(text: &str, mdx: bool, fields: &[String]) -> Result<Vec<S
     let root = document.tree();
     let mut tree = Tree {
         text,
-        hard: first_break(text, root).unwrap_or("\\").to_owned(),
+        hard: first_break(text, root).unwrap_or("\\").into(),
         segments,
         section: "0".to_owned(),
         headings: 0,
@@ -76,10 +81,25 @@ fn first_break<'t>(text: &'t str, node: &Node) -> Option<&'t str> {
         .find_map(|child| first_break(text, child))
 }
 
+/// Those of `nodes`, the children of one node and so in their order, that are
+/// in `within`, at least in part.
+fn inside<'n>(nodes: &'n [Node], within: &Range<usize>) -> &'n [Node] {
+    let place = |node: &Node| span(node).unwrap_or_default();
+    let from = nodes.partition_point(|node| place(node).end <= within.start);
+    let nodes = nodes.get(from..).unwrap_or_default();
+    let to = nodes.partition_point(|node| place(node).start < within.end);
+    nodes.get(..to).unwrap_or_default()
+}
+
+/// The children of `node`.
+fn children(node: &Node) -> &[Node] {
+    node.children().map(Vec::as_slice).unwrap_or_default()
+}
+
 struct Tree<'t> {
     text: &'t str,
     /// How a hard break is written where a block has none of its own.
-    hard: String,
+    hard: Arc<str>,
     segments: Vec<Segment>,
     /// The key of the section the blocks are in.
     section: String,
@@ -106,22 +126,17 @@ impl Tree<'_> {
                 let key = format!("{}.{}", self.section, self.number);
                 self.unit(node, key, 0..usize::MAX);
             }
-            _ => node
-                .children()
-                .into_iter()
-                .flatten()
-                .for_each(|child| self.block(child)),
+            _ => children(node).iter().for_each(|child| self.block(child)),
         }
     }
 
     fn heading(&mut self, node: &Node) {
         self.headings += 1;
         self.number = 0;
-        let end = node
-            .children()
-            .and_then(|children| span(children.last()?))
-            .map_or(0, |span| span.end);
-        let (end, label) = explicit(self.text, end);
+        let end = children(node).last().and_then(span);
+        let end = end.map_or(0, |span| span.end);
+        let start = span(node).unwrap_or_default().start;
+        let (end, label) = explicit(self.text, start..end);
         self.section = match label {
             Some(label) if self.labels.insert(label.to_owned()) => format!("#{label}"),
             _ => self.headings.to_string(),
@@ -131,17 +146,12 @@ impl Tree<'_> {
 
     /// The block `node` as a segment, within `within`.
     fn unit(&mut self, node: &Node, key: String, within: Range<usize>) {
-        let children: Vec<&Node> = node
-            .children()
-            .into_iter()
-            .flatten()
-            .filter(|child| {
-                span(child).is_some_and(|span| span.start < within.end && span.end > within.start)
-            })
-            .collect();
+        // A paragraph may have many runs, so none looks at the children of
+        // the others.
+        let children = inside(children(node), &within);
         let (Some(first), Some(last)) = (
-            children.first().and_then(|child| span(child)),
-            children.last().and_then(|child| span(child)),
+            children.first().and_then(span),
+            children.last().and_then(span),
         ) else {
             return;
         };
@@ -158,32 +168,26 @@ impl Tree<'_> {
             inline.node(child);
         }
         let hard = inline.hard.unwrap_or_else(|| self.hard.clone());
-        let prefix = |line: &str| line.len() - line.trim_start_matches([' ', '\t', '>']).len();
-        let lines = Lines::of(self.text, &range, &inline.parts, &prefix, &hard);
-        self.segments
-            .push(Segment::prose(key, range, &inline.parts, lines));
+        let segment = Segment::prose(key, range, &inline.parts, Prefix::Quote, hard);
+        self.segments.push(segment);
     }
 }
 
-/// Where a heading's text ends before an explicit `{#id}`, or `[#id]` as
-/// Nextra writes it, and the id.
-fn explicit(text: &str, end: usize) -> (usize, Option<&str>) {
-    let before = text.get(..end).unwrap_or_default().trim_end();
+/// Where the text of the heading at `heading` ends before an explicit `{#id}`,
+/// or `[#id]` as Nextra writes it, and the id.
+fn explicit(text: &str, heading: Range<usize>) -> (usize, Option<&str>) {
+    let written = text.get(heading.clone()).unwrap_or_default().trim_end();
     let found = [("{#", '}'), ("[#", ']')]
         .into_iter()
         .find_map(|(open, close)| {
-            let before = before.strip_suffix(close)?;
-            let at = before.rfind(open)?;
-            let id = before.get(at + 2..)?;
+            let (before, id) = written.strip_suffix(close)?.rsplit_once(open)?;
             let fits = |char: char| char.is_alphanumeric() || "-_:.".contains(char);
-            (!id.is_empty() && id.chars().all(fits)).then_some((at, id))
+            let length = (1..=LONGEST).contains(&id.len());
+            (length && id.chars().all(fits)).then_some((before, id))
         });
     match found {
-        Some((open, id)) => {
-            let text_end = text.get(..open).unwrap_or_default().trim_end().len();
-            (text_end, Some(id))
-        }
-        None => (end, None),
+        Some((before, id)) => (heading.start + before.trim_end().len(), Some(id)),
+        None => (heading.end, None),
     }
 }
 
@@ -250,22 +254,19 @@ struct Inline<'t> {
     /// the block.
     starting: bool,
     /// How the block's first hard break is written.
-    hard: Option<String>,
+    hard: Option<Arc<str>>,
 }
 
 impl Inline<'_> {
     fn node(&mut self, node: &Node) {
         let range = span(node).unwrap_or_default();
-        if range.start >= self.end || range.end <= self.start {
-            return;
-        }
         let range = range.start.max(self.start)..range.end.min(self.end);
         let raw = self.text.get(range.clone()).unwrap_or_default();
         match node {
             Node::Text(_) => self.raw(range),
             Node::Break(_) => {
                 let marker = raw.trim_end_matches(['\n', '\r']);
-                self.hard.get_or_insert_with(|| marker.to_owned());
+                self.hard.get_or_insert_with(|| marker.into());
                 self.parts.push(Part::Hard);
                 self.starting = true;
             }
@@ -311,7 +312,7 @@ impl Inline<'_> {
     /// What is around the children of `node`: text, as emphasis is, or kept,
     /// as a JSX element's tags are.
     fn around(&mut self, node: &Node, range: Range<usize>, kept: bool) {
-        let children = node.children().map(Vec::as_slice).unwrap_or_default();
+        let children = children(node);
         let inner = children
             .first()
             .and_then(span)
@@ -325,7 +326,7 @@ impl Inline<'_> {
         } else {
             self.raw(open);
         }
-        for child in children {
+        for child in inside(children, &(self.start..self.end)) {
             self.node(child);
         }
         if kept {
@@ -337,14 +338,14 @@ impl Inline<'_> {
 
     /// The text between a link's brackets, and its address and title.
     fn link(&mut self, node: &Node, range: Range<usize>) {
-        let children = node.children().map(Vec::as_slice).unwrap_or_default();
+        let children = children(node);
         let open = children
             .first()
             .and_then(span)
-            .map_or(range.start + 1, |span| span.start);
+            .map_or(range.start, |span| span.start);
         let close = children.last().and_then(span).map_or(open, |span| span.end);
         self.raw(range.start..open);
-        for child in children {
+        for child in inside(children, &(self.start..self.end)) {
             self.node(child);
         }
         self.destination(close..range.end);
@@ -369,14 +370,14 @@ impl Inline<'_> {
     /// The text of a link by reference, and its label, which the message
     /// always names: `[text][{1}]`.
     fn reference(&mut self, node: &Node, range: Range<usize>) {
-        let children = node.children().map(Vec::as_slice).unwrap_or_default();
+        let children = children(node);
         let open = children
             .first()
             .and_then(span)
             .map_or(range.start + 1, |span| span.start);
         let close = children.last().and_then(span).map_or(open, |span| span.end);
         self.raw(range.start..open);
-        for child in children {
+        for child in inside(children, &(self.start..self.end)) {
             self.node(child);
         }
         self.label(close..range.end, open..close);

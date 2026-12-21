@@ -428,12 +428,10 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
 ### 4.4 Scan
 
 - Source code is parsed in Rust through `lunarlight-facts` (php-rs-parser for
-  PHP, oxc for TS/JS and the scripts and template of a Vue component, syn for
-  Rust). A Blade template is Reef's own: it finds where the PHP is (`{{ }}`,
-  `{!! !!}`, `@directive(…)`, `@php`, `<?php`, `:attr` on `<x-…>`) and has
-  `lunarlight-facts` read each place as the PHP Blade compiles it to. So does
-  the `<i18n>` block of a Vue component, whose JSON is read for the keys the
-  component keeps itself.
+  PHP and the PHP in a Blade template, oxc for TS/JS and the scripts and
+  template of a Vue component, syn for Rust). It also says where a component's
+  `<i18n>` blocks are, whose JSON Reef reads for the keys the component keeps
+  itself.
 - Recognises key usages per framework, each a preset that `[[scan.call]]` adds
   to: Laravel (`__()`, `trans()`, `trans_choice()`, `Lang::get/choice/has`),
   Blade (`@lang`, `@choice`, and the PHP in a template), vue-i18n (`$t`, `t`,
@@ -441,7 +439,8 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   `<i18n path>`), i18next (`t()`, `i18n.t`, `<Trans i18nKey>`, with the
   namespaces and `keyPrefix` of `useTranslation`, `withTranslation` and
   `getFixedT`, `ns:key`, `{ ns }` and `{ context }`), Rust (`t!()` and `tr!()`
-  of rust-i18n, Fluent's `fl!()`).
+  of rust-i18n, Fluent's `fl!()`). A name the code gives a framework's `t` is
+  followed: `const { t: label } = useI18n()`.
 - Each usage records the file, its bytes, line and column, the call, the
   enclosing component, function or view, the variables passed, a confidence,
   and the key: written out, a **pattern** where the code builds it

@@ -71,7 +71,7 @@ impl Pattern {
     #[must_use]
     pub(crate) fn outline(&self) -> Self {
         match self.parts.as_slice() {
-            [first, _, .., last] if self.parts.contains(&Part::Any) => {
+            [first, _, .., last] => {
                 let keep = |part: &Part| matches!(part, Part::Text(_)).then(|| part.clone());
                 let parts = [keep(first), Some(Part::Any), keep(last)];
                 Self::of(parts.into_iter().flatten().collect())

@@ -426,6 +426,20 @@ fn a_description_is_the_codes_comments_or_else_the_translators() {
 }
 
 #[test]
+fn messages_need_no_line_between_them() {
+    let text = "msgid \"a\"\nmsgstr \"b\"\nmsgctxt \"c\"\nmsgid \"d\"\nmsgstr \"e\"\n\
+                msgid \"f\"\nmsgstr \"g\"\n";
+    let keys: Vec<String> = (read(text).iter())
+        .map(|entry| entry.key.as_str().to_owned())
+        .collect();
+    assert_eq!(keys, ["a", "c\u{4}d", "f"]);
+    assert_eq!(
+        write(text, &[put(&approved(entry("a", "h")))]),
+        text.replace("\"b\"", "\"h\"")
+    );
+}
+
+#[test]
 fn references_are_written_as_the_file_writes_them() {
     let refer = |references: &[&str]| {
         put(&approved(Entry {
@@ -441,6 +455,17 @@ fn references_are_written_as_the_file_writes_them() {
         write(single, &[refer(&["y.c:2", "z.c:3"])]),
         "#: y.c:2\n#: z.c:3\nmsgid \"a\"\nmsgstr \"b\"\n"
     );
+    // After what gettext writes before them, and before what it writes after.
+    let between = "# Mine\n#. Note\n#, c-format\nmsgid \"a\"\nmsgstr \"b\"\n";
+    let written = write(
+        between,
+        &[put(&approved(Entry {
+            description: Some("Note".to_owned()),
+            references: vec!["x.c:1".to_owned()],
+            ..entry("a", "b")
+        }))],
+    );
+    assert_eq!(written, between.replace("#, c", "#: x.c:1\n#, c"));
     let plain = "#, c-format\nmsgid \"a\"\nmsgstr \"b\"\n";
     let long: Vec<String> = (0..12).map(|n| format!("src/file{n}.c:{n}")).collect();
     let long: Vec<&str> = long.iter().map(String::as_str).collect();

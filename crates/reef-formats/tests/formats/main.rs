@@ -17,6 +17,7 @@ mod icu_json;
 mod json;
 mod laravel_fuzz;
 mod laravel_json;
+mod laravel_layout;
 mod laravel_php;
 mod markdown;
 mod places;

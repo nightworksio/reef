@@ -145,6 +145,9 @@ fn a_new_file_takes_messages() {
     let format = reef_formats::format(FormatId::Arb).expect("it is a format");
     let empty = format.empty(&dutch(), &"pt-BR".parse().expect("it is a tag"));
     assert_eq!(empty, "{\n  \"@@locale\": \"pt_BR\"\n}\n");
+    // Only a document starts as its source.
+    let brazilian = "pt-BR".parse().expect("it is a tag");
+    assert_eq!(file(FILE, |file| format.start(file, &brazilian)), empty);
     assert_eq!(
         write(&empty, &[put(entry("a", "b", None))]),
         Ok("{\n  \"@@locale\": \"pt_BR\",\n  \"a\": \"b\"\n}\n".to_owned())

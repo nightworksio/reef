@@ -112,7 +112,7 @@ impl Format for LaravelPhp {
         let names = Names::of(file);
         let ends: Vec<usize> = file.text.match_indices('\n').map(|(at, _)| at).collect();
         // Counted from one.
-        let line = |at: usize| ends.partition_point(|end| *end < at) + 1;
+        let line = |at: usize| ends.binary_search(&at).unwrap_or_else(|before| before) + 1;
         let kept = source.messages().kept.into_iter().map(|unread| Kept {
             line: line(unread.at),
             key: unread.path.map(|path| names.key(&path)),

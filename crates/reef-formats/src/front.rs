@@ -284,13 +284,14 @@ fn strings<'t>(
     }
 }
 
-/// The texts `value` may be written as, the one most like the file first.
+/// The texts `value` may be written as, the one most like the file first. One
+/// whose quotes cannot hold the value is not read back as it, and the next is
+/// written.
 pub(crate) fn written(value: &str, quoting: &Quoting) -> Vec<String> {
-    let line = !value.contains(['\n', '\r']);
     let mut texts = Vec::new();
     match quoting {
         Quoting::Plain if plain(value) => texts.push(value.to_owned()),
-        Quoting::Single if line => texts.push(format!("'{}'", value.replace('\'', "''"))),
+        Quoting::Single => texts.push(format!("'{}'", value.replace('\'', "''"))),
         Quoting::Block {
             head,
             indent,
@@ -300,18 +301,17 @@ pub(crate) fn written(value: &str, quoting: &Quoting) -> Vec<String> {
             let lines: Vec<String> = value
                 .trim_end_matches('\n')
                 .split('\n')
-                .map(|line| format!("{indent}{line}"))
+                .map(|line| match line {
+                    "" => String::new(),
+                    line => format!("{indent}{line}"),
+                })
                 .collect();
             texts.push(format!("{head}{newline}{}{end}", lines.join(newline)));
             texts.push(format!("{}{end}", double(value, false)));
             return texts;
         }
-        Quoting::Literal if line && !value.contains(['\'']) && !control(value) => {
-            texts.push(format!("'{value}'"));
-        }
-        Quoting::MultiLiteral(open) if !value.contains("'''") && !control(value) => {
-            texts.push(format!("'''{open}{value}'''"));
-        }
+        Quoting::Literal => texts.push(format!("'{value}'")),
+        Quoting::MultiLiteral(open) => texts.push(format!("'''{open}{value}'''")),
         // `"""…"""`: the value escaped as between `"`, with its line ends as
         // they are.
         Quoting::MultiBasic(open) => {

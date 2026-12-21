@@ -163,7 +163,7 @@ mod tests {
     }
 
     #[test]
-    fn a_catalogs_own_namespace_goes_before_its_directorys() {
+    fn a_catalogs_own_namespace_goes_before_that_of_its_directory() {
         let mut files = CatalogFiles {
             format: FormatId::LaravelPhp,
             path: "Modules/Tax/lang/{locale}/*.php".to_owned(),

@@ -342,7 +342,7 @@ fn a_key_that_is_one_of_several_may_be_built_too() {
         "src/a.ts",
         "import { useI18n } from 'vue-i18n';\n\
          t(a ? 'x.' + b : 'y.c');\nt(a ?? 'z');\nt(a && 'w.d');\nt('v.' + (a ? 'e' : 'f') + '.g');\n\
-         t(a === 'not.a.key' && 'u.h');\nt(a && other('not.a.key'));",
+         t(a === 'not.a.key' && 'u.h');\nt(a && other('not.a.key'));\nt(a = 's.i');",
     );
     assert_eq!(
         usages,
@@ -354,8 +354,22 @@ fn a_key_that_is_one_of_several_may_be_built_too() {
             "src/a.ts:5:1 t ~v.*.g [v.*.g] Medium",
             "src/a.ts:6:1 t 'u.h' [u.h] Medium",
             "src/a.ts:7:1 t ? [] Low",
+            "src/a.ts:8:1 t 's.i' [s.i] Medium",
         ]
     );
+}
+
+#[test]
+fn what_is_taken_out_of_a_setup_otherwise_is_no_function_of_it() {
+    // The second of the array is i18next's instance, and the first is `t`.
+    let (usages, _) = found(
+        &[Framework::I18next],
+        "src/a.ts",
+        "import { useTranslation } from 'react-i18next';\n\
+         const [, other] = useTranslation('n');\nother('a');\n\
+         const [label] = useTranslation('n');\nlabel('b');",
+    );
+    assert_eq!(usages, ["src/a.ts:5:1 label 'b' [n:b] High"]);
 }
 
 /// Looking through every name, or every setup, for each call would take the

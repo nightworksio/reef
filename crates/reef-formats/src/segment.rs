@@ -28,13 +28,12 @@ pub(crate) enum Part {
 /// The parts of a text, with what is in the form of a placeholder kept as it
 /// is, so that `{1}` written in a document is never read as one.
 pub(crate) fn text(parts: &mut Vec<Part>, text: &str) {
-    let mut rest = text;
-    while let Some((before, kept, after)) = placeholder(rest) {
+    let (placeholders, after) = placeholders(text);
+    for (before, kept) in placeholders {
         push(parts, before);
         parts.push(Part::Kept(kept.to_owned()));
-        rest = after;
     }
-    push(parts, rest);
+    push(parts, after);
 }
 
 fn push(parts: &mut Vec<Part>, text: &str) {
@@ -48,16 +47,28 @@ fn push(parts: &mut Vec<Part>, text: &str) {
     }
 }
 
-/// The first `{digits}` in `text`, with what is before and after it.
-fn placeholder(text: &str) -> Option<(&str, &str, &str)> {
-    text.match_indices('{').find_map(|(at, _)| {
-        let (before, inside) = text.split_at_checked(at)?;
-        let after = inside.strip_prefix('{')?;
-        let after = after.trim_start_matches(|char: char| char.is_ascii_digit());
-        let after = after.strip_prefix('}')?;
-        let (named, after) = inside.split_at_checked(inside.len() - after.len())?;
-        (named != "{}").then_some((before, named, after))
-    })
+/// Each `{digits}` in `text` after the text before it, and the text after
+/// the last.
+fn placeholders(text: &str) -> (Vec<(&str, &str)>, &str) {
+    let mut found = Vec::new();
+    let mut from = 0;
+    for (at, _) in text.match_indices('{') {
+        let named = text.get(at..).and_then(placeholder);
+        if let Some(named) = named {
+            found.push((text.get(from..at).unwrap_or_default(), named));
+            from = at + named.len();
+        }
+    }
+    (found, text.get(from..).unwrap_or_default())
+}
+
+/// The `{digits}` that `text` starts with.
+fn placeholder(text: &str) -> Option<&str> {
+    let after = text.strip_prefix('{')?;
+    let after = after.trim_start_matches(|char: char| char.is_ascii_digit());
+    let after = after.strip_prefix('}')?;
+    let named = text.get(..text.len() - after.len())?;
+    (named != "{}").then_some(named)
 }
 
 /// How a segment's lines are laid out, so that a new text is laid out alike.
@@ -309,14 +320,9 @@ impl Segment {
     /// Whether it has anything to translate: a letter outside its
     /// placeholders.
     pub(crate) fn has_words(&self) -> bool {
-        let mut rest = self.message.as_str();
-        while let Some((before, _, after)) = placeholder(rest) {
-            if before.contains(char::is_alphabetic) {
-                return true;
-            }
-            rest = after;
-        }
-        rest.contains(char::is_alphabetic)
+        let (placeholders, after) = placeholders(&self.message);
+        let mut texts = placeholders.iter().map(|(before, _)| *before);
+        texts.any(|text| text.contains(char::is_alphabetic)) || after.contains(char::is_alphabetic)
     }
 }
 
@@ -360,8 +366,8 @@ fn pieces<'m>(
     escape: &Escape,
 ) -> Result<Vec<Piece<'m>>, String> {
     let mut pieces = Vec::new();
-    let mut rest = message;
-    while let Some((before, named, after)) = placeholder(rest) {
+    let (placeholders, after) = placeholders(message);
+    for (before, named) in placeholders {
         words(before, escape, &mut pieces)?;
         let number: usize = named.trim_matches(['{', '}']).parse().unwrap_or_default();
         let raw = number
@@ -369,9 +375,8 @@ fn pieces<'m>(
             .and_then(|index| kept.get(index))
             .ok_or_else(|| format!("it names {named}, which the text does not have"))?;
         pieces.push(Piece::Kept(raw));
-        rest = after;
     }
-    words(rest, escape, &mut pieces)?;
+    words(after, escape, &mut pieces)?;
     Ok(pieces)
 }
 
@@ -421,8 +426,7 @@ fn layout(
                     })
                     .collect();
                 let long = width(last_line(&word));
-                let breaks = column > indent
-                    && starts(&word)
+                let breaks = starts(&word)
                     && match wrap {
                         Wrap::Never => false,
                         Wrap::Sentences => ends_sentence(previous),

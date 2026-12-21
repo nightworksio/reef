@@ -285,7 +285,8 @@ enum Decoded {
 }
 
 /// The first character of `text`, inside a string: how long it is written, and
-/// what it says. None at a closing `"` or at the end.
+/// what it says. None at a closing `"` or at the end. Of an escape that is
+/// none, the length is that of its backslash.
 fn unescape(text: &str) -> Option<(usize, Decoded)> {
     let mut chars = text.chars();
     let first = chars.next().filter(|first| *first != '"')?;
@@ -312,7 +313,7 @@ fn unescape(text: &str) -> Option<(usize, Decoded)> {
     let (radix, digits, skip) = match escaped {
         '0'..='7' => (8, 3, 1),
         'x' => (16, 2, 2),
-        _ => return Some((1 + escaped.len_utf8(), Decoded::Wrong)),
+        _ => return Some((1, Decoded::Wrong)),
     };
     let number: String = text
         .chars()
@@ -361,6 +362,12 @@ mod tests {
         let (_, value) = string(text, 0, text.len()).expect("it is a string");
         assert_eq!(value, "\n\t\r\u{7}\u{8}\u{c}\u{b}\\\"'?AB\u{7}");
         assert_eq!(escape(&value), r#"\n\t\r\a\b\f\v\\\"'?AB\a"#);
+        // Where it is within its quotes, whatever space is after them.
+        let spaced = "msgid \"a\"  ";
+        assert_eq!(
+            string(spaced, 6, spaced.len()).expect("it is a string"),
+            (7..8, "a".to_owned())
+        );
     }
 
     #[test]

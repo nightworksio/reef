@@ -249,6 +249,7 @@ mod tests {
             "@media (a) { b: url(//c.d/e) } // it's",
             "@x(//a.b/{{ __('c') }}\n)",
             "@x(//a.b/{!! __('c') !!}\n)",
+            "@x('me@y(/*a*/)' /* b */)",
         ] {
             assert!(matches!(plain(same), Cow::Borrowed(_)), "{same}");
         }

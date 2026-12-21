@@ -692,6 +692,16 @@ fn notes_of_xliff_2_are_in_their_own_element() {
             "<unit id=\"a\"><notes><note>D</note></notes>"
         )
     );
+    // A file that indents nothing gives the note an indent of its own.
+    let flat = "<xliff version=\"2.0\">\n<file id=\"f\">\n<unit id=\"a\">\n<segment><source>A</source></segment>\n</unit>\n</file>\n</xliff>";
+    let described = put("en", &with(entry("a", "A"), Some("D"), None));
+    assert_eq!(
+        write(flat, &[described]),
+        flat.replace(
+            "<unit id=\"a\">",
+            "<unit id=\"a\">\n<notes>\n  <note>D</note>\n</notes>"
+        )
+    );
     let holder = compact.replace("<unit id=\"a\">", "<unit id=\"a\"><notes></notes>");
     let described = put("en", &with(entry("a", "A"), Some("D"), None));
     assert_eq!(
@@ -739,6 +749,18 @@ fn a_new_unit_is_written_as_the_others_are() {
     assert!(
         spaced.contains("<unit id=\"u3\" name=\"a key\">"),
         "{spaced}"
+    );
+}
+
+#[test]
+fn a_new_unit_goes_after_the_only_one() {
+    let one = r#"<xliff version="2.0"><file id="f"><unit id="u1" name="b"><segment><source>B</source></segment></unit></file></xliff>"#;
+    assert_eq!(
+        write(one, &[put("en", &entry("a", "A"))]),
+        one.replace(
+            "</file>",
+            "<unit id=\"u2\" name=\"a\"><segment><source>A</source></segment></unit></file>"
+        )
     );
 }
 
@@ -832,6 +854,12 @@ fn a_source_or_a_translation_is_taken_out() {
 
 #[test]
 fn what_a_unit_cannot_hold_is_refused() {
+    let mut one = entry("hello", "x");
+    one.message.variants[0].when = vec![reef_model::When::Plural("one".to_owned())];
+    assert_eq!(
+        refused(ONE, put("nl", &one)),
+        "`hello` cannot be written: an XLIFF unit holds one text, without variants"
+    );
     let mut plural = entry("hello", "x");
     plural.message.variants.push(Variant {
         when: vec![],

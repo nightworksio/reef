@@ -210,6 +210,35 @@ fn plain_text_is_read_by_its_paragraphs() {
 }
 
 #[test]
+fn a_text_is_laid_out_from_where_its_line_starts() {
+    // Its first line has what is before it on the line too.
+    assert_eq!(
+        put(
+            MJML,
+            "<mjml><mj-text>bb cc\ndd ee</mj-text></mjml>",
+            &[("1", "aa bb cc dd ee ff gg hh ii jj")]
+        ),
+        Ok("<mjml><mj-text>aa bb\ncc dd ee ff gg hh ii\njj</mj-text></mjml>".to_owned())
+    );
+    // And a new line is indented as the paragraph's first is.
+    assert_eq!(
+        put(TEXT, "a\n\n  b\n\nc\n", &[("2", "x\ny"), ("3", "d")]),
+        Ok("a\n\n  x\n  y\n\nd\n".to_owned())
+    );
+}
+
+#[test]
+fn an_address_ends_where_the_text_goes_on() {
+    assert_eq!(
+        read(
+            TEXT,
+            "See <http://a.b/c>, 'https://d' or http://e/{{ f }}g, ahttp://h."
+        ),
+        pairs(&[("1", "See <{1}>, '{2}' or {3}{4}g, ahttp://h.")])
+    );
+}
+
+#[test]
 fn an_html_template_is_not_read() {
     assert_eq!(
         error(TEXT, "Hi\n<!DOCTYPE html>\n<html></html>"),

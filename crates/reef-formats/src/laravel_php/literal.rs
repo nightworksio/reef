@@ -258,6 +258,18 @@ mod tests {
     }
 
     #[test]
+    fn a_literal_of_another_kind_is_written_as_the_file_writes_a_text() {
+        let quoting = Quoting {
+            double: false,
+            apostrophes: true,
+        };
+        let heredoc = "<<<A\na\nA";
+        for (new, made) in [("b", "'b'"), ("it's", "\"it's\"")] {
+            assert_eq!(changed(heredoc, Quote::Heredoc, "a", new, quoting), made);
+        }
+    }
+
+    #[test]
     fn a_changed_literal_says_the_new_text_and_nothing_else() {
         let written = [
             "a", "b", "_", " ", "$", "{", "}", "é", "\\\\", "\\$", "\\\"", "\\'", "\\n", "\\q",

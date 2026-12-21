@@ -342,7 +342,7 @@ impl Inline<'_> {
         let open = children
             .first()
             .and_then(span)
-            .map_or(range.start + 1, |span| span.start);
+            .map_or(range.start, |span| span.start);
         let close = children.last().and_then(span).map_or(open, |span| span.end);
         self.raw(range.start..open);
         for child in inside(children, &(self.start..self.end)) {

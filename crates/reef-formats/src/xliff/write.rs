@@ -437,15 +437,11 @@ impl Write<'_> {
     /// keys where they are in that order.
     fn insert(&mut self, units: &[Unit<'_>], entry: &Entry) -> Result<(), String> {
         let text = Self::single(&entry.message)?;
-        let sorted = units.len() > 1
-            && units
-                .iter()
-                .zip(units.iter().skip(1))
-                .all(|(first, second)| first.key < second.key);
+        let sorted = units.len() > 1 && units.is_sorted_by_key(|unit| unit.key.as_str());
         let key = entry.key.as_str();
+        let next = units.binary_search_by_key(&key, |unit| unit.key.as_str());
         let next = units
-            .iter()
-            .find(|unit| unit.key.as_str() > key)
+            .get(next.unwrap_or_else(|next| next))
             .filter(|_| sorted);
         if let Some(next) = next {
             let space = self.space(next.parent, next.element);

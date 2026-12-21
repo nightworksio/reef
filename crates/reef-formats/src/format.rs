@@ -56,8 +56,7 @@ pub trait Format: Sync {
     /// How long the message `key` of `file` may be, where the place it goes
     /// says so, as an app store does for each field of a listing. The checks
     /// hold a translation to it.
-    fn limit(&self, file: &File<'_>, key: &Key) -> Option<Limit> {
-        let _ = (file, key);
+    fn limit(&self, _file: &File<'_>, _key: &Key) -> Option<Limit> {
         None
     }
 

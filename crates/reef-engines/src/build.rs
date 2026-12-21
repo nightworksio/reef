@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::time::Duration;
 
-use lunarlight_egress::{Egress, Policy, Resolver};
+use lunarlight_egress::{Egress, Outward, Policy, Resolver, Timeout};
 use lunarlight_http::Http;
 use lunarlight_secret::Secrets;
 use reef_config::{Config, Provider, Service};
@@ -75,21 +75,26 @@ impl fmt::Display for Unbuilt {
 impl std::error::Error for Unbuilt {}
 
 /// The policy an engine's requests are held to: the standard one, for as
-/// long as its `timeout`. An engine at a `url` of `reef.toml`'s, such as a
-/// `LibreTranslate` or an Ollama on the same machine, may be on the internal
-/// network; that URL is the project's, never a stranger's.
+/// long as its `timeout`, all of which may pass with nothing coming back: a
+/// model writes its whole answer before it sends any of it. An engine at a
+/// `url` of `reef.toml`'s, such as a `LibreTranslate` or an Ollama on the same
+/// machine, may be on the internal network; that URL is the project's, never a
+/// stranger's.
 #[must_use]
 pub fn policy(engine: &reef_config::Engine) -> Policy {
+    let timeout = Duration::from_secs(u64::from(engine.settings.timeout));
+    // `reef.toml` holds no timeout of nothing.
+    let timeout = Timeout::new(timeout).unwrap_or(Policy::STANDARD.idle);
     let policy = Policy {
-        total: Duration::from_secs(u64::from(engine.settings.timeout)),
-        ..Policy::STANDARD
+        total: Some(timeout),
+        ..Policy::STANDARD.idle(timeout)
     };
     match &engine.service {
         Service::Llm {
             provider: Provider::OpenaiCompatible { .. },
             ..
         }
-        | Service::Libretranslate { .. } => policy.internal_allowed(),
+        | Service::Libretranslate { .. } => policy.outward(Outward::InternalAllowed),
         _ => policy,
     }
 }

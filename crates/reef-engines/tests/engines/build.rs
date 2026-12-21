@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use lunarlight_doctor::Report;
-use lunarlight_egress::Outward;
+use lunarlight_egress::{Outward, Timeout};
 use reef_engines::{Mt, Unbuilt, build, keys, policy};
 
 use super::*;
@@ -50,27 +50,45 @@ fn an_engine_whose_client_cannot_be_made_is_left_out() {
 
 #[test]
 fn only_an_engine_at_a_url_of_the_project_may_be_on_the_internal_network() {
-    let config = config(
-        "[[engine]]\nid = \"slow\"\nkind = \"deepl\"\nsecret = \"DEEPL_KEY\"\ntimeout = 90\n",
-    );
+    let config = config("");
     let outward = |id: &str| policy(&config.engines[id]).outward;
     assert_eq!(outward("ollama"), Outward::InternalAllowed);
     assert_eq!(outward("libre"), Outward::InternalAllowed);
     for id in ["claude", "gpt", "mistral", "deepl", "google", "azure"] {
         assert_eq!(outward(id), Policy::STANDARD.outward, "{id}");
     }
-    assert_eq!(
-        policy(&config.engines["claude"]).total,
-        Duration::from_secs(120)
+}
+
+#[test]
+fn an_engine_may_send_nothing_for_as_long_as_its_timeout() {
+    let config = config(
+        "[[engine]]\nid = \"slow\"\nkind = \"deepl\"\nsecret = \"DEEPL_KEY\"\ntimeout = 90\n",
     );
-    assert_eq!(
-        policy(&config.engines["deepl"]).total,
-        Duration::from_secs(30)
-    );
-    assert_eq!(
-        policy(&config.engines["slow"]).total,
-        Duration::from_secs(90)
-    );
+    for (id, seconds) in [("claude", 120), ("deepl", 30), ("slow", 90)] {
+        let policy = policy(&config.engines[id]);
+        let timeout = Duration::from_secs(seconds);
+        assert_eq!(policy.total.map(Timeout::get), Some(timeout), "{id}");
+        assert_eq!(policy.longest_wait().get(), timeout, "{id}");
+    }
+}
+
+#[test]
+fn a_key_no_header_carries_is_refused_before_anything_is_asked() {
+    let config = config("");
+    let wire = Wire::new(EMPTY);
+    let secrets = FakeSecrets::default()
+        .with("ANTHROPIC_API_KEY", "test-anthropic\n")
+        .with("DEEPL_KEY", "test-deepl\n");
+    let (built, unbuilt) = now(build(&config, &secrets, network(&wire)));
+    let ids: Vec<&str> = built.keys().map(String::as_str).collect();
+    assert_eq!(ids, ["ollama"]);
+    for id in ["claude", "deepl"] {
+        let refused = unbuilt.iter().find(|unbuilt| unbuilt.engine == id);
+        let why = &refused.expect("it has no engine").why;
+        assert!(why.contains("credential"), "{why}");
+        assert!(!why.contains("test-"), "{why}");
+    }
+    wire.finish();
 }
 
 #[test]

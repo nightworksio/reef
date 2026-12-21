@@ -128,6 +128,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmov"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
+
+[[package]]
 name = "compact_str"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -171,6 +177,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ctutils"
+version = "0.4.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "46e5308b8efe0682b61acf9a49226e64aadfad52dfe9d6e21566550b0bc3ae13"
+dependencies = [
+ "cmov",
+]
+
+[[package]]
 name = "digest"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -178,6 +193,7 @@ checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
 dependencies = [
  "block-buffer",
  "crypto-common",
+ "ctutils",
 ]
 
 [[package]]
@@ -242,6 +258,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 dependencies = [
  "allocator-api2",
+]
+
+[[package]]
+name = "hmac"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
+dependencies = [
+ "digest",
 ]
 
 [[package]]
@@ -383,27 +408,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "913a7d294ad056474749152107309fdee3ec17d2482d1ab70fdc61a81c64b9a3"
 
 [[package]]
-name = "idna"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3b0875f23caa03898994f6ddc501886a45c7d3d62d04d2d90788d47be1b1e4de"
-dependencies = [
- "idna_adapter",
- "smallvec",
- "utf8_iter",
-]
-
-[[package]]
-name = "idna_adapter"
-version = "1.2.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb68373c0d6620ef8105e855e7745e18b0d00d3bdb07fb532e434244cdb9a714"
-dependencies = [
- "icu_normalizer",
- "icu_properties",
-]
-
-[[package]]
 name = "indexmap"
 version = "2.14.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -473,6 +477,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "lunarlight-bytes"
+version = "0.0.0"
+
+[[package]]
+name = "lunarlight-calendar"
+version = "0.0.0"
+
+[[package]]
 name = "lunarlight-cassette"
 version = "0.0.0"
 dependencies = [
@@ -481,10 +493,10 @@ dependencies = [
  "jiff",
  "lunarlight-clock",
  "lunarlight-http",
+ "lunarlight-json",
  "lunarlight-named",
  "lunarlight-redact",
  "lunarlight-secret",
- "serde",
  "serde_json",
 ]
 
@@ -496,8 +508,11 @@ version = "0.0.0"
 name = "lunarlight-ci"
 version = "0.0.0"
 dependencies = [
+ "lunarlight-bytes",
  "lunarlight-crypto",
+ "lunarlight-gitconfig",
  "lunarlight-http",
+ "lunarlight-json",
  "lunarlight-lines",
  "lunarlight-secret",
  "lunarlight-shown",
@@ -519,12 +534,17 @@ version = "0.0.0"
 dependencies = [
  "base16ct",
  "base64",
+ "hmac",
  "jiff",
+ "lunarlight-bytes",
  "lunarlight-cbor",
  "lunarlight-clock",
+ "lunarlight-idna",
+ "lunarlight-named",
  "lunarlight-port",
  "lunarlight-secret",
  "serde_json",
+ "sha1",
  "sha2",
  "zeroize",
 ]
@@ -536,6 +556,7 @@ dependencies = [
  "lunarlight-ci",
  "lunarlight-crypto",
  "lunarlight-http",
+ "lunarlight-json",
  "lunarlight-lines",
  "lunarlight-port",
  "lunarlight-secret",
@@ -549,12 +570,16 @@ name = "lunarlight-egress"
 version = "0.0.0"
 dependencies = [
  "base16ct",
+ "lunarlight-clock",
  "lunarlight-http",
+ "lunarlight-idna",
  "lunarlight-ip",
+ "lunarlight-lines",
+ "lunarlight-named",
  "lunarlight-port",
  "lunarlight-secret",
  "lunarlight-socket",
- "url",
+ "lunarlight-url",
 ]
 
 [[package]]
@@ -585,6 +610,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-gitconfig"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-named",
+]
+
+[[package]]
 name = "lunarlight-glob"
 version = "0.0.0"
 
@@ -595,10 +627,24 @@ dependencies = [
  "base64",
  "jiff",
  "lunarlight-clock",
+ "lunarlight-idna",
+ "lunarlight-ip",
  "lunarlight-named",
  "lunarlight-port",
  "lunarlight-secret",
+ "lunarlight-units",
 ]
+
+[[package]]
+name = "lunarlight-ident"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-calendar",
+]
+
+[[package]]
+name = "lunarlight-idna"
+version = "0.0.0"
 
 [[package]]
 name = "lunarlight-ip"
@@ -609,13 +655,18 @@ name = "lunarlight-json"
 version = "0.0.0"
 dependencies = [
  "lunarlight-lines",
+ "lunarlight-units",
  "serde",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]
 name = "lunarlight-lines"
 version = "0.0.0"
+dependencies = [
+ "unicode-segmentation",
+]
 
 [[package]]
 name = "lunarlight-llm"
@@ -624,6 +675,9 @@ dependencies = [
  "base64",
  "lunarlight-http",
  "lunarlight-json",
+ "lunarlight-named",
+ "lunarlight-port",
+ "lunarlight-schema",
  "lunarlight-secret",
  "serde",
  "serde_json",
@@ -671,6 +725,7 @@ dependencies = [
  "jiff",
  "lunarlight-clock",
  "lunarlight-http",
+ "lunarlight-ident",
  "lunarlight-json",
  "lunarlight-named",
  "lunarlight-secret",
@@ -680,9 +735,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-schema"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-calendar",
+ "lunarlight-http",
+ "lunarlight-idna",
+ "lunarlight-ip",
+ "lunarlight-json",
+]
+
+[[package]]
 name = "lunarlight-secret"
 version = "0.0.0"
 dependencies = [
+ "jiff",
  "lunarlight-port",
  "serde",
  "zeroize",
@@ -699,6 +766,7 @@ dependencies = [
 name = "lunarlight-socket"
 version = "0.0.0"
 dependencies = [
+ "lunarlight-bytes",
  "lunarlight-http",
  "lunarlight-port",
  "lunarlight-secret",
@@ -718,6 +786,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-units"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-named",
+]
+
+[[package]]
+name = "lunarlight-url"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-idna",
+ "lunarlight-secret",
+]
+
+[[package]]
 name = "lunarlight-xml"
 version = "0.0.0"
 dependencies = [
@@ -730,6 +813,7 @@ name = "lunarlight-yaml"
 version = "0.0.0"
 dependencies = [
  "lunarlight-lines",
+ "lunarlight-named",
  "saphyr-parser",
 ]
 
@@ -1450,6 +1534,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha1"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aacc4cc499359472b4abe1bf11d0b12e688af9a805fa5e3016f9a386dc2d0214"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "digest",
+]
+
+[[package]]
 name = "sha2"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1654,18 +1749,6 @@ name = "unicode-width"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
-
-[[package]]
-name = "url"
-version = "2.5.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a"
-dependencies = [
- "form_urlencoded",
- "idna",
- "percent-encoding",
- "serde",
-]
 
 [[package]]
 name = "utf8_iter"

@@ -14,7 +14,7 @@ use std::fmt::Write;
 use std::sync::{Mutex, PoisonError};
 
 use lunarlight_egress::{Egress, Resolver};
-use lunarlight_http::{Base, Http, Method, Plain, Request};
+use lunarlight_http::{Base, Credential, Http, Method, Plain, Request};
 use lunarlight_secret::{Secret, SecretText};
 use reef_config::{GlossaryUse, Service, Settings};
 use reef_context::{Clean, Payload, render, tokens};
@@ -36,7 +36,7 @@ use crate::wire::{self, Failed};
 pub struct Mt<C> {
     id: String,
     api: Api,
-    key: Option<Secret<String>>,
+    key: Option<Credential>,
     http: C,
     /// The glossaries `DeepL` keeps, by name, once they were listed.
     glossaries: Mutex<Option<BTreeMap<String, String>>>,
@@ -67,7 +67,8 @@ impl<H: Http, R: Resolver> Mt<Egress<H, R>> {
     ///
     /// Where `service` is a language model, and where its `url` is not one a
     /// key may be sent to: no URL of a host, or one with a login in it, which
-    /// the error leaves out.
+    /// the error leaves out. Where the key is not one a header carries as it
+    /// is, such as one with the line end of the file it was read from.
     pub fn new(
         id: &str,
         service: &Service,
@@ -106,10 +107,11 @@ impl<H: Http, R: Resolver> Mt<Egress<H, R>> {
                 }
             }
         };
+        let key = key.map(Credential::new).transpose();
         Ok(Self {
             id: id.to_owned(),
             api,
-            key,
+            key: key.map_err(|error| failed(format!("its key: {error}")))?,
             http,
             glossaries: Mutex::new(None),
         })
@@ -352,7 +354,12 @@ impl<C: Http> Mt<C> {
     }
 
     async fn send(&self, request: Request) -> Result<Value, Failed> {
-        wire::send(&self.http, request, self.key.as_ref()).await
+        wire::send(
+            &self.http,
+            request,
+            self.key.as_ref().map(Credential::secret),
+        )
+        .await
     }
 
     fn held(&self) -> std::sync::MutexGuard<'_, Option<BTreeMap<String, String>>> {
@@ -370,16 +377,15 @@ impl<C: Http> Mt<C> {
     /// A request to `DeepL`'s `path`, at the host its key is for: a key of
     /// the free API ends in `:fx`.
     fn deepl_request(&self, method: Method, path: &str, body: &Value) -> Request {
-        let free = (self.key.as_ref()).is_some_and(|key| key.expose().ends_with(":fx"));
+        let free = (self.key.as_ref()).is_some_and(|key| key.secret().expose().ends_with(":fx"));
         let host = if free {
             "https://api-free.deepl.com"
         } else {
             "https://api.deepl.com"
         };
         let mut request = wire::json(method, &format!("{host}{path}"), body);
-        if let Some(key) = self.key.clone() {
-            let auth = SecretText::plain("DeepL-Auth-Key ").then_secret(key);
-            request = request.header("Authorization", auth);
+        if let Some(key) = &self.key {
+            request = request.header("Authorization", key.under("DeepL-Auth-Key"));
         }
         request
     }
@@ -407,7 +413,7 @@ impl<C: Http> Mt<C> {
         }
         let mut request = wire::json(Method::Post, url, &body);
         if let Some(key) = &self.key {
-            request = request.bearer(key.clone());
+            request = request.bearer(key);
         }
         let reply = self.send(request).await?;
         each(marked.len(), |index| {
@@ -429,7 +435,7 @@ impl<C: Http> Mt<C> {
         let body: Vec<Value> = marked.iter().map(|text| json!({ "Text": text })).collect();
         let mut request = wire::json(Method::Post, &url, &Value::Array(body));
         if let Some(key) = &self.key {
-            request = request.header("Ocp-Apim-Subscription-Key", SecretText::secret(key.clone()));
+            request = request.header("Ocp-Apim-Subscription-Key", key.value());
         }
         if let Some(region) = region {
             request = request.header("Ocp-Apim-Subscription-Region", SecretText::plain(region));
@@ -455,7 +461,7 @@ impl<C: Http> Mt<C> {
         let mut request = wire::json(Method::Post, &format!("{url}/translate"), &body);
         if let (Some(key), Some(fields)) = (&self.key, body.as_object_mut()) {
             // The key is in the body, which is then shown by its length alone.
-            fields.insert("api_key".to_owned(), json!(key.expose()));
+            fields.insert("api_key".to_owned(), json!(key.secret().expose()));
             request = request.sealed_body(body.to_string());
         }
         let reply = self.send(request).await?;

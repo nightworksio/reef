@@ -2,7 +2,7 @@
 
 use lunarlight_http::{Http, Method, Request, media};
 use lunarlight_secret::withheld::Quoted;
-use lunarlight_secret::{REDACTED, Secret, SecretText};
+use lunarlight_secret::{REDACTED, Secret, SecretText, without_secrets};
 use serde_json::Value;
 
 use crate::error::EngineError;
@@ -31,10 +31,7 @@ pub(crate) fn json(method: Method, url: &str, body: &Value) -> Request {
 /// `said`, which a service said, without `key`: one that repeats the key it
 /// was sent has it in no error, whatever the key looks like.
 pub(crate) fn without_key(said: &str, key: Option<&Secret<String>>) -> String {
-    match key.map(|key| key.expose().as_str()) {
-        Some(key) if !key.is_empty() => said.replace(key, REDACTED),
-        _ => said.to_owned(),
-    }
+    without_secrets(said, key, |_| REDACTED)
 }
 
 /// Why a request has no answer to read, and whether it cost nothing: it was

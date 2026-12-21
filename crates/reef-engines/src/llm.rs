@@ -72,6 +72,8 @@ impl<H: Http, R: lunarlight_egress::Resolver> Llm<Egress<H, R>> {
     ///
     /// Where the `url` of `reef.toml` is not one a key may be sent to: no
     /// URL of a host, or one with a login in it, which the error leaves out.
+    /// Where the key is not one a header carries as it is, such as one with
+    /// the line end of the file it was read from.
     pub fn new(
         id: &str,
         provider: &Provider,
@@ -92,6 +94,10 @@ impl<H: Http, R: lunarlight_egress::Resolver> Llm<Egress<H, R>> {
         };
         let held = Schema::new(schema()).and_then(|schema| schema.named("translations"));
         let (api, schema) = api
+            .and_then(|api| match &key {
+                Some(key) => api.key(key.clone()),
+                None => Ok(api),
+            })
             .and_then(|api| Ok((api, held?)))
             .map_err(|error| Unbuilt {
                 engine: id.to_owned(),
@@ -100,10 +106,7 @@ impl<H: Http, R: lunarlight_egress::Resolver> Llm<Egress<H, R>> {
         Ok(Self {
             id: id.to_owned(),
             model: model.to_owned(),
-            api: match &key {
-                Some(key) => api.key(key.clone()),
-                None => api,
-            },
+            api,
             schema,
             key,
             longest: settings.longest,

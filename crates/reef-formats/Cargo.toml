@@ -12,6 +12,10 @@ publish.workspace = true
 [dependencies]
 # PHP's lang files, with where each key and text is.
 lunarlight-facts.workspace = true
+# Where a catalog's files are, and what each wildcard of their path took.
+lunarlight-glob.workspace = true
+# The line an error is on.
+lunarlight-lines.workspace = true
 # Markdown and MDX with where each node is written, and where the front matter
 # is. Its own writer of a field is not used: see `front.rs`.
 lunarlight-markdown.workspace = true
@@ -25,6 +29,9 @@ saphyr-parser.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
+
+[dev-dependencies]
+lunarlight-testkit.workspace = true
 
 [lints]
 workspace = true

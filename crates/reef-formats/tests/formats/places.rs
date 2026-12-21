@@ -126,8 +126,8 @@ fn a_translation_is_beside_its_source() {
     let brazil = "pt-BR".parse().expect("it is a tag");
     for place in places {
         assert_eq!(
-            place.translated(&android, &brazil),
-            "app/res/values-pt-rBR/strings.xml"
+            place.translated(&android, &brazil).as_deref(),
+            Some("app/res/values-pt-rBR/strings.xml")
         );
     }
 }
@@ -142,8 +142,10 @@ fn a_path_says_the_group_and_the_module() {
             panic!("{path} is one file");
         };
         assert_eq!(
-            place.translated(&catalog(FormatId::I18next, &pattern), &locale),
-            path
+            place
+                .translated(&catalog(FormatId::I18next, &pattern), &locale)
+                .as_deref(),
+            Some(path)
         );
         (place.group().map(str::to_owned), place.module())
     };
@@ -163,4 +165,25 @@ fn a_path_says_the_group_and_the_module() {
     // Laravel looks for a package's own in the directory of its namespace, as
     // it is written.
     assert_eq!(said("lang/vendor/MailKit/en/a.php"), both("a", "MailKit"));
+}
+
+#[test]
+fn a_path_that_names_the_language_twice_is_written_with_the_other_in_both() {
+    let twice = catalog(FormatId::I18next, "{locale}/**/*.{locale}.json");
+    let places = found(&twice, &["nl/a/b/app.nl.json", "nl/app.de.json"]);
+    assert_eq!(written(&places), ["nl nl/a/b/app.nl.json"]);
+    let hebrew = "he".parse().expect("it is a tag");
+    assert_eq!(
+        places[0].translated(&twice, &hebrew).as_deref(),
+        Some("he/a/b/app.he.json")
+    );
+}
+
+#[test]
+fn a_path_no_wildcard_of_this_one_fits_leads_nowhere() {
+    let deep = catalog(FormatId::Markdown, "docs/{locale}/**/*.md");
+    let places = found(&deep, &["docs/nl/a/b.md"]);
+    let flat = catalog(FormatId::Markdown, "docs/{locale}/*.md");
+    let hebrew = "he".parse().expect("it is a tag");
+    assert_eq!(places[0].translated(&flat, &hebrew), None);
 }

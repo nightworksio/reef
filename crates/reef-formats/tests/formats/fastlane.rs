@@ -179,15 +179,17 @@ fn a_translation_is_where_the_store_looks_for_it() {
     let found = places(&project, &files, &[english]);
     let place = found.first().expect("it is the source");
     assert_eq!(
-        place.translated(&files, &content::locale("nl")),
-        "fastlane/metadata/nl-NL/name.txt"
+        place.translated(&files, &content::locale("nl")).as_deref(),
+        Some("fastlane/metadata/nl-NL/name.txt")
     );
     let android = catalog(ANDROID);
     let english = "fastlane/metadata/android/en-US/title.txt".to_owned();
     let found = places(&project, &android, &[english]);
     let place = found.first().expect("it is the source");
     assert_eq!(
-        place.translated(&android, &content::locale("pt-BR")),
-        "fastlane/metadata/android/pt-BR/title.txt"
+        place
+            .translated(&android, &content::locale("pt-BR"))
+            .as_deref(),
+        Some("fastlane/metadata/android/pt-BR/title.txt")
     );
 }

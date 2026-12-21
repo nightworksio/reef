@@ -2,14 +2,11 @@
 
 use std::collections::BTreeMap;
 
+use lunarlight_glob::{Glob, Options, Wildcard};
 use reef_model::{CatalogFiles, FormatId, Listing, Locale, Project, module_namespace, spelled};
 
-/// What stands for something else in a path. `**/` is before `**`, which is
-/// how it starts.
-const WILD: [&str; 4] = [LOCALE, DIRECTORIES, "**", "*"];
+/// What stands for the language in a path.
 const LOCALE: &str = "{locale}";
-/// Any directories, or none.
-const DIRECTORIES: &str = "**/";
 
 /// One file of a `[[catalog]]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,8 +16,8 @@ pub struct Place {
     /// The language its path says, as the project writes it. The source
     /// language when the path says none, as that of a String Catalog.
     pub locale: Locale,
-    /// What each `*` and `**` of the catalog's path stands for, in turn.
-    wild: Vec<String>,
+    /// The pattern that led to it, with the language as the path spells it.
+    pattern: String,
 }
 
 /// The files of a `[[catalog]]` among `files`, which are named from the
@@ -34,6 +31,13 @@ pub fn places(project: &Project, catalog: &CatalogFiles, files: &[String]) -> Ve
         .chain(&project.locales)
         .map(|locale| (locale.canonical(), locale))
         .collect();
+    // The translations first: a source's pattern may lead to them too, as
+    // `docs/**/*.md` does to `docs/a.nl.md`.
+    let globs: Vec<Glob> = [&catalog.path]
+        .into_iter()
+        .chain(&catalog.source)
+        .filter_map(|pattern| glob(pattern))
+        .collect();
     let place = |path: &String| {
         // A store names some languages its own way: `nl-NL` is the project's
         // `nl` where the store has no `nl`.
@@ -46,23 +50,26 @@ pub fn places(project: &Project, catalog: &CatalogFiles, files: &[String]) -> Ve
                 .map(|locale| locale.canonical())
                 .find_map(|locale| locales.get(&locale).copied())
         };
-        // The translations first: a source's pattern may lead to them too, as
-        // `docs/**/*.md` does to `docs/a.nl.md`.
-        let patterns = [&catalog.path].into_iter().chain(&catalog.source);
-        let found = patterns.into_iter().find_map(|pattern| {
-            let (wilds, after) = wilds(pattern);
-            found(&wilds, after, path, &|name| known(name).is_some())
+        let (glob, found) = globs.iter().find_map(|glob| {
+            let found = glob.captures_with(path, |slot| known(slot.as_str()).is_some())?;
+            Some((glob, found))
         })?;
-        let wild = found.iter().filter(|(wild, _)| *wild != LOCALE);
+        let slots = found
+            .iter()
+            .filter(|capture| matches!(capture.wildcard(), Wildcard::Slot(_)));
+        let named: Vec<&str> = slots.map(|slot| slot.as_str()).collect();
         Some(Place {
             path: path.clone(),
-            locale: found
-                .iter()
-                .find(|(wild, _)| *wild == LOCALE)
-                .and_then(|(_, name)| known(name))
+            locale: named
+                .first()
+                .and_then(|name| known(name))
                 .unwrap_or(&project.source)
                 .clone(),
-            wild: wild.map(|(_, part)| (*part).to_owned()).collect(),
+            pattern: named
+                .iter()
+                .fold(glob.as_str().to_owned(), |pattern, name| {
+                    pattern.replacen(LOCALE, name, 1)
+                }),
         })
     };
     files.iter().filter_map(place).collect()
@@ -70,25 +77,20 @@ pub fn places(project: &Project, catalog: &CatalogFiles, files: &[String]) -> Ve
 
 impl Place {
     /// Where the same texts are in another language, into which the project
-    /// is translated. The file need not be there yet.
+    /// is translated. The file need not be there yet. Nothing where the path
+    /// of `catalog`, which is this place's, leads to no file with what the
+    /// wildcards of this one stand for.
     #[must_use]
-    pub fn translated(&self, catalog: &CatalogFiles, locale: &Locale) -> String {
-        let mut path = String::new();
-        let mut parts = self.wild.iter();
-        let (wilds, after) = wilds(&catalog.path);
-        for (text, wild) in wilds {
-            path.push_str(text);
-            if wild == LOCALE {
-                let spelled = match catalog.format {
-                    FormatId::Fastlane => Listing::of(&self.path).spell(locale),
-                    format => format.spell(locale),
-                };
-                path.push_str(&spelled);
-            } else {
-                path.extend(parts.next().map(String::as_str));
-            }
-        }
-        path + after
+    pub fn translated(&self, catalog: &CatalogFiles, locale: &Locale) -> Option<String> {
+        let spelled = match catalog.format {
+            FormatId::Fastlane => Listing::of(&self.path).spell(locale),
+            format => format.spell(locale),
+        };
+        // The language is written into both, so that their wildcards are the
+        // same: the pattern of a source may have no slot for one.
+        let from = Glob::new(&self.pattern).ok()?;
+        let into = Glob::new(&catalog.path.replace(LOCALE, &spelled)).ok()?;
+        into.fill(&from.captures(&self.path)?, &[]).ok()
     }
 
     /// The file within the directory of its language, without its extension:
@@ -129,53 +131,8 @@ impl Place {
     }
 }
 
-/// One of [`WILD`] in a pattern, after the text before it.
-type Wild<'p> = (&'p str, &'static str);
-
-/// Each of [`WILD`] in `pattern`, and the text after the last.
-fn wilds(pattern: &str) -> (Vec<Wild<'_>>, &str) {
-    let mut wilds = Vec::new();
-    let mut rest = pattern;
-    for (at, _) in pattern.match_indices(['{', '*']) {
-        // None where it is in the one before: the second `*` of `**`.
-        let here = rest.len().checked_sub(pattern.len() - at);
-        let Some((text, here)) = here.and_then(|start| rest.split_at_checked(start)) else {
-            continue;
-        };
-        let wild = WILD
-            .into_iter()
-            .find_map(|wild| Some((wild, here.strip_prefix(wild)?)));
-        if let Some((wild, after)) = wild {
-            wilds.push((text, wild));
-            rest = after;
-        }
-    }
-    (wilds, rest)
-}
-
-/// What each of `wilds`, with the text `last` after them, stands for in
-/// `path`, if they lead there. Each is as short as those after it let it be.
-fn found<'p>(
-    wilds: &[Wild<'_>],
-    last: &str,
-    path: &'p str,
-    known: &dyn Fn(&str) -> bool,
-) -> Option<Vec<(&'static str, &'p str)>> {
-    let Some(((text, wild), after)) = wilds.split_first() else {
-        return (last == path).then(Vec::new);
-    };
-    let path = path.strip_prefix(text)?;
-    let ends = path.char_indices().map(|(at, _)| at).chain([path.len()]);
-    ends.map(|end| path.split_at(end))
-        .filter(|(part, _)| match *wild {
-            LOCALE => known(part),
-            DIRECTORIES => part.is_empty() || part.ends_with('/'),
-            "*" => !part.contains('/'),
-            _ => true,
-        })
-        .find_map(|(part, rest)| {
-            let mut parts = found(after, last, rest, known)?;
-            parts.insert(0, (*wild, part));
-            Some(parts)
-        })
+/// `pattern`, with a slot for the language. Nothing where it is longer than a
+/// glob is read.
+fn glob(pattern: &str) -> Option<Glob> {
+    Glob::with(pattern, Options::new().slots(true)).ok()
 }

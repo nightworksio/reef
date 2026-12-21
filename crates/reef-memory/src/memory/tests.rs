@@ -158,3 +158,25 @@ fn a_memory_with_a_broken_line_is_not_read() {
     let lines: Vec<u32> = errors.mistakes.iter().map(|mistake| mistake.line).collect();
     assert_eq!(lines, [1, 2]);
 }
+
+#[test]
+fn of_two_lines_at_the_same_time_the_later_one_counts() {
+    let line = |target: &str| {
+        format!(
+            "{{\"source\":\"Save\",\"target\":\"{target}\",\"key\":\"save\",\"origin\":\"human\",\"at\":\"2026-12-05T10:00:00Z\"}}\n"
+        )
+    };
+    let text = line("Opslaan") + &line("Bewaren");
+    let memory = Memory::read(locale("en"), locale("nl"), "en-nl.jsonl", &text).unwrap();
+    assert_eq!(memory.units().len(), 1);
+    assert_eq!(memory.units()[0].target, plain("Bewaren"));
+}
+
+#[test]
+fn the_texts_of_a_message_are_compared_as_one_with_a_mark_between_them() {
+    let texts =
+        ["One file", "Two FILES"].map(|text| Abstracted::of(text, reef_model::Syntax::Plain));
+    let one: String = joined(&texts).into_iter().collect();
+    assert_eq!(one, format!("one file{BETWEEN}two files"));
+    assert_eq!(joined(&[]), Vec::<char>::new());
+}

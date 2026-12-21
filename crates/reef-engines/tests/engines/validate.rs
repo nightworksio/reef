@@ -413,3 +413,34 @@ fn a_placeholder_with_a_number_or_a_name_may_be_moved_and_repeated() {
         );
     }
 }
+
+#[test]
+fn each_form_is_held_to_the_same_form_of_the_source() {
+    // Only the form for several names the count, as English often does.
+    let message = plurals(Syntax::Plain, "An invoice", ":count invoices");
+    let payload = payload_of(message, "nl", None);
+    let checks = checks("");
+    let texts = |one, other| found(&payload, &[("one", one), ("other", other)], &checks);
+    assert_eq!(
+        texts("Een factuur", ":count facturen"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        texts("Een factuur", "Facturen"),
+        ["[other] `:count` is missing (placeholders)"]
+    );
+
+    // English has no form for a few, which is then held to its form for
+    // several and not to the one for one.
+    let message = plurals(Syntax::Plain, "An invoice", ":count invoices");
+    let polish = [
+        ("one", "Faktura"),
+        ("few", "Faktury"),
+        ("many", ":count faktur"),
+        ("other", ":count faktury"),
+    ];
+    assert_eq!(
+        found(&payload_of(message, "pl", None), &polish, &checks),
+        ["[few] `:count` is missing (placeholders)"]
+    );
+}

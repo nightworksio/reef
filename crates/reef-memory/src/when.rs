@@ -65,24 +65,22 @@ fn escape(text: &str, name: bool) -> String {
 }
 
 fn unescape(text: &str) -> Result<String, String> {
-    let mut plain = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find('%') {
-        plain.push_str(rest.get(..at).unwrap_or_default());
-        let code = rest.get(at..at + 3).unwrap_or_default();
+    let mut parts = text.split('%');
+    let mut plain = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let (code, rest) = part.split_at_checked(2).unwrap_or_default();
         plain.push(match code {
-            "%25" => '%',
-            "%26" => '&',
-            "%3D" => '=',
+            "25" => '%',
+            "26" => '&',
+            "3D" => '=',
             _ => {
                 return Err(format!(
                     "`{text}` has a `%` that is not `%25`, `%26` or `%3D`"
                 ));
             }
         });
-        rest = rest.get(at + 3..).unwrap_or_default();
+        plain.push_str(rest);
     }
-    plain.push_str(rest);
     Ok(plain)
 }
 

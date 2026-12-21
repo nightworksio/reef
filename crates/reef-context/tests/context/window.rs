@@ -177,3 +177,31 @@ fn a_file_with_several_usages_is_redacted_once() {
         payload.redactions.report
     );
 }
+
+#[test]
+fn lines_that_change_one_after_the_other_keep_their_numbers() {
+    let text = format!(
+        "<?php\n$one = '{}';\n$two = '{}';\n\n__('invoices.count');\n$last = '{}';\n",
+        github(),
+        aws(),
+        github()
+    );
+    let project = project(&text, 5);
+    let payload = project.payload("invoices.count", &llm(ContextLevel::Code));
+    let text = render::text(&payload);
+    let lines: Vec<&str> = text
+        .as_str()
+        .lines()
+        .filter(|line| line.contains(" | "))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "    2 | $one = '[REDACTED]';",
+            "    3 | $two = '[REDACTED]';",
+            "    4 | ",
+            "    5 | __('invoices.count');",
+            "    6 | $last = '[REDACTED]';",
+        ]
+    );
+}

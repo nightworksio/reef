@@ -143,17 +143,18 @@ fn numbered(original: &str, redacted: &str) -> Vec<String> {
     let redacted: Vec<&str> = redacted.lines().collect();
     let mut lines = vec![String::new(); original.len()];
     let mut at = 0;
-    for (index, line) in redacted.iter().enumerate() {
+    let mut rest = redacted.iter().peekable();
+    while let Some(line) = rest.next() {
         if let Some(slot) = lines.get_mut(at) {
             (*line).clone_into(slot);
         }
-        if original.get(at) == Some(line) {
-            at += 1;
-            continue;
+        let same = original.get(at) == Some(line);
+        at += 1;
+        if !same {
+            let next = rest.peek().copied();
+            let rejoined = (at..original.len()).find(|later| original.get(*later) == next);
+            at = rejoined.unwrap_or(at);
         }
-        let next = redacted.get(index + 1);
-        let rejoined = (at + 1..original.len()).find(|later| original.get(*later) == next);
-        at = rejoined.unwrap_or(at + 1);
     }
     lines
 }

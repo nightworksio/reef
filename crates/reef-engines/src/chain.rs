@@ -37,6 +37,7 @@
 //! came of it.
 
 use std::collections::BTreeMap;
+use std::slice;
 use std::sync::{Mutex, PoisonError};
 
 use lunarlight_redact::Redactor;
@@ -79,10 +80,6 @@ impl Job {
     #[must_use]
     pub fn message(&self) -> &Payload {
         &self.base
-    }
-
-    fn payload(&self, at: usize) -> &Payload {
-        self.steps.get(at).map_or(&self.base, Step::payload)
     }
 }
 
@@ -191,25 +188,49 @@ pub enum Outcome {
 }
 
 /// Where a message is in its chain.
-#[derive(Debug, Default)]
-struct Progress {
-    at: usize,
+///
+/// A step is taken from `ahead` once, and asked again at most once, out of
+/// `spare`. So a chain ends whatever its engines answer, and none is paid
+/// for a third attempt.
+#[derive(Debug)]
+struct Progress<'j> {
+    /// The steps it has yet to come to.
+    ahead: slice::Iter<'j, Step>,
+    /// The step it is at.
+    now: Option<&'j Step>,
+    /// The step it is at, until that is to be asked again.
+    spare: Option<&'j Step>,
+    /// The step to ask again before going on.
+    again: Option<&'j Step>,
     attempt: Option<Attempt>,
-    retried: bool,
     errors: Vec<(String, EngineError)>,
     outcome: Option<Outcome>,
 }
 
-impl Progress {
-    /// On to the next step.
-    fn next(&mut self) {
-        self.at += 1;
-        self.retried = false;
+impl<'j> Progress<'j> {
+    fn new(job: &'j Job) -> Self {
+        Self {
+            ahead: job.steps.iter(),
+            now: None,
+            spare: None,
+            again: None,
+            attempt: None,
+            errors: Vec::new(),
+            outcome: None,
+        }
+    }
+
+    /// The step to take: the one to ask again, or else the next.
+    fn step(&mut self) -> Option<&'j Step> {
+        self.now = self.again.take().or_else(|| {
+            self.spare = self.ahead.next();
+            self.spare
+        });
+        self.now
     }
 
     fn erred(&mut self, engine: &str, error: EngineError) {
         self.errors.push((engine.to_owned(), error));
-        self.next();
     }
 }
 
@@ -255,7 +276,7 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
 
     /// What comes of each job, in their order.
     pub async fn translate(&self, jobs: &[Job]) -> Vec<Done> {
-        let mut states: Vec<Progress> = jobs.iter().map(|job| self.start(job)).collect();
+        let mut states: Vec<Progress<'_>> = jobs.iter().map(|job| self.start(job)).collect();
         loop {
             let mut groups: Vec<(&'r String, &'r E, Vec<usize>)> = Vec::new();
             for (index, (job, state)) in jobs.iter().zip(&mut states).enumerate() {
@@ -271,7 +292,7 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
                 break;
             }
             for (id, engine, members) in groups {
-                let mut at: Vec<(&Job, &mut Progress)> = jobs
+                let mut at: Vec<(&Job, &mut Progress<'_>)> = jobs
                     .iter()
                     .zip(&mut states)
                     .enumerate()
@@ -292,8 +313,8 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
 
     /// The progress of `job`, which is done where the memory has a
     /// translation that passes.
-    fn start(&self, job: &Job) -> Progress {
-        let mut progress = Progress::default();
+    fn start<'j>(&self, job: &'j Job) -> Progress<'j> {
+        let mut progress = Progress::new(job);
         if let Some(remembered) = &job.remembered {
             let problems = validate(&job.base, &remembered.texts, self.checks);
             if problems.iter().all(|problem| !problem.blocks()) {
@@ -306,50 +327,52 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
 
     /// The engine `job` is to be asked by next, by its id, or `None` where
     /// it is done, which it is made where its chain has ended.
-    fn next(&self, job: &Job, state: &mut Progress) -> Option<(&'r String, &'r E)> {
-        while state.outcome.is_none() {
-            match job.steps.get(state.at) {
-                None => state.outcome = Some(finish(job, state)),
-                Some(Step::Human { payload }) => {
+    fn next(&self, job: &Job, state: &mut Progress<'_>) -> Option<(&'r String, &'r E)> {
+        if state.outcome.is_some() {
+            return None;
+        }
+        while let Some(step) = state.step() {
+            let (id, payload) = match step {
+                Step::Engine { id, payload } => (id, payload),
+                Step::Human { payload } => {
                     let ask = Ask {
                         payload,
                         draft: state.attempt.as_ref(),
                     };
                     self.human.record(&ask);
                     state.outcome = Some(Outcome::Queued(state.attempt.take()));
+                    return None;
                 }
-                Some(Step::Engine { id, payload }) => {
-                    let engines: &'r BTreeMap<String, E> = self.engines;
-                    let Some((id, engine)) = engines.get_key_value(id) else {
-                        state.erred(
-                            id,
-                            EngineError::Unready("it could not be set up".to_owned()),
-                        );
-                        continue;
-                    };
-                    let passes = state.attempt.as_ref().is_some_and(Attempt::passes);
-                    if engine.kind() == Kind::Mt && passes {
-                        state.next();
-                    } else if payload.redactions.message {
-                        state.erred(id, EngineError::Withheld);
-                    } else if payload.fit.over() {
-                        let over = EngineError::OverBudget {
-                            size: payload.fit.size,
-                            most: most(payload.fit.request),
-                        };
-                        state.erred(id, over);
-                    } else {
-                        return Some((id, engine));
-                    }
-                }
+            };
+            let engines: &'r BTreeMap<String, E> = self.engines;
+            let Some((id, engine)) = engines.get_key_value(id) else {
+                let unready = EngineError::Unready("it could not be set up".to_owned());
+                state.erred(id, unready);
+                continue;
+            };
+            let passes = state.attempt.as_ref().is_some_and(Attempt::passes);
+            if engine.kind() == Kind::Mt && passes {
+                continue;
+            }
+            if payload.redactions.message {
+                state.erred(id, EngineError::Withheld);
+            } else if payload.fit.over() {
+                let over = EngineError::OverBudget {
+                    size: payload.fit.size,
+                    most: most(payload.fit.request),
+                };
+                state.erred(id, over);
+            } else {
+                return Some((id, engine));
             }
         }
+        state.outcome = Some(finish(job, state));
         None
     }
 
     /// Asks `engine`, whose id is `id`, for every job in `at`, from the cache where it
     /// can, and within the budget.
-    async fn ask(&self, id: &str, engine: &E, at: &mut [(&Job, &mut Progress)]) {
+    async fn ask(&self, id: &str, engine: &E, at: &mut [(&Job, &mut Progress<'_>)]) {
         let kind = engine.kind();
         let version = engine.version();
         let mut answers: Vec<Option<Result<Proposal, EngineError>>> = Vec::new();
@@ -408,8 +431,10 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
             }
         }
         for ((job, state), answer) in at.iter_mut().zip(answers) {
-            if let Some(answer) = answer {
-                self.settle(job, state, id, kind, answer);
+            match answer {
+                Some(Ok(proposal)) => self.settle(job, state, kind, proposal),
+                Some(Err(error)) => state.erred(id, error),
+                None => {}
             }
         }
     }
@@ -430,43 +455,29 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
         *total = total.saturating_sub(reserved).saturating_add(spent);
     }
 
-    /// What `answer` makes of `state`.
-    fn settle(
-        &self,
-        job: &Job,
-        state: &mut Progress,
-        id: &str,
-        kind: Kind,
-        answer: Result<Proposal, EngineError>,
-    ) {
-        match answer {
-            Ok(proposal) => {
-                let problems = validate(&job.base, &proposal.texts, self.checks);
-                let attempt = Attempt::new(proposal, problems, &job.redactor);
-                let again = kind == Kind::Llm && !attempt.passes() && !state.retried;
-                state.attempt = Some(attempt);
-                if again {
-                    state.retried = true;
-                } else {
-                    state.next();
-                }
-            }
-            Err(error) => state.erred(id, error),
+    /// Holds what an engine of `kind` proposed to the checks. A language
+    /// model whose proposal fails them is asked once more.
+    fn settle(&self, job: &Job, state: &mut Progress<'_>, kind: Kind, proposal: Proposal) {
+        let problems = validate(&job.base, &proposal.texts, self.checks);
+        let attempt = Attempt::new(proposal, problems, &job.redactor);
+        if kind == Kind::Llm && !attempt.passes() {
+            state.again = state.spare.take();
         }
+        state.attempt = Some(attempt);
     }
 }
 
 /// What an engine of `kind` is asked for `job`: a language model is handed
 /// the earlier attempt too.
-fn asking<'a>(job: &'a Job, state: &'a Progress, kind: Kind) -> Ask<'a> {
+fn asking<'a>(job: &'a Job, state: &'a Progress<'_>, kind: Kind) -> Ask<'a> {
     Ask {
-        payload: job.payload(state.at),
+        payload: state.now.map_or(&job.base, Step::payload),
         draft: state.attempt.as_ref().filter(|_| kind == Kind::Llm),
     }
 }
 
 /// What a chain that has ended comes to.
-fn finish(job: &Job, state: &mut Progress) -> Outcome {
+fn finish(job: &Job, state: &mut Progress<'_>) -> Outcome {
     match state.attempt.take().map(Attempt::into_parts) {
         Some((proposal, problems)) if problems.iter().all(|problem| !problem.blocks()) => {
             Outcome::Translated(translation(&job.base, proposal, problems))

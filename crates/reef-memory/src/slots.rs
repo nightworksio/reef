@@ -223,22 +223,15 @@ fn pattern(text: &str, parts: &[mf::Part], slots: &mut Vec<Slot>) {
 }
 
 /// The name of the variable `expression` is about, where its span has it. A
-/// `#` in a plural has none, and stays text.
+/// `#` in a plural has none, and stays text. Nothing comes before the name in
+/// its span but a brace, a `$` and white space, so the first time it is there
+/// is the name itself.
 fn variable(text: &str, expression: &mf::Expression, slots: &mut Vec<Slot>) {
     let Some(mf::Operand::Variable(name)) = &expression.operand else {
         return;
     };
     let written = text.get(expression.span.clone()).unwrap_or_default();
-    let found = written.match_indices(name.as_str()).find(|(at, _)| {
-        let before = written
-            .get(..*at)
-            .and_then(|before| before.chars().next_back());
-        let after = written
-            .get(at + name.len()..)
-            .and_then(|after| after.chars().next());
-        !before.is_some_and(is_name) && !after.is_some_and(is_name)
-    });
-    if let Some((at, _)) = found {
+    if let Some(at) = written.find(name.as_str()) {
         let start = expression.span.start + at;
         slots.push(Slot {
             kind: SlotKind::Placeholder,
@@ -247,21 +240,20 @@ fn variable(text: &str, expression: &mf::Expression, slots: &mut Vec<Slot>) {
     }
 }
 
-/// Whether `character` can be part of a name, so a name found next to it is
-/// part of a longer one.
-fn is_name(character: char) -> bool {
-    character.is_alphanumeric() || matches!(character, '_' | '-' | '.')
-}
-
 /// Adds the slots of a plain `text` that starts at `offset`. Placeholders are
 /// looked for only where `placeholders` says, because in an ICU text a brace
 /// is syntax.
 fn scan(text: &str, offset: usize, placeholders: bool, slots: &mut Vec<Slot>) {
     let bytes = text.as_bytes();
-    let mut at = 0;
-    while at < bytes.len() {
+    // The first byte that nothing before it has taken. The text is gone
+    // through once, byte by byte, whatever is found in it.
+    let mut free = 0;
+    for at in 0..bytes.len() {
+        if at < free {
+            continue;
+        }
         if placeholders && bytes.get(at..at + 2) == Some(b"%%") {
-            at += 2;
+            free = at + 2;
             continue;
         }
         let placeholder = || {
@@ -276,15 +268,12 @@ fn scan(text: &str, offset: usize, placeholders: bool, slots: &mut Vec<Slot>) {
             .map(|end| (SlotKind::Placeholder, end))
             .or_else(|| tag(bytes, at))
             .or_else(|| number(bytes, at).map(|end| (SlotKind::Number, end)));
-        match found {
-            Some((kind, end)) => {
-                slots.push(Slot {
-                    kind,
-                    range: offset + at..offset + end,
-                });
-                at = end;
-            }
-            None => at += 1,
+        if let Some((kind, end)) = found {
+            slots.push(Slot {
+                kind,
+                range: offset + at..offset + end,
+            });
+            free = end;
         }
     }
 }
@@ -294,6 +283,18 @@ const LONGEST: usize = 128;
 
 fn byte(bytes: &[u8], at: usize) -> u8 {
     bytes.get(at).copied().unwrap_or_default()
+}
+
+/// Where the run of bytes from `from` that are as `is` says ends.
+fn past(bytes: &[u8], from: usize, is: impl Fn(u8) -> bool) -> usize {
+    (from..bytes.len())
+        .find(|at| !is(byte(bytes, *at)))
+        .unwrap_or(bytes.len())
+}
+
+/// Where the digits from `from` end.
+fn digits(bytes: &[u8], from: usize) -> usize {
+    past(bytes, from, |byte| byte.is_ascii_digit())
 }
 
 /// Whether the byte before `at` ends a word, so what starts at `at` is part of
@@ -340,11 +341,9 @@ fn colon(bytes: &[u8], at: usize) -> Option<usize> {
     if !(starts && alone) {
         return None;
     }
-    let mut end = at + 1;
-    while byte(bytes, end).is_ascii_alphanumeric() || byte(bytes, end) == b'_' {
-        end += 1;
-    }
-    Some(end)
+    Some(past(bytes, at + 1, |byte| {
+        byte.is_ascii_alphanumeric() || byte == b'_'
+    }))
 }
 
 /// A `printf` conversion: `%s`, `%1$s`, `%(name)s`, `%.2f`, `%@`. A space is
@@ -354,37 +353,22 @@ fn printf(bytes: &[u8], at: usize) -> Option<usize> {
         return None;
     }
     let mut end = at + 1;
-    let digits = |end: &mut usize| {
-        let start = *end;
-        while byte(bytes, *end).is_ascii_digit() {
-            *end += 1;
-        }
-        *end > start
-    };
     if byte(bytes, end) == b'(' {
         end = closed(bytes, end + 1, b")")?;
     } else {
-        let start = end;
-        if digits(&mut end) && byte(bytes, end) == b'$' {
-            end += 1;
-        } else {
-            end = start;
+        let number = digits(bytes, end);
+        if number > end && byte(bytes, number) == b'$' {
+            end = number + 1;
         }
     }
-    while matches!(byte(bytes, end), b'-' | b'+' | b'#' | b'0') {
-        end += 1;
-    }
-    digits(&mut end);
+    end = past(bytes, end, |byte| matches!(byte, b'-' | b'+' | b'#' | b'0'));
+    end = digits(bytes, end);
     if byte(bytes, end) == b'.' {
-        end += 1;
-        digits(&mut end);
+        end = digits(bytes, end + 1);
     }
-    while matches!(
-        byte(bytes, end),
-        b'h' | b'l' | b'z' | b'j' | b't' | b'L' | b'q'
-    ) {
-        end += 1;
-    }
+    end = past(bytes, end, |byte| {
+        matches!(byte, b'h' | b'l' | b'z' | b'j' | b't' | b'L' | b'q')
+    });
     matches!(
         byte(bytes, end),
         b's' | b'd'
@@ -410,26 +394,22 @@ fn linked(bytes: &[u8], at: usize) -> Option<usize> {
     if byte(bytes, at) != b'@' || in_word(bytes, at) {
         return None;
     }
-    let mut end = at + 1;
-    if byte(bytes, end) == b'.' {
-        end += 1;
-        while byte(bytes, end).is_ascii_lowercase() {
-            end += 1;
-        }
+    let mut colon = at + 1;
+    if byte(bytes, colon) == b'.' {
+        colon = past(bytes, colon + 1, |byte| byte.is_ascii_lowercase());
     }
-    if byte(bytes, end) != b':' {
+    if byte(bytes, colon) != b':' {
         return None;
     }
-    let start = end + 1;
-    end = start;
-    while byte(bytes, end).is_ascii_alphanumeric() || matches!(byte(bytes, end), b'_' | b'.' | b'-')
-    {
-        end += 1;
-    }
-    while end > start && byte(bytes, end - 1) == b'.' {
-        end -= 1;
-    }
-    (end > start).then_some(end)
+    let start = colon + 1;
+    let end = past(bytes, start, |byte| {
+        byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-')
+    });
+    let last = bytes
+        .get(start..end)?
+        .iter()
+        .rposition(|byte| *byte != b'.')?;
+    Some(start + last + 1)
 }
 
 /// An HTML or XML tag, or one of i18next's numbered `<1>`.
@@ -465,17 +445,13 @@ fn number(bytes: &[u8], at: usize) -> Option<usize> {
     if !byte(bytes, at).is_ascii_digit() || in_word(bytes, at) {
         return None;
     }
-    let mut end = at;
-    loop {
-        while byte(bytes, end).is_ascii_digit() {
-            end += 1;
-        }
-        let separated = matches!(byte(bytes, end), b'.' | b',');
-        if !(separated && byte(bytes, end + 1).is_ascii_digit()) {
-            break;
-        }
-        end += 1;
-    }
+    let inside = |at: &usize| {
+        let separates = matches!(byte(bytes, *at), b'.' | b',');
+        byte(bytes, *at).is_ascii_digit() || (separates && byte(bytes, *at + 1).is_ascii_digit())
+    };
+    let end = (at..bytes.len())
+        .find(|at| !inside(at))
+        .unwrap_or(bytes.len());
     let after = byte(bytes, end);
     (!(after.is_ascii_alphanumeric() || after == b'_')).then_some(end)
 }

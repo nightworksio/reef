@@ -153,3 +153,18 @@ fn the_hash_of_a_payload_stays_the_same_between_versions() {
         "0c1e1e4c31c7062896ed1b4adc724cd03f8ae18cdba815363efa3edfbe386c50"
     );
 }
+
+#[test]
+fn a_payload_of_exactly_its_budget_is_not_over_it() {
+    let project = Project::new();
+    let of = |request| {
+        let plan = Plan {
+            request,
+            ..llm(ContextLevel::Text)
+        };
+        project.payload("invoices.count", &plan).fit
+    };
+    let size = of(PerRequest::Tokens(u32::MAX)).size;
+    assert!(!of(PerRequest::Tokens(size)).over());
+    assert!(of(PerRequest::Tokens(size - 1)).over());
+}

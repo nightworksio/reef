@@ -22,6 +22,7 @@
 //! is `sensitive`. A locale's `use` is the translation a text in it must have,
 //! also for a term that is kept elsewhere, and `forbid` the ones it must not.
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::marker::PhantomData;
@@ -189,7 +190,7 @@ impl Glossary {
                     })
             })
             .collect();
-        hits.sort_by_key(|hit| (hit.range.start, usize::MAX - hit.range.end));
+        hits.sort_by_key(|hit| (hit.range.start, Reverse(hit.range.end)));
         let mut end = 0;
         hits.retain(|hit| {
             let apart = hit.range.start >= end;

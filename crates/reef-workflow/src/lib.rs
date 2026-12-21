@@ -51,7 +51,13 @@
 //! # fn fingerprint(text: &str) -> Fingerprint {
 //! #     use reef_model::{Entry, Key, Message, Syntax};
 //! #     let message = Message::new(Syntax::Plain, text);
-//! #     let entry = Entry { key: Key::new("hello"), message, description: None, state: None };
+//! #     let entry = Entry {
+//! #         key: Key::new("hello"),
+//! #         message,
+//! #         description: None,
+//! #         state: None,
+//! #         references: Vec::new(),
+//! #     };
 //! #     Fingerprint::of(&entry)
 //! # }
 //! # Ok::<(), Box<dyn std::error::Error>>(())

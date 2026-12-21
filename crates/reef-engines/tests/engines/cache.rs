@@ -95,6 +95,7 @@ impl Engine for Fixed {
 fn what_is_kept_in_memory_is_found_again_and_nothing_else_is() {
     let cache = InMemory::default();
     assert!(cache.is_empty());
+    assert_eq!(cache.len(), 0);
     now(cache.put("k", &answer("deepl", "Betaal")));
     assert_eq!(cache.len(), 1);
     assert_eq!(

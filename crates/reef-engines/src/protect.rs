@@ -58,23 +58,16 @@ impl Protected {
         let mut pieces = Vec::new();
         let mut at = 0;
         for range in kept {
-            if range.start > at {
-                pieces.push(Piece::Text(slice(text, at..range.start)));
-            }
+            let before = slice(text, at..range.start);
             let start = range.start.max(at);
-            if range.end > start {
-                match pieces.last_mut() {
-                    Some(Piece::Kept(before)) if start == at => {
-                        before.push_str(&slice(text, start..range.end));
-                    }
-                    _ => pieces.push(Piece::Kept(slice(text, start..range.end))),
-                }
-                at = range.end;
+            let written = slice(text, start..range.end);
+            match pieces.last_mut() {
+                Some(Piece::Kept(last)) if before.is_empty() => last.push_str(&written),
+                _ => pieces.extend([Piece::Text(before), Piece::Kept(written)]),
             }
+            at = at.max(range.end);
         }
-        if at < text.len() {
-            pieces.push(Piece::Text(slice(text, at..text.len())));
-        }
+        pieces.push(Piece::Text(slice(text, at..text.len())));
         Self { pieces }
     }
 
@@ -155,14 +148,12 @@ fn syntax_of(text: &str, syntax: Syntax) -> Vec<Range<usize>> {
     let mut kept = Vec::new();
     let mut at = 0;
     for range in texts {
-        if range.start > at {
-            kept.push(at..range.start);
-        }
+        kept.push(at..range.start);
         at = at.max(range.end);
     }
-    if at < text.len() {
-        kept.push(at..text.len());
-    }
+    kept.push(at..text.len());
+    // Nothing is kept between two texts side by side.
+    kept.retain(|range| !range.is_empty());
     kept
 }
 
@@ -182,6 +173,7 @@ fn spans(pattern: &[mf::Part], texts: &mut Vec<Range<usize>>) {
     }
 }
 
+/// The bytes of `text` in `range`, and nothing where it ends before it starts.
 fn slice(text: &str, range: Range<usize>) -> String {
     text.get(range).unwrap_or_default().to_owned()
 }

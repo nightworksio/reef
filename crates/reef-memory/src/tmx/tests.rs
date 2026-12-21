@@ -495,3 +495,55 @@ fn a_group_without_a_side_is_skipped() {
     let import = import_from(text.as_bytes(), "en", "nl").unwrap();
     assert_eq!((import.units.len(), import.skipped), (0, 1));
 }
+
+#[test]
+fn a_unit_is_dated_by_when_it_was_changed_or_else_made() {
+    let at = |dates: &str| {
+        let text = format!(
+            "<tmx><body><tu {dates}><tuv xml:lang=\"en\" changedate=\"20200101T000000Z\"><seg>a</seg></tuv><tuv xml:lang=\"nl\"><seg>b</seg></tuv></tu></body></tmx>"
+        );
+        import_from(text.as_bytes(), "en", "nl").unwrap().units[0].at
+    };
+    let made = "creationdate=\"20240102T030405Z\"";
+    assert_eq!(at(made), instant("2024-01-02T03:04:05Z"));
+    assert_eq!(
+        at(&format!("{made} changedate=\"20250102T030405Z\"")),
+        instant("2025-01-02T03:04:05Z")
+    );
+}
+
+#[test]
+fn the_forms_of_a_group_without_an_order_stay_as_the_file_has_them() {
+    let form = |when: &str, source: &str, target: &str| {
+        format!(
+            "<tu><prop type=\"x-reef-unit\">1</prop><prop type=\"x-reef-when\">{when}</prop><tuv xml:lang=\"en\"><seg>{source}</seg></tuv><tuv xml:lang=\"nl\"><seg>{target}</seg></tuv></tu>"
+        )
+    };
+    let forms = [
+        form("one", "a file", "een bestand"),
+        form("few", "few files", "enkele bestanden"),
+        form("other", "files", "bestanden"),
+    ];
+    let text = format!("<tmx><body>{}</body></tmx>", forms.concat());
+    let import = import_from(text.as_bytes(), "en", "nl").unwrap();
+    assert_eq!((import.units.len(), import.skipped), (1, 0));
+    let texts = |message: &Message| -> Vec<String> {
+        let variants = message.variants.iter();
+        variants.map(|variant| variant.text.clone()).collect()
+    };
+    assert_eq!(
+        texts(&import.units[0].source),
+        ["a file", "few files", "files"]
+    );
+    assert_eq!(
+        texts(&import.units[0].target),
+        ["een bestand", "enkele bestanden", "bestanden"]
+    );
+}
+
+#[test]
+fn a_unit_with_one_of_the_languages_is_skipped() {
+    let text = "<tmx><body><tu><tuv xml:lang=\"en\"><seg>a</seg></tuv></tu><tu><tuv xml:lang=\"nl\"><seg>b</seg></tuv></tu></body></tmx>";
+    let import = import_from(text.as_bytes(), "en", "nl").unwrap();
+    assert_eq!((import.units.len(), import.skipped), (0, 2));
+}

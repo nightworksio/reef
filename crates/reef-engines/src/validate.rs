@@ -12,10 +12,11 @@
 use std::fmt;
 
 use lunarlight_messageformat as mf;
+use lunarlight_messageformat::placeholder::{self, MismatchKind, PlaceholderError, Style};
 use lunarlight_secret::REDACTED;
 use reef_config::{Check, Checks, Severity};
 use reef_context::{Clean, Payload, PlaceholderKind, Text};
-use reef_memory::{Abstracted, SlotKind};
+use reef_memory::{Abstracted, Slot, SlotKind};
 use reef_model::{Syntax, Variant, When};
 
 use crate::proposal::{Proposal, Said};
@@ -374,19 +375,84 @@ impl Found<'_> {
         }
     }
 
+    /// The placeholders of `source` and of `text` as the message's format
+    /// writes them. None of either where the format does not say, and where
+    /// its source is not written that way: both are then scanned alone.
+    ///
+    /// # Errors
+    ///
+    /// Where the source reads and `text` does not.
+    fn read(&self, source: &str, text: &str) -> Result<(Read, Read), PlaceholderError> {
+        let Some((style, asked)) = self
+            .payload
+            .message
+            .writes
+            .and_then(|style| Some((style, style.find(source).ok()?)))
+        else {
+            return Ok(Default::default());
+        };
+        // An app formats a string only when it has a value for it. Without
+        // one a `%` is a percent sign, also in `50 % de`, where a string that
+        // is formatted has a conversion.
+        if asked.is_empty() && matches!(style, Style::Android | Style::Apple) {
+            return Ok(Default::default());
+        }
+        Ok((asked, style.find(text)?))
+    }
+
+    /// The placeholders of `text`, `given`, held to those of `source`,
+    /// `asked`: what each refers to and what it is taken as, however it is
+    /// written and however often. One of another text of the message, such as
+    /// the count its `one` leaves out, is known to the app as well.
+    fn compared(
+        &mut self,
+        when: &str,
+        source: &str,
+        text: &str,
+        asked: &[placeholder::Placeholder],
+        given: &[placeholder::Placeholder],
+    ) {
+        let message = &self.payload.message;
+        let known: Read = message
+            .texts
+            .iter()
+            .filter_map(|text| message.writes?.find(text.text.as_str()).ok())
+            .flatten()
+            .collect();
+        let strange = placeholder::compare(&known, given);
+        for mismatch in placeholder::compare(asked, given) {
+            let (of, what) = match mismatch.kind {
+                MismatchKind::Missing => (source, "is missing"),
+                MismatchKind::Unknown if strange.contains(&mismatch) => {
+                    (text, "is no placeholder of the message")
+                }
+                MismatchKind::OtherConversion => {
+                    (text, "takes its value as another kind than in the message")
+                }
+                _ => continue,
+            };
+            let written = of.get(mismatch.span).unwrap_or_default();
+            self.add(Check::Placeholders, when, format!("`{written}` {what}"));
+        }
+    }
+
     /// A plain text, held to its source by its placeholders and tags.
     fn plain(&mut self, when: &str, source: &str, text: &str) {
-        let (given, asked) = (
-            Abstracted::of(text, Syntax::Plain),
-            Abstracted::of(source, Syntax::Plain),
-        );
+        let (asked, given) = self.read(source, text).unwrap_or_else(|error| {
+            let what = format!("a placeholder of the text does not read: {error}");
+            self.add(Check::Syntax, when, what);
+            Default::default()
+        });
+        self.compared(when, source, text, &asked, &given);
+        let given = Scanned::beside(text, &given);
+        let asked = Scanned::beside(source, &asked);
         let placeholders = &self.payload.message.placeholders;
         let known: Vec<&str> = placeholders
             .iter()
             .filter(|placeholder| placeholder.kind == PlaceholderKind::Value)
             .map(|placeholder| placeholder.written.as_str())
             .collect();
-        let (has, needs) = (values(&given), values(&asked));
+        let (has, needs) = (given.values(), asked.values());
         for value in has.iter().filter(|value| !known.contains(&value.as_str())) {
             let what = format!("`{value}` is no placeholder of the message");
             self.add(Check::Placeholders, when, what);
@@ -394,7 +460,7 @@ impl Found<'_> {
         for value in needs.iter().filter(|value| !has.contains(value)) {
             self.add(Check::Placeholders, when, format!("`{value}` is missing"));
         }
-        let (has, needs) = (in_turn(&given), in_turn(&asked));
+        let (has, needs) = (given.in_turn(), asked.in_turn());
         let (more, less) = (without(has.clone(), &needs), without(needs.clone(), &has));
         // One the message has not at all was named above, and so was one that
         // is gone altogether.
@@ -414,7 +480,7 @@ impl Found<'_> {
             );
             self.add(Check::Placeholders, when, what);
         }
-        let (has, needs) = (tags(&given), tags(&asked));
+        let (has, needs) = (given.tags(), asked.tags());
         for tag in without(needs.clone(), &has) {
             self.add(Check::Markup, when, format!("`{tag}` is missing"));
         }
@@ -518,44 +584,73 @@ const FINDINGS: &[(mf::FindingKind, Check, &str)] = &[
     ),
 ];
 
-/// The placeholders of a plain text, each once.
-fn values(text: &Abstracted) -> Vec<String> {
-    let mut found: Vec<String> = Vec::new();
-    for (index, slot) in text.slots().iter().enumerate() {
-        let written = text.written(index).to_owned();
-        if slot.kind == SlotKind::Placeholder && !found.contains(&written) {
-            found.push(written);
+/// The placeholders of a text, as the format of its message writes them.
+type Read = Vec<placeholder::Placeholder>;
+
+/// What a scan finds in a plain text beside the placeholders its format
+/// writes: tags, and what another format would write.
+struct Scanned<'a> {
+    text: Abstracted,
+    read: &'a [placeholder::Placeholder],
+}
+
+impl<'a> Scanned<'a> {
+    fn beside(text: &str, read: &'a [placeholder::Placeholder]) -> Self {
+        Self {
+            text: Abstracted::of(text, Syntax::Plain),
+            read,
         }
     }
-    found
-}
 
-/// The `printf` conversions of a plain text that take their value by their
-/// place, such as `%s`, in order and as often as it has each. One with a
-/// number or a name, such as `%1$s`, says which value it takes, so it may be
-/// moved and repeated.
-fn in_turn(text: &Abstracted) -> Vec<String> {
-    let slots = text.slots().iter().enumerate();
-    slots
-        .filter(|(_, slot)| slot.kind == SlotKind::Placeholder)
-        .map(|(index, _)| text.written(index))
-        .filter(|written| written.starts_with('%') && !written.contains(['(', '$']))
-        .map(str::to_owned)
-        .collect()
-}
+    /// Its placeholders, but those that were read.
+    fn placeholders(&self) -> impl Iterator<Item = &str> {
+        let slots = self.text.slots().iter().enumerate();
+        slots
+            .filter(|(_, slot)| slot.kind == SlotKind::Placeholder)
+            .filter(|(_, Slot { range, .. })| {
+                let apart = |read: &placeholder::Placeholder| {
+                    read.span.end <= range.start || range.end <= read.span.start
+                };
+                self.read.iter().all(apart)
+            })
+            .map(|(index, _)| self.text.written(index))
+    }
 
-/// The tags of a plain text, as often as it has each.
-fn tags(text: &Abstracted) -> Vec<String> {
-    let slots = text.slots().iter().enumerate();
-    slots
-        .filter(|(_, slot)| {
-            matches!(
-                slot.kind,
-                SlotKind::Open | SlotKind::Close | SlotKind::Standalone
-            )
-        })
-        .map(|(index, _)| text.written(index).to_owned())
-        .collect()
+    /// Its placeholders, each once.
+    fn values(&self) -> Vec<String> {
+        let mut found: Vec<String> = Vec::new();
+        for written in self.placeholders() {
+            if !found.iter().any(|known| known == written) {
+                found.push(written.to_owned());
+            }
+        }
+        found
+    }
+
+    /// The `printf` conversions that take their value by their place, such as
+    /// `%s`, in order and as often as it has each. One with a number or a
+    /// name, such as `%1$s`, says which value it takes, so it may be moved and
+    /// repeated.
+    fn in_turn(&self) -> Vec<String> {
+        self.placeholders()
+            .filter(|written| written.starts_with('%') && !written.contains(['(', '$']))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// Its tags, as often as it has each.
+    fn tags(&self) -> Vec<String> {
+        let slots = self.text.slots().iter().enumerate();
+        slots
+            .filter(|(_, slot)| {
+                matches!(
+                    slot.kind,
+                    SlotKind::Open | SlotKind::Close | SlotKind::Standalone
+                )
+            })
+            .map(|(index, _)| self.text.written(index).to_owned())
+            .collect()
+    }
 }
 
 /// `from`, with one of each of `taken` taken out.

@@ -1,9 +1,10 @@
-//! What is wrong with a file this crate reads, where, and what to do instead.
-//!
-//! The shape is `reef-config`'s, so `reef doctor` reports a broken memory, a
-//! glossary and `reef.toml` alike.
+//! What is wrong with a file a project wrote, where, and what to do instead:
+//! one shape, so that `reef doctor` reports a broken memory, a glossary and
+//! `reef.toml` alike.
 
 use std::fmt;
+
+use lunarlight_lines::{Ends, Lines, Unit};
 
 /// One mistake.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,28 +20,20 @@ pub struct Mistake {
 }
 
 impl Mistake {
-    /// A mistake at the byte `offset` of `text`.
-    pub(crate) fn at(
-        text: &str,
-        offset: usize,
-        what: impl Into<String>,
-        fix: impl Into<String>,
-    ) -> Self {
-        let before = text.get(..offset).unwrap_or(text);
-        let start = before.rfind('\n').map_or(0, |newline| newline + 1);
-        let column = before.get(start..).unwrap_or_default().chars().count();
+    /// A mistake at the byte `offset` of `text`. One within a character is at
+    /// the character, and one past the end is at the end.
+    #[must_use]
+    pub fn at(text: &str, offset: usize, what: impl Into<String>, fix: impl Into<String>) -> Self {
+        let lines = Lines::with_ends(text, Ends::Newline);
+        let place = lines.position(text.floor_char_boundary(offset), Unit::Char);
+        let (line, column) = place.map_or((1, 1), |place| (place.line, place.column));
         Self {
-            line: count(before.matches('\n').count()),
-            column: count(column),
+            line: u32::try_from(line).unwrap_or(u32::MAX),
+            column: u32::try_from(column).unwrap_or(u32::MAX),
             what: what.into(),
             fix: fix.into(),
         }
     }
-}
-
-/// A count from zero as a place counted from one.
-fn count(from_zero: usize) -> u32 {
-    u32::try_from(from_zero + 1).unwrap_or(u32::MAX)
 }
 
 /// Every mistake found in one file.
@@ -53,7 +46,9 @@ pub struct Errors {
 }
 
 impl Errors {
-    pub(crate) fn new(file: &str, mut mistakes: Vec<Mistake>) -> Self {
+    /// `mistakes`, found in `file`, in its order.
+    #[must_use]
+    pub fn new(file: &str, mut mistakes: Vec<Mistake>) -> Self {
         mistakes.sort_by_key(|mistake| (mistake.line, mistake.column));
         Self {
             file: file.to_owned(),
@@ -91,6 +86,12 @@ mod tests {
         assert_eq!((mistake.line, mistake.column), (2, 8));
         let first = Mistake::at(text, 0, "what", "fix");
         assert_eq!((first.line, first.column), (1, 1));
+        let within = Mistake::at(text, text.len() - 2, "what", "fix");
+        assert_eq!((within.line, within.column), (2, 7));
+        let past = Mistake::at(text, text.len() + 9, "what", "fix");
+        assert_eq!((past.line, past.column), (2, 9));
+        let inside = Mistake::at("é", 1, "what", "fix");
+        assert_eq!((inside.line, inside.column), (1, 1));
     }
 
     #[test]

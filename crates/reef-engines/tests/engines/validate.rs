@@ -8,8 +8,18 @@ use reef_model::ContextLevel;
 
 use super::*;
 
-/// The payload of `message` into `target`, as a language model is given it.
+/// The payload of `message` into `target`, as a language model is given it. It
+/// is from a PO file, which holds the messages of any program.
 fn payload_of(message: Message, target: &str, max_length: Option<u32>) -> Payload {
+    payload_in(FormatId::Po, message, target, max_length)
+}
+
+fn payload_in(
+    format: FormatId,
+    message: Message,
+    target: &str,
+    max_length: Option<u32>,
+) -> Payload {
     let catalog = Catalog {
         path: "lang/en/app.php".to_owned(),
         locale: locale("en"),
@@ -19,6 +29,7 @@ fn payload_of(message: Message, target: &str, max_length: Option<u32>) -> Payloa
     let target = locale(target);
     let subject = Subject {
         catalog: &catalog,
+        format,
         entry: &catalog.entries[0],
         target: &target,
         translations: None,
@@ -442,5 +453,114 @@ fn each_form_is_held_to_the_same_form_of_the_source() {
     assert_eq!(
         found(&payload_of(message, "pl", None), &polish, &checks),
         ["[few] `:count` is missing (placeholders)"]
+    );
+}
+
+/// What is found wrong with `text` as the Dutch for `source`, a message of a
+/// catalog of `format`.
+fn found_in(format: FormatId, source: &str, text: &str) -> Vec<String> {
+    let message = Message::new(Syntax::Plain, source);
+    let payload = payload_in(format, message, "nl", None);
+    found(&payload, &[("", text)], &checks(""))
+}
+
+#[test]
+fn a_placeholder_only_its_own_format_writes_is_held_to_the_source() {
+    for (format, source, text, expected) in [
+        (
+            FormatId::I18next,
+            "See $t(terms) for {{count}}",
+            "Zie $t(voorwaarden) voor {{count}}",
+            vec![
+                "`$t(terms)` is missing (placeholders)",
+                "`$t(voorwaarden)` is no placeholder of the message (placeholders)",
+            ],
+        ),
+        (
+            FormatId::Stringsdict,
+            "%#@files@ left",
+            "Bestanden over",
+            vec!["`%#@files@` is missing (placeholders)"],
+        ),
+        (
+            FormatId::Android,
+            "Total %1$,d",
+            "Totaal",
+            vec!["`%1$,d` is missing (placeholders)"],
+        ),
+        (
+            FormatId::Android,
+            "%1$s has %2$d",
+            "%1$d heeft %2$d",
+            vec!["`%1$d` takes its value as another kind than in the message (placeholders)"],
+        ),
+    ] {
+        assert_eq!(found_in(format, source, text), expected, "{text}");
+    }
+}
+
+#[test]
+fn a_placeholder_written_another_way_is_the_same_one() {
+    for (format, source, text) in [
+        // Laravel writes the value with a capital first.
+        (FormatId::LaravelPhp, "Hello :name", ":Name, hallo"),
+        (FormatId::I18next, "Hi {{name}}", "{{ name }}, hoi {{name}}"),
+        (FormatId::Xcstrings, "%@ has %d", "%2$d van %1$@"),
+        (FormatId::VueI18n, "Pay {name}", "Betaal { name }"),
+    ] {
+        assert_eq!(found_in(format, source, text), [] as [&str; 0], "{text}");
+    }
+}
+
+#[test]
+fn a_text_whose_placeholders_do_not_read_fails_the_syntax() {
+    let problems = found_in(FormatId::VueI18n, "Pay {name}", "Betaal {name} {");
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    let said = "a placeholder of the text does not read: ";
+    assert!(problems[0].starts_with(said), "{problems:?}");
+    assert!(problems[0].ends_with(" (syntax)"), "{problems:?}");
+    // A source that does not read is not held against its translation.
+    let broken = found_in(FormatId::VueI18n, "Pay {name} {", "Betaal {name} {");
+    assert_eq!(broken, [] as [&str; 0]);
+}
+
+#[test]
+fn a_percent_sign_is_one_where_nothing_is_formatted() {
+    for format in [FormatId::Android, FormatId::Strings] {
+        let plain = found_in(format, "Half off", "50 % de korting");
+        assert_eq!(plain, [] as [&str; 0]);
+        // In a string that is formatted, `% d` takes a value.
+        let formatted = found_in(format, "%d off", "%d is 50 % de korting");
+        assert_eq!(formatted.len(), 1, "{formatted:?}");
+    }
+}
+
+#[test]
+fn what_another_format_writes_is_held_to_the_source_as_well() {
+    // i18next, set to one brace on each side.
+    assert_eq!(
+        found_in(
+            FormatId::I18next,
+            "Pay {amount} to {{name}}",
+            "Betaal {{name}}"
+        ),
+        ["`{amount}` is missing (placeholders)"]
+    );
+}
+
+#[test]
+fn a_form_may_say_the_count_another_form_of_the_source_says() {
+    let message = plurals(Syntax::Plain, "One file", "{{count}} files");
+    let payload = payload_in(FormatId::I18next, message, "nl", None);
+    let checks = checks("");
+    let texts = [
+        ("one", "{{count}} bestand"),
+        ("other", "{{count}} bestanden"),
+    ];
+    assert_eq!(found(&payload, &texts, &checks), [] as [&str; 0]);
+    let texts = [("one", "{{n}} bestand"), ("other", "{{count}} bestanden")];
+    assert_eq!(
+        found(&payload, &texts, &checks),
+        ["[one] `{{n}}` is no placeholder of the message (placeholders)"]
     );
 }

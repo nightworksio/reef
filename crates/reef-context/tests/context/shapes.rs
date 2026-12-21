@@ -13,6 +13,7 @@ fn alone(message: Message) -> Payload {
     let target = locale("nl");
     let subject = Subject {
         catalog: &project.english,
+        format: FormatId::LaravelPhp,
         entry: &entry,
         target: &target,
         translations: None,

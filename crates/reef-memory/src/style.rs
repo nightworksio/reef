@@ -30,11 +30,10 @@ mod markers;
 
 use std::ops::Range;
 
-use reef_model::Locale;
+use reef_model::{Errors, Locale, Mistake};
 use serde::Deserialize;
 use toml::Spanned;
 
-use crate::error::{Errors, Mistake};
 use crate::find::{Case, find};
 
 /// How a translation into one locale should read.

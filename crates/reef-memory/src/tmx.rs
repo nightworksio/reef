@@ -34,9 +34,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use jiff::Timestamp;
 use lunarlight_clock::Clock;
-use reef_model::{Key, Locale, Message, State, Syntax, Variant, When};
+use reef_model::{Errors, Key, Locale, Message, Mistake, State, Syntax, Variant, When};
 
-use crate::error::{Errors, Mistake};
 use crate::unit::{Origin, Unit, now};
 use crate::when;
 pub use write::{Export, LeftOut, export};

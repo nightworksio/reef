@@ -15,11 +15,10 @@
 use std::fmt::{self, Write};
 use std::marker::PhantomData;
 
-use reef_model::{Key, Message, State, Syntax, Variant};
+use reef_model::{Key, Message, Mistake, State, Syntax, Variant};
 use serde::Deserialize;
 use serde::de::{self, MapAccess, Visitor};
 
-use crate::error::Mistake;
 use crate::unit::{Origin, Unit};
 use crate::when;
 

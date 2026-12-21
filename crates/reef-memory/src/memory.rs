@@ -15,9 +15,8 @@
 use std::collections::HashMap;
 
 use lunarlight_clock::Clock;
-use reef_model::{Locale, Message};
+use reef_model::{Errors, Locale, Message, Mistake};
 
-use crate::error::{Errors, Mistake};
 use crate::index::Index;
 use crate::line;
 use crate::slots::Abstracted;

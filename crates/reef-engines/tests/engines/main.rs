@@ -28,7 +28,7 @@ use reef_config::Config;
 use reef_context::{Material, Payload, Plan, Subject};
 use reef_engines::{Any, Ask, Engine, EngineError, Kind, Proposal, Proposed};
 use reef_memory::{Glossary, Memory};
-use reef_model::{Catalog, Entry, Key, Locale, Message, Syntax, Variant, When};
+use reef_model::{Catalog, Entry, FormatId, Key, Locale, Message, Syntax, Variant, When};
 
 /// A credential this process holds, which the redactor is told of.
 pub(crate) const KNOWN: &str = "horse-battery-staple-41";
@@ -162,6 +162,7 @@ impl Project {
     pub(crate) fn subject<'a>(&'a self, key: &str, target: &'a Locale) -> Subject<'a> {
         Subject {
             catalog: self.catalog(key),
+            format: FormatId::LaravelPhp,
             entry: self.entry(key),
             target,
             translations: None,
@@ -302,6 +303,16 @@ impl Wire {
         Self {
             replay: Replay::new(cassette).matching(matching),
             sent: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// The wire, which refuses a request nothing answers as it always does,
+    /// and lets it pass at [`finish`](Self::finish): for a test of what was
+    /// sent, and not of what came back.
+    pub(crate) fn strays_answered(self) -> Self {
+        Self {
+            replay: self.replay.strays_answered(),
+            ..self
         }
     }
 

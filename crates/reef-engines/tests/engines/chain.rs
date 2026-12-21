@@ -370,6 +370,7 @@ fn every_condition_of_a_remembered_translation_is_read_back() {
     let nl = locale("nl");
     let subject = Subject {
         catalog: &catalog,
+        format: FormatId::LaravelPhp,
         entry: &catalog.entries[0],
         target: &nl,
         translations: None,

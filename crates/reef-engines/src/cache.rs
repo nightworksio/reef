@@ -16,9 +16,9 @@ use std::fmt::{self, Write};
 use std::future::Future;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use lunarlight_crypto::{Framing, Parts};
 use reef_context::Payload;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 use crate::proposal::{Attempt, Proposal, Said};
 use crate::wire::awaited;
@@ -35,33 +35,20 @@ pub trait Cache: Sync {
 /// The key an engine's answer to `payload` is kept under.
 #[must_use]
 pub fn key(payload: &Payload, engine: &str, version: &str, draft: Option<&Attempt>) -> String {
-    let mut hash = Sha256::new();
-    // Each part goes in after its length, so that no two keys are the same
-    // bytes.
-    let mut add = |text: &str| {
-        hash.update((text.len() as u64).to_le_bytes());
-        hash.update(text);
-    };
     // The number goes up when the words a message is put in change, so an
     // answer to the old ones is not taken for one to the new.
-    add("reef-engines 2");
-    add(&payload.hash());
-    add(engine);
-    add(version);
+    let mut parts = Parts::new(Framing::LittleEndian, "reef-engines 2");
+    parts.push(payload.hash()).push(engine).push(version);
     if let Some(draft) = draft {
-        add(&draft.shown().len().to_string());
+        parts.push(draft.shown().len().to_string());
         for (when, text) in draft.shown() {
-            add(when.as_str());
-            add(text.as_str());
+            parts.push(when.as_str()).push(text.as_str());
         }
         for problem in draft.told() {
-            add(problem.as_str());
+            parts.push(problem.as_str());
         }
     }
-    hash.finalize().iter().fold(String::new(), |mut hex, byte| {
-        let _ = write!(hex, "{byte:02x}");
-        hex
-    })
+    parts.digest().hex()
 }
 
 /// A cache that lasts as long as the process: the preset where nothing is

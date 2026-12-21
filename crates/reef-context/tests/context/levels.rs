@@ -8,6 +8,7 @@ fn assembled(project: &Project, entry: &Entry, target: &str, level: ContextLevel
     let target = locale(target);
     let subject = Subject {
         catalog: &project.english,
+        format: FormatId::LaravelPhp,
         entry,
         target: &target,
         translations: None,
@@ -390,6 +391,7 @@ fn a_term_in_several_texts_is_there_once() {
     let target = locale("nl");
     let subject = Subject {
         catalog: &project.english,
+        format: FormatId::LaravelPhp,
         entry: &twice,
         target: &target,
         translations: None,

@@ -10,9 +10,9 @@
 //! checks find it missing, and the next engine of a chain repairs it.
 
 use std::collections::BTreeMap;
-use std::fmt::Write;
 use std::sync::{Mutex, PoisonError};
 
+use lunarlight_crypto::Digest;
 use lunarlight_egress::{Egress, Resolver};
 use lunarlight_http::{Base, Credential, Http, Method, Plain, Request};
 use lunarlight_secret::{Secret, SecretText};
@@ -21,7 +21,6 @@ use reef_context::{Clean, Payload, render, tokens};
 use reef_memory::Formality;
 use reef_model::Locale;
 use serde_json::{Map, Value, json};
-use sha2::{Digest, Sha256};
 
 use crate::build::Unbuilt;
 use crate::error::EngineError;
@@ -187,14 +186,17 @@ impl<C: Http> Mt<C> {
     /// was not sent, or that the service turned away, costs nothing.
     async fn one(&self, payload: &Payload, terms: &Terms) -> (Result<Proposal, EngineError>, u64) {
         let wanted = expected(payload);
-        let syntax = payload.message.syntax;
+        let (syntax, writes) = (payload.message.syntax, payload.message.writes);
         let texts: Vec<(String, Protected)> = payload
             .message
             .texts
             .iter()
             .map(|text| (text.when.as_ref().map_or("", Clean::as_str), text))
             .filter(|(when, _)| wanted.iter().any(|wanted| wanted == when))
-            .map(|(when, text)| (when.to_owned(), Protected::of(text.text.as_str(), syntax)))
+            .map(|(when, text)| {
+                let text = Protected::of(text.text.as_str(), syntax, writes);
+                (when.to_owned(), text)
+            })
             .collect();
         let markup = match self.api {
             Api::Deepl { .. } => Markup::Xml,
@@ -309,14 +311,11 @@ impl<C: Http> Mt<C> {
             .map(|(term, translation)| format!("{term}\t{translation}"))
             .collect();
         let entries = entries.join("\n");
-        let digest = Sha256::digest(format!("{from}\n{into}\n{entries}"));
-        let name = digest
-            .iter()
-            .take(8)
-            .fold("reef-".to_owned(), |mut name, byte| {
-                let _ = write!(name, "{byte:02x}");
-                name
-            });
+        let digest = Digest::of(format!("{from}\n{into}\n{entries}"));
+        let name: String = "reef-"
+            .chars()
+            .chain(digest.hex().chars().take(16))
+            .collect();
         if self.known(&name).is_none() {
             let listed = self.deepl_request(Method::Get, "/v3/glossaries", &Value::Null);
             let listed = self.send(listed).await?;

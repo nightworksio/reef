@@ -200,6 +200,7 @@ fn a_kept_term_a_bare_rule_and_another_formality() {
     let target = locale("nl");
     let subject = Subject {
         catalog: &project.english,
+        format: FormatId::LaravelPhp,
         entry: &product,
         target: &target,
         translations: None,
@@ -262,6 +263,7 @@ fn a_term_with_nothing_required_and_each_syntax() {
         let invoice = entry("invoice", message, None);
         let subject = Subject {
             catalog: &project.english,
+            format: FormatId::LaravelPhp,
             entry: &invoice,
             target: &target,
             translations: None,
@@ -290,6 +292,7 @@ fn a_text_of_several_lines_is_indented_alike() {
     let target = locale("nl");
     let subject = Subject {
         catalog: &project.english,
+        format: FormatId::LaravelPhp,
         entry: &lines,
         target: &target,
         translations: None,

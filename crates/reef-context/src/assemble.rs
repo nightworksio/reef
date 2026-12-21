@@ -3,13 +3,15 @@
 use std::collections::BTreeMap;
 
 use lunarlight_messageformat as mf;
+use lunarlight_messageformat::placeholder;
 use lunarlight_redact::Redactor;
-use reef_memory::{Abstracted, Lookup, SlotKind};
+use reef_memory::Lookup;
 use reef_model::{ContextLevel, Key, Locale, Message, Syntax, Usage, Variant, When};
 
 use crate::clean::{CleanFile, Redaction};
 use crate::fit::fit;
 use crate::input::{Material, Subject};
+use crate::keep::{kept, style as written_by};
 use crate::payload::{
     Fit, Form, FormKind, Neighbour, Payload, Place, Placeholder, PlaceholderKind, Remembered, Rule,
     Shot, Snippet, Source, Style, Term, Text,
@@ -43,7 +45,8 @@ fn gathered(
     let entry = subject.entry;
     let audience = plan.audience;
     let level = plan.level;
-    let (message, forms) = source(&entry.message, subject.target, redaction);
+    let writes = written_by(subject.format, entry.message.syntax);
+    let (message, forms) = source(&entry.message, writes, subject.target, redaction);
     let mut payload = Payload {
         level,
         from: subject.catalog.locale.clone(),
@@ -140,6 +143,7 @@ struct Choice {
 /// The message as it is sent, and its forms, which level 1 adds.
 fn source(
     message: &Message,
+    writes: Option<placeholder::Style>,
     target: &Locale,
     redaction: &mut Redaction<'_>,
 ) -> (Source, Vec<Choice>) {
@@ -161,14 +165,8 @@ fn source(
         if let Some(parsed) = &parsed {
             selects(parsed.pattern(), parsed.declarations(), &mut forms);
         }
-        let read = Abstracted::of(&variant.text, message.syntax);
-        for (index, slot) in read.slots().iter().enumerate() {
-            let kind = match slot.kind {
-                SlotKind::Number => continue,
-                SlotKind::Placeholder => PlaceholderKind::Value,
-                SlotKind::Open | SlotKind::Close | SlotKind::Standalone => PlaceholderKind::Tag,
-            };
-            let written = read.written(index);
+        for (range, kind) in kept(&variant.text, message.syntax, writes) {
+            let written = variant.text.get(range).unwrap_or_default();
             if placeholders.iter().any(|(known, ..)| known == written) {
                 continue;
             }
@@ -203,6 +201,7 @@ fn source(
         .collect();
     let source = Source {
         syntax: message.syntax,
+        writes,
         texts,
         placeholders,
         plurals,

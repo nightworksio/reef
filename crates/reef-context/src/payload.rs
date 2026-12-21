@@ -4,13 +4,12 @@
 //! locales, and words of Reef's own. Each type is `#[non_exhaustive]`, so only
 //! [`assemble`](crate::assemble) builds one.
 
-use std::fmt::Write;
-
+use lunarlight_crypto::Digest;
+use lunarlight_messageformat::placeholder;
 use reef_config::PerRequest;
 use reef_memory::Formality;
 use reef_model::{ContextLevel, Locale, Syntax};
 use serde::{Serialize, Serializer};
-use sha2::{Digest, Sha256};
 
 use crate::clean::{Clean, Redactions};
 use crate::render;
@@ -79,12 +78,7 @@ impl Payload {
     /// same message, context and plan give the same hash.
     #[must_use]
     pub fn hash(&self) -> String {
-        let digest = Sha256::digest(render::json(self).as_str());
-        digest.iter().fold(String::new(), |mut hex, byte| {
-            // Writing to a `String` cannot fail.
-            let _ = write!(hex, "{byte:02x}");
-            hex
-        })
+        Digest::of(render::json(self).as_str()).hex()
     }
 }
 
@@ -95,6 +89,10 @@ pub struct Source {
     /// How its texts are written.
     #[serde(serialize_with = "written")]
     pub syntax: Syntax,
+    /// How it writes its placeholders, where its format says. Not sent: what
+    /// they are is in `placeholders`.
+    #[serde(skip)]
+    pub writes: Option<placeholder::Style>,
     /// Its texts, in the catalog's order. A translation has one for each.
     pub texts: Vec<Text>,
     /// What in the texts is kept exactly as it is written.

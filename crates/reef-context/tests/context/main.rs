@@ -22,7 +22,7 @@ use reef_context::{
 };
 use reef_memory::{Glossary, Memory, StyleGuide};
 use reef_model::{
-    Catalog, ContextLevel, Entry, Key, Locale, Message, Syntax, Usage, Variant, When,
+    Catalog, ContextLevel, Entry, FormatId, Key, Locale, Message, Syntax, Usage, Variant, When,
 };
 
 /// A credential this process holds, which the redactor is told of.
@@ -252,6 +252,7 @@ impl Project {
         let target = locale("nl");
         let subject = Subject {
             catalog: &self.english,
+            format: FormatId::LaravelPhp,
             entry: self.entry(key),
             target: &target,
             translations: Some(&self.dutch),

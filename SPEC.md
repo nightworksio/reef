@@ -165,10 +165,12 @@ reach no async runtime and build for wasm32, because the Worker runs them. What 
 crates of a layer share, such as a port and its types, moves into a lower one,
 and `cli` and the Worker put the pieces together.
 
-Lunarlight components used: `secret`, `clock`, `rand`, `http`, `problem`,
-`redact`, `egress`, `testkit`, `cassette`, `doctor`, `webhook` (forge push
-hooks), plus four new ones Reef needs (§6): `store`, `messageformat`,
-`locale`, `facts`.
+Lunarlight components used: `cassette`, `clock`, `crypto` (the digests of a
+fingerprint and of a kept answer), `doctor`, `egress`, `facts`, `files`, `glob`
+(where catalogs are, and what is scanned), `http`, `lines` (where a mistake
+is), `llm`, `locale`, `markdown`, `messageformat`, `redact`, `secret`, `shown`,
+`testkit` and `xml`. Those to come are `store` (R4.3), `moth` (R5.1), `webhook`
+(forge push hooks) and `codegen` (R6.1).
 
 ### 4.2 `reef.toml`
 
@@ -609,11 +611,22 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
   It must give a text for each condition the target needs: the source's,
   with plural and ordinal categories swapped for the target language's
   CLDR categories. Each text is checked against its source text:
-  - In plain text, tags must be kept as a multiset. A placeholder with a name
-    or a number (`:name`, `{0}`, `%1$s`) must be there, and may be moved and
-    repeated. A `printf` conversion without one (`%s`) takes its value by its
-    place, so these must be there as often and in the same order. An empty
-    text or a redaction marker blocks.
+  - In plain text, tags must be kept as a multiset. Placeholders are read as
+    the catalog's format writes them, by `lunarlight-messageformat`, and
+    compared by what they refer to: `$t(terms)` in i18next and `%#@files@` in
+    a `.stringsdict` must be there, Laravel's `:Name` is `:name`, `%2$d %1$s`
+    takes what `%s %d` takes, and one that does not read, such as `{name` in
+    vue-i18n, blocks. An Android or Apple string is held to this only where
+    its source has a placeholder: without one it is not formatted, and `50 %
+    de` is text.
+  - What the format does not write is scanned for as well, since a project
+    may have set its library to other delimiters, and it is all there is for
+    PO, XLIFF and documents, which hold the messages of any program. A
+    placeholder with a name or a number (`:name`, `{0}`, `%1$s`) must be
+    there, and may be moved and repeated. A `printf` conversion without one
+    (`%s`) takes its value by its place, so these must be there as often and
+    in the same order.
+  - An empty text or a redaction marker blocks.
   - In ICU or MF2, the text must parse, every plural select must have the
     categories its language has, and arguments and markup must match the
     source through `lunarlight-messageformat`.
@@ -785,7 +798,8 @@ dir = ".reef/state"
 
 - **reef-server**: one HTTP API with handlers written against ports, served
   by axum (CLI `reef edit`/`reef serve`, container) and by workers-rs (Workers).
-  Herald's `herald-server` + `herald-wasm` split is the model.
+  Lunarlight has the split Herald made by hand: `lunarlight-moth` and its
+  `tokio` and `workers` adapters.
 - **reef-editor**: Leptos, compiled client-side to wasm, embedded in the
   binary and the Worker. Views: a queue per locale and state; a string view
   with source, variants (a plural editor by CLDR category), live checks,
@@ -846,8 +860,8 @@ architecture tests, nextest, deny, typos. In addition:
 
 ## 6. What goes into Lunarlight
 
-Four new components, proposed in `LUNARLIGHT-ADDITIONS.md` next to this
-file:
+Four components, proposed in `LUNARLIGHT-ADDITIONS.md` next to this file. All
+four have landed:
 
 | Component | Why there and not in Reef |
 |---|---|

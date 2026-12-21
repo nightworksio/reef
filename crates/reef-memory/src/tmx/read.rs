@@ -15,7 +15,7 @@
 
 use lunarlight_xml::{Doctype, Element, Error, Event, Kind, Options, Reader};
 
-use crate::error::Mistake;
+use reef_model::Mistake;
 
 /// What a TMX file holds that is read.
 #[derive(Debug, Default)]

@@ -28,13 +28,12 @@ use std::fmt;
 use std::marker::PhantomData;
 use std::ops::Range;
 
-use reef_model::Locale;
+use reef_model::{Errors, Locale, Mistake};
 use serde::de::value::MapAccessDeserializer;
 use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use toml::Spanned;
 
-use crate::error::{Errors, Mistake};
 use crate::find::{Case, find};
 
 /// A project's terms.

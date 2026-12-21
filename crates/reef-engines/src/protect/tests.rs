@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn a_placeholder_and_a_tag_are_kept_and_put_back() {
-    let protected = Protected::of("Pay <b>now</b>, :name & co", Syntax::Plain);
+    let protected = Protected::of("Pay <b>now</b>, :name & co", Syntax::Plain, None);
     assert_eq!(
         protected.marked(Markup::Xml).expect("it can be sent"),
         "Pay <x id=\"0\">&lt;b&gt;</x>now<x id=\"1\">&lt;/b&gt;</x>, <x id=\"2\">:name</x> &amp; co"
@@ -19,7 +19,7 @@ fn a_placeholder_and_a_tag_are_kept_and_put_back() {
 
 #[test]
 fn numbers_are_translated_with_the_text() {
-    let protected = Protected::of("2 files", Syntax::Plain);
+    let protected = Protected::of("2 files", Syntax::Plain, None);
     assert_eq!(
         protected.marked(Markup::Xml).expect("it can be sent"),
         "2 files"
@@ -29,7 +29,7 @@ fn numbers_are_translated_with_the_text() {
 #[test]
 fn the_syntax_of_an_icu_message_is_kept_and_its_texts_are_translated() {
     let text = "{count, plural, one {# file} other {# files}}";
-    let protected = Protected::of(text, Syntax::Icu);
+    let protected = Protected::of(text, Syntax::Icu, None);
     let marked = protected.marked(Markup::Xml).expect("it can be sent");
     assert_eq!(
         marked,
@@ -46,12 +46,12 @@ fn the_syntax_of_an_icu_message_is_kept_and_its_texts_are_translated() {
 
 #[test]
 fn a_message_of_messageformat_2_and_one_that_does_not_read() {
-    let protected = Protected::of("Hello {$name}!", Syntax::Mf2);
+    let protected = Protected::of("Hello {$name}!", Syntax::Mf2, None);
     assert_eq!(
         protected.marked(Markup::Xml).expect("it can be sent"),
         "Hello <x id=\"0\">{$name}</x>!"
     );
-    let broken = Protected::of("Hello {name", Syntax::Icu);
+    let broken = Protected::of("Hello {name", Syntax::Icu, None);
     assert_eq!(
         broken.marked(Markup::Xml).expect("it can be sent"),
         "Hello {name"
@@ -60,7 +60,7 @@ fn a_message_of_messageformat_2_and_one_that_does_not_read() {
 
 #[test]
 fn what_does_not_come_back_as_it_went_is_left_for_the_checks() {
-    let protected = Protected::of("Hi :name", Syntax::Plain);
+    let protected = Protected::of("Hi :name", Syntax::Plain, None);
     for (answered, restored) in [
         ("Hoi <x id=\"7\">:name</x>", "Hoi <x id=\"7\">:name</x>"),
         ("Hoi <x>:name</x>", "Hoi <x>:name</x>"),
@@ -79,7 +79,7 @@ fn what_does_not_come_back_as_it_went_is_left_for_the_checks() {
 
 #[test]
 fn what_is_kept_side_by_side_is_kept_as_one() {
-    let protected = Protected::of("Pay <b>:amount</b> now", Syntax::Plain);
+    let protected = Protected::of("Pay <b>:amount</b> now", Syntax::Plain, None);
     assert_eq!(
         protected.marked(Markup::Xml).expect("it can be sent"),
         "Pay <x id=\"0\">&lt;b&gt;:amount&lt;/b&gt;</x> now"
@@ -93,7 +93,7 @@ fn what_is_kept_side_by_side_is_kept_as_one() {
 #[test]
 fn a_character_no_markup_can_hold_is_named_and_not_left_out() {
     for text in ["Pay\u{1} now", "Pay {a\u{1}b}"] {
-        let error = Protected::of(text, Syntax::Plain)
+        let error = Protected::of(text, Syntax::Plain, None)
             .marked(Markup::Xml)
             .expect_err("a control character");
         assert!(error.to_string().starts_with("U+0001"), "{error}");

@@ -16,7 +16,6 @@
 
 #![forbid(unsafe_code)]
 
-mod error;
 mod find;
 mod glossary;
 mod index;
@@ -33,11 +32,11 @@ mod when;
 #[cfg(test)]
 mod testing;
 
-pub use error::{Errors, Mistake};
 pub use find::Case;
 pub use glossary::{Forbidden, Glossary, Hit, Term, Translation};
 pub use lookup::{Lookup, Note, Suggestion};
 pub use memory::Memory;
+pub use reef_model::{Errors, Mistake};
 pub use score::{Penalty, Score};
 pub use slots::{Abstracted, Slot, SlotKind};
 pub use style::{Address, Formality, Markers, Rule, StyleGuide};

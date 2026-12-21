@@ -5,7 +5,6 @@
 mod call;
 mod config;
 mod doctor;
-mod error;
 mod file;
 mod init;
 mod providers;
@@ -19,7 +18,7 @@ pub use config::{
     Proposer, Provider, Scan, Service, Settings, Severity, SignIn, States, Truth,
 };
 pub use doctor::check;
-pub use error::{ConfigError, Errors};
 pub use init::{Init, init};
 pub use read::read;
+pub use reef_model::{Errors, Mistake};
 pub use workflow::{Transition, Workflow};

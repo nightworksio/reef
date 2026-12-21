@@ -18,8 +18,9 @@ use std::fmt::Write;
 use std::ops::Range;
 
 use lunarlight_messageformat as mf;
+use lunarlight_messageformat::placeholder::Style;
 use lunarlight_xml::{Escape, Unwritable};
-use reef_memory::{Abstracted, SlotKind};
+use reef_context::kept;
 use reef_model::Syntax;
 
 /// How what is kept is marked.
@@ -44,20 +45,19 @@ enum Piece {
 }
 
 impl Protected {
-    /// `text`, written in `syntax`, cut apart.
-    pub(crate) fn of(text: &str, syntax: Syntax) -> Self {
-        let mut kept: Vec<Range<usize>> = syntax_of(text, syntax);
-        let read = Abstracted::of(text, syntax);
-        let slots = read.slots().iter();
-        kept.extend(
-            slots
-                .filter(|slot| slot.kind != SlotKind::Number)
-                .map(|slot| slot.range.clone()),
+    /// `text`, written in `syntax`, with its placeholders as `writes` says,
+    /// cut apart.
+    pub(crate) fn of(text: &str, syntax: Syntax, writes: Option<Style>) -> Self {
+        let mut whole: Vec<Range<usize>> = syntax_of(text, syntax);
+        whole.extend(
+            kept(text, syntax, writes)
+                .into_iter()
+                .map(|(range, _)| range),
         );
-        kept.sort_by_key(|range| (range.start, range.end));
+        whole.sort_by_key(|range| (range.start, range.end));
         let mut pieces = Vec::new();
         let mut at = 0;
-        for range in kept {
+        for range in whole {
             let before = slice(text, at..range.start);
             let start = range.start.max(at);
             let written = slice(text, start..range.end);

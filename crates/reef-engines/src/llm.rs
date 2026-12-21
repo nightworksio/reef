@@ -13,6 +13,7 @@
 use std::fmt::Write;
 use std::ops::Range;
 
+use lunarlight_crypto::Digest;
 use lunarlight_egress::Egress;
 use lunarlight_http::Http;
 use lunarlight_llm::{ANTHROPIC_VERSION, Api, Message, Schema, Usage};
@@ -21,7 +22,6 @@ use reef_config::{PerRequest, Provider, Settings};
 use reef_context::render;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 use crate::build::Unbuilt;
 use crate::error::EngineError;
@@ -222,11 +222,8 @@ fn total(usage: Usage) -> u64 {
 /// A digest of what every request tells the model: the instructions and the
 /// schema. An answer to other ones is another answer.
 fn told(schema: &Schema) -> String {
-    let digest = Sha256::digest(format!("{INSTRUCTIONS}\n{}", schema.canonical()));
-    digest.iter().take(8).fold(String::new(), |mut hex, byte| {
-        let _ = write!(hex, "{byte:02x}");
-        hex
-    })
+    let digest = Digest::of(format!("{INSTRUCTIONS}\n{}", schema.canonical()));
+    digest.hex().chars().take(16).collect()
 }
 
 /// The asks, in groups of at most `most`, whose sizes add up to no more

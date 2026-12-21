@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use lunarlight_lines::{Ends, line_of};
 use reef_model::{Catalog, CatalogFiles, Entry, Key, Locale, StateMap};
 
 use crate::Place;
@@ -192,9 +193,8 @@ impl Error {
     /// The text is wrong at this byte.
     #[must_use]
     pub fn at(text: &str, byte: usize, what: impl Into<String>) -> Self {
-        let before = text.bytes().take(byte);
         Self::Syntax {
-            line: before.filter(|byte| *byte == b'\n').count() + 1,
+            line: line_of(text, Ends::Newline, byte),
             what: what.into(),
         }
     }

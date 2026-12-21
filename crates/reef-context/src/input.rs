@@ -7,13 +7,15 @@
 use std::collections::BTreeMap;
 
 use reef_memory::{Glossary, Memory, StyleGuide};
-use reef_model::{Catalog, Entry, Key, Locale, Usage};
+use reef_model::{Catalog, Entry, FormatId, Key, Locale, Usage};
 
 /// The message to translate.
 #[derive(Debug, Clone, Copy)]
 pub struct Subject<'a> {
     /// The source catalog it is in.
     pub catalog: &'a Catalog,
+    /// The format of that catalog, which says how a placeholder is written.
+    pub format: FormatId,
     /// The message, in the source language.
     pub entry: &'a Entry,
     /// The language to translate it into.

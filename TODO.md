@@ -5,10 +5,9 @@ The one working list. Each package names its agent (`agents/`, installed into
 `AGENTS.md` first. One package per PR, each in its own worktree; tick the box
 in the same PR. Source paths are relative to `~/Development`.
 
-**Depends on Lunarlight** for the four new components in
-`LUNARLIGHT-ADDITIONS.md` (`store`, `messageformat`, `locale`, `facts`) and the
-existing ones. Use path dependencies on `../lunarlight`. If a component hasn't
-landed, take another package; don't write a private copy.
+**Depends on Lunarlight**, by path dependencies on `../lunarlight`. Look there
+before writing anything another project would need too; if a component lacks
+something, change it there first. Don't write a private copy.
 
 ---
 
@@ -74,16 +73,18 @@ landed, take another package; don't write a private copy.
 - [x] **R4.1** `reef-workflow`: configurable states, transitions and roles;
       presets; `outdated` on source change; ship rules in the gate.
 - [x] **R4.2** State sidecars (`.reef/state/`) and the XLIFF/PO state mapping.
-- [ ] **R4.3** `reef-store` on `lunarlight-store`: git files, SQLite,
-      Postgres, D1/KV; truth modes files/store/hybrid; three-way merge with
-      property tests; the conflict queue; commits and PRs via the forge API.
+- [ ] **R4.3** `reef-store` on `lunarlight-store`: git files
+      (`lunarlight-store-forge` keeps a branch), SQLite, Postgres, D1/KV; truth modes files/store/hybrid; three-way merge with
+      property tests; the conflict queue; commits and PRs via `lunarlight-forge`.
 
 ## R5 — Server, auth, editor (agents: `reef-server`, `reef-editor`)
 
 - [ ] **R5.1** `reef-server` API against ports; axum + workers-rs builds
-      (follow Herald's `herald-server`/`herald-wasm`/`herald-spin` split).
+      on `lunarlight-moth`, `-moth-tokio` and `-moth-workers`, which have
+      the split Herald made by hand.
 - [ ] **R5.2** `reef-auth`: magic link, invite links, GitHub/GitLab/Forgejo,
-      OIDC; roles per locale; configurable list.
+      OIDC; roles per locale; configurable list. See first what
+      `lunarlight-moth-auth`, `-oauth` and `-session` have of it.
 - [ ] **R5.3** `reef-editor` (Leptos CSR): queue, string view, plural
       editor, live checks, suggestions, TM/glossary, code usage, screenshot,
       comments, history, conflict queue, bulk actions. Embedded in binary and
@@ -95,8 +96,9 @@ landed, take another package; don't write a private copy.
 ## R6 — Extras and layers (agents: `reef-formats`, `reef-architect`)
 
 - [ ] **R6.1** `reef typed` for TS (.d.ts augmenting vue-i18n/i18next), PHP
-      (constants + PHPStan stub), Rust.
-- [ ] **R6.2** `reef mcp` (stdio; HTTP on the container layer).
+      (constants + PHPStan stub), Rust, written with `lunarlight-codegen`.
+- [ ] **R6.2** `reef mcp` (stdio; HTTP on the container layer), over
+      `lunarlight_json::rpc`.
 - [ ] **R6.3** `reef doctor --layer` with the capability table of SPEC §3;
       the GitHub Action (check, and optionally translate into a PR).
 

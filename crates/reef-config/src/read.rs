@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use reef_model::{CatalogFiles, ContextLevel, FormatId, Locale, Project, Syntax};
+use reef_model::{CatalogFiles, ContextLevel, Errors, FormatId, Locale, Mistake, Project, Syntax};
 use serde::Deserialize;
 use toml::Spanned;
 use toml::de::{DeTable, DeValue, Deserializer};
@@ -12,7 +12,6 @@ use crate::config::{
     GlossaryUse, Limits, PerLocale, PerRequest, Proposer, Provider, Scan, Service, Settings,
     States,
 };
-use crate::error::{ConfigError, Errors};
 use crate::file::{self, File, Kind, Language, Layout, Or, RouteKey, Rule};
 
 mod workflow;
@@ -51,19 +50,15 @@ pub fn read(file: &str, text: &str) -> Result<Config, Errors> {
                 errors.push(error);
             }
         }
-        errors.sort_by_key(|error| (error.line, error.column));
-        Errors {
-            file: file.to_owned(),
-            errors,
-        }
+        Errors::new(file, errors)
     })
 }
 
-fn checked(text: &str) -> Result<Config, Vec<ConfigError>> {
+fn checked(text: &str) -> Result<Config, Vec<Mistake>> {
     let written = |error: toml::de::Error| {
         let (what, fix) = explained(error.message());
         let start = error.span().map_or(0, |span| span.start);
-        vec![at(text, start, what, fix)]
+        vec![Mistake::at(text, start, what, fix)]
     };
     let root = DeTable::parse(text).map_err(written)?;
     let file = File::deserialize(Deserializer::from(root.clone())).map_err(written)?;
@@ -78,21 +73,6 @@ fn checked(text: &str) -> Result<Config, Vec<ConfigError>> {
         Ok(config)
     } else {
         Err(reader.errors)
-    }
-}
-
-/// A mistake at the byte `offset` of `text`.
-fn at(text: &str, offset: usize, what: String, fix: String) -> ConfigError {
-    let before = text.get(..offset).unwrap_or(text);
-    let start = before.rfind('\n').map_or(0, |newline| newline + 1);
-    let count = |characters: usize| u32::try_from(characters + 1).unwrap_or(u32::MAX);
-    ConfigError {
-        line: count(before.matches('\n').count()),
-        column: count(
-            before.chars().count() - before.get(..start).unwrap_or_default().chars().count(),
-        ),
-        what,
-        fix,
     }
 }
 
@@ -118,7 +98,7 @@ struct Reader<'t> {
     root: Spanned<DeTable<'t>>,
     /// The project's locales, the source among them.
     locales: BTreeSet<Locale>,
-    errors: Vec<ConfigError>,
+    errors: Vec<Mistake>,
 }
 
 impl Reader<'_> {
@@ -149,7 +129,7 @@ impl Reader<'_> {
             value = next.map(|(_, value)| value);
         }
         self.errors
-            .push(at(self.text, offset, what.into(), fix.into()));
+            .push(Mistake::at(self.text, offset, what.into(), fix.into()));
     }
 
     fn config(&mut self, file: File) -> Config {

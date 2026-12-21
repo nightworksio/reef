@@ -52,6 +52,7 @@ mod assemble;
 mod clean;
 mod fit;
 mod input;
+mod keep;
 mod payload;
 mod plan;
 pub mod render;
@@ -60,6 +61,7 @@ pub use assemble::assemble;
 pub use clean::{Clean, Redactions, Rendered};
 pub use fit::tokens;
 pub use input::{Code, Material, Scanned, Screens, Screenshot, Subject};
+pub use keep::kept;
 pub use payload::{
     Fit, Form, FormKind, Neighbour, Part, Payload, Place, Placeholder, PlaceholderKind, Remembered,
     Rule, Shot, Snippet, Source, Style, Term, Text,

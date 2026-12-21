@@ -1,9 +1,9 @@
 //! What tells that a source message has changed.
 
-use std::fmt::{self, Write};
+use std::fmt;
 use std::str::FromStr;
 
-use sha2::{Digest, Sha256};
+use lunarlight_crypto::{Framing, Parts};
 
 use crate::{Entry, When};
 
@@ -23,31 +23,18 @@ impl Fingerprint {
     /// `reef.toml`, leaves every translation as good as it was.
     #[must_use]
     pub fn of(entry: &Entry) -> Self {
-        let mut hash = Sha256::new();
         // Each text goes in after its length, so that no two messages are the
-        // same bytes.
-        let mut add = |text: &str| {
-            hash.update((text.len() as u64).to_le_bytes());
-            hash.update(text);
-        };
-        add(entry.description.as_deref().unwrap_or_default());
+        // same bytes. No tag goes before them: what is kept has none.
+        let mut parts = Parts::untagged(Framing::LittleEndian);
+        parts.push(entry.description.as_deref().unwrap_or_default());
         for variant in &entry.message.variants {
             for when in &variant.when {
-                let (kind, first, second) = parts(when);
-                add(kind);
-                add(&first);
-                add(&second);
+                let (kind, first, second) = condition(when);
+                parts.push(kind).push(first).push(second);
             }
-            add("text");
-            add(&variant.text);
+            parts.push("text").push(&variant.text);
         }
-        let digest = hash.finalize();
-        let hex = digest.iter().take(16).fold(String::new(), |mut hex, byte| {
-            // Writing to a `String` cannot fail.
-            let _ = write!(hex, "{byte:02x}");
-            hex
-        });
-        Self(hex)
+        Self(parts.digest().half_hex())
     }
 }
 
@@ -87,7 +74,7 @@ impl fmt::Display for NotFingerprint {
 impl std::error::Error for NotFingerprint {}
 
 /// A condition as three texts.
-fn parts(when: &When) -> (&'static str, String, String) {
+fn condition(when: &When) -> (&'static str, String, String) {
     let end = |end: &Option<i64>| end.map_or_else(|| "*".to_owned(), |end| end.to_string());
     match when {
         When::Plural(category) => ("plural", category.clone(), String::new()),

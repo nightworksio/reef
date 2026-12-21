@@ -276,6 +276,7 @@ fn an_engine_says_what_it_is_for_the_cache() {
             "azure", "claude", "deepl", "google", "gpt", "libre", "mistral", "ollama"
         ]
     );
+    wire.finish();
 }
 
 #[test]
@@ -334,10 +335,11 @@ pub(crate) fn requests(config: &Config, batch: u32, asks: &[Ask<'_>]) -> usize {
     let mut config = config.clone();
     let ollama = config.engines.get_mut("ollama").expect("ollama");
     ollama.settings.batch = batch;
-    let wire = Wire::new(r#"{"version": 1, "exchanges": []}"#);
+    let wire = Wire::new(r#"{"version": 1, "exchanges": []}"#).strays_answered();
     let engines = engines(&config, &wire);
     let answers = now(engines["ollama"].propose(asks)).answers;
     assert_eq!(answers.len(), asks.len());
+    wire.finish();
     wire.bodies().len()
 }
 

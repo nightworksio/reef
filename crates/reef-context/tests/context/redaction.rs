@@ -172,6 +172,7 @@ fn a_credential_in_the_message_itself_is_redacted_and_said() {
     let target = locale("nl");
     let subject = Subject {
         catalog: &project.english,
+        format: FormatId::LaravelPhp,
         entry: &leaking,
         target: &target,
         translations: None,

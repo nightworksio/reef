@@ -33,9 +33,10 @@ fn reef(directory: &Path, arguments: &[&str]) -> (Option<i32>, String, String) {
 const USAGE: &str = "usage: reef init\n       reef doctor [--config <file>] \
                      [--layer actions|serverless|container] \
                      [--format text|json|github|markdown|sarif]\n       \
-                     reef translate [--locale <tag>[,<tag>…]] [--engine <id>] \
-                     [--level <0-3>] [--outdated] [--dry-run] [--into files|branch|pull] \
-                     [--branch <name>] [--base <branch>]\n";
+                     reef translate [--config <file>] [--locale <tag>[,<tag>…]] \
+                     [--engine <id>] [--level <0-3>] [--outdated] [--dry-run] \
+                     [--into files|branch|pull] [--pull-request] [--branch <name>] \
+                     [--base <branch>]\n";
 
 #[test]
 fn without_a_command_it_says_how_it_is_used() {
@@ -72,6 +73,14 @@ fn translate_says_what_it_would_ask_for() {
     assert_eq!(
         reef(&directory, &["translate", "--dry-run"]),
         (Some(0), said.to_owned(), String::new())
+    );
+    // What stops a run goes to the standard error.
+    let usage = USAGE.lines().last().unwrap().trim_start();
+    let stopped =
+        format!("reef translate: `x` is no context level; write 0, 1, 2 or 3\nusage: {usage}\n");
+    assert_eq!(
+        reef(&directory, &["translate", "--level=x"]),
+        (Some(2), String::new(), stopped)
     );
 }
 

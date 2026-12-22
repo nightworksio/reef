@@ -169,6 +169,7 @@ fn nothing_is_committed_where_nothing_changed() {
     let http = ScriptedHttp::default();
     let delivered = now(upstream().deliver_through(&http, &[], "reef/x", None, None));
     assert_eq!(delivered, Delivered::Nothing);
+    http.finish().unwrap();
 }
 
 #[test]
@@ -183,6 +184,7 @@ fn a_branch_that_is_there_is_left_as_it_is() {
     else {
         panic!("it was delivered");
     };
+    http.finish().unwrap();
     assert!(
         why.contains("it is there already, and is left as it is"),
         "{why}"
@@ -201,6 +203,7 @@ fn a_branch_that_is_there_is_left_as_it_is() {
     else {
         panic!("it was delivered");
     };
+    http.finish().unwrap();
     assert!(
         why.starts_with("the branch `reef/x` cannot be made: "),
         "{why}"
@@ -225,6 +228,7 @@ fn a_file_the_branch_holds_otherwise_is_not_overwritten() {
     else {
         panic!("it was delivered");
     };
+    http.finish().unwrap();
     assert_eq!(
         why,
         "de.json on `reef/x` is not what the checkout holds, and is left as it is; commit what \
@@ -242,6 +246,7 @@ fn a_file_the_branch_holds_otherwise_is_not_overwritten() {
     else {
         panic!("it was delivered");
     };
+    http.finish().unwrap();
     assert!(
         why.starts_with("de.json cannot be read on `reef/x`: "),
         "{why}"
@@ -252,8 +257,9 @@ fn a_file_the_branch_holds_otherwise_is_not_overwritten() {
 fn what_the_forge_refuses_is_said() {
     let upstream = upstream();
     // A name git gives no branch.
-    let delivered =
-        now(upstream.deliver_through(&ScriptedHttp::default(), &files(), "a..b", None, None));
+    let none = ScriptedHttp::default();
+    let delivered = now(upstream.deliver_through(&none, &files(), "a..b", None, None));
+    none.finish().unwrap();
     assert!(
         matches!(&delivered, Delivered::Undelivered(why) if why.starts_with("the branch `a..b`: "))
     );
@@ -265,6 +271,7 @@ fn what_the_forge_refuses_is_said() {
         answer(201, MADE),
     );
     let delivered = now(upstream.deliver_through(&http, &bad, "reef/x", None, None));
+    http.finish().unwrap();
     assert!(
         matches!(&delivered, Delivered::Undelivered(why) if why.starts_with("a//b: ")),
         "{delivered:?}"
@@ -276,6 +283,7 @@ fn what_the_forge_refuses_is_said() {
         answer(201, MADE),
     );
     let delivered = now(upstream.deliver_through(&http, &bad, "reef/x", None, None));
+    http.finish().unwrap();
     assert!(
         matches!(&delivered, Delivered::Undelivered(_)),
         "{delivered:?}"
@@ -290,6 +298,7 @@ fn what_the_forge_refuses_is_said() {
         );
     let created = [written("nl.json", None, "{}")];
     let delivered = now(upstream.deliver_through(&http, &created, "reef/x", None, None));
+    http.finish().unwrap();
     assert!(
         matches!(&delivered, Delivered::Undelivered(why) if why.starts_with("the commit to `reef/x`: ")),
         "{delivered:?}"
@@ -316,10 +325,26 @@ fn what_the_forge_refuses_is_said() {
         Some("next"),
         Some("x".to_owned()),
     ));
+    http.finish().unwrap();
     assert!(
         matches!(&delivered, Delivered::Undelivered(why) if why.starts_with("the pull request of `reef/x` into `next`: ")),
         "{delivered:?}"
     );
+}
+
+#[test]
+fn a_pull_request_needs_a_branch_to_go_into() {
+    let upstream = upstream();
+    let created = [written("nl.json", None, "{}")];
+    let committed = || {
+        ScriptedHttp::default()
+            .answering(Method::Post, format!("{API}/git/refs"), answer(201, MADE))
+            .answering(
+                Method::Put,
+                format!("{API}/contents/nl.json"),
+                answer(201, r#"{"content":{"sha":"b1"},"commit":{"sha":"c2"}}"#),
+            )
+    };
     let detached = now(Upstream::of(
         &Environment {
             vars: environment(&[])
@@ -331,8 +356,10 @@ fn what_the_forge_refuses_is_said() {
         &secrets(),
     ))
     .unwrap();
+    let http = committed();
     let delivered =
-        now(detached.deliver_through(&committed(), &created, "reef/x", None, Some("x".to_owned())));
+        now(detached.deliver_through(&http, &created, "reef/x", None, Some("x".to_owned())));
+    http.finish().unwrap();
     assert_eq!(
         delivered,
         Delivered::Undelivered(
@@ -340,13 +367,10 @@ fn what_the_forge_refuses_is_said() {
                 .to_owned()
         )
     );
-    let delivered = now(upstream.deliver_through(
-        &committed(),
-        &created,
-        "reef/x",
-        Some(""),
-        Some(String::new()),
-    ));
+    let http = committed();
+    let delivered =
+        now(upstream.deliver_through(&http, &created, "reef/x", Some(""), Some(String::new())));
+    http.finish().unwrap();
     assert!(
         matches!(&delivered, Delivered::Undelivered(_)),
         "{delivered:?}"

@@ -32,14 +32,18 @@
 
 #![forbid(unsafe_code)]
 
+mod export;
 mod ledger;
 pub mod merge;
+mod publish;
 mod queue;
 mod sheet;
 mod space;
 mod truth;
 
+pub use export::export;
 pub use ledger::StoreLedger;
+pub use publish::{PublishError, Published, publish};
 pub use queue::{Choice, Conflict, Listing, Mismatch, Queue, Queued, Resolution, Settled};
 pub use sheet::{Edit, Held, SheetError, Sheets, Stored};
 pub use space::{Kind, Space};

@@ -538,6 +538,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-codegen"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-named",
+ "lunarlight-schema",
+ "lunarlight-shown",
+]
+
+[[package]]
 name = "lunarlight-crypto"
 version = "0.0.0"
 dependencies = [
@@ -1408,6 +1417,15 @@ version = "0.0.0"
 [[package]]
 name = "reef-typed"
 version = "0.0.0"
+dependencies = [
+ "lunarlight-codegen",
+ "lunarlight-facts",
+ "lunarlight-messageformat",
+ "proptest",
+ "reef-config",
+ "reef-formats",
+ "reef-model",
+]
 
 [[package]]
 name = "reef-workflow"

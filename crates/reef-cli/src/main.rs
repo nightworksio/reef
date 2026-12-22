@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 mod init;
+mod typed;
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -16,7 +17,12 @@ fn main() -> ExitCode {
             Ok(said) => (0, said),
             Err(error) => (1, format!("reef init: {error}")),
         },
-        _ => (2, "usage: reef init".to_owned()),
+        ["typed", ref rest @ ..] => match typed::typed(".".as_ref(), rest) {
+            Ok(said) => (0, said),
+            Err(error) if error.is::<typed::Usage>() => (2, error.to_string()),
+            Err(error) => (1, format!("reef typed: {error}")),
+        },
+        _ => (2, format!("usage: reef init | {}", typed::USAGE)),
     };
     // What is said names what the project holds, which must not drive the
     // terminal.

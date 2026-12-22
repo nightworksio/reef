@@ -55,7 +55,7 @@ fn guessed(catalogs: &[(String, String)]) -> String {
 
 /// Adds every file under `directory` to `files`, with `before` in front of its
 /// name. Links are not followed, and what cannot be read is passed over.
-fn list(directory: &Path, before: &str, files: &mut Vec<String>) {
+pub(crate) fn list(directory: &Path, before: &str, files: &mut Vec<String>) {
     for entry in fs::read_dir(directory).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let path = format!("{before}{name}");

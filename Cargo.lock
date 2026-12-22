@@ -1286,6 +1286,7 @@ version = "0.0.0"
 dependencies = [
  "lunarlight-shown",
  "reef-config",
+ "reef-typed",
  "reef-workflow",
 ]
 

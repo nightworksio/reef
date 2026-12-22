@@ -32,7 +32,11 @@ fn reef(directory: &Path, arguments: &[&str]) -> (Option<i32>, String, String) {
 #[test]
 fn without_a_command_it_says_how_it_is_used() {
     let directory = directory("usage");
-    let usage = (Some(2), String::new(), "usage: reef init\n".to_owned());
+    let usage = (
+        Some(2),
+        String::new(),
+        "usage: reef init | reef typed [--lang ts|php|rust] [--check]\n".to_owned(),
+    );
     assert_eq!(reef(&directory, &[]), usage);
     assert_eq!(reef(&directory, &["init", "now"]), usage);
 }

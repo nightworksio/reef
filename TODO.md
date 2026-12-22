@@ -100,7 +100,10 @@ something, change it there first. Don't write a private copy.
 - [ ] **R6.2** `reef mcp` (stdio; HTTP on the container layer), over
       `lunarlight_json::rpc`.
 - [ ] **R6.3** `reef doctor --layer` with the capability table of SPEC §3;
-      the GitHub Action (check, and optionally translate into a PR).
+      the GitHub Action (check, and optionally translate into a PR). Built:
+      the doctor, the table and the Action. The Action's `check` runs once
+      R2.3 brings `reef check`, and its `translate` once R3.5 brings
+      `reef translate --pull-request`.
 
 ## R7 — Dogfood (agent: `reef-engines`)
 

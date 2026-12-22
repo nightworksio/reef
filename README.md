@@ -15,6 +15,50 @@ container, the way Herald does. Translators get an editor, locally or deployed.
 > **Status: in development.** [SPEC.md](SPEC.md) is the design, and
 > [TODO.md](TODO.md) is the work, split per agent.
 
+## `reef doctor`
+
+`reef doctor` reads `reef.toml` and says what is wrong with it, each mistake
+at its line with the fix, and what it asks for that the layer Reef runs on
+cannot serve (`--layer actions|serverless|container`, the config's `layer`
+where not given), with the first layer that serves it. `--format` writes the
+report as `text`, `json`, `github`, `markdown` or `sarif`. It exits 1 when
+anything failed.
+
+## The GitHub Action
+
+The Action builds `reef` from its own checkout, with Lunarlight beside it,
+and runs one command on the project:
+
+```yaml
+permissions:
+  contents: read
+steps:
+  - uses: actions/checkout@<sha>
+    with:
+      persist-credentials: false
+  - uses: nightworksio/reef@<sha>
+    with:
+      command: doctor # check (the gate, the default), doctor or translate
+```
+
+- `command: check` runs `reef check --format=github`, so each failed check is
+  an annotation on the run. `reef check` comes with R2.3.
+- `command: doctor` runs `reef doctor --format=github`, with `layer` as
+  `--layer`.
+- `command: translate` runs `reef translate` with `locales`, `engine` and
+  `level`. With `pull-request: true`, the default, it passes `--pull-request
+  --branch=<branch>` and the `token` as `GITHUB_TOKEN`, so that what it
+  translated becomes a pull request from `branch` (`reef/translate`). It is
+  refused in a job a `pull_request` or `pull_request_target` event starts,
+  and the job needs `contents: write` and `pull-requests: write`.
+  `reef translate` and those options come with R3.5; until then this command
+  stops with reef's usage. The engines' keys are given to the step as
+  environment variables, under the names `reef.toml` gives them.
+
+Every input is checked before anything is built, and a refusal is the
+`refused` output. `binary` and `version` name the `reef` the Action put on
+the job's `PATH`.
+
 ## Licence
 
 Apache-2.0. See [LICENSE](LICENSE).

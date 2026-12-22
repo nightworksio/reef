@@ -9,5 +9,37 @@ repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[features]
+# The ledger's suite on a Postgres server as well, the one CI hands in as
+# `REEF_TEST_POSTGRES`. Off by default, because it builds a Postgres client and
+# its TLS; CI's `--all-features` turns it on.
+postgres = ["dep:lunarlight-store-postgres"]
+
+[dependencies]
+lunarlight-doctor.workspace = true
+lunarlight-files.workspace = true
+lunarlight-forge.workspace = true
+lunarlight-http.workspace = true
+lunarlight-shown.workspace = true
+lunarlight-store.workspace = true
+# Only for the tests the `postgres` feature runs.
+lunarlight-store-postgres = { workspace = true, optional = true }
+reef-config.workspace = true
+reef-formats.workspace = true
+reef-model.workspace = true
+reef-workflow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+jiff.workspace = true
+lunarlight-secret.workspace = true
+# A value kept in pieces, for the stores that hold only small ones.
+lunarlight-store = { workspace = true, features = ["pieces"] }
+lunarlight-store-sqlite.workspace = true
+lunarlight-testkit = { workspace = true, features = ["files", "http", "rand", "store"] }
+proptest.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }
+
 [lints]
 workspace = true

@@ -376,6 +376,16 @@ impl Plan {
         self.note(path, what);
         None
     }
+
+    /// What `result` holds; or nothing, and a note of why on `path`.
+    fn unless<T>(&mut self, path: &str, result: Result<T, String>) -> Option<T> {
+        result.map_err(|what| self.note(path, what)).ok()
+    }
+}
+
+/// What is said of an `error`, after `what`.
+fn saying<E: fmt::Display>(what: &'static str) -> impl FnOnce(E) -> String {
+    move |error| format!("{what}: {error}")
 }
 
 /// What every message of a plan is prepared with.
@@ -532,8 +542,8 @@ impl Sourced<'_> {
                 .into_iter()
                 .next()
         };
-        let unplaced = || format!("its path is not one of `{}`", files.path);
-        let place = place.or_else(|| plan.noted(&path, unplaced()))?;
+        let unplaced = format!("its path is not one of `{}`", files.path);
+        let place = plan.unless(&path, place.ok_or(unplaced))?;
         let text = match reader.optional(&path).await {
             Ok(Some(text)) => text,
             Ok(None) => {
@@ -604,33 +614,21 @@ async fn kept<F: Files>(
     reader: &mut Reader<'_, F>,
     plan: &mut Plan,
 ) -> Option<(String, Kept)> {
-    match sidecar(opened, config, reader).await {
-        Ok(kept) => Some(kept),
-        Err((path, what)) => plan.noted(&path, what),
-    }
+    let sheet = Sheet::of(&opened.translated);
+    let path = sheet.sidecar(&config.states.dir).map_err(saying(UNPLACED));
+    let path = plan.unless(&opened.path, path)?.as_str().to_owned();
+    let text = reader.optional(&path).await;
+    let text = plan.unless(&path, text)?.unwrap_or_default();
+    let parsed = Sidecar::parse(&text).map_err(|error| error.to_string());
+    let parsed = plan.unless(&path, parsed)?;
+    Some((path, parsed.kept()))
 }
+
+/// Why a file whose path no files port takes is passed over.
+const PLACELESS: &str = "it has no place in the project";
 
 /// Why a file's states cannot be kept where its sidecar has no path.
 const UNPLACED: &str = "the record of its states has no place in the project";
-
-/// The path of the sidecar of `opened`, and what it keeps; or the file to
-/// name and why not.
-async fn sidecar<F: Files>(
-    opened: &Opened,
-    config: &Config,
-    reader: &mut Reader<'_, F>,
-) -> Result<(String, Kept), (String, String)> {
-    let unplaced = |error| (opened.path.clone(), format!("{UNPLACED}: {error}"));
-    let sheet = Sheet::of(&opened.translated);
-    let path = sheet.sidecar(&config.states.dir).map_err(unplaced)?;
-    let path = path.as_str().to_owned();
-    let unread = |what| (path.clone(), what);
-    let text = reader.optional(&path).await.map_err(unread)?;
-    let text = text.unwrap_or_default();
-    let parsed = Sidecar::parse(&text);
-    let parsed = parsed.map_err(|error| unread(error.to_string()))?;
-    Ok((path, parsed.kept()))
-}
 
 /// What a plan gathers for every language before its catalogs.
 struct Gathered {

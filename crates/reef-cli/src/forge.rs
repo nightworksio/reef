@@ -16,7 +16,7 @@ use lunarlight_secret::{Secret, Secrets};
 use reef_engines::project::{Translated, Written};
 
 use crate::report::Said;
-use crate::translate::Environment;
+use crate::translate::{Environment, prefixed};
 
 /// GitHub's API, where the Action does not name another.
 const GITHUB: &str = "https://api.github.com";
@@ -117,7 +117,7 @@ impl Upstream {
         let pull = pull.then(|| redactor.text(&said.markdown(translated)).into_owned());
         let files = &translated.files;
         let sent = async {
-            let http = client(Policy::STANDARD).map_err(|error| format!("no client: {error}"))?;
+            let http = client(Policy::STANDARD).map_err(prefixed("no client"))?;
             Ok(self.deliver_through(&http, files, branch, base, pull).await)
         };
         sent.await.unwrap_or_else(Delivered::Undelivered)

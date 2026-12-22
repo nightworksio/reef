@@ -5,6 +5,7 @@ use lunarlight_files::{Below, Files, Kept};
 
 use super::finish::Written;
 use super::read::bytes;
+use super::{PLACELESS, saying};
 
 /// Writes each of `written` through `files`, where it still holds what it
 /// held when it was read, and answers each that was not written, with why.
@@ -29,9 +30,9 @@ async fn one<F: Files>(files: &F, file: &Written) -> Result<(), String> {
     if now != file.before {
         return Err("it changed since it was read, and is left as it is now".to_owned());
     }
-    let path = Below::new(&file.path).map_err(|error| error.to_string())?;
+    let path = Below::new(&file.path).map_err(saying(PLACELESS))?;
     files
         .write(&path, file.after.clone(), Kept::SHARED)
         .await
-        .map_err(|error| format!("it cannot be written: {error}"))
+        .map_err(saying("it cannot be written"))
 }

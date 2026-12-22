@@ -14,6 +14,10 @@ use crate::chain::{Done, MEMORY, Outcome};
 use crate::error::EngineError;
 use crate::validate::{Problem, Translation};
 
+/// Why a target cannot be written where its catalog or format is not one
+/// Reef knows, which a plan never makes.
+const UNKNOWN: &str = "its `[[catalog]]` is not known";
+
 /// What a run came to: the files to write, and what came of each message.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Translated {
@@ -245,13 +249,8 @@ impl Files<'_> {
         members: &[&Accepted<'_>],
     ) -> Result<Option<Written>, String> {
         let source = &config.project.source;
-        let unknown = || "its `[[catalog]]` is not known".to_owned();
-        let files = config
-            .project
-            .catalogs
-            .get(target.catalog)
-            .ok_or_else(unknown)?;
-        let format = reef_formats::format(target.format).ok_or_else(unknown)?;
+        let files = config.project.catalogs.get(target.catalog).ok_or(UNKNOWN)?;
+        let format = reef_formats::format(target.format).ok_or(UNKNOWN)?;
         let before = self.texts.get(path).cloned().flatten();
         let changes: Vec<Change> = members
             .iter()

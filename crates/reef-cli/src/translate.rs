@@ -189,7 +189,7 @@ fn mistaken(errors: &reef_config::Errors) -> Stop {
 }
 
 /// What makes an error into what is said of it, after `what`.
-fn prefixed<E: std::fmt::Display>(what: &'static str) -> impl FnOnce(E) -> String {
+pub(crate) fn prefixed<E: std::fmt::Display>(what: &'static str) -> impl FnOnce(E) -> String {
     move |error| format!("{what}: {error}")
 }
 

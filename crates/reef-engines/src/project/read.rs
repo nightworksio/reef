@@ -7,7 +7,7 @@ use reef_config::Config;
 use reef_memory::{Glossary, Memory, StyleGuide};
 use reef_model::Locale;
 
-use super::{Gathered, MEMORY_DIR, Note, Remembered, STYLE_DIR, Unread};
+use super::{Gathered, MEMORY_DIR, Note, PLACELESS, Remembered, STYLE_DIR, Unread, saying};
 
 /// The most bytes of one file that are read: more than any catalog, memory
 /// or sidecar a project keeps by hand.
@@ -127,12 +127,11 @@ impl<'f, F: Files> Reader<'f, F> {
 ///
 /// Why it cannot be read.
 pub(super) async fn bytes<F: Files>(files: &F, path: &str) -> Result<Option<Vec<u8>>, String> {
-    let below =
-        Below::new(path).map_err(|error| format!("it has no place in the project: {error}"))?;
+    let below = Below::new(path).map_err(saying(PLACELESS))?;
     files
         .read(&below, MOST)
         .await
-        .map_err(|error| format!("it cannot be read: {error}"))
+        .map_err(saying("it cannot be read"))
 }
 
 /// The text of the file at `path`, which a run cannot do without where it

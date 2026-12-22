@@ -87,6 +87,9 @@ impl<E: fmt::Debug + fmt::Display> std::error::Error for PublishError<E> {}
 /// One file to write: its path, the revision it replaces, and its bytes.
 type Written = (String, Option<Revision>, Vec<u8>);
 
+/// What makes a file's bytes from what the branch holds of it.
+type Make<'m, E> = dyn FnMut(&str, Option<&[u8]>) -> Result<Option<Vec<u8>>, E> + Send + 'm;
+
 /// Publishes the files at `paths` of `repository` as `settings` say, each
 /// as `make` makes it from what the branch holds, sending through `http`.
 ///
@@ -112,7 +115,7 @@ pub async fn publish<H, E>(
     repository: &Repository,
     settings: &Publish,
     paths: &[String],
-    mut make: impl FnMut(&str, Option<&[u8]>) -> Result<Option<Vec<u8>>, E>,
+    make: &mut Make<'_, E>,
 ) -> Result<Published, PublishError<E>>
 where
     H: Http + ?Sized,
@@ -129,7 +132,7 @@ where
     let title = settings.title.as_str();
     match settings.into {
         Onto::Commit => {
-            let written = read(http, repository, &base, paths, &mut make).await?;
+            let written = read(http, repository, &base, paths, make).await?;
             if written.is_empty() {
                 return Ok(Published::Unchanged);
             }
@@ -143,7 +146,7 @@ where
             let head = settings.branch.clone();
             let there = run(repository.branch(&head)?, http).await?.is_some();
             let from = if there { &head } else { &base };
-            let written = read(http, repository, from, paths, &mut make).await?;
+            let written = read(http, repository, from, paths, make).await?;
             if written.is_empty() {
                 return Ok(Published::Unchanged);
             }
@@ -176,7 +179,7 @@ async fn read<H, E>(
     repository: &Repository,
     branch: &str,
     paths: &[String],
-    make: &mut impl FnMut(&str, Option<&[u8]>) -> Result<Option<Vec<u8>>, E>,
+    make: &mut Make<'_, E>,
 ) -> Result<Vec<Written>, PublishError<E>>
 where
     H: Http + ?Sized,

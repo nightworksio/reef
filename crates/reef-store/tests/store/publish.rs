@@ -92,13 +92,13 @@ fn files_that_change_are_committed_straight_onto_the_base() {
     let http = file(http, "main", "lang/c.json", Some(("c2FtZQ==", "r3")));
     let http = file(http, "main", "lang/d.json", None);
     let http = committed(http, "c6");
-    let leave = |path: &str, there: Option<&[u8]>| match path {
+    let mut leave = |path: &str, there: Option<&[u8]>| match path {
         "lang/d.json" => Ok(None),
         _ => make()(path, there),
     };
     let all = paths(&["lang/a.json", "lang/b.json", "lang/c.json", "lang/d.json"]);
     let settings = settings(Onto::Commit, Some("main"));
-    let done = answered(publish(&http, &repository(), &settings, &all, leave)).unwrap();
+    let done = answered(publish(&http, &repository(), &settings, &all, &mut leave)).unwrap();
     assert_eq!(
         done,
         Ok(Published::Committed {
@@ -144,14 +144,14 @@ fn the_default_branch_is_the_base_where_none_is_named() {
         &repository(),
         &settings,
         &paths(&["a.json"]),
-        make(),
+        &mut make(),
     ));
     assert_eq!(done.unwrap(), Ok(Published::Unchanged));
     http.finish().unwrap();
 
     // A repository that is not there names no branch.
     let http = ScriptedHttp::default().answering(Method::Get, API, answer(404, "{}"));
-    let done = answered(publish(&http, &repository(), &settings, &[], make())).unwrap();
+    let done = answered(publish(&http, &repository(), &settings, &[], &mut make())).unwrap();
     let error = done.unwrap_err();
     assert_eq!(error, PublishError::NoBase(None));
     assert_eq!(
@@ -188,7 +188,7 @@ fn a_pull_request_is_opened_from_a_branch_made_for_it() {
         &repository(),
         &settings,
         &paths(&["a.json"]),
-        make(),
+        &mut make(),
     ));
     assert_eq!(
         done.unwrap(),
@@ -212,7 +212,7 @@ fn a_branch_that_is_there_is_committed_onto_without_another_pull_request() {
         &repository(),
         &settings,
         &paths(&["a.json"]),
-        make(),
+        &mut make(),
     ));
     assert_eq!(
         done.unwrap(),
@@ -234,7 +234,7 @@ fn nothing_to_publish_makes_no_branch() {
         &repository(),
         &settings,
         &paths(&["a.json"]),
-        make(),
+        &mut make(),
     ));
     assert_eq!(done.unwrap(), Ok(Published::Unchanged));
     http.finish().unwrap();
@@ -251,7 +251,7 @@ fn a_base_that_is_not_there_is_named() {
         &repository(),
         &settings,
         &paths(&["a.json"]),
-        make(),
+        &mut make(),
     ));
     let error = done.unwrap().unwrap_err();
     assert_eq!(error, PublishError::NoBase(Some("develop".to_owned())));
@@ -266,13 +266,13 @@ fn a_base_that_is_not_there_is_named() {
 fn a_file_that_cannot_be_exported_or_a_forge_that_refuses_stops_it() {
     let http = file(ScriptedHttp::default(), "main", "a.json", None);
     let settings = settings(Onto::Commit, Some("main"));
-    let refuse = |_: &str, _: Option<&[u8]>| Err::<Option<Vec<u8>>, _>("not JSON");
+    let mut refuse = |_: &str, _: Option<&[u8]>| Err::<Option<Vec<u8>>, _>("not JSON");
     let done = answered(publish(
         &http,
         &repository(),
         &settings,
         &paths(&["a.json"]),
-        refuse,
+        &mut refuse,
     ));
     let error = done.unwrap().unwrap_err();
     assert_eq!(
@@ -297,7 +297,7 @@ fn a_file_that_cannot_be_exported_or_a_forge_that_refuses_stops_it() {
         &repository(),
         &settings,
         &paths(&["a.json"]),
-        make(),
+        &mut make(),
     ));
     let error = done.unwrap().unwrap_err();
     assert!(
@@ -322,7 +322,7 @@ fn many_files_are_committed_a_hundred_at_a_time() {
     }
     let http = committed(committed(http, "c1"), "c2");
     let settings = settings(Onto::Commit, Some("main"));
-    let done = answered(publish(&http, &repository(), &settings, &all, make()));
+    let done = answered(publish(&http, &repository(), &settings, &all, &mut make()));
     assert_eq!(
         done.unwrap(),
         Ok(Published::Committed {

@@ -70,7 +70,7 @@ pub fn scan(settings: &Settings, path: &str, text: &str) -> Option<Scanned> {
     let mut reader = Reader::new(path, settings.calls(language.frameworks()));
     if language == Language::Blade {
         reader.component = blade::view(path);
-        reader.read(text, &template::read(&blade::plain(text)));
+        reader.read(text, &template::read(text));
     } else if language == Language::Php {
         reader.read(text, &php::read(text));
     } else {

@@ -456,15 +456,17 @@ impl Sourced<'_> {
             if blank || !seen.insert(key) {
                 continue;
             }
+            // A key in conflict is said, translated or not: until someone
+            // chooses, nothing of it is written.
+            if let Some(conflict) = reconciled.conflicts.iter().find(|one| one.key() == key) {
+                let what = format!("{conflict}; it is left as it is until then");
+                plan.note(&opened.path, what);
+                continue;
+            }
             let existing = opened.translated.entries.iter().find(|has| has.key == *key);
             let standing = reconciled.standings.get(key);
             let outdated = standing.is_some_and(|standing| standing.state == *changed);
             if existing.is_some() && !(context.asked.outdated && outdated) {
-                continue;
-            }
-            if let Some(conflict) = reconciled.conflicts.iter().find(|one| one.key() == key) {
-                let what = format!("{conflict}; it is left as it is until then");
-                plan.note(&opened.path, what);
                 continue;
             }
             let file = File {
@@ -514,8 +516,7 @@ impl Sourced<'_> {
         let source = &config.project.source;
         let Some(path) = self.place.translated(files, locale) else {
             let what = format!("it has no place for `{locale}` beside it");
-            plan.note(&self.place.path, what);
-            return None;
+            return plan.noted(&self.place.path, what);
         };
         if plan
             .targets
@@ -603,27 +604,32 @@ async fn kept<F: Files>(
     reader: &mut Reader<'_, F>,
     plan: &mut Plan,
 ) -> Option<(String, Kept)> {
-    let sidecar = match Sheet::of(&opened.translated).sidecar(&config.states.dir) {
-        Ok(sidecar) => sidecar.as_str().to_owned(),
-        Err(error) => {
-            let what = format!("the record of its states has no place in the project: {error}");
-            plan.note(&opened.path, what);
-            return None;
-        }
-    };
-    let kept = reader.optional(&sidecar).await.and_then(|text| {
-        let text = text.unwrap_or_default();
-        Sidecar::parse(&text)
-            .map(|sidecar| sidecar.kept())
-            .map_err(|error| error.to_string())
-    });
-    match kept {
-        Ok(kept) => Some((sidecar, kept)),
-        Err(what) => {
-            plan.note(&sidecar, what);
-            None
-        }
+    match sidecar(opened, config, reader).await {
+        Ok(kept) => Some(kept),
+        Err((path, what)) => plan.noted(&path, what),
     }
+}
+
+/// Why a file's states cannot be kept where its sidecar has no path.
+const UNPLACED: &str = "the record of its states has no place in the project";
+
+/// The path of the sidecar of `opened`, and what it keeps; or the file to
+/// name and why not.
+async fn sidecar<F: Files>(
+    opened: &Opened,
+    config: &Config,
+    reader: &mut Reader<'_, F>,
+) -> Result<(String, Kept), (String, String)> {
+    let unplaced = |error| (opened.path.clone(), format!("{UNPLACED}: {error}"));
+    let sheet = Sheet::of(&opened.translated);
+    let path = sheet.sidecar(&config.states.dir).map_err(unplaced)?;
+    let path = path.as_str().to_owned();
+    let unread = |what| (path.clone(), what);
+    let text = reader.optional(&path).await.map_err(unread)?;
+    let text = text.unwrap_or_default();
+    let parsed = Sidecar::parse(&text);
+    let parsed = parsed.map_err(|error| unread(error.to_string()))?;
+    Ok((path, parsed.kept()))
 }
 
 /// What a plan gathers for every language before its catalogs.

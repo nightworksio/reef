@@ -411,9 +411,9 @@ fn a_run_is_narrowed_to_the_languages_the_engine_and_the_level_asked_for() {
     );
 }
 
-#[test]
-fn what_cannot_be_read_is_passed_over_and_named() {
-    let config = read(&format!(
+/// A project whose files cannot each be read.
+fn passed_over() -> Config {
+    read(&format!(
         "{SCRIPTED}
 [[catalog]]
 format = \"laravel-json\"
@@ -441,7 +441,12 @@ source = \"base/**/en.json\"
 format = \"icu-json\"
 path = \"twice/{{locale}}.json\"
 "
-    ));
+    ))
+}
+
+#[test]
+fn what_cannot_be_read_is_passed_over_and_named() {
+    let config = passed_over();
     let twice = |state: &str| {
         let standing = Standing {
             state: State::new(state),
@@ -452,7 +457,10 @@ path = \"twice/{{locale}}.json\"
         reef_workflow::sidecar::encode(&Key::new("a"), &standing)
     };
     let project = files(&[
-        ("lang/en.json", "{\"Save\": \"Save\", \"Open\": \"Open\"}\n"),
+        (
+            "lang/en.json",
+            "{\"Save\": \"Save\", \"Open\": \"Open\", \"Blank\": \"\"}\n",
+        ),
         ("lang/de.json", "{\"Open\": \"Öffnen\"}\n"),
         (".reef/state/nl/lang/nl.json.jsonl", "not a record\n"),
         ("locales/en/common.json", "{\"save\": \"Save\"}\n"),
@@ -496,7 +504,7 @@ path = \"twice/{{locale}}.json\"
     let sidecar = "line 1: this is not a record: expected ident; write the record as Reef does, \
                    or remove the line and run Reef again";
     assert_eq!(
-        notes,
+        notes[..9],
         [
             format!(".reef/state/nl/lang/nl.json.jsonl: {sidecar}"),
             "locales/de/common.json: it cannot be read: line 1: a value was expected".to_owned(),
@@ -506,8 +514,12 @@ path = \"twice/{{locale}}.json\"
             "gone/en.json: it is no longer there".to_owned(),
             "base/a/b/en.json: it has no place for `de` beside it".to_owned(),
             "base/a/b/en.json: it has no place for `nl` beside it".to_owned(),
+            "twice/de.json: `a` was moved on two branches, to `machine` and `reviewed`; choose \
+             where it stands; it is left as it is until then"
+                .to_owned(),
         ]
     );
+    assert_eq!(plan.notes().len(), 9);
 }
 
 #[test]
@@ -641,4 +653,184 @@ impl Files for FailingWrites {
     fn remove(&self, path: &Below) -> impl Future<Output = Result<bool, FilesError>> + Send {
         self.0.remove(path)
     }
+}
+
+/// What a run of `config` over `of`, answered `answers` by a scripted
+/// engine, wrote, said of each message.
+fn scripted_run(config: &Config, of: &[(&str, &str)], answers: &[&str]) -> Translated {
+    let project = files(of);
+    let (notes, translated) = translate(config, &project, &scripted(answers), &Asked::default());
+    assert_eq!(notes, [], "{notes:?}");
+    translated
+}
+
+const XLIFF: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+    <file source-language="en" target-language="LANG" datatype="plaintext" original="app">
+        <body>
+UNITS        </body>
+    </file>
+</xliff>
+"#;
+
+fn xliff(language: &str, units: &str) -> String {
+    XLIFF.replace("LANG", language).replace("UNITS", units)
+}
+
+#[test]
+fn a_file_that_keeps_each_source_is_given_it_before_its_translation() {
+    let mut config = read(&format!(
+        "{SCRIPTED}[[catalog]]\nformat = \"xliff\"\npath = \"xliff/{{locale}}.xlf\"\n"
+    ));
+    config.project.locales = vec![locale("de")];
+    let unit = |id: &str, source: &str| {
+        format!(
+            "            <trans-unit id=\"{id}\">\n                <source>{source}</source>\n            </trans-unit>\n"
+        )
+    };
+    let english = xliff(
+        "en",
+        &format!("{}{}", unit("a", "Open"), unit("b", "Close")),
+    );
+    let german = xliff("de", &unit("a", "Open"));
+    let of = [
+        ("xliff/en.xlf", english.as_str()),
+        ("xliff/de.xlf", german.as_str()),
+    ];
+    let translated = scripted_run(&config, &of, &["Öffnen", "Schließen"]);
+    assert_eq!(
+        came(&translated),
+        [
+            "xliff/de.xlf de a: machine by scripted, 0 warned",
+            "xliff/de.xlf de b: machine by scripted, 0 warned",
+        ]
+    );
+    let written = after(&translated, "xliff/de.xlf");
+    assert!(written.contains("<source>Close</source>"), "{written}");
+    assert!(written.contains("Schließen"), "{written}");
+}
+
+#[test]
+fn a_file_of_every_language_is_given_a_language_it_did_not_have() {
+    let config = read(&format!(
+        "{SCRIPTED}[[catalog]]\nformat = \"xcstrings\"\npath = \"App/Localizable.xcstrings\"\n"
+    ));
+    let strings = r#"{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Open" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
+"#;
+    let of = [("App/Localizable.xcstrings", strings)];
+    let translated = scripted_run(&config, &of, &["Öffnen", "Openen"]);
+    assert_eq!(
+        came(&translated),
+        [
+            "App/Localizable.xcstrings de Open: machine by scripted, 0 warned",
+            "App/Localizable.xcstrings nl Open: machine by scripted, 0 warned",
+        ]
+    );
+    let written = after(&translated, "App/Localizable.xcstrings");
+    assert!(
+        written.contains("Öffnen") && written.contains("Openen"),
+        "{written}"
+    );
+}
+
+/// A project of the App Store's listing in `en-US`, translated into
+/// `de-DE`, with `more` in its `reef.toml`.
+fn listing(more: &str) -> Config {
+    let text = format!(
+        "[project]\nsource = \"en-US\"\nlocales = [\"de-DE\"]\n{SCRIPTED}\
+         [[catalog]]\nformat = \"fastlane\"\npath = \"fastlane/metadata/{{locale}}/*.txt\"\n{more}"
+    );
+    reef_config::read("reef.toml", &text).unwrap_or_else(|errors| panic!("{errors}"))
+}
+
+#[test]
+fn a_store_listing_is_held_to_the_bytes_its_store_counts() {
+    let of = [
+        ("fastlane/metadata/en-US/keywords.txt", "cheap,fast\n"),
+        ("fastlane/metadata/en-US/name.txt", "App\n"),
+    ];
+    // Sixty characters, and a hundred and twenty bytes: more than the
+    // hundred the App Store takes for its keywords.
+    let keywords = "ä".repeat(60);
+    let answers = [keywords.as_str(), "Name\n"];
+    let translated = scripted_run(&listing("[checks]\nlength = \"error\"\n"), &of, &answers);
+    let said = came(&translated);
+    assert!(
+        said[0].starts_with("fastlane/metadata/de-DE/keywords.txt de-DE keywords: failed: "),
+        "{said:?}"
+    );
+    assert!(said[0].contains("120 bytes"), "{said:?}");
+    // A field ends at its last word, which a file of one cannot take.
+    assert!(
+        said[1].starts_with(
+            "fastlane/metadata/de-DE/name.txt de-DE name: refused: its file cannot take it"
+        ),
+        "{said:?}"
+    );
+    assert_eq!(translated.files, []);
+
+    let translated = scripted_run(&listing(""), &of, &[&keywords, "Name"]);
+    assert_eq!(
+        came(&translated),
+        [
+            "fastlane/metadata/de-DE/keywords.txt de-DE keywords: machine by scripted, 1 warned",
+            "fastlane/metadata/de-DE/name.txt de-DE name: machine by scripted, 0 warned",
+        ]
+    );
+}
+
+#[test]
+fn what_the_workflow_does_not_take_is_refused() {
+    let mut config = read(&format!(
+        "{SCRIPTED}[[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{{locale}}.json\"\n"
+    ));
+    config.workflow.default.machine = None;
+    let of = [("lang/en.json", "{\"Open\": \"Open\"}\n")];
+    let only_de = Asked {
+        locales: vec![locale("de")],
+        ..Asked::default()
+    };
+    let project = files(&of);
+    let (_, translated) = translate(&config, &project, &scripted(&["Öffnen"]), &only_de);
+    let said = came(&translated);
+    assert!(
+        said[0].starts_with("lang/de.json de Open: refused: "),
+        "{said:?}"
+    );
+    assert_eq!(translated.files, []);
+}
+
+#[test]
+fn a_run_stops_asking_where_its_budget_is_spent() {
+    let config = read(&format!(
+        "{SCRIPTED}[[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{{locale}}.json\"\n\
+         [context]\nbudget = {{ tokens = 1 }}\n"
+    ));
+    let of = [
+        ("lang/en.json", "{\"Open\": \"Open\"}\n"),
+        (".reef/style/de.md", "Use the formal Sie.\n"),
+    ];
+    let translated = scripted_run(&config, &of, &[]);
+    assert_eq!(
+        came(&translated),
+        [
+            "lang/de.json de Open: stopped",
+            "lang/nl.json nl Open: stopped"
+        ]
+    );
 }

@@ -95,7 +95,7 @@ something, change it there first. Don't write a private copy.
 
 ## R6 — Extras and layers (agents: `reef-formats`, `reef-architect`)
 
-- [ ] **R6.1** `reef typed` for TS (.d.ts augmenting vue-i18n/i18next), PHP
+- [x] **R6.1** `reef typed` for TS (.d.ts augmenting vue-i18n/i18next), PHP
       (constants + PHPStan stub), Rust, written with `lunarlight-codegen`.
 - [ ] **R6.2** `reef mcp` (stdio; HTTP on the container layer), over
       `lunarlight_json::rpc`.

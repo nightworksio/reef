@@ -111,7 +111,7 @@ that does not want a translation SaaS.
 | Layer | Runs as | Store | Adds |
 |---|---|---|---|
 | **CLI / Action** | the binary, locally or in GitHub Actions | git files | scan, check, translate, pseudo-locale, typed keys, import/export, `reef edit` (local editor, no auth), MCP over stdio |
-| **Serverless** | Cloudflare Workers (Rust → wasm, as Herald does) | D1 / KV (+ git via the forge API) | the deployed editor, auth, review workflow, drafts, push webhooks that trigger a check/translate run |
+| **Serverless** | Cloudflare Workers (Rust → wasm, as Herald does) | D1 or a Durable Object (+ git via the forge API) | the deployed editor, auth, review workflow, drafts, push webhooks that trigger a check/translate run |
 | **Container** | a signed image, Compose/Kubernetes | SQLite on a volume or Postgres | everything above, plus screenshots (Playwright), long translate runs, MCP over HTTP |
 
 Each layer serves everything the one before it does. `reef doctor --layer
@@ -771,9 +771,16 @@ What each check reads and says:
   through the forge API.
 - **store**: the database is the truth. Files are exported on `reef publish`
   or on a schedule, into a PR or a direct commit.
-- **hybrid**: both are written. Sync is a per-key three-way merge on
-  (base fingerprint, file value, store value). A real conflict goes to the
-  editor's conflict queue and is never overwritten silently.
+- **hybrid**: both are written. Sync is a per-key three-way merge, by
+  `lunarlight-merge`, of the base, the file's value and the store's value. A
+  message merges whole, plural forms and all, and is compared by its
+  fingerprint. The store keeps the base itself and not only its fingerprint,
+  so a conflict shows all three sides. A real conflict goes to the editor's
+  conflict queue and is never overwritten silently.
+
+On Workers the store is D1, or a Durable Object where it must be strongly
+consistent. Workers KV cannot compare and set, so it never holds the truth:
+`reef doctor` refuses it.
 
 Where each translation stands (its state, the fingerprint of the source it
 translates, who moved it and when) is recorded in the store, or, in `files`
@@ -965,8 +972,11 @@ architecture tests, nextest, deny, typos. In addition:
   licences. A private project's catalogs are run with `just corpus
   <directory>`, from where they are.
 - Fuzz every format reader and the Blade/Vue template scanners.
-- Property tests for the three-way merge (merge(a, a, a) = a; it never loses
-  a non-conflicting change).
+- Property tests for the three-way merge: `lunarlight-merge` holds the laws
+  for any value (merge(a, a, a) = a; it never loses a non-conflicting
+  change), and Reef those of a catalog (a catalog merged with itself is the
+  same bytes; a change to one key, in the file or in the store, survives a
+  sync).
 - Engine tests replay recorded cassettes; no live API in CI.
 - The editor is tested end to end with Playwright against `reef edit`.
 
@@ -996,5 +1006,5 @@ four have landed:
   XLIFF, mobile (Android, xcstrings, ARB).
 - All four check families. Extras: typed keys, store metadata, content
   files, MCP.
-- Stores: git files, SQLite, Postgres, D1/KV.
+- Stores: git files, SQLite, Postgres, D1 or a Durable Object.
 - Editor UI in Leptos.

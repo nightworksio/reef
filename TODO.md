@@ -84,8 +84,10 @@ something, change it there first. Don't write a private copy.
       presets; `outdated` on source change; ship rules in the gate.
 - [x] **R4.2** State sidecars (`.reef/state/`) and the XLIFF/PO state mapping.
 - [ ] **R4.3** `reef-store` on `lunarlight-store`: git files
-      (`lunarlight-store-forge` keeps a branch), SQLite, Postgres, D1/KV; truth modes files/store/hybrid; three-way merge with
-      property tests; the conflict queue; commits and PRs via `lunarlight-forge`.
+      (`lunarlight-store-forge` keeps a branch), SQLite, Postgres, D1 or a
+      Durable Object; truth modes files/store/hybrid; the three-way merge of
+      messages on `lunarlight-merge`, with property tests; the conflict queue;
+      commits and PRs via `lunarlight-forge`.
 
 ## R5 — Server, auth, editor (agents: `reef-server`, `reef-editor`)
 

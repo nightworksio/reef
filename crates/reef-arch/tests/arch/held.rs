@@ -38,13 +38,6 @@ fn every_manifest_keeps_its_rules() {
 #[test]
 fn every_source_keeps_its_rules() {
     let broken = source::findings(&TABLE, &workspace()).expect("every source can be read");
-    // `PerRequest::Tokens` is how many tokens a request may carry. The rule
-    // reads its name, and not yet that a number holds no credential.
-    let count = "crates/reef-config/src/config.rs";
-    let broken = broken
-        .iter()
-        .map(ToString::to_string)
-        .filter(|found| !(found.starts_with(count) && found.contains("`Tokens` may carry")));
     held("a source breaks a rule", broken);
 }
 

@@ -7,8 +7,8 @@ what is asked for, and what Reef does itself until it lands.
 
 | Component | What | Until then |
 |---|---|---|
-| `messageformat` | Java's `Formatter` in a text whose file's escapes are read already | the general scan in `reef-context/src/keep.rs` |
-| `facts` | Blade comments in a directive's arguments and between a component's attributes | `reef-scan/src/blade.rs` |
+| `messageformat` | Java's `Formatter` in a text whose file's escapes are read already | landed in `b19a2621a` as `placeholder::android_text` and `Style::AndroidText` |
+| `facts` | Blade comments in a directive's arguments and between a component's attributes | landed in `b19a2621a`; Reef no longer blanks them first |
 | `yaml`, `markdown` | A folded block kept, and words YAML 1.1 reads as other than text quoted | `reef-formats/src/front.rs` |
 | `json` | Many edits on one text in time about proportional to it | `reef-formats/src/json.rs` |
 | `config` | A PHP file that returns an array, edited in place | `reef-formats/src/laravel_php/` |
@@ -16,7 +16,7 @@ what is asked for, and what Reef does itself until it lands.
 | `facts` | The call, the literals and the assignment at a place, found without a scan | `reef-scan/src/source.rs` |
 | `named` | The edit distance, bounded, over characters | `reef-memory/src/score.rs` |
 | `messageformat` | i18next's placeholders between delimiters a project sets | the general scan in `reef-context/src/keep.rs` |
-| `arch` | A number is no credential, whatever its field is called | one finding passed over in `reef-arch/tests` |
+| `arch` | A bool, a count or a measure is no credential | landed in `b19a2621a` |
 | to be decided | Machine translation services as requests and answers | `reef-engines/src/{mt,protect,wire}.rs` |
 
 ## Asked for on 2026-12-04

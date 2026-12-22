@@ -70,9 +70,9 @@ secrets:
 signed-off:
     .github/scripts/signed-off.sh
 
-# The scripts, and the tests of the one that decides something.
+# The scripts and the Action's, and the tests of those that decide something.
 scripts:
-    shellcheck .github/scripts/*.sh
+    shellcheck .github/scripts/*.sh .github/action/*.sh
     python3 -m unittest discover .github/scripts
 
 # The workflows.

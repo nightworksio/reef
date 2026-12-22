@@ -1,0 +1,123 @@
+# Reef's Action, composite as Herald's is. It builds reef from its own
+# checkout, with Lunarlight beside it at the commit .github/action/
+# lunarlight.sha pins, the dependencies' build kept in the Actions cache by
+# the exact sources, and puts reef on the job's PATH.
+# Then it runs reef doctor, reef check or reef translate on the project.
+# Reef publishes no release yet; once it does, the Action takes the
+# release's binary at a release's tag, as Herald's does.
+name: reef
+description: Check an app's translations against its reef.toml, and translate them into a pull request, with reef.
+author: NightWorksIO
+branding:
+  icon: globe
+  color: blue
+
+inputs:
+  command:
+    description: What to run, check (the gate, as annotations on the run), doctor (the config, and what the layer it names cannot serve) or translate (into a pull request where pull-request says so).
+    default: check
+  config:
+    description: The config reef reads, from the working directory.
+    default: reef.toml
+  working-directory:
+    description: The project's root, where reef runs.
+    default: .
+  layer:
+    description: The layer doctor holds the config to, actions, serverless or container; the one the config's layer names where not given. Doctor's alone.
+    default: ""
+  locales:
+    description: The locales translate translates, separated by spaces or lines; every locale of the config where not given. Translate's alone.
+    default: ""
+  engine:
+    description: The engine translate asks, by its id in the config; each locale's route where not given. Translate's alone.
+    default: ""
+  level:
+    description: The context level translate gives, 0 to 3; the config's where not given. Translate's alone.
+    default: ""
+  pull-request:
+    description: true for translate to commit what it wrote to branch and open or update a pull request of it, allowed only in a job a push, a schedule or workflow_dispatch starts. false, or empty, leaves what it wrote in the working tree for a later step, and hands reef no token. Translate's alone.
+    default: "true"
+  branch:
+    description: The branch translate's pull request is made from. Translate's alone.
+    default: reef/translate
+  token:
+    description: The token translate pushes its branch and opens its pull request with, handed to reef as GITHUB_TOKEN only where pull-request is true; the run's own where not given.
+    default: ${{ github.token }}
+  lunarlight-ref:
+    description: The commit of Lunarlight that reef is built against, as its full SHA of 40 hexadecimal digits; the one .github/action/lunarlight.sha pins where not given.
+    default: ""
+
+outputs:
+  refused:
+    description: Why the Action refused its inputs, before it built reef; empty where it did not.
+    value: ${{ steps.inputs.outputs.refused }}
+  binary:
+    description: The path of the reef binary the Action built, whose directory it put on the job's PATH.
+    value: ${{ steps.reef.outputs.binary }}
+  version:
+    description: The version of that binary, as reef --version says it.
+    value: ${{ steps.reef.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check the inputs
+      id: inputs
+      shell: bash
+      env:
+        COMMAND: ${{ inputs.command }}
+        CONFIG: ${{ inputs.config }}
+        LAYER: ${{ inputs.layer }}
+        LOCALES: ${{ inputs.locales }}
+        ENGINE: ${{ inputs.engine }}
+        LEVEL: ${{ inputs.level }}
+        PULL_REQUEST: ${{ inputs.pull-request }}
+        BRANCH: ${{ inputs.branch }}
+        LUNARLIGHT_REF: ${{ inputs.lunarlight-ref }}
+      run: bash "$GITHUB_ACTION_PATH/.github/action/run.sh" check
+
+    - name: Take Lunarlight at its pinned commit, and key the build by the exact sources
+      id: sources
+      shell: bash
+      env:
+        LUNARLIGHT_REF: ${{ inputs.lunarlight-ref }}
+      run: bash "$GITHUB_ACTION_PATH/.github/action/build.sh" source
+
+    # Only a build of these exact sources, toolchain and runner is restored,
+    # and never one by prefix.
+    - name: Restore the dependencies' build
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ github.action_path }}/target
+        key: ${{ steps.sources.outputs.key }}
+
+    - name: Build reef
+      id: build
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/.github/action/build.sh" build
+
+    - name: Put reef on the PATH
+      id: reef
+      shell: bash
+      env:
+        REEF: ${{ steps.build.outputs.binary }}
+      run: bash "$GITHUB_ACTION_PATH/.github/action/path.sh"
+
+    - name: Run reef
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        REEF: ${{ steps.reef.outputs.binary }}
+        # Only a translation into a pull request is handed the token, to push
+        # its branch and open the pull request with. run.sh reads
+        # pull-request as true where it says true, as this does.
+        GITHUB_TOKEN: ${{ inputs.command == 'translate' && inputs.pull-request == 'true' && inputs.token || '' }}
+        COMMAND: ${{ inputs.command }}
+        CONFIG: ${{ inputs.config }}
+        LAYER: ${{ inputs.layer }}
+        LOCALES: ${{ inputs.locales }}
+        ENGINE: ${{ inputs.engine }}
+        LEVEL: ${{ inputs.level }}
+        PULL_REQUEST: ${{ inputs.pull-request }}
+        BRANCH: ${{ inputs.branch }}
+      run: bash "$GITHUB_ACTION_PATH/.github/action/run.sh" run

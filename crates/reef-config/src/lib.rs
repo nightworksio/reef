@@ -7,6 +7,7 @@ mod config;
 mod doctor;
 mod file;
 mod init;
+mod layers;
 mod providers;
 mod read;
 mod workflow;
@@ -19,6 +20,7 @@ pub use config::{
 };
 pub use doctor::check;
 pub use init::{Init, init};
+pub use layers::{Asked, Feature, asked, served};
 pub use read::read;
 pub use reef_model::{Errors, Mistake};
 pub use workflow::{Transition, Workflow};

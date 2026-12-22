@@ -119,6 +119,23 @@ Each layer serves everything the one before it does. `reef doctor --layer
 and the first layer that does. For example, context level 3 is not available
 on Workers, because Playwright needs a container.
 
+These are the settings that ask for something not every layer serves, as
+`crates/reef-config/src/layers.rs` has them. A test holds this table to that
+code, and another fails for a new setting until it is named there or among
+those every layer serves.
+
+| Setting | Asks for | First layer |
+|---|---|---|
+| `truth = "store"` or `"hybrid"` in `[project]` | a store that holds the truth | serverless |
+| `auth` in `[editor]` | signing in to the deployed editor | serverless |
+| `level = 3` in `[context]` or `[context.locale.<tag>]` | screenshots of the running app | container |
+
+`reef doctor` checks the layer `[project] layer` names, and `--layer` another.
+Each gap is a failure at the line of its setting, with the first layer that
+serves it and what to set instead. `--format` writes the report as `text`,
+`json`, `github` (annotations), `markdown` or `sarif`, all by
+`lunarlight-doctor`, and the exit code is 1 when anything failed.
+
 ---
 
 ## 4. Technical design
@@ -294,7 +311,10 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   `dynamic_presets`, the keys a framework looks up itself (Laravel's
   `validation.*`, `auth.failed`…). `mentions = false` stops a text in code that
   has the shape of a key from counting as a use of it (§4.4).
-- `secret` is the name of an environment variable, never the key.
+- `secret` is the name of an environment variable, never the key, and never
+  one a CI runner keeps for itself or a GitHub token goes by (every
+  `GITHUB_*`, `ACTIONS_*` and `RUNNER_*`, and the `gh` CLI's `GH_*`, such
+  as `GH_TOKEN`), so that no engine is sent the repository's token.
 - Without a `[route]`, the first engine translates, or people do when there is
   none. A route may start with `tm-exact` and end with `human`; an engine id
   may be neither.

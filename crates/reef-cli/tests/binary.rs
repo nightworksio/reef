@@ -29,12 +29,27 @@ fn reef(directory: &Path, arguments: &[&str]) -> (Option<i32>, String, String) {
     )
 }
 
+/// How `reef` is used, as it says it.
+const USAGE: &str = "usage: reef init\n       reef doctor [--config <file>] \
+                     [--layer actions|serverless|container] \
+                     [--format text|json|github|markdown|sarif]\n";
+
 #[test]
 fn without_a_command_it_says_how_it_is_used() {
     let directory = directory("usage");
-    let usage = (Some(2), String::new(), "usage: reef init\n".to_owned());
+    let usage = (Some(2), String::new(), USAGE.to_owned());
     assert_eq!(reef(&directory, &[]), usage);
     assert_eq!(reef(&directory, &["init", "now"]), usage);
+    assert_eq!(reef(&directory, &["doctor", "--layer", "edge"]), usage);
+}
+
+#[test]
+fn it_says_its_version() {
+    let version = format!("reef {}\n", env!("CARGO_PKG_VERSION"));
+    assert_eq!(
+        reef(&directory("version"), &["--version"]),
+        (Some(0), version, String::new())
+    );
 }
 
 #[test]
@@ -175,4 +190,84 @@ fn init_says_why_it_could_not_write() {
         said.starts_with("reef init: reef.toml cannot be written: "),
         "{said}"
     );
+}
+
+/// A project that asks for screenshots for `uk`, on line 5.
+const SCREENSHOTS: &str = "[project]\nsource = \"en\"\nlocales = [\"uk\"]\n\
+                           [context.locale.uk]\nlevel = 3\n";
+
+#[test]
+fn doctor_names_what_the_layer_cannot_serve_and_fails() {
+    let directory = directory("doctor-layer");
+    fs::write(directory.join("reef.toml"), SCREENSHOTS).unwrap();
+    let (code, said, err) = reef(&directory, &["doctor"]);
+    assert_eq!((code, err.as_str()), (Some(1), ""));
+    assert!(
+        said.contains(
+            "[fail] layer: The layer\n  what:  `context.locale.uk.level` asks for screenshots of \
+             the running app, which the actions layer cannot serve\n"
+        ),
+        "{said}"
+    );
+    assert!(said.contains("  at:    reef.toml:5:1\n"), "{said}");
+    let (code, said, _) = reef(&directory, &["doctor", "--layer=serverless"]);
+    assert_eq!(code, Some(1));
+    assert!(
+        said.contains("which the serverless layer cannot serve"),
+        "{said}"
+    );
+    let (code, said, _) = reef(&directory, &["doctor", "--layer", "container"]);
+    assert_eq!(code, Some(0));
+    assert!(
+        said.contains("the container layer serves everything reef.toml asks for"),
+        "{said}"
+    );
+    // The layer `reef.toml` names is the one it is held to.
+    let container = SCREENSHOTS.replace("\"en\"\n", "\"en\"\nlayer = \"container\"\n");
+    fs::write(directory.join("reef.toml"), container).unwrap();
+    assert_eq!(reef(&directory, &["doctor"]).0, Some(0));
+}
+
+#[test]
+fn doctor_writes_its_report_each_way() {
+    let directory = directory("doctor-formats");
+    fs::write(directory.join("reef.toml"), SCREENSHOTS).unwrap();
+    let written = |format: &str| {
+        let (code, said, err) = reef(&directory, &["doctor", "--format", format]);
+        assert_eq!((code, err.as_str()), (Some(1), ""), "{format}");
+        said
+    };
+    let github = written("github");
+    assert!(
+        github.contains("\n::error title=reef doctor%3A The layer,file=reef.toml,line=5,col=1::"),
+        "{github}"
+    );
+    assert!(written("json").starts_with('{'));
+    assert!(written("sarif").contains("\"version\":\"2.1.0\""));
+    assert!(written("markdown").contains("The layer"));
+    assert!(written("text").contains("fail"));
+}
+
+#[test]
+fn doctor_reads_the_config_it_is_named_and_says_what_it_cannot_read() {
+    let directory = directory("doctor-config");
+    let (code, said, _) = reef(&directory, &["doctor"]);
+    assert_eq!(code, Some(1));
+    assert!(said.contains("reef.toml cannot be read: "), "{said}");
+    assert!(said.contains("write one with `reef init`"), "{said}");
+    fs::write(
+        directory.join("other.toml"),
+        "[project]\nsource = \"en\"\nlocales = [\"nl\"]\n[[catalog]]\nformat = \"po\"\n\
+         path = \"{locale}.po\"\n",
+    )
+    .unwrap();
+    let (code, said, _) = reef(&directory, &["doctor", "--config", "other.toml"]);
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("other.toml can be read"), "{said}");
+    // A config with mistakes is not held to a layer.
+    fs::write(directory.join("reef.toml"), "[project]\n").unwrap();
+    let (code, said, _) = reef(&directory, &["doctor"]);
+    assert_eq!(code, Some(1));
+    assert!(said.contains("`source` is missing"), "{said}");
+    assert!(!said.contains("layer"), "{said}");
 }

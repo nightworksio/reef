@@ -14,6 +14,8 @@ name = "reef"
 path = "src/main.rs"
 
 [dependencies]
+# `reef doctor`'s report, and each way it is written.
+lunarlight-doctor.workspace = true
 # A project's names, written so that they cannot drive the terminal.
 lunarlight-shown.workspace = true
 reef-config.workspace = true

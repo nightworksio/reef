@@ -88,6 +88,14 @@ something, change it there first. Don't write a private copy.
       Durable Object; truth modes files/store/hybrid; the three-way merge of
       messages on `lunarlight-merge`, with property tests; the conflict queue;
       commits and PRs via `lunarlight-forge`.
+      Built: the store ledger (passing the sidecars' suite on memory,
+      pieces, SQLite and, in CI, Postgres), the sheets of `store` truth, the
+      conflict queue, the truth modes `files` and `store`, the export, `reef
+      publish` as a commit or a first pull request, and the doctor's checks.
+      Waits on Lunarlight: `merge` (hybrid sync and its property tests), files
+      on a branch (`files` truth on Workers), pull request upkeep, and
+      `Kv::list` paging. The CLI's `reef publish` waits for an egress client in
+      `reef-cli`.
 
 ## R5 — Server, auth, editor (agents: `reef-server`, `reef-editor`)
 

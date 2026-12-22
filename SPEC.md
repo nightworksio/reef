@@ -177,7 +177,7 @@ this list as code:
 | files | `config`, `formats`, `memory` |
 | model | `model` |
 
-`model`, `formats`, `memory`, `checks`, `context`, `workflow` and `engines` are **core** crates: they
+`model`, `formats`, `memory`, `checks`, `context`, `workflow`, `engines` and `store` are **core** crates: they
 reach no async runtime and build for wasm32, because the Worker runs them. What two
 crates of a layer share, such as a port and its types, moves into a lower one,
 and `cli` and the Worker put the pieces together.
@@ -185,11 +185,11 @@ and `cli` and the Worker put the pieces together.
 Lunarlight components used: `cassette`, `clock`, `crypto` (the digests of a
 fingerprint and of a kept answer), `doctor`, `egress`, `egress-reqwest` (the
 binary's client), `facts`, `files`, `files-std` (the binary's files), `forge`
-(the branch and pull request of `reef translate`), `glob` (where catalogs
-are, and what is scanned), `http`, `lines` (where a mistake is), `llm`,
-`locale`, `markdown`, `messageformat`, `redact`, `secret`, `shown`, `testkit`
-and `xml`. Those to come are `store` (R4.3), `moth` (R5.1), `webhook`
-(forge push hooks) and `codegen` (R6.1).
+(the branch and pull request of `reef translate`, and what a store publishes),
+`glob` (where catalogs are, and what is scanned), `http`, `lines` (where a
+mistake is), `llm`, `locale`, `markdown`, `messageformat`, `redact`, `secret`,
+`shown`, `store`, `testkit` and `xml`. Those to come are `merge` (R4.3), `moth`
+(R5.1), `webhook` (forge push hooks) and `codegen` (R6.1).
 
 ### 4.2 `reef.toml`
 
@@ -781,6 +781,28 @@ What each check reads and says:
 On Workers the store is D1, or a Durable Object where it must be strongly
 consistent. Workers KV cannot compare and set, so it never holds the truth:
 `reef doctor` refuses it.
+
+`[store] backend` is the layer's own unless it is set: none on `actions`, D1
+on `serverless`, SQLite on `container`. A sheet's record of where its
+translations stand is its sidecar's text, one record for each sheet, so a
+write is one conditional write; a store that holds only small values, as a
+Durable Object does, keeps it in pieces (`lunarlight_store::Pieced`).
+`reef publish` reads each file on the branch, commits only those whose bytes
+change, each at the revision it was read at, and, for a pull request, makes
+`[publish] branch` from the base and opens one from it. A branch that is there
+already is committed onto; keeping one pull request per branch up to date
+waits for `lunarlight-forge`.
+
+```toml
+[store]
+backend = "d1"             # files | sqlite | postgres | d1 | durable-object
+
+[publish]
+into = "pull"              # pull | commit
+branch = "reef/translations"
+base = "main"              # the repository's default branch unless set
+title = "Update the translations"
+```
 
 Where each translation stands (its state, the fingerprint of the source it
 translates, who moved it and when) is recorded in the store, or, in `files`

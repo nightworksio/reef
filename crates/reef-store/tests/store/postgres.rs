@@ -7,8 +7,14 @@
 //! cargo nextest run -p reef-store --features postgres
 //! ```
 
+// The server is named in the environment, as CI names its service.
+#![expect(
+    clippy::disallowed_methods,
+    reason = "a test is handed its server through the environment"
+)]
+
 use lunarlight_secret::Secret;
-use lunarlight_store::SqlKv;
+use lunarlight_store::{Kv as _, SqlKv};
 use lunarlight_store_postgres::{Options, Postgres};
 use reef_store::{Space, StoreLedger};
 
@@ -30,14 +36,15 @@ async fn the_store_passes_it_over_postgres() {
     let sql = Postgres::connect(&address, &Options::default())
         .await
         .expect("the server");
-    // A store of this run's own, so that runs keep apart.
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-    let run = format!(
-        "reef-{}-{}",
-        std::process::id(),
-        now.expect("after 1970").as_nanos()
-    );
-    let kv = SqlKv::new(sql, run);
+    // The store of these tests alone, emptied of what a run before left.
+    let kv = SqlKv::new(sql, "reef-store-tests");
     kv.lay_out().await.expect("its table");
+    for key in kv.keys(&[]).await.expect("its keys") {
+        if let Some(held) = kv.get(&key).await.expect("a value") {
+            kv.delete_if(&key, held.versionstamp)
+                .await
+                .expect("removed");
+        }
+    }
     suite(&StoreLedger::new(kv, Space::new("app"))).await;
 }

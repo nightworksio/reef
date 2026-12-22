@@ -23,9 +23,10 @@ use crate::report;
 use crate::walk;
 
 /// How it is used.
-pub(crate) const USAGE: &str = "usage: reef translate [--locale <tag>[,<tag>…]] [--engine <id>] \
-                                [--level <0-3>] [--outdated] [--dry-run] \
-                                [--into files|branch|pull] [--branch <name>] [--base <branch>]";
+pub(crate) const USAGE: &str = "usage: reef translate [--config <file>] \
+                                [--locale <tag>[,<tag>…]] [--engine <id>] [--level <0-3>] \
+                                [--outdated] [--dry-run] [--into files|branch|pull] \
+                                [--pull-request] [--branch <name>] [--base <branch>]";
 
 /// Where the engines' answers are kept, from the project's root.
 pub(crate) const CACHE: &str = ".reef/cache/engines.jsonl";
@@ -73,6 +74,9 @@ pub(crate) struct Options {
     pub(crate) base: Option<String>,
     /// Whether it says what it would ask, and asks and writes nothing.
     pub(crate) dry_run: bool,
+    /// The configuration, from the project's root, where it is not
+    /// `reef.toml`.
+    pub(crate) config: Option<String>,
 }
 
 /// The options `arguments` give.
@@ -125,13 +129,16 @@ pub(crate) fn options(arguments: &[&str]) -> Result<Options, String> {
                     }
                 };
             }
+            "--config" => options.config = Some(value()?),
             "--branch" => options.branch = Some(value()?),
             "--base" => options.base = Some(value()?),
-            "--outdated" | "--dry-run" if inline.is_some() => {
+            "--outdated" | "--dry-run" | "--pull-request" if inline.is_some() => {
                 return Err(format!("`{name}` takes no value"));
             }
             "--outdated" => options.asked.outdated = true,
             "--dry-run" => options.dry_run = true,
+            // As the GitHub Action says it.
+            "--pull-request" => options.into = Into::Pull,
             other => return Err(format!("`{other}` is not an option of reef translate")),
         }
     }
@@ -196,12 +203,13 @@ async fn run(root: &Path, options: &Options, environment: &Environment) -> (u8, 
 }
 
 async fn ran(root: &Path, options: &Options, environment: &Environment) -> Result<Stop, Stop> {
-    let text = fs::read_to_string(root.join("reef.toml")).map_err(|error| {
+    let file = options.config.as_deref().unwrap_or("reef.toml");
+    let text = fs::read_to_string(root.join(file)).map_err(|error| {
         stopped(format!(
-            "reef.toml cannot be read: {error}; `reef init` writes one"
+            "{file} cannot be read: {error}; `reef init` writes one"
         ))
     })?;
-    let config = reef_config::read("reef.toml", &text).map_err(|errors| mistaken(&errors))?;
+    let config = reef_config::read(file, &text).map_err(|errors| mistaken(&errors))?;
     let config = options.asked.narrow(&config).map_err(stopped)?;
     let paths = walk::files(root);
     let files = Directory::new(root);
@@ -315,9 +323,17 @@ async fn redactor(
         .map_err(prefixed("the redactor cannot be made"))
 }
 
-/// The variables that hold a forge's token, as a forge's own tools name
-/// them, where the job's token is found when Reef is not handed one.
-const TOKENS: &[&str] = &["GITHUB_TOKEN", "GH_TOKEN"];
+/// The variables that hold a forge's or a runner's token, as GitHub, its
+/// `gh` CLI and its runner name them: their values are never an engine's,
+/// and are withheld from everything Reef sends.
+const TOKENS: &[&str] = &[
+    "GITHUB_TOKEN",
+    "GH_TOKEN",
+    "GH_ENTERPRISE_TOKEN",
+    "GITHUB_ENTERPRISE_TOKEN",
+    "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+    "ACTIONS_RUNTIME_TOKEN",
+];
 
 /// The forge tokens of this run: the one a branch is made with, where
 /// there is one, and the value of each of [`TOKENS`] that is set.
@@ -331,15 +347,17 @@ fn tokens(forge: Option<&Upstream>, environment: &Environment) -> Vec<String> {
 /// and no other, so that a `reef.toml` cannot hand an engine anything else
 /// the environment holds.
 ///
-/// What is checked is the value: no engine is given one that equals any
-/// of `tokens`, whatever its variable is called. What is not checked here
-/// is the variable's name, which `reef-config` holds to: it refuses, as an
-/// engine's variable, the names a CI runner keeps for itself. Nor is where
-/// the key goes: an engine sends it to the `url` its `reef.toml` gives.
+/// Two things are checked. The variable's name: none that
+/// [`reef_config::is_reserved`] says a CI runner or GitHub keeps for
+/// itself, which `reef-config` refuses as it reads `reef.toml` and this
+/// refuses again. And the value: none that equals one of `tokens`, whatever
+/// its variable is called. What is not checked is where a key goes: an
+/// engine sends it to the `url` its `reef.toml` gives, and binding a key to
+/// its hosts waits on Lunarlight.
 ///
 /// # Errors
 ///
-/// An engine whose variable holds one of `tokens`.
+/// An engine whose variable is reserved, or holds one of `tokens`.
 fn engine_secrets(
     config: &Config,
     environment: &Environment,
@@ -349,6 +367,13 @@ fn engine_secrets(
     let engines = config.engines.iter();
     let wanted = engines.filter_map(|(id, engine)| Some((id, engine.variable.as_deref()?)));
     for (id, variable) in wanted {
+        if reef_config::is_reserved(variable) {
+            let (id, variable) = (Shown(id), Shown(variable));
+            return Err(format!(
+                "the engine `{id}` names `{variable}` as its key, which the CI runner or GitHub \
+                 keeps for itself; give it a key of its own"
+            ));
+        }
         if let Some(value) = environment.get(variable) {
             if tokens.iter().any(|token| token == value) {
                 let (id, variable) = (Shown(id), Shown(variable));

@@ -759,8 +759,9 @@ fn is_variable(name: &str) -> bool {
 
 /// Whether `name` is one a CI runner sets for itself, or a token of
 /// GitHub's: everything GitHub Actions names its own, and the `gh` CLI's
-/// `GH_TOKEN` and its kin.
-fn is_reserved(name: &str) -> bool {
+/// `GH_TOKEN` and its kin. No engine's secret may be one.
+#[must_use]
+pub fn is_reserved(name: &str) -> bool {
     ["ACTIONS_", "GITHUB_", "RUNNER_", "GH_"]
         .iter()
         .any(|prefix| name.starts_with(prefix))

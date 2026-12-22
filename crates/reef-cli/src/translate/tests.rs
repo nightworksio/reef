@@ -62,6 +62,22 @@ fn its_options_are_read() {
     assert_eq!(options(&[]), Ok(Options::default()));
     assert_eq!(options(&["--into", "branch"]).unwrap().into, Into::Branch);
     assert_eq!(options(&["--into", "files"]).unwrap().into, Into::Files);
+    // As the GitHub Action asks.
+    let action = options(&[
+        "--config=app/reef.toml",
+        "--locale=de",
+        "--locale=nl",
+        "--engine=libre",
+        "--level=1",
+        "--pull-request",
+        "--branch=reef/translate",
+    ])
+    .unwrap();
+    assert_eq!(action.config.as_deref(), Some("app/reef.toml"));
+    assert_eq!(action.asked.locales.len(), 2);
+    assert_eq!(action.into, Into::Pull);
+    assert_eq!(action.branch.as_deref(), Some("reef/translate"));
+    assert!(options(&["--pull-request=yes"]).is_err());
     for (arguments, error) in [
         (&["--locale"][..], "`--locale` needs a value"),
         (&["--locale", "e n"], "`e n` is no language tag: "),
@@ -460,4 +476,67 @@ fn what_stops_a_run_is_one_line_whatever_a_project_holds() {
     let (_, said) = translate(&broken, &["--engine\n::error::z"], &environment(&[]));
     assert!(said.lines().all(|line| !line.starts_with("::")), "{said}");
     let _ = fs::remove_dir_all(broken);
+}
+
+#[test]
+fn the_config_is_read_where_it_is_named() {
+    let directory = project(
+        "named",
+        &[("app/reef.toml", REEF), ("lang/en/app.php", ENGLISH)],
+    );
+    let (code, said) = translate(
+        &directory,
+        &["--config=app/reef.toml", "--dry-run"],
+        &environment(&[]),
+    );
+    assert_eq!(code, 0, "{said}");
+    let (code, said) = translate(&directory, &["--config=gone.toml"], &environment(&[]));
+    assert_eq!(code, 2);
+    assert!(
+        said.starts_with("reef translate: gone.toml cannot be read: "),
+        "{said}"
+    );
+    let _ = fs::remove_dir_all(directory);
+}
+
+#[test]
+fn no_engine_names_a_variable_the_runner_keeps() {
+    let mut config = reef_config::read("reef.toml", REEF).unwrap();
+    let mut libre = config.engines.remove("libre").unwrap();
+    libre.variable = Some("ACTIONS_RUNTIME_URL".to_owned());
+    config.engines.insert("libre".to_owned(), libre);
+    let vars = environment(&[("ACTIONS_RUNTIME_URL", "https://runner.example")]);
+    let refused = engine_secrets(&config, &vars, &[]).unwrap_err();
+    assert_eq!(
+        refused,
+        "the engine `libre` names `ACTIONS_RUNTIME_URL` as its key, which the CI runner or \
+         GitHub keeps for itself; give it a key of its own"
+    );
+}
+
+#[test]
+fn every_token_a_runner_holds_is_compared_and_withheld() {
+    let config = reef_config::read("reef.toml", REEF).unwrap();
+    for name in [
+        "GITHUB_TOKEN",
+        "GH_TOKEN",
+        "GH_ENTERPRISE_TOKEN",
+        "GITHUB_ENTERPRISE_TOKEN",
+        "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+        "ACTIONS_RUNTIME_TOKEN",
+    ] {
+        let token = format!("token-of-{name}");
+        let vars = environment(&[(name, &token), ("LIBRE_KEY", &token)]);
+        let tokens = tokens(None, &vars);
+        assert_eq!(tokens, std::slice::from_ref(&token), "{name}");
+        let refused = engine_secrets(&config, &vars, &tokens).unwrap_err();
+        assert!(
+            refused.contains("is given the forge's token"),
+            "{name}: {refused}"
+        );
+        let secrets = EnvSecrets::from_vars(Vec::new());
+        let redactor = now(redactor(&config, &secrets, tokens)).unwrap();
+        let said = format!("the token is {token}");
+        assert!(!redactor.text(&said).contains(&token), "{name}");
+    }
 }

@@ -7,25 +7,26 @@ use crate::{LEAST, config};
 
 /// A project with catalogs in `formats`, and `more` after them.
 fn project(formats: &[&str], more: &str) -> String {
-    let mut text = "[project]\nsource = \"en\"\n".to_owned();
-    for format in formats {
-        text.push_str(&format!(
-            "[[catalog]]\nformat = \"{format}\"\npath = \"{format}/{{locale}}.x\"\n"
-        ));
-    }
-    text + more
+    let catalogs: String = formats
+        .iter()
+        .map(|format| {
+            format!("[[catalog]]\nformat = \"{format}\"\npath = \"{format}/{{locale}}.x\"\n")
+        })
+        .collect();
+    format!("[project]\nsource = \"en\"\n{catalogs}{more}")
 }
 
 fn mistakes(text: &str) -> Vec<String> {
-    reef_config::read("reef.toml", text)
-        .map(|_| Vec::new())
-        .unwrap_or_else(|errors| {
+    reef_config::read("reef.toml", text).map_or_else(
+        |errors| {
             errors
                 .mistakes
                 .iter()
                 .map(|mistake| format!("{}: {}; {}", mistake.line, mistake.what, mistake.fix))
                 .collect()
-        })
+        },
+        |_| Vec::new(),
+    )
 }
 
 #[test]

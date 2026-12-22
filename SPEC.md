@@ -871,6 +871,7 @@ proposal that fails a check is reported and never written; one for people
 waits for them. `reef_engines::project` does the work, on the files port, so
 the Worker can run it too. Options, with their presets:
 
+- `--config <file>`: `reef.toml`, from the project's root.
 - `--locale de,nl` (repeatable): every language of `locales`.
 - `--engine <id>`: the route of `[route]`. `tm-exact` and `human` name the
   memory and people.
@@ -882,7 +883,14 @@ the Worker can run it too. Options, with their presets:
   `reef/translate-<12 of GITHUB_SHA>`) made at the checked-out commit, and
   `pull` opens a pull request into `--base` (preset `GITHUB_REF_NAME`). Each
   file is compared with what the branch holds first, and the request's text
-  passes the redactor.
+  passes the redactor. `--pull-request`, as the Action writes it, is
+  `--into pull`.
+- An engine's key is never a forge's or a runner's token: its variable is
+  not one `reef_config::is_reserved` names, and its value is none of
+  `GITHUB_TOKEN`, `GH_TOKEN`, `GH_ENTERPRISE_TOKEN`,
+  `GITHUB_ENTERPRISE_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN`,
+  `ACTIONS_RUNTIME_TOKEN` or the token a branch is made with, each of which
+  is also redacted. Engines see only the variables they name.
 - A file changed since it was read is left as it is, and named.
 
 The report is `lunarlight-doctor`'s: lines, and annotations in the Action.

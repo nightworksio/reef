@@ -11,6 +11,7 @@ use lunarlight_files::Files;
 use lunarlight_files_std::Directory;
 use lunarlight_redact::Redactor;
 use lunarlight_secret::{EnvSecrets, Secret, Secrets};
+use lunarlight_shown::Shown;
 use reef_config::Config;
 use reef_context::{Code, Scanned};
 use reef_engines::project::{self, Asked, Plan, Project, Translated, appended};
@@ -146,7 +147,7 @@ pub(crate) fn translate(
 ) -> (u8, String) {
     let options = match options(arguments) {
         Ok(options) => options,
-        Err(error) => return (2, format!("reef translate: {error}\n{USAGE}")),
+        Err(error) => return (2, format!("reef translate: {}\n{USAGE}", Shown(&error))),
     };
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -158,10 +159,26 @@ pub(crate) fn translate(
     })
 }
 
-/// A run stopped before it asked anything, and `what` stopped it.
-fn stopped(mut what: String) -> Stop {
-    what.insert_str(0, "reef translate: ");
-    (2, what)
+/// A run stopped before it asked anything, and `what` stopped it, in one
+/// line: `what` may hold a project's text, such as a path or an engine's
+/// id, so each control character in it is written as its escape, and none
+/// can start a line of its own.
+fn stopped(what: impl std::convert::Into<String>) -> Stop {
+    let what: String = what.into();
+    (2, format!("reef translate: {}", Shown(&what)))
+}
+
+/// A run stopped by the mistakes of `reef.toml`, each on a line of its own
+/// and escaped as [`stopped`] escapes one.
+fn mistaken(errors: &reef_config::Errors) -> Stop {
+    let file = &errors.file;
+    let lines: Vec<String> = errors
+        .mistakes
+        .iter()
+        .map(|mistake| reef_config::Errors::new(file, vec![mistake.clone()]).to_string())
+        .map(|line| Shown(&line).to_string())
+        .collect();
+    (2, format!("reef translate: {}", lines.join("\n")))
 }
 
 /// What makes an error into what is said of it, after `what`.
@@ -179,30 +196,25 @@ async fn run(root: &Path, options: &Options, environment: &Environment) -> (u8, 
 }
 
 async fn ran(root: &Path, options: &Options, environment: &Environment) -> Result<Stop, Stop> {
-    let stop = stopped;
     let text = fs::read_to_string(root.join("reef.toml")).map_err(|error| {
-        stop(format!(
+        stopped(format!(
             "reef.toml cannot be read: {error}; `reef init` writes one"
         ))
     })?;
-    let config =
-        reef_config::read("reef.toml", &text).map_err(|errors| stop(errors.to_string()))?;
-    let config = options.asked.narrow(&config).map_err(stop)?;
+    let config = reef_config::read("reef.toml", &text).map_err(|errors| mistaken(&errors))?;
+    let config = options.asked.narrow(&config).map_err(stopped)?;
     let paths = walk::files(root);
     let files = Directory::new(root);
     let forge = match options.into {
         Into::Files => None,
         Into::Branch | Into::Pull => {
             let all = EnvSecrets::from_vars(environment.vars.clone());
-            Some(Upstream::of(environment, &all).await.map_err(stop)?)
+            Some(Upstream::of(environment, &all).await.map_err(stopped)?)
         }
     };
-    // The forge's token: the one a branch is made with, or else the one
-    // the Action gives the job.
-    let token = forge.as_ref().map(|forge| forge.token().expose().clone());
-    let token = token.or_else(|| environment.get("GITHUB_TOKEN").map(str::to_owned));
-    let secrets = engine_secrets(&config, environment, token.as_deref()).map_err(stop)?;
-    let redactor = redactor(&config, &secrets, token).await.map_err(stop)?;
+    let tokens = tokens(forge.as_ref(), environment);
+    let secrets = engine_secrets(&config, environment, &tokens).map_err(stopped)?;
+    let redactor = redactor(&config, &secrets, tokens).await.map_err(stopped)?;
     let scanned = wants_code(&config, &options.asked).then(|| scan(root, &config, &paths));
     let project = Project {
         config: &config,
@@ -212,13 +224,13 @@ async fn ran(root: &Path, options: &Options, environment: &Environment) -> Resul
     };
     let plan = project::plan(&project, &options.asked, &redactor, &SystemClock)
         .await
-        .map_err(|error| stop(error.to_string()))?;
+        .map_err(|error| stopped(error.to_string()))?;
     if options.dry_run {
         return Ok((0, report::planned(&plan)));
     }
     let (translated, said) = asked(&config, &files, &secrets, &redactor, plan)
         .await
-        .map_err(stop)?;
+        .map_err(stopped)?;
     let delivered = match &forge {
         None => Delivered::Files(project::apply(&files, &translated.files).await),
         Some(forge) => {
@@ -286,7 +298,7 @@ async fn cached(files: &Directory) -> Result<Option<Vec<u8>>, String> {
 async fn redactor(
     config: &Config,
     secrets: &EnvSecrets,
-    token: Option<String>,
+    tokens: Vec<String>,
 ) -> Result<Redactor, String> {
     let mut known: Vec<Secret<String>> = Vec::new();
     for engine in config.engines.values() {
@@ -296,32 +308,50 @@ async fn redactor(
             known.push(key);
         }
     }
-    known.extend(token.map(Secret::new));
+    known.extend(tokens.into_iter().map(Secret::new));
     Redactor::builder()
         .known(known)
         .build()
         .map_err(prefixed("the redactor cannot be made"))
 }
 
+/// The variables that hold a forge's token, as a forge's own tools name
+/// them, where the job's token is found when Reef is not handed one.
+const TOKENS: &[&str] = &["GITHUB_TOKEN", "GH_TOKEN"];
+
+/// The forge tokens of this run: the one a branch is made with, where
+/// there is one, and the value of each of [`TOKENS`] that is set.
+fn tokens(forge: Option<&Upstream>, environment: &Environment) -> Vec<String> {
+    let handed = forge.map(|forge| forge.token().expose().clone());
+    let found = TOKENS.iter().filter_map(|name| environment.get(name));
+    handed.into_iter().chain(found.map(str::to_owned)).collect()
+}
+
 /// The secrets of the engines: the variables the configured engines name,
 /// and no other, so that a `reef.toml` cannot hand an engine anything else
 /// the environment holds.
 ///
+/// What is checked is the value: no engine is given one that equals any
+/// of `tokens`, whatever its variable is called. What is not checked here
+/// is the variable's name, which `reef-config` holds to: it refuses, as an
+/// engine's variable, the names a CI runner keeps for itself. Nor is where
+/// the key goes: an engine sends it to the `url` its `reef.toml` gives.
+///
 /// # Errors
 ///
-/// An engine whose variable holds the forge's `token`: it would be sent
-/// to wherever the engine's `url` leads.
+/// An engine whose variable holds one of `tokens`.
 fn engine_secrets(
     config: &Config,
     environment: &Environment,
-    token: Option<&str>,
+    tokens: &[String],
 ) -> Result<EnvSecrets, String> {
     let mut named = BTreeMap::new();
     let engines = config.engines.iter();
     let wanted = engines.filter_map(|(id, engine)| Some((id, engine.variable.as_deref()?)));
     for (id, variable) in wanted {
         if let Some(value) = environment.get(variable) {
-            if token == Some(value) {
+            if tokens.iter().any(|token| token == value) {
+                let (id, variable) = (Shown(id), Shown(variable));
                 return Err(format!(
                     "the engine `{id}` is given the forge's token, in `{variable}`, which no \
                      engine is sent; give it a key of its own"
@@ -359,17 +389,19 @@ fn scan(root: &Path, config: &Config, paths: &[String]) -> Scanned {
                     .is_some_and(|rest| rest.starts_with('/'))
         })
     };
-    for path in paths {
-        if !inside(path) || settings.language(path).is_none() {
-            continue;
-        }
+    let wanted = paths
+        .iter()
+        .filter(|path| inside(path) && settings.language(path).is_some());
+    let found = wanted.filter_map(|path| {
         let text = fs::read_to_string(root.join(path)).unwrap_or_default();
-        if let Some(found) = reef_scan::scan(&settings, path, &text) {
-            if !found.usages.is_empty() {
-                texts.insert(path.clone(), text);
-            }
-            index.add(path, found);
+        let found = reef_scan::scan(&settings, path, &text)?;
+        Some((path, text, found))
+    });
+    for (path, text, found) in found {
+        if !found.usages.is_empty() {
+            texts.insert(path.clone(), text);
         }
+        index.add(path, found);
     }
     let usages = index.usages().iter().filter_map(reef_scan::Usage::context);
     Scanned {

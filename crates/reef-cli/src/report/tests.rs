@@ -51,6 +51,15 @@ fn each_thing_that_came_of_a_run_is_said() {
                 },
             ),
             reported("b", Came::Failed(Vec::new())),
+            reported(
+                "g",
+                Came::Failed(vec![Problem {
+                    check: reef_config::Check::Placeholders,
+                    severity: reef_config::Severity::Error,
+                    when: String::new(),
+                    what: "`:when` is missing".to_owned(),
+                }]),
+            ),
             reported("c", Came::Refused("its file cannot take it".to_owned())),
             reported("d", Came::Queued),
             reported("e", Came::Stopped),
@@ -62,6 +71,7 @@ fn each_thing_that_came_of_a_run_is_said() {
     for line in [
         "`a` into de: it is longer than 10",
         "`b` into de is not written: no engine proposed one",
+        "`g` into de is not written: `:when` is missing",
         "`c` into de is not written: its file cannot take it",
         "1 translated into de",
         "1 into de wait for a person: d",

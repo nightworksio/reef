@@ -377,7 +377,8 @@ fn the_engines_see_only_the_variables_they_name() {
         ("GITHUB_TOKEN", "ghs_job_token_of_the_test"),
         ("AWS_SECRET_ACCESS_KEY", "another"),
     ]);
-    let secrets = engine_secrets(&config, &vars, Some("ghs_job_token_of_the_test")).unwrap();
+    let tokens = ["ghs_job_token_of_the_test".to_owned()];
+    let secrets = engine_secrets(&config, &vars, &tokens).unwrap();
     let got = |name: &str| now(secrets.get(name)).map(|secret| secret.expose().clone());
     assert_eq!(got("LIBRE_KEY").unwrap(), "libre-key-of-the-test");
     assert!(got("GITHUB_TOKEN").is_err());
@@ -412,4 +413,51 @@ fn now<F: Future>(future: F) -> F::Output {
         std::task::Poll::Ready(answer) => answer,
         std::task::Poll::Pending => panic!("a future of these tests answers at once"),
     }
+}
+
+#[test]
+fn a_token_under_any_name_a_forge_gives_it_is_never_an_engines_key() {
+    let directory = laravel("tokens");
+    for name in ["GITHUB_TOKEN", "GH_TOKEN"] {
+        let token = "gho_token_of_the_test";
+        let vars = environment(&[("LIBRE_KEY", token), (name, token), ("OTHER", "x")]);
+        let (code, said) = translate(&directory, &[], &vars);
+        assert_eq!(code, 2, "{name}: {said}");
+        assert!(
+            said.contains("is given the forge's token, in `LIBRE_KEY`"),
+            "{said}"
+        );
+    }
+    assert!(!directory.join("lang/de").exists());
+    let _ = fs::remove_dir_all(directory);
+}
+
+#[test]
+fn what_stops_a_run_is_one_line_whatever_a_project_holds() {
+    let mut config = reef_config::read("reef.toml", REEF).unwrap();
+    let libre = config.engines.remove("libre").unwrap();
+    config.engines.insert("a\n::error::x".to_owned(), libre);
+    let vars = environment(&[("LIBRE_KEY", "t"), ("GH_TOKEN", "t")]);
+    let refused = engine_secrets(&config, &vars, &tokens(None, &vars)).unwrap_err();
+    let (_, said) = stopped(refused);
+    assert_eq!(said.lines().count(), 1, "{said}");
+    assert!(
+        said.contains("the engine `a\\n::error::x` is given"),
+        "{said}"
+    );
+
+    let broken = project(
+        "mistaken",
+        &[(
+            "reef.toml",
+            "[project]\nsource = \"en\"\n\"x\\n::error::y\" = 1\n",
+        )],
+    );
+    let (code, said) = translate(&broken, &[], &environment(&[]));
+    assert_eq!(code, 2);
+    assert!(said.lines().all(|line| !line.starts_with("::")), "{said}");
+    assert!(said.contains("x\\n::error::y"), "{said}");
+    let (_, said) = translate(&broken, &["--engine\n::error::z"], &environment(&[]));
+    assert!(said.lines().all(|line| !line.starts_with("::")), "{said}");
+    let _ = fs::remove_dir_all(broken);
 }

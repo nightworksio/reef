@@ -33,9 +33,14 @@
 #![forbid(unsafe_code)]
 
 mod ledger;
+pub mod merge;
+mod queue;
+mod sheet;
 mod space;
 mod truth;
 
 pub use ledger::StoreLedger;
+pub use queue::{Choice, Conflict, Listing, Mismatch, Queue, Queued, Resolution, Settled};
+pub use sheet::{Edit, Held, SheetError, Sheets, Stored};
 pub use space::{Kind, Space};
 pub use truth::{Mode, Truthful, Unreached, Waits};

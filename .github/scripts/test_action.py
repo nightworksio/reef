@@ -106,7 +106,7 @@ class Run(Scripts):
         )
         self.assertFalse((self.folder / "x").exists())
 
-    def test_a_pull_request_is_opened_only_where_the_repositorys_own_code_runs(self):
+    def test_a_pull_request_is_opened_only_where_the_repository_runs_its_own_code(self):
         for event in ("push", "schedule", "workflow_dispatch"):
             self.assertIn("--pull-request", self.arguments(event, command="translate", pull_request="true"))
         for event in (

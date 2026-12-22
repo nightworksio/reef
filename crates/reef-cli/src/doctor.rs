@@ -154,6 +154,8 @@ mod tests {
             &["--format=yaml"],
             &["--config", "a", "--config=b"],
             &["--online"],
+            &["--online=true"],
+            &["--online", "true"],
             &["reef.toml"],
         ] {
             assert_eq!(options(arguments), None, "{arguments:?}");

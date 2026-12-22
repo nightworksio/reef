@@ -190,14 +190,19 @@ async fn ran(root: &Path, options: &Options, environment: &Environment) -> Resul
     let config = options.asked.narrow(&config).map_err(stop)?;
     let paths = walk::files(root);
     let files = Directory::new(root);
-    let secrets = EnvSecrets::from_vars(environment.vars.clone());
     let forge = match options.into {
         Into::Files => None,
-        Into::Branch | Into::Pull => Some(Upstream::of(environment, &secrets).await.map_err(stop)?),
+        Into::Branch | Into::Pull => {
+            let all = EnvSecrets::from_vars(environment.vars.clone());
+            Some(Upstream::of(environment, &all).await.map_err(stop)?)
+        }
     };
-    let redactor = redactor(&config, &secrets, forge.as_ref())
-        .await
-        .map_err(stop)?;
+    // The forge's token: the one a branch is made with, or else the one
+    // the Action gives the job.
+    let token = forge.as_ref().map(|forge| forge.token().expose().clone());
+    let token = token.or_else(|| environment.get("GITHUB_TOKEN").map(str::to_owned));
+    let secrets = engine_secrets(&config, environment, token.as_deref()).map_err(stop)?;
+    let redactor = redactor(&config, &secrets, token).await.map_err(stop)?;
     let scanned = wants_code(&config, &options.asked).then(|| scan(root, &config, &paths));
     let project = Project {
         config: &config,
@@ -211,7 +216,9 @@ async fn ran(root: &Path, options: &Options, environment: &Environment) -> Resul
     if options.dry_run {
         return Ok((0, report::planned(&plan)));
     }
-    let (translated, said) = asked(&config, &files, &secrets, plan).await.map_err(stop)?;
+    let (translated, said) = asked(&config, &files, &secrets, &redactor, plan)
+        .await
+        .map_err(stop)?;
     let delivered = match &forge {
         None => Delivered::Files(project::apply(&files, &translated.files).await),
         Some(forge) => {
@@ -238,6 +245,7 @@ async fn asked(
     config: &Config,
     files: &Directory,
     secrets: &EnvSecrets,
+    redactor: &Redactor,
     plan: Plan,
 ) -> Result<(Translated, report::Said), String> {
     let (engines, unbuilt) =
@@ -251,7 +259,7 @@ async fn asked(
     let human = Human::default();
     let run = Run::new(&engines, &human, &cache, config);
     let done = run.translate(plan.jobs()).await;
-    let said = report::Said::new(&plan, &unbuilt, run.spent());
+    let said = report::Said::new(&plan, &unbuilt, run.spent(), redactor);
     let mut translated = plan.finish(config, done, &SystemClock);
     kept(&mut translated, before, &cache.fresh());
     Ok((translated, said))
@@ -278,7 +286,7 @@ async fn cached(files: &Directory) -> Result<Option<Vec<u8>>, String> {
 async fn redactor(
     config: &Config,
     secrets: &EnvSecrets,
-    forge: Option<&Upstream>,
+    token: Option<String>,
 ) -> Result<Redactor, String> {
     let mut known: Vec<Secret<String>> = Vec::new();
     for engine in config.engines.values() {
@@ -288,11 +296,41 @@ async fn redactor(
             known.push(key);
         }
     }
-    known.extend(forge.map(Upstream::token));
+    known.extend(token.map(Secret::new));
     Redactor::builder()
         .known(known)
         .build()
         .map_err(prefixed("the redactor cannot be made"))
+}
+
+/// The secrets of the engines: the variables the configured engines name,
+/// and no other, so that a `reef.toml` cannot hand an engine anything else
+/// the environment holds.
+///
+/// # Errors
+///
+/// An engine whose variable holds the forge's `token`: it would be sent
+/// to wherever the engine's `url` leads.
+fn engine_secrets(
+    config: &Config,
+    environment: &Environment,
+    token: Option<&str>,
+) -> Result<EnvSecrets, String> {
+    let mut named = BTreeMap::new();
+    let engines = config.engines.iter();
+    let wanted = engines.filter_map(|(id, engine)| Some((id, engine.variable.as_deref()?)));
+    for (id, variable) in wanted {
+        if let Some(value) = environment.get(variable) {
+            if token == Some(value) {
+                return Err(format!(
+                    "the engine `{id}` is given the forge's token, in `{variable}`, which no \
+                     engine is sent; give it a key of its own"
+                ));
+            }
+            named.insert(variable.to_owned(), value.to_owned());
+        }
+    }
+    Ok(EnvSecrets::from_vars(named))
 }
 
 /// Whether any language asked for is given the code's usages.

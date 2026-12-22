@@ -244,10 +244,7 @@ fn what_stops_a_run_is_said() {
     let (code, said) = translate(&directory, &[], &environment(&[]));
     assert_eq!(
         (code, said.as_str()),
-        (
-            2,
-            "reef translate: .reef/style/de.md: it is not UTF-8 text"
-        )
+        (2, "reef translate: .reef/style/de.md: it is not UTF-8 text")
     );
     fs::remove_file(directory.join(".reef/style/de.md")).unwrap();
     fs::create_dir_all(directory.join(".reef/cache")).unwrap();
@@ -352,4 +349,67 @@ fn the_code_is_scanned_where_a_language_is_given_its_usages() {
     let scanned = scan(&directory, &config, &paths);
     assert_eq!(scanned.usages.len(), 2);
     let _ = fs::remove_dir_all(directory);
+}
+
+#[test]
+fn an_engine_is_never_given_the_forges_token() {
+    let directory = laravel("token");
+    let token = "ghs_job_token_of_the_test";
+    let vars = environment(&[("LIBRE_KEY", token), ("GITHUB_TOKEN", token)]);
+    let (code, said) = translate(&directory, &[], &vars);
+    assert_eq!(
+        (code, said.as_str()),
+        (
+            2,
+            "reef translate: the engine `libre` is given the forge's token, in `LIBRE_KEY`, \
+             which no engine is sent; give it a key of its own"
+        )
+    );
+    assert!(!directory.join("lang/de").exists());
+    let _ = fs::remove_dir_all(directory);
+}
+
+#[test]
+fn the_engines_see_only_the_variables_they_name() {
+    let config = reef_config::read("reef.toml", REEF).unwrap();
+    let vars = environment(&[
+        ("LIBRE_KEY", "libre-key-of-the-test"),
+        ("GITHUB_TOKEN", "ghs_job_token_of_the_test"),
+        ("AWS_SECRET_ACCESS_KEY", "another"),
+    ]);
+    let secrets = engine_secrets(&config, &vars, Some("ghs_job_token_of_the_test")).unwrap();
+    let got = |name: &str| now(secrets.get(name)).map(|secret| secret.expose().clone());
+    assert_eq!(got("LIBRE_KEY").unwrap(), "libre-key-of-the-test");
+    assert!(got("GITHUB_TOKEN").is_err());
+    assert!(got("AWS_SECRET_ACCESS_KEY").is_err());
+    assert!(got("DEEPL_KEY").is_err());
+}
+
+#[test]
+fn a_dry_run_writes_no_line_a_key_could_start() {
+    let directory = project(
+        "inject",
+        &[
+            (
+                "reef.toml",
+                "[project]\nsource = \"en\"\nlocales = [\"de\"]\n\n\
+                 [[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{locale}.json\"\n",
+            ),
+            ("lang/en.json", "{\"a\\n::error::pwned\": \"A\"}\n"),
+        ],
+    );
+    let (code, said) = translate(&directory, &["--dry-run"], &environment(&[]));
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("  a\\n::error::pwned"), "{said}");
+    assert!(said.lines().all(|line| !line.starts_with("::")), "{said}");
+    let _ = fs::remove_dir_all(directory);
+}
+
+fn now<F: Future>(future: F) -> F::Output {
+    let waker = std::task::Waker::noop();
+    let mut context = std::task::Context::from_waker(waker);
+    match std::pin::pin!(future).poll(&mut context) {
+        std::task::Poll::Ready(answer) => answer,
+        std::task::Poll::Pending => panic!("a future of these tests answers at once"),
+    }
 }

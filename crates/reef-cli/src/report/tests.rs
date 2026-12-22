@@ -1,5 +1,6 @@
+use lunarlight_secret::Secret;
 use reef_engines::Problem;
-use reef_engines::project::{Came, Reported, Translated};
+use reef_engines::project::{Came, Note, Reported, Translated};
 use reef_model::{Key, State};
 
 use super::*;
@@ -14,11 +15,19 @@ fn reported(key: &str, came: Came) -> Reported {
     }
 }
 
+const TOKEN: &str = "ghs_job_token_of_the_test";
+
+fn redactor() -> Redactor {
+    let known = vec![Secret::new(TOKEN.to_owned())];
+    Redactor::builder().known(known).build().unwrap()
+}
+
 fn said(spent: u64) -> Said {
     Said {
         notes: Vec::new(),
         unbuilt: Vec::new(),
         spent,
+        redactor: redactor(),
     }
 }
 
@@ -106,5 +115,41 @@ fn where_the_files_went_is_said() {
         let (code, text) = said(0).finish(&translated, &delivered, true);
         assert_eq!(code, exit, "{text}");
         assert!(text.contains(line), "{line}: {text}");
+    }
+}
+
+#[test]
+fn no_secret_is_said_however_the_report_is_rendered() {
+    let translated = Translated {
+        files: Vec::new(),
+        messages: vec![
+            reported(
+                &format!("a_{TOKEN}"),
+                Came::Refused(format!("the forge said *{TOKEN}*")),
+            ),
+            reported(&format!("b_{TOKEN}"), Came::Queued),
+        ],
+    };
+    let said = Said {
+        notes: vec![Note {
+            path: format!("lang/{TOKEN}.json"),
+            what: format!("it held _{TOKEN}_"),
+        }],
+        ..said(0)
+    };
+    let refused = Delivered::Undelivered(format!("the forge said {TOKEN}"));
+    let (_, text) = said.finish(&translated, &refused, true);
+    let markdown = said.markdown(&translated);
+    for rendered in [&text, &markdown] {
+        // Neither as it is, nor as Markdown or an annotation escapes it.
+        for part in [
+            "job_token",
+            "job\\_token",
+            "token_of",
+            "of\\_the",
+            "job%5Ftoken",
+        ] {
+            assert!(!rendered.contains(part), "{part}: {rendered}");
+        }
     }
 }

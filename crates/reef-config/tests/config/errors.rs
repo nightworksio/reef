@@ -253,6 +253,28 @@ fn an_engine_that_cannot_be_asked() {
 }
 
 #[test]
+fn an_engine_id_is_letters_digits_dashes_and_underscores() {
+    let fix = "write one of letters, digits, `-` and `_`, such as `deepl` or `llm-fast`";
+    for (id, shown) in [
+        ("a\\n::error::x", "a\\n::error::x"),
+        ("de epl", "de epl"),
+        ("", ""),
+        ("ü", "\\u{fc}"),
+    ] {
+        refused(
+            &format!("[[engine]]\nid = \"{id}\"\nkind = \"deepl\"\nsecret = \"KEY\"\n"),
+            &format!("reef.toml:8:1: `{shown}` is not an engine id; {fix}"),
+        );
+    }
+    let config = reef_config::read(
+        "reef.toml",
+        "[project]\nsource = \"en\"\nlocales = [\"de\"]\n[[engine]]\nid = \"llm-Fast_2\"\n\
+         kind = \"deepl\"\nsecret = \"KEY\"\n",
+    );
+    assert!(config.is_ok(), "{config:?}");
+}
+
+#[test]
 fn a_key_where_its_name_belongs_is_not_repeated() {
     for key in ["sk-ant-1", "0A", "ABCdef", "A-B", ""] {
         refused(

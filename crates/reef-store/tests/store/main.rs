@@ -2,6 +2,7 @@
 
 #![cfg(test)]
 
+mod doctor;
 mod export;
 mod ledger;
 #[cfg(feature = "postgres")]

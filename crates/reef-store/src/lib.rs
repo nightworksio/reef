@@ -32,6 +32,7 @@
 
 #![forbid(unsafe_code)]
 
+mod doctor;
 mod export;
 mod ledger;
 pub mod merge;
@@ -41,6 +42,7 @@ mod sheet;
 mod space;
 mod truth;
 
+pub use doctor::{ID, check};
 pub use export::export;
 pub use ledger::StoreLedger;
 pub use publish::{PublishError, Published, publish};

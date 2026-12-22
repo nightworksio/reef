@@ -183,10 +183,12 @@ crates of a layer share, such as a port and its types, moves into a lower one,
 and `cli` and the Worker put the pieces together.
 
 Lunarlight components used: `cassette`, `clock`, `crypto` (the digests of a
-fingerprint and of a kept answer), `doctor`, `egress`, `facts`, `files`, `glob`
-(where catalogs are, and what is scanned), `http`, `lines` (where a mistake
-is), `llm`, `locale`, `markdown`, `messageformat`, `redact`, `secret`, `shown`,
-`testkit` and `xml`. Those to come are `store` (R4.3), `moth` (R5.1), `webhook`
+fingerprint and of a kept answer), `doctor`, `egress`, `egress-reqwest` (the
+binary's client), `facts`, `files`, `files-std` (the binary's files), `forge`
+(the branch and pull request of `reef translate`), `glob` (where catalogs
+are, and what is scanned), `http`, `lines` (where a mistake is), `llm`,
+`locale`, `markdown`, `messageformat`, `redact`, `secret`, `shown`, `testkit`
+and `xml`. Those to come are `store` (R4.3), `moth` (R5.1), `webhook`
 (forge push hooks) and `codegen` (R6.1).
 
 ### 4.2 `reef.toml`
@@ -860,6 +862,31 @@ dir = ".reef/state"
 `reef publish`, `reef export|import --format xliff|po|tmx`, `reef typed`,
 `reef mcp`. Plus a GitHub Action (composite, like Herald's) running `check`
 and, optionally, `translate` into a PR.
+
+`reef translate` asks each message that has no translation (and, with
+`--outdated`, each whose source changed since) of its route, validates
+what comes back, and writes what passed: into its catalog, touching no other
+message, with its state in the sidecar and the pair in the memory. A
+proposal that fails a check is reported and never written; one for people
+waits for them. `reef_engines::project` does the work, on the files port, so
+the Worker can run it too. Options, with their presets:
+
+- `--locale de,nl` (repeatable): every language of `locales`.
+- `--engine <id>`: the route of `[route]`. `tm-exact` and `human` name the
+  memory and people.
+- `--level 0-3`: the level of `[context]`. Level 2 or more scans the code.
+- `--outdated`: off; only missing translations are asked for.
+- `--dry-run`: off; says what would be asked, and asks and writes nothing.
+- `--into files|branch|pull`: `files`, in place. `branch` and `pull` commit
+  through `lunarlight-forge` to a new branch (`--branch`, preset
+  `reef/translate-<12 of GITHUB_SHA>`) made at the checked-out commit, and
+  `pull` opens a pull request into `--base` (preset `GITHUB_REF_NAME`). Each
+  file is compared with what the branch holds first, and the request's text
+  passes the redactor.
+- A file changed since it was read is left as it is, and named.
+
+The report is `lunarlight-doctor`'s: lines, and annotations in the Action.
+The exit code is 1 where a translation failed or was not kept.
 
 ---
 

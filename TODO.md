@@ -67,6 +67,10 @@ something, change it there first. Don't write a private copy.
       (Playwright flow, key markers, bounding boxes, crops, storage).
 - [ ] **R3.5** `reef translate` end to end, writing back in place, into a
       branch or PR in the Action.
+      Built: in place, and into a new branch and pull request. Waits on
+      `lunarlight-forge`: bringing a branch that is there up to date, and
+      updating or closing its pull request, so that a later run updates
+      the one it opened.
 
 ## R4 — Workflow, stores, sync (agent: `reef-server`)
 

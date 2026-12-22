@@ -245,6 +245,23 @@ fn a_memory_exported_and_imported_is_the_same_memory() {
 }
 
 #[test]
+fn each_pair_of_tags_is_numbered_as_it_closes() {
+    let mut memory = Memory::new(locale("en"), locale("nl"));
+    memory.learn(
+        plain("<i>Save</i> or <b>Cancel</b>"),
+        plain("<i>Opslaan</i> of <b>Annuleren</b>"),
+        Provenance::by(Origin::Engine("deepl".to_owned())),
+        &still("2026-12-05T10:00:00Z"),
+    );
+    let text = export(&memory).text;
+    let source = concat!(
+        "<seg><bpt i=\"1\" x=\"1\">&lt;i&gt;</bpt>Save<ept i=\"1\">&lt;/i&gt;</ept>",
+        " or <bpt i=\"2\" x=\"2\">&lt;b&gt;</bpt>Cancel<ept i=\"2\">&lt;/b&gt;</ept></seg>",
+    );
+    assert!(text.contains(source), "{text}");
+}
+
+#[test]
 fn an_export_is_tmx_as_other_tools_read_it() {
     let mut memory = Memory::new(locale("en"), locale("nl"));
     memory.learn(

@@ -5,8 +5,13 @@ use std::fmt::{self, Write as _};
 use std::fs;
 use std::path::Path;
 
+use lunarlight_files::{Below, Kept};
+use lunarlight_files_std::Directory;
 use reef_config::{Config, TypedLanguage};
 use reef_typed::{Messages, Naming};
+
+/// The most a catalog or a file `reef typed` wrote is read up to.
+const MOST: u64 = 1 << 30;
 
 /// How `reef typed` is run.
 pub(crate) const USAGE: &str = "reef typed [--lang ts|php|rust] [--check]";
@@ -41,6 +46,19 @@ pub(crate) fn typed(root: &Path, arguments: &[&str]) -> Result<String, Box<dyn E
     }
     let mut files = Vec::new();
     crate::init::list(root, "", &mut files);
+    // Every file is reached below the root, and through no link: a link in a
+    // project leads to no file outside it, for a catalog read or a type
+    // written.
+    let directory = Directory::new(root);
+    let below = |path: &str| Below::new(path).map_err(|error| format!("{path}: {error}"));
+    let read = |path: &str| {
+        let at = below(path)?;
+        let found = directory
+            .read_blocking(&at, MOST)
+            .map_err(|error| error.to_string())?;
+        let bytes = found.ok_or_else(|| "it is not there".to_owned())?;
+        String::from_utf8(bytes).map_err(|error| error.to_string())
+    };
     let mut said = String::new();
     let mut stale = Vec::new();
     for language in languages {
@@ -49,26 +67,24 @@ pub(crate) fn typed(root: &Path, arguments: &[&str]) -> Result<String, Box<dyn E
             TypedLanguage::Php => &config.typed.php.formats,
             TypedLanguage::Rust => &config.typed.rust.formats,
         };
-        let read = |path: &str| fs::read_to_string(root.join(path)).map_err(|e| e.to_string());
         let sources = reef_typed::sources(&config.project, formats, &files, &read)?;
         let messages = Messages::of(sources.iter().map(|(format, catalog)| (*format, catalog)));
         for (path, text) in written_files(&config, language, &messages)? {
-            let there = fs::read_to_string(root.join(&path)).ok();
+            let at = below(&path)?;
+            let there = directory
+                .read_blocking(&at, MOST)
+                .map_err(|error| format!("{path} cannot be read: {error}"))?;
             let count = match messages.list.len() {
                 1 => "1 key".to_owned(),
                 count => format!("{count} keys"),
             };
-            if there.as_deref() == Some(text.as_str()) {
+            if there.as_deref() == Some(text.as_bytes()) {
                 let _ = writeln!(said, "{path} is as it is written ({count}).");
             } else if check {
                 stale.push(path);
             } else {
-                let file = root.join(&path);
-                if let Some(directory) = file.parent() {
-                    fs::create_dir_all(directory)
-                        .map_err(|error| format!("{path} cannot be written: {error}"))?;
-                }
-                fs::write(&file, text)
+                directory
+                    .write_blocking(&at, text.as_bytes(), Kept::SHARED)
                     .map_err(|error| format!("{path} cannot be written: {error}"))?;
                 let _ = writeln!(said, "Wrote {path} ({count}).");
             }

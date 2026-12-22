@@ -200,7 +200,7 @@ fn what_cannot_be_done_is_said() {
     let (code, _, said) = reef(&directory, &[]);
     assert_eq!(code, Some(1));
     assert!(
-        said.starts_with("reef typed: app/Lang/Keys.php cannot be written: "),
+        said.starts_with("reef typed: app/Lang/Keys.php cannot be "),
         "{said}"
     );
 
@@ -216,7 +216,7 @@ fn what_cannot_be_done_is_said() {
     let (code, _, said) = reef(&directory, &[]);
     assert_eq!(code, Some(1));
     assert!(
-        said.starts_with("reef typed: app/Lang/Keys.php cannot be written: "),
+        said.starts_with("reef typed: app/Lang/Keys.php cannot be "),
         "{said}"
     );
 
@@ -227,4 +227,77 @@ fn what_cannot_be_done_is_said() {
     let (code, _, said) = reef(&directory, &[]);
     assert_eq!(code, Some(1));
     assert!(said.starts_with("reef typed: lang/en.json: "), "{said}");
+}
+
+#[test]
+fn a_path_no_file_system_takes_is_refused() {
+    let toml = format!("{LARAVEL}[typed.php]\nout = \"app/Keys\\u0000.php\"\n");
+    let directory = project("nul", &[("reef.toml", &toml), ("lang/en/auth.php", AUTH)]);
+    let (code, _, said) = reef(&directory, &[]);
+    assert_eq!(code, Some(1));
+    // What is said is shown, a NUL as its escape.
+    assert!(
+        said.starts_with("reef typed: app/Keys\\u{0}.php: "),
+        "{said:?}"
+    );
+    assert!(!directory.join("app").exists());
+}
+
+/// A link in the project leads to no file outside it: neither a catalog read
+/// through one, nor a type written through one.
+#[cfg(unix)]
+#[test]
+fn a_link_on_the_way_is_refused_and_nothing_outside_is_touched() {
+    use std::os::unix::fs::symlink;
+
+    let outside = project(
+        "outside",
+        &[("secret.php", "<?php return ['token' => 'hunter2'];")],
+    );
+    let files = [("reef.toml", LARAVEL), ("lang/en/auth.php", AUTH)];
+
+    // A directory on the way to the class that links out of the project.
+    let directory = project("linked-directory", &files);
+    symlink(&outside, directory.join("app")).unwrap();
+    let (code, _, said) = reef(&directory, &[]);
+    assert_eq!(code, Some(1));
+    assert!(
+        said.starts_with("reef typed: app/Lang/Keys.php cannot be "),
+        "{said}"
+    );
+    assert!(!outside.join("Lang").exists());
+
+    // The class itself a link to a file outside.
+    let directory = project("linked-file", &files);
+    fs::create_dir_all(directory.join("app/Lang")).unwrap();
+    symlink(
+        outside.join("secret.php"),
+        directory.join("app/Lang/Keys.php"),
+    )
+    .unwrap();
+    let (code, _, said) = reef(&directory, &[]);
+    assert_eq!(code, Some(1));
+    assert!(
+        said.starts_with("reef typed: app/Lang/Keys.php cannot be "),
+        "{said}"
+    );
+    assert_eq!(
+        fs::read_to_string(outside.join("secret.php")).unwrap(),
+        "<?php return ['token' => 'hunter2'];"
+    );
+
+    // A catalog that is a link to a file outside is not read.
+    let directory = project("linked-catalog", &files);
+    symlink(
+        outside.join("secret.php"),
+        directory.join("lang/en/secret.php"),
+    )
+    .unwrap();
+    let (code, _, said) = reef(&directory, &[]);
+    assert_eq!(code, Some(1));
+    assert!(
+        said.starts_with("reef typed: lang/en/secret.php: "),
+        "{said}"
+    );
+    assert!(!directory.join("app").exists());
 }

@@ -36,6 +36,8 @@ lunarlight-egress = { path = "../lunarlight/crates/lunarlight-egress" }
 # PHP only: a format reads no TypeScript and no Rust.
 lunarlight-facts = { path = "../lunarlight/crates/lunarlight-facts", default-features = false, features = ["php"] }
 lunarlight-files = { path = "../lunarlight/crates/lunarlight-files" }
+# The files below a directory of the host, reached through no link.
+lunarlight-files-std = { path = "../lunarlight/crates/lunarlight-files-std" }
 lunarlight-glob = { path = "../lunarlight/crates/lunarlight-glob" }
 # A request and a response as values, and the port one is sent through.
 lunarlight-http = { path = "../lunarlight/crates/lunarlight-http" }

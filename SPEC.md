@@ -169,8 +169,8 @@ Lunarlight components used: `cassette`, `clock`, `crypto` (the digests of a
 fingerprint and of a kept answer), `doctor`, `egress`, `facts`, `files`, `glob`
 (where catalogs are, and what is scanned), `http`, `lines` (where a mistake
 is), `llm`, `locale`, `markdown`, `messageformat`, `redact`, `secret`, `shown`,
-`testkit` and `xml`. Those to come are `store` (R4.3), `moth` (R5.1), `webhook`
-(forge push hooks) and `codegen` (R6.1).
+`testkit`, `xml` and `codegen` (the code `reef typed` writes). Those to come
+are `store` (R4.3), `moth` (R5.1) and `webhook` (forge push hooks).
 
 ### 4.2 `reef.toml`
 
@@ -262,6 +262,9 @@ file = ".reef/glossary.toml"
 
 [editor]
 auth = ["magic-link", "invite", "github", "oidc"]
+
+[typed.php]                # what `reef typed` writes (§4.12)
+class = 'App\Lang\Keys'
 ```
 
 Everything but `project.source` has a default, so a small project is a few
@@ -310,6 +313,18 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   checks are `missing`, `unused`, `orphans`, `outdated`, `placeholders`,
   `markup`, `syntax`, `plurals`, `glossary`, `formality`, `length` and
   `hardcoded`.
+- `[typed.ts]`, `[typed.php]` and `[typed.rust]` say what `reef typed` writes,
+  and each sets `out`, its file, and `formats`, the catalogs whose keys it
+  holds (TypeScript's preset: `i18next`, `vue-i18n` and `icu-json`; PHP's:
+  `laravel-php` and `laravel-json`; Rust's: every format but documents and
+  store listings). TypeScript takes `frameworks`, `vue-i18n` and `i18next`,
+  whose types are augmented (those whose catalogs the project has), and
+  `namespace`, i18next's `defaultNS` (`translation`); its preset `out` is
+  `types/reef.d.ts`. PHP takes `class` (`App\Lang\Keys`), whose file is
+  where Composer finds it in Laravel (`app/Lang/Keys.php`), and `stub`
+  (`stubs/reef.stub`). Rust's `out` is `src/keys.rs`. Without a `[typed.*]`,
+  `reef typed` writes TypeScript and PHP where the project has their catalogs,
+  and Rust only when asked for.
 
 ### 4.3 Formats (lossless)
 
@@ -818,11 +833,35 @@ dir = ".reef/state"
 
 ### 4.12 Extras
 
-- **Typed keys** (`reef typed --lang ts|php|rust`): accessors generated from
-  the source catalogs, with parameters typed from MessageFormat arguments, so
-  a missing key or a wrong argument fails the build. TS: a `.d.ts` that
-  augments vue-i18n/i18next types. PHP: a generated class of constants plus a
-  PHPStan extension stub. Rust: a module of functions.
+- **Typed keys** (`reef typed [--lang ts|php|rust] [--check]`): the keys of
+  the source catalogs and what each message is given, as types, so that a
+  missing key or a wrong argument fails the build. An argument is what a
+  placeholder names, as `lunarlight-messageformat` reads the message's syntax
+  or its format's (`:name`, `{{name}}`, `{name}`, `%1$d`), and is taken as a
+  text, a number (a plural's count, `%d`, `{n, number}`), a moment (`{d,
+  date}`, `%tR`) or either text or number where it is written as it is. A
+  message the catalog chooses by a count (Laravel's `|`, i18next's `_one`) is
+  given a `count`. A format that does not say how it writes a placeholder (PO,
+  XLIFF) leaves its arguments open, and so does a text that does not read,
+  which `reef typed` names. The code is written with `lunarlight-codegen`, the
+  same for the same catalogs, byte for byte, and `--check` fails where a file
+  is not as it would be written.
+  - TypeScript: a `.d.ts` with `ReefMessages`, each key's arguments, and
+    `ReefKey`; for vue-i18n, `DefineLocaleMessage` with the keys nested at
+    each `.`; for i18next, `CustomTypeOptions` with `defaultNS` and the
+    resources by namespace, each plural form under its suffix and a plain
+    message's type its text, from which i18next's own types read what `t` is
+    given.
+  - PHP: a final class with a constant for each key (`AUTH_FAILED =
+    'auth.failed'`), and a PHPStan stub that holds `__()` and `trans()` to the
+    class's constants (`Keys::*`) and `trans_choice()` to the keys chosen by a
+    count. PHPStan cannot tie a key to the shape of `$replace`, so each
+    constant's doc comment says the message.
+  - Rust: a module with `Message` (a key and its arguments, for the app's own
+    library to format), `KEYS`, and a function for each key that takes the
+    message's arguments: `auth_failed()`, `cart_items(count)`.
+  - Two keys that give one name (`a.b` and `a_b`), or a key that gives none,
+    are named, and nothing of that language is written.
 - **App-store metadata**: the fastlane format, with store length budgets as
   checks.
 - **Content files**: Markdown/MDX and email templates, segmented, through
@@ -837,7 +876,8 @@ dir = ".reef/state"
 `reef init`, `reef doctor [--layer]`, `reef scan`, `reef check`,
 `reef translate [--locale] [--engine] [--level]`, `reef status`,
 `reef pseudo`, `reef screenshots`, `reef edit`, `reef serve`, `reef sync`,
-`reef publish`, `reef export|import --format xliff|po|tmx`, `reef typed`,
+`reef publish`, `reef export|import --format xliff|po|tmx`,
+`reef typed [--lang ts|php|rust] [--check]`,
 `reef mcp`. Plus a GitHub Action (composite, like Herald's) running `check`
 and, optionally, `translate` into a PR.
 

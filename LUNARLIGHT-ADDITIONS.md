@@ -33,6 +33,20 @@ the findings. Nothing of R2.2 is built until these land.
 | new, working name `prose` | Whether a text is prose, or a URL, path, identifier, CSS classes, number or the like | R2.2 waits |
 | new or in `facts` | A directive in a comment that suppresses a rule for a line, an element or a file | R2.2 waits |
 
+For R6.1, typed keys. The user decided the split: Reef says which keys there
+are, what each message is given and the shape each framework expects;
+`lunarlight-codegen` writes the code. `reef typed` is built on what it has.
+What it lacks is each a piece its own `Generator` has privately, or that
+every generator of more than a schema's types needs:
+
+| Component | What | Until then |
+|---|---|---|
+| `codegen` | A scope of names: each text given a name in a casing and a place, distinct from those before it (the first number from 2 that frees it, as `generate/plan.rs` does privately), and a name from a fallback for a text with no ASCII word | `reef typed` names the keys that give one name (`a.b`, `a_b`) or none (`日本`), and writes nothing of that language: `reef-typed/src/names.rs` |
+| `codegen` | A Rust doc comment that rustdoc reads as prose and never runs: a fenced or indented block written as `text`, as `generate/rust.rs`'s `prose` does privately | a message whose text holds a code block is a doctest in a library crate |
+| `codegen` | A TypeScript property's name, bare where it is an identifier and a literal where not, as `generate/typescript.rs`'s `key` does privately | every name in the `.d.ts` is quoted |
+| `codegen` | A string literal type in a doc comment (PHPStan's `'a'\|'b'`) that says exactly its text there: `Writer::doc` writes `*/` as `*\/`, which PHPStan then reads as part of the key | a key with `*/` in the stub's `trans_choice` is not the key |
+| `codegen` | Lines laid out as rustfmt and Prettier lay them out: a signature, a call's arguments and a list broken where they pass the width | a project's formatter changes the files, and `reef typed --check` says so; leave them out of it |
+
 ## Asked for on 2026-12-04
 
 **All four have landed.** This is what was asked for; what each does now is in

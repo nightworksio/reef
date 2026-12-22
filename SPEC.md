@@ -119,6 +119,23 @@ Each layer serves everything the one before it does. `reef doctor --layer
 and the first layer that does. For example, context level 3 is not available
 on Workers, because Playwright needs a container.
 
+These are the settings that ask for something not every layer serves, as
+`crates/reef-config/src/layers.rs` has them. A test holds this table to that
+code, and another fails for a new setting until it is named there or among
+those every layer serves.
+
+| Setting | Asks for | First layer |
+|---|---|---|
+| `truth = "store"` or `"hybrid"` in `[project]` | a store that holds the truth | serverless |
+| `auth` in `[editor]` | signing in to the deployed editor | serverless |
+| `level = 3` in `[context]` or `[context.locale.<tag>]` | screenshots of the running app | container |
+
+`reef doctor` checks the layer `[project] layer` names, and `--layer` another.
+Each gap is a failure at the line of its setting, with the first layer that
+serves it and what to set instead. `--format` writes the report as `text`,
+`json`, `github` (annotations), `markdown` or `sarif`, all by
+`lunarlight-doctor`, and the exit code is 1 when anything failed.
+
 ---
 
 ## 4. Technical design

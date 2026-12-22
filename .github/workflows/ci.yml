@@ -79,6 +79,62 @@ jobs:
       - run: .github/scripts/wasm.sh
       - run: .github/scripts/worker.sh
 
+  # The Action, as a project takes it: reef built from this checkout beside
+  # Lunarlight, its doctor failing a config the actions layer cannot serve,
+  # and the reef it put on the PATH passing one it can. In a pull request's
+  # job it refuses to translate into a pull request, before it builds.
+  action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *reef
+      - *lunarlight
+      - name: Write a config the actions layer serves, and one it does not
+        run: |
+          served='[project]\nsource = "en"\nlocales = ["nl"]\n[[catalog]]\nformat = "po"\npath = "{locale}.po"\n'
+          # shellcheck disable=SC2059
+          printf "$served" > served.toml
+          # shellcheck disable=SC2059
+          printf "$served"'[context]\nlevel = 3\n' > unserved.toml
+      - name: Doctor a config the actions layer cannot serve
+        id: unserved
+        continue-on-error: true
+        uses: ./reef # zizmor: ignore[self-repository]
+        with:
+          command: doctor
+          config: unserved.toml
+      - name: Translate into a pull request in a pull request's job
+        id: refused
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: ./reef # zizmor: ignore[self-repository]
+        with:
+          command: translate
+      - name: Check what each said
+        env:
+          UNSERVED: ${{ steps.unserved.outcome }}
+          BINARY: ${{ steps.unserved.outputs.binary }}
+          VERSION: ${{ steps.unserved.outputs.version }}
+          REFUSED: ${{ steps.refused.outputs.refused }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$UNSERVED" != failure || -z "$BINARY" ]]; then
+            echo "::error::The doctor passed a config the actions layer cannot serve, or reef was not built."
+            exit 1
+          fi
+          if [[ "$(reef --version)" != "reef $VERSION" ]]; then
+            echo "::error::The reef on the PATH is not the one the Action said it built."
+            exit 1
+          fi
+          reef doctor --config served.toml
+          reef doctor --config unserved.toml --layer container
+          refusal="reef opens no pull request in a job a pull_request event starts"
+          if [[ "$EVENT" == pull_request && "$REFUSED" != "$refusal"* ]]; then
+            echo "::error::The Action did not refuse to translate into a pull request here."
+            exit 1
+          fi
+
   dependencies:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -124,7 +180,7 @@ jobs:
       - run: .github/scripts/install-tool.sh gitleaks
       - run: gitleaks git --no-banner --redact --exit-code 1 .
       - run: python3 -m unittest discover .github/scripts
-      - run: shellcheck .github/scripts/*.sh
+      - run: shellcheck .github/scripts/*.sh .github/action/*.sh
       - run: .github/scripts/install-tool.sh actionlint
       - run: actionlint
       - run: .github/scripts/install-tool.sh zizmor

@@ -56,7 +56,7 @@ pub(crate) fn typed(root: &Path, arguments: &[&str]) -> Result<String, Box<dyn E
         let found = directory
             .read_blocking(&at, MOST)
             .map_err(|error| error.to_string())?;
-        let bytes = found.ok_or_else(|| "it is not there".to_owned())?;
+        let bytes = found.ok_or("it is not there")?;
         String::from_utf8(bytes).map_err(|error| error.to_string())
     };
     let mut said = String::new();

@@ -95,9 +95,14 @@ impl Messages {
     /// more than one is the first one's.
     #[must_use]
     pub fn of<'c>(catalogs: impl IntoIterator<Item = (FormatId, &'c Catalog)>) -> Self {
+        Self::listed(&catalogs.into_iter().collect::<Vec<_>>())
+    }
+
+    /// [`Messages::of`], once for every crate that calls it.
+    fn listed(catalogs: &[(FormatId, &Catalog)]) -> Self {
         let mut found: BTreeMap<&Key, Typed> = BTreeMap::new();
         let mut unread = Vec::new();
-        for (format, catalog) in catalogs {
+        for &(format, catalog) in catalogs {
             for entry in &catalog.entries {
                 if found.contains_key(&entry.key) {
                     continue;

@@ -24,7 +24,8 @@ use crate::{HEADER, Kind, Messages, Typed};
 ///   its text, from which i18next's own types read what `t` is given.
 ///
 /// A key that is also the start of another, `a` beside `a.b`, keeps the other
-/// whole beside it: `"a.b"`.
+/// whole beside it: `"a.b"`. A key and a text are written as string literals,
+/// and never in a comment.
 #[must_use]
 pub fn typescript(messages: &Messages, settings: &TypedTs) -> String {
     let vue = settings.frameworks.contains(&Framework::VueI18n);
@@ -42,7 +43,6 @@ pub fn typescript(messages: &Messages, settings: &TypedTs) -> String {
     writer.doc("What each message is given, by its key.");
     writer.open("export interface ReefMessages {");
     for typed in &messages.list {
-        documented(&mut writer, typed);
         let key = literal(typed.key.as_str());
         writer.line(&format!("{key}: {};", given(typed)));
     }
@@ -125,10 +125,6 @@ fn write(writer: &mut Writer, level: &BTreeMap<String, Node<'_>>, i18next: bool)
                 writer.close("};");
             }
             Node::Leaf(typed) if i18next => {
-                // A plain message's type is its text, which says it already.
-                if typed.syntax != Syntax::Plain {
-                    documented(writer, typed);
-                }
                 for (name, text) in forms(name, typed) {
                     let value = match typed.syntax {
                         Syntax::Plain => literal(text),
@@ -137,8 +133,7 @@ fn write(writer: &mut Writer, level: &BTreeMap<String, Node<'_>>, i18next: bool)
                     writer.line(&format!("{}: {value};", literal(&name)));
                 }
             }
-            Node::Leaf(typed) => {
-                documented(writer, typed);
+            Node::Leaf(_) => {
                 writer.line(&format!("{}: string;", literal(name)));
             }
         }
@@ -165,14 +160,6 @@ fn forms<'m>(name: &str, typed: &'m Typed) -> Vec<(String, &'m str)> {
             let text = typed.variants.first().map_or("", |variant| &variant.text);
             vec![(name.to_owned(), text)]
         }
-    }
-}
-
-/// Writes the doc comment of `typed`: what it says, where it says anything.
-fn documented(writer: &mut Writer, typed: &Typed) {
-    let doc = typed.doc();
-    if !doc.trim().is_empty() {
-        writer.doc(&doc);
     }
 }
 

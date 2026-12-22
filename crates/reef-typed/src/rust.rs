@@ -72,9 +72,6 @@ pub fn rust(messages: &Messages) -> Result<String, Vec<Naming>> {
     writer.module_doc(&format!(
         "The messages of the source catalogs, by key.\n\n{HEADER}"
     ));
-    writer
-        .comment("The docs are the catalogs' texts, which are prose and not Markdown.")
-        .line("#![allow(clippy::doc_markdown)]");
     writer.blank().line(PRELUDE).blank();
     let keys: Vec<String> = messages
         .list
@@ -97,12 +94,10 @@ pub fn rust(messages: &Messages) -> Result<String, Vec<Naming>> {
 /// Writes the function `name` of `typed`, which takes `arguments`: each with
 /// its parameter's name, its own and what it is.
 fn function(writer: &mut Writer, typed: &Typed, name: &str, arguments: &[(String, String, Kind)]) {
-    let doc = typed.doc();
-    if doc.trim().is_empty() {
-        writer.doc(&format!("The message `{}`.", typed.key));
-    } else {
-        writer.doc(&doc);
-    }
+    // A catalog's text or key in a doc comment is Markdown to rustdoc, which
+    // runs a code block in it as a test and shows its HTML: the sentence is
+    // fixed, and the key is in the body.
+    writer.doc("A message of the catalogs, with what it is given.");
     writer.line("#[must_use]");
     let key = literal(typed.key.as_str());
     if typed.arguments.is_none() {

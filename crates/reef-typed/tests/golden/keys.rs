@@ -1,8 +1,6 @@
 //! The messages of the source catalogs, by key.
 //!
 //! Written by `reef typed` from the source catalogs. Edit them, not this file.
-// The docs are the catalogs' texts, which are prose and not Markdown.
-#![allow(clippy::doc_markdown)]
 
 /// A message to show: its key, and what it is given.
 #[derive(Debug, Clone, PartialEq)]
@@ -60,13 +58,13 @@ pub static KEYS: [&str; 32] = [
     "when",
 ];
 
-/// Hello %s
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn hello_s(arguments: ::std::vec::Vec<(&'static str, Argument)>) -> Message {
     Message { key: "Hello %s", arguments }
 }
 
-/// It's $5 */ ?> now
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn it_s_5_now() -> Message {
     Message {
@@ -75,7 +73,7 @@ pub fn it_s_5_now() -> Message {
     }
 }
 
-/// Welcome back, :name!
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn welcome_back_name(name: &str) -> Message {
     Message {
@@ -86,7 +84,7 @@ pub fn welcome_back_name(name: &str) -> Message {
     }
 }
 
-/// Hello {name}, you have {0} new
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn app_greeting(argument_0: &str, name: &str) -> Message {
     Message {
@@ -98,7 +96,7 @@ pub fn app_greeting(argument_0: &str, name: &str) -> Message {
     }
 }
 
-/// Reef
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn app_title() -> Message {
     Message {
@@ -107,7 +105,7 @@ pub fn app_title() -> Message {
     }
 }
 
-/// Reef, the translator
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn app_title_long() -> Message {
     Message {
@@ -116,7 +114,7 @@ pub fn app_title_long() -> Message {
     }
 }
 
-/// R
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn app_title_short() -> Message {
     Message {
@@ -125,8 +123,7 @@ pub fn app_title_short() -> Message {
     }
 }
 
-/// {0}: No apples
-/// [1,*]: :count apples
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn auth_apples(count: impl ::std::convert::Into<f64>) -> Message {
     Message {
@@ -137,7 +134,7 @@ pub fn auth_apples(count: impl ::std::convert::Into<f64>) -> Message {
     }
 }
 
-/// A word PHP keeps
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn auth_class() -> Message {
     Message {
@@ -146,7 +143,7 @@ pub fn auth_class() -> Message {
     }
 }
 
-/// These credentials do not match our records.
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn auth_failed() -> Message {
     Message {
@@ -155,7 +152,7 @@ pub fn auth_failed() -> Message {
     }
 }
 
-/// Too many attempts. Try again in :seconds seconds.
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn auth_throttle(seconds: &str) -> Message {
     Message {
@@ -166,15 +163,13 @@ pub fn auth_throttle(seconds: &str) -> Message {
     }
 }
 
-/// {oops
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn bad(arguments: ::std::vec::Vec<(&'static str, Argument)>) -> Message {
     Message { key: "bad", arguments }
 }
 
-/// {0}: no items
-/// {1}: one item
-/// otherwise: {count} items
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn cart_items(count: impl ::std::convert::Into<f64>) -> Message {
     Message {
@@ -185,14 +180,13 @@ pub fn cart_items(count: impl ::std::convert::Into<f64>) -> Message {
     }
 }
 
-/// {{unclosed
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn common_broken(arguments: ::std::vec::Vec<(&'static str, Argument)>) -> Message {
     Message { key: "common:broken", arguments }
 }
 
-/// one: {{count}} item
-/// other: {{count}} items
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn common_item(count: impl ::std::convert::Into<f64>) -> Message {
     Message {
@@ -203,8 +197,7 @@ pub fn common_item(count: impl ::std::convert::Into<f64>) -> Message {
     }
 }
 
-/// ordinal one: {{count}}st
-/// ordinal other: {{count}}th
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn common_place(count: impl ::std::convert::Into<f64>) -> Message {
     Message {
@@ -215,7 +208,7 @@ pub fn common_place(count: impl ::std::convert::Into<f64>) -> Message {
     }
 }
 
-/// {{amount, number}} on {{day, datetime}}
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn common_price(amount: impl ::std::convert::Into<f64>, day: ::std::time::SystemTime) -> Message {
     Message {
@@ -227,7 +220,7 @@ pub fn common_price(amount: impl ::std::convert::Into<f64>, day: ::std::time::Sy
     }
 }
 
-/// Save
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn common_save() -> Message {
     Message {
@@ -236,7 +229,7 @@ pub fn common_save() -> Message {
     }
 }
 
-/// Welcome, {{name}}! See $t(save).
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn common_welcome(name: &str) -> Message {
     Message {
@@ -247,7 +240,7 @@ pub fn common_welcome(name: &str) -> Message {
     }
 }
 
-/// The message `empty`.
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn empty() -> Message {
     Message {
@@ -256,7 +249,7 @@ pub fn empty() -> Message {
     }
 }
 
-/// {count, plural, one {# file} other {# files}}
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn files(count: impl ::std::convert::Into<f64>) -> Message {
     Message {
@@ -267,7 +260,7 @@ pub fn files(count: impl ::std::convert::Into<f64>) -> Message {
     }
 }
 
-/// {gender, select, female {She} other {They}} said {said, number}
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn kind(gender: &str, said: impl ::std::convert::Into<f64>) -> Message {
     Message {
@@ -279,7 +272,7 @@ pub fn kind(gender: &str, said: impl ::std::convert::Into<f64>) -> Message {
     }
 }
 
-/// @:app.title
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn link() -> Message {
     Message {
@@ -288,7 +281,7 @@ pub fn link() -> Message {
     }
 }
 
-/// Home "sweet" home */
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn nav_home() -> Message {
     Message {
@@ -297,7 +290,7 @@ pub fn nav_home() -> Message {
     }
 }
 
-/// {x} {x, number} {y, date} {y, number}
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn odd(x: impl ::std::convert::Into<f64>, y: &str) -> Message {
     Message {
@@ -309,7 +302,7 @@ pub fn odd(x: impl ::std::convert::Into<f64>, y: &str) -> Message {
     }
 }
 
-/// %1$d points for %2$s at %3$tR
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn score(argument_1: impl ::std::convert::Into<f64>, argument_2: &str, argument_3: ::std::time::SystemTime) -> Message {
     Message {
@@ -322,8 +315,7 @@ pub fn score(argument_1: impl ::std::convert::Into<f64>, argument_2: &str, argum
     }
 }
 
-/// one: %d song
-/// other: %d songs
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn songs(argument_1: impl ::std::convert::Into<f64>, count: impl ::std::convert::Into<f64>) -> Message {
     Message {
@@ -335,7 +327,7 @@ pub fn songs(argument_1: impl ::std::convert::Into<f64>, count: impl ::std::conv
     }
 }
 
-/// One
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn steps_0() -> Message {
     Message {
@@ -344,7 +336,7 @@ pub fn steps_0() -> Message {
     }
 }
 
-/// Two
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn steps_1() -> Message {
     Message {
@@ -353,7 +345,7 @@ pub fn steps_1() -> Message {
     }
 }
 
-/// Rate
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn tax_page_rate() -> Message {
     Message {
@@ -362,7 +354,7 @@ pub fn tax_page_rate() -> Message {
     }
 }
 
-/// Tax for :Name
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn tax_page_title(name: &str) -> Message {
     Message {
@@ -373,7 +365,7 @@ pub fn tax_page_title(name: &str) -> Message {
     }
 }
 
-/// {at, date, short}: {who}
+/// A message of the catalogs, with what it is given.
 #[must_use]
 pub fn when(at: ::std::time::SystemTime, who: &str) -> Message {
     Message {

@@ -855,13 +855,18 @@ dir = ".reef/state"
   - PHP: a final class with a constant for each key (`AUTH_FAILED =
     'auth.failed'`), and a PHPStan stub that holds `__()` and `trans()` to the
     class's constants (`Keys::*`) and `trans_choice()` to the keys chosen by a
-    count. PHPStan cannot tie a key to the shape of `$replace`, so each
-    constant's doc comment says the message.
+    count. PHPStan cannot tie a key to the shape of `$replace`.
   - Rust: a module with `Message` (a key and its arguments, for the app's own
     library to format), `KEYS`, and a function for each key that takes the
     message's arguments: `auth_failed()`, `cart_items(count)`.
   - Two keys that give one name (`a.b` and `a_b`), or a key that gives none,
     are named, and nothing of that language is written.
+  - A catalog's text and keys are a stranger's: each is written as a string
+    literal, and none in a comment, where rustdoc would run a code block,
+    PHPStan read a tag and an editor show HTML. A doc comment is a fixed
+    sentence until `lunarlight-codegen` writes such a text inert.
+  - Every catalog is read and every file written through `lunarlight-files`,
+    below the project's root and through no link.
 - **App-store metadata**: the fastlane format, with store length budgets as
   checks.
 - **Content files**: Markdown/MDX and email templates, segmented, through

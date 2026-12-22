@@ -1,7 +1,6 @@
 //! The keys of the source catalogs, and what each message is given.
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 
 use lunarlight_messageformat::placeholder::PlaceholderKind;
 use lunarlight_messageformat::{ArgumentKind, Message as Parsed, Syntax as Parser};
@@ -144,43 +143,6 @@ impl Messages {
             list: found.into_values().collect(),
             unread,
         }
-    }
-}
-
-impl Typed {
-    /// What the message says, for its doc comment: its text, or each of its
-    /// texts after what chooses it.
-    #[must_use]
-    pub fn doc(&self) -> String {
-        if let [variant] = self.variants.as_slice()
-            && variant.when.is_empty()
-        {
-            return variant.text.clone();
-        }
-        let mut doc = String::new();
-        for variant in &self.variants {
-            let when: Vec<String> = variant.when.iter().map(chosen).collect();
-            let when = if when.is_empty() {
-                "otherwise".to_owned()
-            } else {
-                when.join(", ")
-            };
-            // Writing to a `String` cannot fail.
-            let _ = writeln!(doc, "{when}: {}", variant.text);
-        }
-        doc
-    }
-}
-
-/// What chooses a variant, as a reader of the doc knows it.
-fn chosen(when: &When) -> String {
-    let end = |end: Option<i64>| end.map_or_else(|| "*".to_owned(), |end| end.to_string());
-    match when {
-        When::Plural(category) => category.clone(),
-        When::Ordinal(category) => format!("ordinal {category}"),
-        When::Count { from, to } if from == to => format!("{{{}}}", end(*from)),
-        When::Count { from, to } => format!("[{},{}]", end(*from), end(*to)),
-        When::Is { what, value } => format!("{what} {value}"),
     }
 }
 

@@ -19,8 +19,9 @@ pub struct Php {
 /// The class and the stub of `messages`, as `settings` asks for them.
 ///
 /// - The class is final, with a constant for each key, named in upper snake
-///   case (`auth.failed` is `AUTH_FAILED`), whose value is the key and whose
-///   doc comment is the message.
+///   case (`auth.failed` is `AUTH_FAILED`), whose value is the key. No
+///   catalog's text is written in a comment, where `PHPStan` would read a
+///   line of it that starts with `@` as a tag of its own.
 /// - The stub gives `__()` and `trans()` the class's constants as their
 ///   keys (`Keys::*`), so that `PHPStan` names a key that is not there, and
 ///   `trans_choice()` the keys that choose their text by a count. Laravel's
@@ -66,10 +67,6 @@ pub fn php(messages: &Messages, settings: &TypedPhp) -> Result<Php, Vec<Naming>>
     writer.doc("The key of each message, for `__()`, `trans()` and `trans_choice()`.");
     writer.line(&format!("final class {name}")).open("{");
     for (typed, constant) in messages.list.iter().zip(&constants) {
-        let doc = typed.doc();
-        if !doc.trim().is_empty() {
-            writer.doc(&doc);
-        }
         let key = literal(typed.key.as_str());
         writer.line(&format!("public const {constant} = {key};"));
     }

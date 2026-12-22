@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use lunarlight_codegen::Language;
 use reef_config::TypedPhp;
-use reef_model::{Catalog, Entry, FormatId, Key, Message, Syntax, Variant, When};
+use reef_model::{Catalog, Entry, FormatId, Key, Message, Syntax};
 use reef_typed::{Kind, Messages, Naming, Typed, Unreadable, php, rust, sources};
 
 use crate::{config, messages};
@@ -78,49 +78,6 @@ fn each_placeholder_is_an_argument_of_what_it_converts_its_value_as() {
     }
     let unread: Vec<&str> = all.unread.iter().map(Key::as_str).collect();
     assert_eq!(unread, ["bad", "common:broken"]);
-}
-
-#[test]
-fn a_message_says_its_texts_in_its_doc() {
-    let all = messages(&config().typed.rust.formats);
-    let doc = |key: &str| {
-        let found = all.list.iter().find(|typed| typed.key.as_str() == key);
-        found.map(Typed::doc).unwrap_or_default()
-    };
-    assert_eq!(doc("app.title"), "Reef");
-    assert_eq!(
-        doc("cart.items"),
-        "{0}: no items\n{1}: one item\notherwise: {count} items\n"
-    );
-    assert_eq!(
-        doc("common:place"),
-        "ordinal one: {{count}}st\nordinal other: {{count}}th\n"
-    );
-    assert_eq!(doc("auth.apples"), "{0}: No apples\n[1,*]: :count apples\n");
-    let typed = Typed {
-        key: Key::new("a"),
-        format: FormatId::Xcstrings,
-        syntax: Syntax::Plain,
-        variants: vec![
-            Variant {
-                when: vec![When::Is {
-                    what: "device".to_owned(),
-                    value: "iphone".to_owned(),
-                }],
-                text: "Tap".to_owned(),
-            },
-            Variant {
-                when: vec![When::Count {
-                    from: None,
-                    to: Some(3),
-                }],
-                text: "Few".to_owned(),
-            },
-        ],
-        arguments: None,
-        counted: false,
-    };
-    assert_eq!(typed.doc(), "device iphone: Tap\n[*,3]: Few\n");
 }
 
 #[test]

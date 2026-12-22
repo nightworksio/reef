@@ -4,6 +4,7 @@
 #![cfg(test)]
 
 mod golden;
+mod inert;
 mod messages;
 mod properties;
 

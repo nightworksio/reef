@@ -1,0 +1,355 @@
+use std::path::PathBuf;
+
+use reef_engines::project::Written;
+
+use super::*;
+
+/// An empty directory of one test, holding `files`.
+fn project(test: &str, files: &[(&str, &str)]) -> PathBuf {
+    let directory =
+        std::env::temp_dir().join(format!("reef-translate-{test}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&directory);
+    for (path, text) in files {
+        let path = directory.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+    fs::create_dir_all(&directory).unwrap();
+    directory
+}
+
+fn environment(vars: &[(&str, &str)]) -> Environment {
+    let vars = vars
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()));
+    Environment {
+        vars: vars.collect(),
+    }
+}
+
+fn read(directory: &Path, path: &str) -> String {
+    fs::read_to_string(directory.join(path)).unwrap()
+}
+
+#[test]
+fn its_options_are_read() {
+    let all = options(&[
+        "--locale",
+        "de,NL",
+        "--locale=fr",
+        "--engine=libre",
+        "--level",
+        "2",
+        "--outdated",
+        "--dry-run",
+        "--into",
+        "pull",
+        "--branch=reef/x",
+        "--base",
+        "next",
+    ])
+    .unwrap();
+    assert_eq!(
+        all.asked.locales,
+        ["de", "nl", "fr"].map(|tag| tag.parse::<Locale>().unwrap())
+    );
+    assert_eq!(all.asked.engine.as_deref(), Some("libre"));
+    assert_eq!(all.asked.level, Some(ContextLevel::Code));
+    assert!(all.asked.outdated && all.dry_run);
+    assert_eq!(all.into, Into::Pull);
+    assert_eq!(all.branch.as_deref(), Some("reef/x"));
+    assert_eq!(all.base.as_deref(), Some("next"));
+    assert_eq!(options(&[]), Ok(Options::default()));
+    assert_eq!(options(&["--into", "branch"]).unwrap().into, Into::Branch);
+    assert_eq!(options(&["--into", "files"]).unwrap().into, Into::Files);
+    for (arguments, error) in [
+        (&["--locale"][..], "`--locale` needs a value"),
+        (&["--locale", "e n"], "`e n` is no language tag: "),
+        (
+            &["--level", "high"],
+            "`high` is no context level; write 0, 1, 2 or 3",
+        ),
+        (&["--level", "9"], ""),
+        (&["--into", "disk"], "`disk` is not where a run writes"),
+        (&["--outdated=yes"], "`--outdated` takes no value"),
+        (&["--dry-run=1"], "`--dry-run` takes no value"),
+        (&["--fast"], "`--fast` is not an option of reef translate"),
+    ] {
+        let refused = options(arguments).unwrap_err();
+        assert!(refused.starts_with(error), "{arguments:?}: {refused}");
+    }
+}
+
+#[test]
+fn an_unset_variable_is_not_there() {
+    let environment = environment(&[("A", "1"), ("B", "")]);
+    assert_eq!(environment.get("A"), Some("1"));
+    assert_eq!(environment.get("B"), None);
+    assert_eq!(environment.get("C"), None);
+}
+
+const REEF: &str = r#"[project]
+source = "en"
+locales = ["de", "nl"]
+
+[[catalog]]
+format = "laravel-php"
+path = "lang/{locale}/*.php"
+
+[context]
+level = 1
+
+[[engine]]
+id = "libre"
+kind = "libretranslate"
+url = "http://127.0.0.1:9"
+secret = "LIBRE_KEY"
+
+[[engine]]
+id = "deepl"
+kind = "deepl"
+secret = "DEEPL_KEY"
+
+[route]
+default = ["tm-exact", "deepl", "libre"]
+nl = "human"
+"#;
+
+const ENGLISH: &str =
+    "<?php\n\nreturn [\n    'save' => 'Save',\n    'paid' => 'Paid on :date',\n];\n";
+
+const MEMORY: &str = r#"{"source":"Save","target":"Speichern","key":"app.save","origin":"human","state":"approved","at":"2026-12-01T00:00:00Z"}
+"#;
+
+fn laravel(test: &str) -> PathBuf {
+    project(
+        test,
+        &[
+            ("reef.toml", REEF),
+            ("lang/en/app.php", ENGLISH),
+            (".reef/memory/en-de.jsonl", MEMORY),
+            ("node_modules/x/lang/en/app.php", ENGLISH),
+        ],
+    )
+}
+
+#[test]
+fn a_run_writes_what_passed_and_says_what_did_not() {
+    let directory = laravel("run");
+    let vars = environment(&[("LIBRE_KEY", "libre-key-of-the-test")]);
+    let (code, said) = translate(&directory, &[], &vars);
+    assert_eq!(code, 1, "{said}");
+    assert_eq!(
+        read(&directory, "lang/de/app.php"),
+        "<?php\n\nreturn [\n    'save' => 'Speichern',\n];\n"
+    );
+    assert!(read(&directory, ".reef/state/de/lang/de/app.php.jsonl").contains("\"app.save\""));
+    assert!(!directory.join("lang/nl/app.php").exists());
+    assert!(!directory.join("node_modules/x/lang/de").exists());
+    for line in [
+        "the engine `deepl`",
+        "1 translated into de",
+        "`app.paid` into de is not written",
+        "libre: ",
+        "2 into nl wait for a person: app.save, app.paid",
+    ] {
+        assert!(said.contains(line), "{line}: {said}");
+    }
+    assert!(!said.contains("::"), "{said}");
+    assert!(!said.contains("libre-key-of-the-test"), "{said}");
+
+    // Run again, what is translated is not asked for again, and in the
+    // Action it is said as annotations too.
+    let vars = environment(&[("GITHUB_ACTIONS", "true")]);
+    let (code, said) = translate(
+        &directory,
+        &["--locale", "de", "--engine", "tm-exact"],
+        &vars,
+    );
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("::error"), "{said}");
+    let _ = fs::remove_dir_all(directory);
+}
+
+#[test]
+fn a_dry_run_says_what_it_would_ask_and_writes_nothing() {
+    let directory = laravel("dry");
+    let (code, said) = translate(
+        &directory,
+        &["--dry-run", "--level", "2"],
+        &environment(&[]),
+    );
+    assert_eq!(
+        (code, said.as_str()),
+        (
+            0,
+            "4 messages would be asked for; nothing is asked or written.\n\n\
+             lang/de/app.php (de), 2:\n  app.save\n  app.paid\n\n\
+             lang/nl/app.php (nl), 2:\n  app.save\n  app.paid"
+        )
+    );
+    assert!(!directory.join("lang/de").exists());
+    fs::write(directory.join("lang/en/bad.php"), [0xff]).unwrap();
+    let (_, said) = translate(&directory, &["--dry-run"], &environment(&[]));
+    assert!(
+        said.ends_with(
+            "\npassed over: lang/en/bad.php: it is not UTF-8 text, which is all Reef writes"
+        ),
+        "{said}"
+    );
+    let _ = fs::remove_dir_all(directory);
+}
+
+#[test]
+fn what_stops_a_run_is_said() {
+    let none = project("none", &[]);
+    let (code, said) = translate(&none, &[], &environment(&[]));
+    assert_eq!(code, 2);
+    assert!(
+        said.starts_with("reef translate: reef.toml cannot be read: "),
+        "{said}"
+    );
+    assert!(said.ends_with("; `reef init` writes one"), "{said}");
+    let (code, said) = translate(&none, &["--into"], &environment(&[]));
+    assert_eq!(
+        (code, said),
+        (
+            2,
+            format!("reef translate: `--into` needs a value\n{USAGE}")
+        )
+    );
+    let _ = fs::remove_dir_all(none);
+
+    let broken = project("broken", &[("reef.toml", "[project]\n")]);
+    let (code, said) = translate(&broken, &[], &environment(&[]));
+    assert_eq!(code, 2);
+    assert!(said.starts_with("reef translate: reef.toml:"), "{said}");
+    let _ = fs::remove_dir_all(broken);
+
+    let directory = laravel("stops");
+    let (code, said) = translate(&directory, &["--locale", "fr"], &environment(&[]));
+    assert_eq!(code, 2);
+    assert!(
+        said.starts_with("reef translate: `fr` is not a language"),
+        "{said}"
+    );
+    let (code, said) = translate(&directory, &["--into", "pull"], &environment(&[]));
+    assert_eq!(code, 2);
+    assert!(
+        said.starts_with("reef translate: GITHUB_REPOSITORY is not set"),
+        "{said}"
+    );
+    fs::create_dir_all(directory.join(".reef/style")).unwrap();
+    fs::write(directory.join(".reef/style/de.md"), [0xff]).unwrap();
+    let (code, said) = translate(&directory, &[], &environment(&[]));
+    assert_eq!(
+        (code, said.as_str()),
+        (
+            2,
+            "reef translate: .reef/style/de.md: it is not UTF-8 text"
+        )
+    );
+    fs::remove_file(directory.join(".reef/style/de.md")).unwrap();
+    fs::create_dir_all(directory.join(".reef/cache")).unwrap();
+    fs::write(directory.join(CACHE), "not a line of the cache\n").unwrap();
+    let (code, said) = translate(&directory, &[], &environment(&[]));
+    assert_eq!(code, 2);
+    assert!(
+        said.starts_with("reef translate: .reef/cache/engines.jsonl: "),
+        "{said}"
+    );
+    fs::remove_file(directory.join(CACHE)).unwrap();
+    fs::create_dir_all(directory.join(CACHE)).unwrap();
+    let (code, said) = translate(&directory, &[], &environment(&[]));
+    assert_eq!(code, 2);
+    assert!(
+        said.starts_with("reef translate: .reef/cache/engines.jsonl: "),
+        "{said}"
+    );
+    let _ = fs::remove_dir_all(directory);
+}
+
+#[test]
+fn a_pull_request_that_cannot_be_made_is_said() {
+    let directory = laravel("pull");
+    let vars = environment(&[
+        ("GITHUB_REPOSITORY", "acme/app"),
+        ("GITHUB_SHA", "0123456789abcdef0123456789abcdef01234567"),
+        ("GITHUB_REF_NAME", "main"),
+        ("GITHUB_TOKEN", "ghs_job_token_of_the_test"),
+        // No forge is reached from a test: the policy refuses a private
+        // address.
+        ("GITHUB_API_URL", "https://127.0.0.1:9"),
+    ]);
+    let (code, said) = translate(
+        &directory,
+        &["--into", "pull", "--engine", "tm-exact"],
+        &vars,
+    );
+    assert_eq!(code, 1, "{said}");
+    assert!(
+        said.contains(
+            "nothing was committed: the branch `reef/translate-0123456789ab` cannot be made"
+        ),
+        "{said}"
+    );
+    assert!(!said.contains("ghs_job_token_of_the_test"), "{said}");
+    // Nothing was written in place.
+    assert!(!directory.join("lang/de").exists());
+    let _ = fs::remove_dir_all(directory);
+}
+
+#[test]
+fn the_cache_takes_only_new_lines() {
+    let mut translated = Translated::default();
+    kept(&mut translated, None, "");
+    assert_eq!(translated.files, []);
+    kept(&mut translated, Some(b"{}\n".to_vec()), "{}\n");
+    assert_eq!(
+        translated.files,
+        [Written {
+            path: CACHE.to_owned(),
+            before: Some(b"{}\n".to_vec()),
+            after: b"{}\n{}\n".to_vec(),
+        }]
+    );
+}
+
+#[test]
+fn the_code_is_scanned_where_a_language_is_given_its_usages() {
+    let directory = project(
+        "scan",
+        &[
+            (
+                "app/Http/Pay.php",
+                "<?php echo __('app.paid', ['date' => $d]);\n",
+            ),
+            ("app/Http/Empty.php", "<?php\n"),
+            ("lib/Other.php", "<?php echo __('app.save');\n"),
+            ("README.md", "app.paid\n"),
+        ],
+    );
+    let mut config = reef_config::read(
+        "reef.toml",
+        "[project]\nsource = \"en\"\nlocales = [\"de\", \"nl\"]\n[scan]\nroots = [\"./app/\"]\n\
+         [context]\nlevel = 1\n  [context.locale.nl]\n  level = 2\n",
+    )
+    .unwrap();
+    let only_de = Asked {
+        locales: vec!["de".parse().unwrap()],
+        ..Asked::default()
+    };
+    assert!(!wants_code(&config, &only_de));
+    assert!(wants_code(&config, &Asked::default()));
+    let paths = walk::files(&directory);
+    let scanned = scan(&directory, &config, &paths);
+    assert_eq!(
+        scanned.files.keys().collect::<Vec<_>>(),
+        ["app/Http/Pay.php"]
+    );
+    assert_eq!(scanned.usages.len(), 1);
+    config.project.roots = vec![".".to_owned()];
+    let scanned = scan(&directory, &config, &paths);
+    assert_eq!(scanned.usages.len(), 2);
+    let _ = fs::remove_dir_all(directory);
+}

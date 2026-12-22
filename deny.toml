@@ -16,6 +16,7 @@ wildcards = "deny"
 allow-wildcard-paths = true
 skip = [
   { crate = "syn@2.0.119", reason = "phf_macros, beneath oxc in lunarlight-facts, requires 2 and the rest of the graph requires 3" },
+  { crate = "windows-sys@0.52.0", reason = "rustix and rustls-platform-verifier, beneath the binary's files and client, require 0.52 on Windows only, and tokio requires 0.61" },
 ]
 deny = [
   { crate = "amplitude", reason = "reports on the person running it" },

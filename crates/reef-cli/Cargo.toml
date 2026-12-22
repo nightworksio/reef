@@ -14,12 +14,29 @@ name = "reef"
 path = "src/main.rs"
 
 [dependencies]
-# `reef doctor`'s report, and each way it is written.
+lunarlight-clock.workspace = true
+# What a run of `reef translate` says, in the form every report is said in.
 lunarlight-doctor.workspace = true
+lunarlight-egress.workspace = true
+lunarlight-egress-reqwest.workspace = true
+lunarlight-files.workspace = true
+lunarlight-files-std.workspace = true
+lunarlight-forge.workspace = true
+lunarlight-http.workspace = true
+lunarlight-redact.workspace = true
+lunarlight-secret.workspace = true
 # A project's names, written so that they cannot drive the terminal.
 lunarlight-shown.workspace = true
 reef-config.workspace = true
+reef-context.workspace = true
+reef-engines.workspace = true
+reef-model.workspace = true
+reef-scan.workspace = true
 reef-workflow.workspace = true
+tokio = { workspace = true, features = ["rt", "net", "time"] }
+
+[dev-dependencies]
+lunarlight-testkit = { workspace = true, features = ["clock", "files", "http", "secret"] }
 
 [lints]
 workspace = true

@@ -17,9 +17,11 @@ publish = false
 [workspace.dependencies]
 reef-config = { path = "crates/reef-config" }
 reef-context = { path = "crates/reef-context" }
+reef-engines = { path = "crates/reef-engines" }
 reef-formats = { path = "crates/reef-formats" }
 reef-memory = { path = "crates/reef-memory" }
 reef-model = { path = "crates/reef-model" }
+reef-scan = { path = "crates/reef-scan" }
 reef-workflow = { path = "crates/reef-workflow" }
 # Engine tests replay what each API was recorded answering. Never a live API.
 lunarlight-arch = { path = "../lunarlight/crates/lunarlight-arch" }
@@ -30,9 +32,15 @@ lunarlight-crypto = { path = "../lunarlight/crates/lunarlight-crypto" }
 lunarlight-doctor = { path = "../lunarlight/crates/lunarlight-doctor" }
 # Every request an engine sends passes its policy (AGENTS.md, rule 2).
 lunarlight-egress = { path = "../lunarlight/crates/lunarlight-egress" }
+# The binary's client: reqwest, behind every rule of the policy it is given.
+lunarlight-egress-reqwest = { path = "../lunarlight/crates/lunarlight-egress-reqwest" }
 # PHP only: a format reads no TypeScript and no Rust.
 lunarlight-facts = { path = "../lunarlight/crates/lunarlight-facts", default-features = false, features = ["php"] }
 lunarlight-files = { path = "../lunarlight/crates/lunarlight-files" }
+# The files port on a directory of the disk, for the binary.
+lunarlight-files-std = { path = "../lunarlight/crates/lunarlight-files-std" }
+# A branch, a commit and a pull request made through a forge's API.
+lunarlight-forge = { path = "../lunarlight/crates/lunarlight-forge" }
 lunarlight-glob = { path = "../lunarlight/crates/lunarlight-glob" }
 # A request and a response as values, and the port one is sent through.
 lunarlight-http = { path = "../lunarlight/crates/lunarlight-http" }
@@ -68,6 +76,8 @@ proptest = { version = "1", default-features = false, features = ["std"] }
 toml = "1"
 # YAML front matter, with where each value is written.
 saphyr-parser = "0.4.1"
+# The binary's runtime, on one thread: what it asks of engines and the forge.
+tokio = { version = "1", default-features = false }
 # The dependency graph as cargo resolves it, for the architecture rules.
 # The compiler's own token rules, so the architecture rules read a source the
 # way rustc does. `span-locations` gives each token its line, for the message.

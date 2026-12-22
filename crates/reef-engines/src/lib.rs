@@ -20,6 +20,10 @@
 //!   fallback on errors, the [`Cache`] and the run's budget.
 //! - [`build`]: the engines of `reef.toml`, with keys from
 //!   `lunarlight-secret` and every request through `lunarlight-egress`.
+//! - [`project`]: a whole project translated, as `reef translate` does it:
+//!   its catalogs read, the messages to translate prepared, and what came of
+//!   them written back into each catalog, sidecar and memory, touching
+//!   nothing else.
 //!
 //! An engine is generic over the client it sends through, and is only made
 //! with an [`Egress`](lunarlight_egress::Egress), so every request has
@@ -37,6 +41,7 @@ mod human;
 mod llm;
 mod mt;
 mod port;
+pub mod project;
 mod proposal;
 mod protect;
 mod validate;

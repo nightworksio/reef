@@ -10,6 +10,7 @@ mod cache;
 mod chain;
 mod llm;
 mod mt;
+mod project;
 mod validate;
 
 use std::collections::BTreeMap;

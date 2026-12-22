@@ -12,7 +12,7 @@ type Draft = Option<(Vec<Said>, usize)>;
 
 /// An engine that answers what a test tells it to, and keeps what it was
 /// asked: the drafts it was handed, with their problems.
-struct Scripted {
+pub(crate) struct Scripted {
     kind: Kind,
     answers: Mutex<VecDeque<Result<Proposal, EngineError>>>,
     asked: Mutex<Vec<Draft>>,
@@ -21,7 +21,7 @@ struct Scripted {
 }
 
 impl Scripted {
-    fn new(kind: Kind, answers: Vec<Result<Proposal, EngineError>>) -> Self {
+    pub(crate) fn new(kind: Kind, answers: Vec<Result<Proposal, EngineError>>) -> Self {
         Self {
             kind,
             answers: Mutex::new(answers.into()),
@@ -67,7 +67,7 @@ impl Engine for Scripted {
     }
 }
 
-fn proposal(engine: &str, texts: &[(&str, &str)]) -> Proposal {
+pub(crate) fn proposal(engine: &str, texts: &[(&str, &str)]) -> Proposal {
     Proposal {
         engine: engine.to_owned(),
         texts: texts

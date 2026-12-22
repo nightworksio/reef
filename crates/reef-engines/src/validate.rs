@@ -106,6 +106,14 @@ impl Translation {
     pub fn warnings(&self) -> &[Problem] {
         &self.warnings
     }
+
+    /// The same translation, warned of `more` as well: what a check outside
+    /// these found, without failing it.
+    #[must_use]
+    pub(crate) fn warned(mut self, more: Vec<Problem>) -> Self {
+        self.warnings.extend(more);
+        self
+    }
 }
 
 /// `proposal` as a translation of `payload`'s message, when nothing in it

@@ -10,9 +10,13 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+# The time a translation is recorded and remembered at.
+lunarlight-clock.workspace = true
 lunarlight-crypto.workspace = true
 lunarlight-doctor.workspace = true
 lunarlight-egress.workspace = true
+# A project's catalogs, sidecars and memory, read and written through the port.
+lunarlight-files.workspace = true
 lunarlight-http.workspace = true
 lunarlight-llm.workspace = true
 lunarlight-messageformat.workspace = true
@@ -21,14 +25,17 @@ lunarlight-secret.workspace = true
 lunarlight-xml.workspace = true
 reef-config.workspace = true
 reef-context.workspace = true
+reef-formats.workspace = true
 reef-memory.workspace = true
 reef-model.workspace = true
+reef-workflow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
 lunarlight-cassette.workspace = true
-lunarlight-testkit = { workspace = true, features = ["egress", "secret"] }
+jiff.workspace = true
+lunarlight-testkit = { workspace = true, features = ["clock", "egress", "files", "secret"] }
 
 [lints]
 workspace = true

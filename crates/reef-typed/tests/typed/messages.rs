@@ -22,12 +22,10 @@ fn arguments(messages: &Messages, key: &str) -> Option<Vec<(String, Kind)>> {
         .map(|arguments| arguments.clone().into_iter().collect())
 }
 
-fn named(list: &[(&str, Kind)]) -> Option<Vec<(String, Kind)>> {
-    Some(
-        list.iter()
-            .map(|(name, kind)| ((*name).to_owned(), *kind))
-            .collect(),
-    )
+fn named(list: &[(&str, Kind)]) -> Vec<(String, Kind)> {
+    list.iter()
+        .map(|(name, kind)| ((*name).to_owned(), *kind))
+        .collect()
 }
 
 #[test]
@@ -36,37 +34,44 @@ fn each_placeholder_is_an_argument_of_what_it_converts_its_value_as() {
     for (key, expected) in [
         (
             "app.greeting",
-            named(&[("0", Kind::Any), ("name", Kind::Any)]),
+            Some(named(&[("0", Kind::Any), ("name", Kind::Any)])),
         ),
         // A count chooses vue-i18n's form, and i18next's.
-        ("cart.items", named(&[("count", Kind::Number)])),
-        ("common:item", named(&[("count", Kind::Number)])),
-        ("common:place", named(&[("count", Kind::Number)])),
+        ("cart.items", Some(named(&[("count", Kind::Number)]))),
+        ("common:item", Some(named(&[("count", Kind::Number)]))),
+        ("common:place", Some(named(&[("count", Kind::Number)]))),
         // A nesting is no argument.
-        ("common:welcome", named(&[("name", Kind::Any)])),
-        ("link", named(&[])),
+        ("common:welcome", Some(named(&[("name", Kind::Any)]))),
+        ("link", Some(named(&[]))),
         (
             "common:price",
-            named(&[("amount", Kind::Number), ("day", Kind::Date)]),
+            Some(named(&[("amount", Kind::Number), ("day", Kind::Date)])),
         ),
-        ("files", named(&[("count", Kind::Number)])),
-        ("when", named(&[("at", Kind::Date), ("who", Kind::Any)])),
+        ("files", Some(named(&[("count", Kind::Number)]))),
+        (
+            "when",
+            Some(named(&[("at", Kind::Date), ("who", Kind::Any)])),
+        ),
         (
             "kind",
-            named(&[("gender", Kind::Text), ("said", Kind::Number)]),
+            Some(named(&[("gender", Kind::Text), ("said", Kind::Number)])),
         ),
         // Written as it is and as a number is a number; as a date and as a
         // number is either.
-        ("odd", named(&[("x", Kind::Number), ("y", Kind::Any)])),
-        ("auth.apples", named(&[("count", Kind::Number)])),
-        ("tax::page.title", named(&[("name", Kind::Any)])),
+        ("odd", Some(named(&[("x", Kind::Number), ("y", Kind::Any)]))),
+        ("auth.apples", Some(named(&[("count", Kind::Number)]))),
+        ("tax::page.title", Some(named(&[("name", Kind::Any)]))),
         (
             "score",
-            named(&[("1", Kind::Number), ("2", Kind::Text), ("3", Kind::Date)]),
+            Some(named(&[
+                ("1", Kind::Number),
+                ("2", Kind::Text),
+                ("3", Kind::Date),
+            ])),
         ),
         (
             "songs",
-            named(&[("1", Kind::Number), ("count", Kind::Number)]),
+            Some(named(&[("1", Kind::Number), ("count", Kind::Number)])),
         ),
         // gettext's messages are any program's, which says how it writes
         // its placeholders.
@@ -97,7 +102,7 @@ fn a_key_in_two_catalogs_is_the_first_ones() {
     let (first, second) = (catalog("{one}"), catalog("{two}"));
     let all = Messages::of([(FormatId::VueI18n, &first), (FormatId::VueI18n, &second)]);
     assert_eq!(all.list.len(), 1);
-    assert_eq!(arguments(&all, "a"), named(&[("one", Kind::Any)]));
+    assert_eq!(arguments(&all, "a"), Some(named(&[("one", Kind::Any)])));
 }
 
 #[test]

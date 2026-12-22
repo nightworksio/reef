@@ -1,10 +1,6 @@
 //! Each file `reef typed` writes for the project, held to the one in
 //! `tests/golden/` byte for byte, and read back by its language's grammar.
-//!
-//! `REEF_BLESS=1` writes what is written now in their place, for a change that
-//! is meant.
-
-use std::path::Path;
+//! A change that is meant writes the file the failure shows in its place.
 
 use lunarlight_facts::script::Dialect;
 use reef_config::Framework;
@@ -12,18 +8,11 @@ use reef_typed::{php, rust, typescript};
 
 use crate::{config, messages};
 
-/// Holds `written` to the golden file `name`.
-fn golden(name: &str, written: &str) {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden")
-        .join(name);
-    if std::env::var_os("REEF_BLESS").is_some() {
-        std::fs::write(&path, written).unwrap();
-    }
-    let expected = std::fs::read_to_string(&path).unwrap_or_default();
+/// Holds `written` to `expected`, the golden file `name`.
+fn golden(name: &str, expected: &str, written: &str) {
     assert!(
         expected == written,
-        "{name} is not as it was:\n{written}\n(REEF_BLESS=1 writes it, where that is meant)"
+        "{name} is not as it was; it is now:\n{written}"
     );
 }
 
@@ -52,7 +41,7 @@ fn typescript_augments_vue_i18n_and_i18next() {
     );
     let written = typescript(&messages(&settings.formats), &settings);
     assert!(typescript_reads(&written), "{written}");
-    golden("reef.d.ts", &written);
+    golden("reef.d.ts", include_str!("../golden/reef.d.ts"), &written);
 }
 
 #[test]
@@ -72,8 +61,16 @@ fn php_has_a_constant_for_each_key_and_a_stub_for_phpstan() {
     let written = php(&messages(&settings.formats), &settings).unwrap();
     assert!(php_reads(&written.class), "{}", written.class);
     assert!(php_reads(&written.stub), "{}", written.stub);
-    golden("Keys.php", &written.class);
-    golden("reef.stub", &written.stub);
+    golden(
+        "Keys.php",
+        include_str!("../golden/Keys.php"),
+        &written.class,
+    );
+    golden(
+        "reef.stub",
+        include_str!("../golden/reef.stub"),
+        &written.stub,
+    );
 }
 
 #[test]
@@ -81,5 +78,5 @@ fn rust_has_a_function_for_each_key() {
     let settings = config().typed.rust;
     let written = rust(&messages(&settings.formats)).unwrap();
     assert!(rust_reads(&written), "{written}");
-    golden("keys.rs", &written);
+    golden("keys.rs", include_str!("../golden/keys.rs"), &written);
 }

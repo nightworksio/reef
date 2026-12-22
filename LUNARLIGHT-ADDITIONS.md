@@ -19,6 +19,12 @@ what is asked for, and what Reef does itself until it lands.
 | `arch` | A bool, a count or a measure is no credential | landed in `b19a2621a` |
 | `translate`, new | Machine translation services as requests and answers | `reef-engines/src/{mt,protect,wire}.rs` |
 
+## Asked for on 2026-12-23
+
+| Component | What | Until then |
+|---|---|---|
+| `secret`, `egress` | A secret bound to the hosts it may go to, refused by egress anywhere else, redirects included | built-in engines send keys only to their own url, and a custom url is reef.toml's |
+
 ## Asked for on 2026-12-22
 
 For R2.2, text written in code instead of going through translation. The user

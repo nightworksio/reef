@@ -156,13 +156,23 @@ pub(crate) fn translate(
         Ok(options) => options,
         Err(error) => return (2, format!("reef translate: {}\n{USAGE}", Shown(&error))),
     };
+    // Read before the runtime starts, so no file is read blocking a task.
+    let file = options.config.as_deref().unwrap_or("reef.toml");
+    let text = match fs::read_to_string(root.join(file)) {
+        Ok(text) => text,
+        Err(error) => {
+            return stopped(format!(
+                "{file} cannot be read: {error}; `reef init` writes one"
+            ));
+        }
+    };
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(prefixed("no runtime"))
         .map_err(stopped);
     runtime.map_or_else(identity, |runtime| {
-        runtime.block_on(run(root, &options, environment))
+        runtime.block_on(run(root, &options, &text, environment))
     })
 }
 
@@ -196,20 +206,25 @@ pub(crate) fn prefixed<E: std::fmt::Display>(what: &'static str) -> impl FnOnce(
 /// What stops a run before it asks anything: the exit code and why.
 type Stop = (u8, String);
 
-async fn run(root: &Path, options: &Options, environment: &Environment) -> (u8, String) {
-    match ran(root, options, environment).await {
+async fn run(
+    root: &Path,
+    options: &Options,
+    text: &str,
+    environment: &Environment,
+) -> (u8, String) {
+    match ran(root, options, text, environment).await {
         Ok(said) | Err(said) => said,
     }
 }
 
-async fn ran(root: &Path, options: &Options, environment: &Environment) -> Result<Stop, Stop> {
+async fn ran(
+    root: &Path,
+    options: &Options,
+    text: &str,
+    environment: &Environment,
+) -> Result<Stop, Stop> {
     let file = options.config.as_deref().unwrap_or("reef.toml");
-    let text = fs::read_to_string(root.join(file)).map_err(|error| {
-        stopped(format!(
-            "{file} cannot be read: {error}; `reef init` writes one"
-        ))
-    })?;
-    let config = reef_config::read(file, &text).map_err(|errors| mistaken(&errors))?;
+    let config = reef_config::read(file, text).map_err(|errors| mistaken(&errors))?;
     let config = options.asked.narrow(&config).map_err(stopped)?;
     let paths = walk::files(root);
     let files = Directory::new(root);

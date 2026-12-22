@@ -82,7 +82,9 @@ jobs:
   # The Action, as a project takes it: reef built from this checkout beside
   # Lunarlight, its doctor failing a config the actions layer cannot serve,
   # and the reef it put on the PATH passing one it can. In a pull request's
-  # job it refuses to translate into a pull request, before it builds.
+  # job it refuses to translate into a pull request, before it builds. The
+  # Action moves the Lunarlight checkout to the commit it pins, so this job
+  # fails when that pin is too old for Reef.
   action:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -129,7 +131,7 @@ jobs:
           fi
           reef doctor --config served.toml
           reef doctor --config unserved.toml --layer container
-          refusal="reef opens no pull request in a job a pull_request event starts"
+          refusal="reef opens a pull request only in a job a push, a schedule or workflow_dispatch starts"
           if [[ "$EVENT" == pull_request && "$REFUSED" != "$refusal"* ]]; then
             echo "::error::The Action did not refuse to translate into a pull request here."
             exit 1

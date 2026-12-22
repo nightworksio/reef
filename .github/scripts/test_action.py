@@ -6,7 +6,11 @@ import tempfile
 import unittest
 
 ACTION = pathlib.Path(__file__).resolve().parent.parent / "action"
-REFUSED_PULL_REQUEST = "reef opens no pull request in a job a {} event starts"
+REFUSED_PULL_REQUEST = (
+    "reef opens a pull request only in a job a push, a schedule or workflow_dispatch starts, "
+    "which runs the repository's own code, and this job's event is {}"
+)
+PINNED = (ACTION / "lunarlight.sha").read_text().strip()
 
 
 class Scripts(unittest.TestCase):
@@ -76,21 +80,23 @@ class Run(Scripts):
                 ["doctor", "--config=reef.toml", f"--layer={layer}", "--format=github"],
             )
 
-    def test_translate_opens_a_pull_request_unless_told_not_to(self):
+    def test_translate_opens_a_pull_request_only_where_told_to(self):
         self.assertEqual(
-            self.arguments(command="translate"),
+            self.arguments(command="translate", pull_request="true"),
             ["translate", "--config=reef.toml", "--pull-request", "--branch=reef/translate"],
         )
-        self.assertEqual(
-            self.arguments(command="translate", pull_request="false", branch="mine"),
-            ["translate", "--config=reef.toml"],
-        )
+        # Empty is false, as action.yml reads it when it hands over the token.
+        for value in ("false", ""):
+            self.assertEqual(
+                self.arguments(command="translate", pull_request=value, branch="mine"),
+                ["translate", "--config=reef.toml"],
+            )
 
     def test_translate_takes_each_locale_as_one_argument(self):
         self.assertEqual(
             self.arguments(
                 "schedule", command="translate", locales=" nl de\n\npt-BR *  ",
-                engine="claude", level="3", branch="i18n/$(touch x)",
+                engine="claude", level="3", pull_request="true", branch="i18n/$(touch x)",
             ),
             [
                 "translate", "--config=reef.toml", "--locale=nl", "--locale=de", "--locale=pt-BR",
@@ -100,13 +106,29 @@ class Run(Scripts):
         )
         self.assertFalse((self.folder / "x").exists())
 
-    def test_translate_into_the_working_tree_runs_in_a_pull_requests_job(self):
-        for event in ("pull_request", "pull_request_target"):
+    def test_a_pull_request_is_opened_only_where_the_repositorys_own_code_runs(self):
+        for event in ("push", "schedule", "workflow_dispatch"):
+            self.assertIn("--pull-request", self.arguments(event, command="translate", pull_request="true"))
+        for event in (
+            "pull_request", "pull_request_target", "workflow_run", "issue_comment", "release",
+            "repository_dispatch", "merge_group",
+        ):
+            self.refused(REFUSED_PULL_REQUEST.format(event), event, command="translate", pull_request="true")
+        self.refused(REFUSED_PULL_REQUEST.format("not named"), "", command="translate", pull_request="true")
+
+    def test_translate_into_the_working_tree_and_the_rest_run_in_any_job(self):
+        for event in ("pull_request", "pull_request_target", ""):
             self.assertEqual(
                 self.arguments(event, command="translate", pull_request="false"),
                 ["translate", "--config=reef.toml"],
             )
-            self.refused(REFUSED_PULL_REQUEST.format(event), event, command="translate")
+            self.assertEqual(self.arguments(event)[0], "check")
+            self.assertEqual(self.arguments(event, command="doctor")[0], "doctor")
+
+    def test_lunarlight_is_taken_at_a_full_sha_alone(self):
+        self.assertEqual(self.arguments(lunarlight_ref=PINNED)[0], "check")
+        for ref in ("main", "v1.0.0", PINNED[:12], PINNED.upper(), PINNED + "0", " " + PINNED):
+            self.refused("reef's lunarlight-ref input is a commit's full SHA, 40 hexadecimal digits", lunarlight_ref=ref)
 
     def test_an_input_another_command_takes_is_refused(self):
         self.refused("reef's layer input is doctor's alone", layer="actions")
@@ -160,58 +182,105 @@ class Path(Scripts):
 
 
 class Build(Scripts):
-    """build.sh source: Lunarlight beside the Action, and the build's key."""
+    """build.sh source: Lunarlight beside the Action at the pinned commit, and the build's key."""
 
     def setUp(self):
         super().setUp()
         self.action = self.folder / "actions" / "reef" / "v1"
         (self.action / "crates" / "reef-cli").mkdir(parents=True)
+        (self.action / ".github" / "action").mkdir(parents=True)
         for name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "crates/reef-cli/main.rs"):
             (self.action / name).write_text(name)
-        self.lunarlight = self.folder / "upstream"
-        self.git("init", "--quiet", "--initial-branch=main", str(self.lunarlight))
-        (self.lunarlight / "Cargo.toml").write_text("[workspace]\n")
-        self.git("-C", str(self.lunarlight), "add", "Cargo.toml")
-        self.git("-C", str(self.lunarlight), "commit", "--quiet", "-m", "lunarlight")
-        self.commit = self.git("-C", str(self.lunarlight), "rev-parse", "HEAD").strip()
+        self.cloned = self.folder / "actions" / "reef" / "lunarlight"
+        self.upstream = self.folder / "upstream"
+        self.git("init", "--quiet", "--initial-branch=main", str(self.upstream))
+        self.git("-C", str(self.upstream), "config", "uploadpack.allowAnySHA1InWant", "true")
+        self.commits = []
+        for text in ("pinned", "newer"):
+            (self.upstream / "Cargo.toml").write_text(f"# {text}\n")
+            self.git("-C", str(self.upstream), "add", "Cargo.toml")
+            self.git("-C", str(self.upstream), "commit", "--quiet", "-m", text)
+            self.commits.append(self.git("-C", str(self.upstream), "rev-parse", "HEAD").strip())
+        # The pin is not the newest commit, so that it is fetched by its SHA.
+        self.pin(self.commits[0])
+
+    def pin(self, commit: str):
+        (self.action / ".github" / "action" / "lunarlight.sha").write_text(f"{commit}\n")
 
     def git(self, *arguments: str) -> str:
         identity = ["-c", "user.name=Reef", "-c", "user.email=reef@example.invalid", "-c", "commit.gpgsign=false"]
         return subprocess.run(["git", *identity, *arguments], check=True, capture_output=True, text=True).stdout
 
-    def source(self) -> subprocess.CompletedProcess:
+    def source(self, ref: str = "") -> subprocess.CompletedProcess:
         return self.script(
             "build.sh", "source", GITHUB_ACTION_PATH=str(self.action), RUNNER_OS="Linux", RUNNER_ARCH="X64",
-            LUNARLIGHT_URL=str(self.lunarlight), LUNARLIGHT_REF="main", HOME=str(self.folder),
+            LUNARLIGHT_URL=f"file://{self.upstream}", LUNARLIGHT_REF=ref, HOME=str(self.folder),
+            GIT_CONFIG_NOSYSTEM="1",
         )
 
-    def key(self) -> str:
-        done = self.source()
+    def key(self, commit: str, ref: str = "") -> str:
+        done = self.source(ref)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertIn(f"Reef builds against Lunarlight at {self.commit}.", done.stdout)
+        self.assertIn(f"Reef builds against Lunarlight at {commit}.", done.stdout)
+        self.assertEqual(self.git("-C", str(self.cloned), "rev-parse", "HEAD").strip(), commit)
+        self.assertEqual((self.cloned / "Cargo.toml").read_text(), "# pinned\n" if commit == self.commits[0] else "# newer\n")
         lines = self.output.read_text().splitlines()
         self.assertEqual(len(lines), 1)
         self.assertTrue(lines[0].startswith("key=reef-build-Linux-X64-"), lines[0])
-        self.assertTrue(lines[0].endswith(f"-{self.commit}"), lines[0])
+        self.assertTrue(lines[0].endswith(f"-{commit}"), lines[0])
         return lines[0]
 
-    def test_lunarlight_is_cloned_beside_the_action_where_it_is_not_there(self):
-        first = self.key()
-        cloned = self.folder / "actions" / "reef" / "lunarlight"
-        self.assertEqual(self.git("-C", str(cloned), "rev-parse", "HEAD").strip(), self.commit)
-        # A checkout that is there is taken as it is.
-        (self.lunarlight / ".git").rename(self.folder / "gone")
-        self.assertEqual(self.key(), first)
+    def test_lunarlight_is_fetched_at_the_pinned_commit(self):
+        first = self.key(self.commits[0])
+        # A checkout at the commit is taken as it is, with nothing fetched.
+        (self.upstream / ".git").rename(self.folder / "gone")
+        self.assertEqual(self.key(self.commits[0]), first)
+
+    def test_a_given_sha_and_a_new_pin_move_the_checkout_that_is_there(self):
+        self.key(self.commits[0])
+        self.key(self.commits[1], ref=self.commits[1])
+        self.key(self.commits[0])
+        self.pin(self.commits[1])
+        self.key(self.commits[1])
+
+    def test_lunarlight_is_taken_at_a_full_sha_alone(self):
+        for ref in ("main", self.commits[0][:12]):
+            done = self.source(ref)
+            self.assertEqual(done.returncode, 1)
+            self.assertIn(f"::error::Lunarlight is taken at a commit's full SHA, and {ref} is none", done.stdout)
+            self.assertFalse(self.cloned.exists())
+        self.pin("main")
+        done = self.source()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("::error::Lunarlight is taken at a commit's full SHA, and main is none", done.stdout)
+
+    def test_a_commit_lunarlight_does_not_have_stops_the_step(self):
+        done = self.source("0" * 40)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(self.output.read_text(), "")
+
+    def test_a_directory_that_is_no_checkout_is_left_as_it_is(self):
+        self.cloned.mkdir()
+        (self.cloned / "Cargo.toml").write_text("mine")
+        done = self.source()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("is there, and is no git checkout to put Lunarlight in", done.stdout)
+        self.assertEqual((self.cloned / "Cargo.toml").read_text(), "mine")
 
     def test_the_key_moves_with_every_source(self):
-        first = self.key()
+        first = self.key(self.commits[0])
         (self.action / "crates" / "reef-cli" / "main.rs").write_text("changed")
-        self.assertNotEqual(self.key(), first)
+        self.assertNotEqual(self.key(self.commits[0]), first)
 
     def test_it_takes_only_source_or_build(self):
         done = self.script("build.sh", "run", GITHUB_ACTION_PATH=str(self.action))
         self.assertEqual(done.returncode, 1)
         self.assertIn("::error::build.sh takes source or build", done.stdout)
+
+
+class Pin(unittest.TestCase):
+    def test_the_pin_is_one_full_sha(self):
+        self.assertRegex((ACTION / "lunarlight.sha").read_text(), r"\A[0-9a-f]{40}\n\Z")
 
 
 if __name__ == "__main__":

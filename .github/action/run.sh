@@ -2,10 +2,14 @@
 # The Action's run of reef. `check` reads the inputs and refuses what they
 # cannot ask, saying why as the step's `refused` output, before reef is
 # built; `run` reads them again and runs reef with them. The inputs arrive in
-# the environment alone, and none is ever read by a shell. A translation into
-# a pull request writes to the repository, so it is refused in a job a
-# pull_request or pull_request_target event starts, which may run a pull
-# request's code.
+# the environment alone, and none is ever read by a shell.
+#
+# A translation into a pull request pushes a branch with the run's token, so
+# it is allowed only in a job that runs the repository's own code: one a
+# push, a schedule or workflow_dispatch starts. Every other event is
+# refused, an unnamed one too, as a job a pull request's event starts may
+# run that pull request's code. The pull-request input is true only where it
+# says true, as action.yml reads it when it hands over the token.
 set -euo pipefail
 
 refuse() {
@@ -29,11 +33,15 @@ LAYER="${LAYER:-}"
 LOCALES="${LOCALES:-}"
 ENGINE="${ENGINE:-}"
 LEVEL="${LEVEL:-}"
-PULL_REQUEST="${PULL_REQUEST:-true}"
+PULL_REQUEST="${PULL_REQUEST:-false}"
 BRANCH="${BRANCH:-reef/translate}"
+LUNARLIGHT_REF="${LUNARLIGHT_REF:-}"
 
 if [[ "$PULL_REQUEST" != true && "$PULL_REQUEST" != false ]]; then
   refuse "reef's pull-request input is true or false"
+fi
+if [[ -n "$LUNARLIGHT_REF" && ! "$LUNARLIGHT_REF" =~ ^[0-9a-f]{40}$ ]]; then
+  refuse "reef's lunarlight-ref input is a commit's full SHA, 40 hexadecimal digits"
 fi
 
 arguments=("$command" "--config=$CONFIG")
@@ -79,14 +87,13 @@ case "$command" in
   *) refuse "reef's command input is check, doctor or translate" ;;
 esac
 
-case "${GITHUB_EVENT_NAME:-}" in
-  pull_request | pull_request_target)
-    if [[ "$writes" == true ]]; then
-      refuse "reef opens no pull request in a job a ${GITHUB_EVENT_NAME} event starts, which may run a pull request's code: translate on a push, a schedule or by hand, or set pull-request to false"
-    fi
-    ;;
-  *) ;;
-esac
+if [[ "$writes" == true ]]; then
+  event="${GITHUB_EVENT_NAME:-}"
+  case "$event" in
+    push | schedule | workflow_dispatch) ;;
+    *) refuse "reef opens a pull request only in a job a push, a schedule or workflow_dispatch starts, which runs the repository's own code, and this job's event is ${event:-not named}: translate there, or set pull-request to false" ;;
+  esac
+fi
 
 if [[ "$mode" == check ]]; then
   exit 0

@@ -26,8 +26,9 @@ anything failed.
 
 ## The GitHub Action
 
-The Action builds `reef` from its own checkout, with Lunarlight beside it,
-and runs one command on the project:
+The Action builds `reef` from its own checkout, with Lunarlight beside it at
+the commit `.github/action/lunarlight.sha` pins (or `lunarlight-ref`, a full
+SHA), and runs one command on the project:
 
 ```yaml
 permissions:
@@ -48,9 +49,11 @@ steps:
 - `command: translate` runs `reef translate` with `locales`, `engine` and
   `level`. With `pull-request: true`, the default, it passes `--pull-request
   --branch=<branch>` and the `token` as `GITHUB_TOKEN`, so that what it
-  translated becomes a pull request from `branch` (`reef/translate`). It is
-  refused in a job a `pull_request` or `pull_request_target` event starts,
-  and the job needs `contents: write` and `pull-requests: write`.
+  translated becomes a pull request from `branch` (`reef/translate`). That
+  runs only in a job a `push`, a `schedule` or `workflow_dispatch` starts,
+  which needs `contents: write` and `pull-requests: write`. With
+  `pull-request: false`, what it wrote stays in the working tree, and reef
+  is handed no token.
   `reef translate` and those options come with R3.5; until then this command
   stops with reef's usage. The engines' keys are given to the step as
   environment variables, under the names `reef.toml` gives them.

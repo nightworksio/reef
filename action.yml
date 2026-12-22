@@ -1,6 +1,7 @@
 # Reef's Action, composite as Herald's is. It builds reef from its own
-# checkout, with Lunarlight cloned beside it, the dependencies' build kept in
-# the Actions cache by the exact sources, and puts reef on the job's PATH.
+# checkout, with Lunarlight beside it at the commit .github/action/
+# lunarlight.sha pins, the dependencies' build kept in the Actions cache by
+# the exact sources, and puts reef on the job's PATH.
 # Then it runs reef doctor, reef check or reef translate on the project.
 # Reef publishes no release yet; once it does, the Action takes the
 # release's binary at a release's tag, as Herald's does.
@@ -34,17 +35,17 @@ inputs:
     description: The context level translate gives, 0 to 3; the config's where not given. Translate's alone.
     default: ""
   pull-request:
-    description: true for translate to commit what it wrote to branch and open or update a pull request of it; refused in a job a pull_request or pull_request_target event starts. false leaves what it wrote in the working tree for a later step. Translate's alone.
+    description: true for translate to commit what it wrote to branch and open or update a pull request of it, allowed only in a job a push, a schedule or workflow_dispatch starts. false, or empty, leaves what it wrote in the working tree for a later step, and hands reef no token. Translate's alone.
     default: "true"
   branch:
     description: The branch translate's pull request is made from. Translate's alone.
     default: reef/translate
   token:
-    description: The token translate pushes its branch and opens its pull request with; the run's own where not given.
+    description: The token translate pushes its branch and opens its pull request with, handed to reef as GITHUB_TOKEN only where pull-request is true; the run's own where not given.
     default: ${{ github.token }}
   lunarlight-ref:
-    description: The branch or tag of Lunarlight that reef is built against.
-    default: main
+    description: The commit of Lunarlight that reef is built against, as its full SHA of 40 hexadecimal digits; the one .github/action/lunarlight.sha pins where not given.
+    default: ""
 
 outputs:
   refused:
@@ -72,9 +73,10 @@ runs:
         LEVEL: ${{ inputs.level }}
         PULL_REQUEST: ${{ inputs.pull-request }}
         BRANCH: ${{ inputs.branch }}
+        LUNARLIGHT_REF: ${{ inputs.lunarlight-ref }}
       run: bash "$GITHUB_ACTION_PATH/.github/action/run.sh" check
 
-    - name: Take Lunarlight, and key the build by the exact sources
+    - name: Take Lunarlight at its pinned commit, and key the build by the exact sources
       id: sources
       shell: bash
       env:
@@ -106,8 +108,10 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         REEF: ${{ steps.reef.outputs.binary }}
-        # Translate's alone, which pushes its branch and opens its pull request.
-        GITHUB_TOKEN: ${{ inputs.command == 'translate' && inputs.token || '' }}
+        # Only a translation into a pull request is handed the token, to push
+        # its branch and open the pull request with. run.sh reads
+        # pull-request as true where it says true, as this does.
+        GITHUB_TOKEN: ${{ inputs.command == 'translate' && inputs.pull-request == 'true' && inputs.token || '' }}
         COMMAND: ${{ inputs.command }}
         CONFIG: ${{ inputs.config }}
         LAYER: ${{ inputs.layer }}

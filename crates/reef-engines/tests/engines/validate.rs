@@ -488,6 +488,14 @@ fn a_placeholder_only_its_own_format_writes_is_held_to_the_source() {
             "Totaal",
             vec!["`%1$,d` is missing (placeholders)"],
         ),
+        // A message holds the text the app is given, its escapes read: the
+        // `\u` of a path is two characters and no escape.
+        (
+            FormatId::Android,
+            r"C:\users holds %1$s",
+            r"C:\gebruikers bevat %1$d",
+            vec!["`%1$d` takes its value as another kind than in the message (placeholders)"],
+        ),
         (
             FormatId::Android,
             "%1$s has %2$d",

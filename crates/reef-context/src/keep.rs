@@ -12,25 +12,12 @@ use std::ops::Range;
 
 use lunarlight_messageformat::placeholder::{Placeholder, Style};
 use reef_memory::{Abstracted, SlotKind};
-use reef_model::{FormatId, Syntax};
+use reef_model::Syntax;
 
 use crate::payload::PlaceholderKind;
 
-/// How a plain message of `format` writes its placeholders. Nothing where
-/// that is not the format's to say: a PO or an XLIFF file holds the messages
-/// of any program, and a document those of any template.
-pub(crate) const fn style(format: FormatId, syntax: Syntax) -> Option<Style> {
-    match (syntax, format) {
-        (Syntax::Plain, FormatId::LaravelPhp | FormatId::LaravelJson) => Some(Style::Laravel),
-        (Syntax::Plain, FormatId::I18next) => Some(Style::I18next),
-        (Syntax::Plain, FormatId::VueI18n) => Some(Style::VueI18n),
-        (Syntax::Plain, FormatId::Android) => Some(Style::AndroidText),
-        (Syntax::Plain, FormatId::Xcstrings | FormatId::Strings | FormatId::Stringsdict) => {
-            Some(Style::Apple)
-        }
-        _ => None,
-    }
-}
+/// How a plain message of a format writes its placeholders.
+pub(crate) use reef_formats::placeholders as style;
 
 /// The bytes of `text` a translation keeps, in order, and what each is: its
 /// placeholders and its tags. None overlaps another: a placeholder within
@@ -116,25 +103,5 @@ mod tests {
             written("<a href=\":url\">", Some(Style::Laravel)),
             ["<a href=\":url\">"]
         );
-    }
-
-    #[test]
-    fn only_a_format_that_has_one_way_to_write_a_placeholder_says_it() {
-        for (format, expected) in [
-            (FormatId::LaravelPhp, Some(Style::Laravel)),
-            (FormatId::LaravelJson, Some(Style::Laravel)),
-            (FormatId::I18next, Some(Style::I18next)),
-            (FormatId::VueI18n, Some(Style::VueI18n)),
-            (FormatId::Android, Some(Style::AndroidText)),
-            (FormatId::Xcstrings, Some(Style::Apple)),
-            (FormatId::Strings, Some(Style::Apple)),
-            (FormatId::Stringsdict, Some(Style::Apple)),
-            (FormatId::Po, None),
-            (FormatId::Xliff, None),
-            (FormatId::Markdown, None),
-        ] {
-            assert_eq!(style(format, Syntax::Plain), expected, "{format:?}");
-            assert_eq!(style(format, Syntax::Icu), None, "{format:?}");
-        }
     }
 }

@@ -1302,6 +1302,7 @@ dependencies = [
  "lunarlight-redact",
  "lunarlight-secret",
  "reef-config",
+ "reef-formats",
  "reef-memory",
  "reef-model",
  "serde",

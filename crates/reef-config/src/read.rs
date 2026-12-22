@@ -486,6 +486,14 @@ impl Reader<'_> {
                 "`secret` is not the name of an environment variable",
                 "write the name the key is kept under, such as `DEEPL_KEY`, and never the key",
             );
+        } else if let Some(name) = engine.secret.as_deref().filter(|name| is_reserved(name)) {
+            // The runner's own, such as the repository's token, which no
+            // outside engine is ever sent.
+            self.wrong(
+                &format!("{path}/secret"),
+                format!("`{name}` is the CI runner's own, and no engine's key"),
+                "keep the engine's key under a name of its own, such as `DEEPL_KEY`",
+            );
         }
         let url = engine.url.clone().unwrap_or_default();
         let service = match engine.kind {
@@ -737,6 +745,15 @@ fn is_variable(name: &str) -> bool {
         && name
             .chars()
             .all(|character| matches!(character, 'A'..='Z' | '0'..='9' | '_'))
+}
+
+/// Whether `name` is one a CI runner sets for itself: GitHub's token and
+/// everything GitHub Actions names its own.
+fn is_reserved(name: &str) -> bool {
+    name == "GITHUB_TOKEN"
+        || ["ACTIONS_", "GITHUB_", "RUNNER_"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
 }
 
 /// Where the translations of the documents `path` leads to are, by `layout`.

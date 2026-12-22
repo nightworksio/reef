@@ -311,7 +311,10 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   `dynamic_presets`, the keys a framework looks up itself (Laravel's
   `validation.*`, `auth.failed`…). `mentions = false` stops a text in code that
   has the shape of a key from counting as a use of it (§4.4).
-- `secret` is the name of an environment variable, never the key.
+- `secret` is the name of an environment variable, never the key, and never
+  one a CI runner keeps for itself (`GITHUB_TOKEN` and every `GITHUB_*`,
+  `ACTIONS_*` and `RUNNER_*`), so that no engine is sent the repository's
+  token.
 - Without a `[route]`, the first engine translates, or people do when there is
   none. A route may start with `tm-exact` and end with `human`; an engine id
   may be neither.

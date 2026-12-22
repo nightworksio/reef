@@ -106,28 +106,7 @@ impl Reader<'_> {
     /// `/` between them. Where a key is absent, the table it belongs in is
     /// the place.
     fn wrong(&mut self, path: &str, what: impl Into<String>, fix: impl Into<String>) {
-        let mut offset = 0;
-        let mut steps = path.split('/');
-        let found = steps
-            .next()
-            .and_then(|step| entry(self.root.get_ref(), step));
-        let mut value = found.map(|(start, value)| {
-            offset = start;
-            value
-        });
-        for step in steps {
-            let next = value.and_then(|value| match value.get_ref() {
-                DeValue::Table(table) => entry(table, step),
-                DeValue::Array(items) => items
-                    .get(step.parse::<usize>().ok()?)
-                    .map(|item| (item.span().start, item)),
-                _ => None,
-            });
-            if let Some((start, _)) = next {
-                offset = start;
-            }
-            value = next.map(|(_, value)| value);
-        }
+        let (offset, _) = offset(self.root.get_ref(), path);
         self.errors
             .push(Mistake::at(self.text, offset, what.into(), fix.into()));
     }
@@ -697,6 +676,43 @@ impl Reader<'_> {
         }
         Checks { set, max_ratio }
     }
+}
+
+/// The line and the column, from one, of the setting at `path` in `text`,
+/// where it is written. `path` is the keys and indexes that lead to it, with
+/// `/` between them.
+pub(crate) fn place(text: &str, path: &str) -> Option<(u32, u32)> {
+    let root = DeTable::parse(text).ok()?;
+    let (offset, whole) = offset(root.get_ref(), path);
+    let mistake = Mistake::at(text, offset, "", "");
+    whole.then_some((mistake.line, mistake.column))
+}
+
+/// The offset in the text of `path` in `root`, and whether every step of it
+/// is there. Where one is not, the offset is that of the last step that is,
+/// or of the start where none is.
+fn offset(root: &DeTable<'_>, path: &str) -> (usize, bool) {
+    let mut offset = 0;
+    let mut steps = path.split('/');
+    let found = steps.next().and_then(|step| entry(root, step));
+    let mut value = found.map(|(start, value)| {
+        offset = start;
+        value
+    });
+    for step in steps {
+        let next = value.and_then(|value| match value.get_ref() {
+            DeValue::Table(table) => entry(table, step),
+            DeValue::Array(items) => items
+                .get(step.parse::<usize>().ok()?)
+                .map(|item| (item.span().start, item)),
+            _ => None,
+        });
+        if let Some((start, _)) = next {
+            offset = start;
+        }
+        value = next.map(|(_, value)| value);
+    }
+    (offset, value.is_some())
 }
 
 /// The value under `key`, with where the key is written.

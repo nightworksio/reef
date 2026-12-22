@@ -14,3 +14,7 @@ container, the way Herald does. Translators get an editor, locally or deployed.
 
 > **Status: in development.** [SPEC.md](SPEC.md) is the design, and
 > [TODO.md](TODO.md) is the work, split per agent.
+
+## Licence
+
+Apache-2.0. See [LICENSE](LICENSE).

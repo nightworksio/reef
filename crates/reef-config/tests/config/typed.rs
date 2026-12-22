@@ -1,5 +1,7 @@
 //! `[typed]`: what `reef typed` writes, and its presets.
 
+use std::fmt::Write as _;
+
 use reef_config::{Framework, TypedLanguage};
 use reef_model::FormatId;
 
@@ -7,13 +9,15 @@ use crate::{LEAST, config};
 
 /// A project with catalogs in `formats`, and `more` after them.
 fn project(formats: &[&str], more: &str) -> String {
-    let catalogs: String = formats
-        .iter()
-        .map(|format| {
-            format!("[[catalog]]\nformat = \"{format}\"\npath = \"{format}/{{locale}}.x\"\n")
-        })
-        .collect();
-    format!("[project]\nsource = \"en\"\n{catalogs}{more}")
+    let mut text = "[project]\nsource = \"en\"\n".to_owned();
+    for format in formats {
+        write!(
+            text,
+            "[[catalog]]\nformat = \"{format}\"\npath = \"{format}/{{locale}}.x\"\n"
+        )
+        .unwrap();
+    }
+    text + more
 }
 
 fn mistakes(text: &str) -> Vec<String> {

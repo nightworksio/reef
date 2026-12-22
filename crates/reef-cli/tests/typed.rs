@@ -301,3 +301,25 @@ fn a_link_on_the_way_is_refused_and_nothing_outside_is_touched() {
     );
     assert!(!directory.join("app").exists());
 }
+
+/// A directory that keeps its files is no place to write one.
+#[cfg(unix)]
+#[test]
+fn a_directory_that_takes_no_file_is_said() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let directory = project(
+        "kept-directory",
+        &[("reef.toml", LARAVEL), ("lang/en/auth.php", AUTH)],
+    );
+    let kept = directory.join("app/Lang");
+    fs::create_dir_all(&kept).unwrap();
+    fs::set_permissions(&kept, fs::Permissions::from_mode(0o555)).unwrap();
+    let (code, _, said) = reef(&directory, &[]);
+    fs::set_permissions(&kept, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(code, Some(1));
+    assert!(
+        said.starts_with("reef typed: app/Lang/Keys.php cannot be written: "),
+        "{said}"
+    );
+}

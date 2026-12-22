@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use lunarlight_codegen::Language;
 use reef_config::TypedPhp;
-use reef_model::{Catalog, Entry, FormatId, Key, Message, Syntax};
+use reef_model::{Catalog, Entry, FormatId, Key, Message, Syntax, Variant, When};
 use reef_typed::{Kind, Messages, Naming, Typed, Unreadable, php, rust, sources};
 
 use crate::{config, messages};
@@ -103,6 +103,40 @@ fn a_key_in_two_catalogs_is_the_first_ones() {
     let all = Messages::of([(FormatId::VueI18n, &first), (FormatId::VueI18n, &second)]);
     assert_eq!(all.list.len(), 1);
     assert_eq!(arguments(&all, "a"), Some(named(&[("one", Kind::Any)])));
+}
+
+#[test]
+fn a_message_in_message_format_2_is_read_as_one_and_a_context_counts_nothing() {
+    let mut message = Message::new(Syntax::Mf2, "{$name} has {$count :number} files");
+    message.variants[0].when = vec![When::Is {
+        what: "context".to_owned(),
+        value: "male".to_owned(),
+    }];
+    message.variants.push(Variant {
+        when: vec![When::Is {
+            what: "context".to_owned(),
+            value: "female".to_owned(),
+        }],
+        text: "{$name} has files".to_owned(),
+    });
+    let catalog = Catalog {
+        path: "a.json".to_owned(),
+        locale: "en".parse().unwrap(),
+        namespace: None,
+        entries: vec![Entry {
+            key: Key::new("a"),
+            message,
+            description: None,
+            state: None,
+            references: vec![],
+        }],
+    };
+    let all = Messages::of([(FormatId::IcuJson, &catalog)]);
+    assert!(!all.list[0].counted);
+    assert_eq!(
+        arguments(&all, "a"),
+        Some(named(&[("count", Kind::Number), ("name", Kind::Any)]))
+    );
 }
 
 #[test]

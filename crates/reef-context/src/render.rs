@@ -13,7 +13,7 @@ use std::fmt::Write;
 use reef_memory::Formality;
 
 use crate::clean::{Clean, Rendered};
-use crate::payload::{FormKind, Payload, PlaceholderKind, Text, formality_name};
+use crate::payload::{FormKind, Payload, PlaceholderKind, Style, Text, formality_name};
 
 /// What a translation API is sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -147,54 +147,9 @@ fn about(out: &mut Out, payload: &Payload) {
             out.line(1, &format!("{argument}by {by}: {}", joined(&form.values)));
         }
     }
-    if !payload.glossary.is_empty() {
-        out.section("Glossary:");
-        for term in &payload.glossary {
-            let mut said: Vec<String> = Vec::new();
-            if let Some(required) = &term.required {
-                said.push(format!("write \"{required}\""));
-            } else if term.keep {
-                said.push("keep it as it is".to_owned());
-            }
-            if !term.forbidden.is_empty() {
-                let words: Vec<String> =
-                    term.forbidden.iter().map(|w| format!("\"{w}\"")).collect();
-                said.push(format!("never {}", words.join(" or ")));
-            }
-            let notes: Vec<&Clean> = term.note.iter().chain(&term.locale_note).collect();
-            out.line(
-                1,
-                &format!("\"{}\": {}{}", term.source, said.join(", "), noted(&notes)),
-            );
-        }
-    }
+    glossary(out, payload);
     if let Some(style) = &payload.style {
-        out.blank();
-        out.line(
-            0,
-            &format!("Formality: {}", formality_name(style.formality)),
-        );
-        if let Some(tone) = &style.tone {
-            out.line(0, &format!("Tone: {tone}"));
-        }
-        if !style.rules.is_empty() {
-            out.line(0, "Rules:");
-            for rule in &style.rules {
-                let prefer = rule
-                    .prefer
-                    .as_ref()
-                    .map_or_else(String::new, |prefer| format!(", prefer {prefer}"));
-                let notes: Vec<&Clean> = rule.note.iter().collect();
-                out.line(
-                    1,
-                    &format!("avoid \"{}\"{prefer}{}", rule.avoid, noted(&notes)),
-                );
-            }
-        }
-        if let Some(guidance) = &style.guidance {
-            out.line(0, "Style guide:");
-            out.line(1, guidance.as_str());
-        }
+        guided(out, style);
     }
     if !payload.memory.is_empty() {
         out.section("Earlier translations of texts like it:");
@@ -206,6 +161,61 @@ fn about(out: &mut Out, payload: &Payload) {
         }
     }
     code(out, payload);
+}
+
+/// The glossary's terms, and what each is to be written as.
+fn glossary(out: &mut Out, payload: &Payload) {
+    if payload.glossary.is_empty() {
+        return;
+    }
+    out.section("Glossary:");
+    for term in &payload.glossary {
+        let mut said: Vec<String> = Vec::new();
+        if let Some(required) = &term.required {
+            said.push(format!("write \"{required}\""));
+        } else if term.keep {
+            said.push("keep it as it is".to_owned());
+        }
+        if !term.forbidden.is_empty() {
+            let words: Vec<String> = term.forbidden.iter().map(|w| format!("\"{w}\"")).collect();
+            said.push(format!("never {}", words.join(" or ")));
+        }
+        let notes: Vec<&Clean> = term.note.iter().chain(&term.locale_note).collect();
+        out.line(
+            1,
+            &format!("\"{}\": {}{}", term.source, said.join(", "), noted(&notes)),
+        );
+    }
+}
+
+/// The style the translation is written in.
+fn guided(out: &mut Out, style: &Style) {
+    out.blank();
+    out.line(
+        0,
+        &format!("Formality: {}", formality_name(style.formality)),
+    );
+    if let Some(tone) = &style.tone {
+        out.line(0, &format!("Tone: {tone}"));
+    }
+    if !style.rules.is_empty() {
+        out.line(0, "Rules:");
+        for rule in &style.rules {
+            let prefer = rule
+                .prefer
+                .as_ref()
+                .map_or_else(String::new, |prefer| format!(", prefer {prefer}"));
+            let notes: Vec<&Clean> = rule.note.iter().collect();
+            out.line(
+                1,
+                &format!("avoid \"{}\"{prefer}{}", rule.avoid, noted(&notes)),
+            );
+        }
+    }
+    if let Some(guidance) = &style.guidance {
+        out.line(0, "Style guide:");
+        out.line(1, guidance.as_str());
+    }
 }
 
 /// Level 2 and up.

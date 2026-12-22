@@ -14,6 +14,7 @@ use crate::config::{
 };
 use crate::file::{self, File, Kind, Language, Layout, Or, RouteKey, Rule};
 
+mod typed;
 mod workflow;
 
 /// The name a person goes by in `[route]`.
@@ -145,6 +146,7 @@ impl Reader<'_> {
             per_run: budget.tokens,
         });
         let context = self.context(file.context, &engines);
+        let typed = self.typed(file.typed, &project.catalogs);
         Config {
             project,
             truth: file.project.truth,
@@ -161,6 +163,7 @@ impl Reader<'_> {
             checks: self.checks(file.checks),
             glossary: file.glossary.file,
             auth: file.editor.auth,
+            typed,
         }
     }
 

@@ -6,6 +6,7 @@ mod doctor;
 mod errors;
 mod init;
 mod states;
+mod typed;
 mod values;
 mod workflow;
 

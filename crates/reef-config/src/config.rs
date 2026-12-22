@@ -43,6 +43,8 @@ pub struct Config {
     pub glossary: String,
     /// How translators sign in to a deployed editor.
     pub auth: Vec<SignIn>,
+    /// What `reef typed` writes.
+    pub typed: crate::Typed,
 }
 
 /// A setting that a locale may have its own value of.

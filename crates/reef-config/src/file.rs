@@ -40,6 +40,8 @@ pub(crate) struct File {
     pub(crate) glossary: Glossary,
     #[serde(default)]
     pub(crate) editor: Editor,
+    #[serde(default)]
+    pub(crate) typed: crate::typed::Written,
 }
 
 #[derive(Deserialize)]

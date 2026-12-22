@@ -9,6 +9,7 @@ mod file;
 mod init;
 mod providers;
 mod read;
+mod typed;
 mod workflow;
 
 pub use call::Callee;
@@ -21,4 +22,5 @@ pub use doctor::check;
 pub use init::{Init, init};
 pub use read::read;
 pub use reef_model::{Errors, Mistake};
+pub use typed::{Typed, TypedLanguage, TypedPhp, TypedRust, TypedTs};
 pub use workflow::{Transition, Workflow};

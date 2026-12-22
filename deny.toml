@@ -75,7 +75,7 @@ allow = [
 confidence-threshold = 0.9
 unused-allowed-license = "allow"
 
-# This workspace is private and unpublished, so its own licence is not judged.
+# This workspace is unpublished, so its own licence is not judged.
 [licenses.private]
 ignore = true
 

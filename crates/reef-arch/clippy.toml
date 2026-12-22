@@ -4,3 +4,5 @@ allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
 allow-indexing-slicing-in-tests = true
+# Names that are written in prose as their owners write them.
+doc-valid-idents = ["NightWorks", "LibreTranslate", "MessageFormat", "DeepL", "OpenAI", ".."]

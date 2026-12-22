@@ -12,5 +12,9 @@ both), which engine handles which locale, how much context it gets, and which
 states a string goes through. It runs as a CLI/Action, on Workers, or as a
 container, the way Herald does. Translators get an editor, locally or deployed.
 
-> **Status: planned. Private.** [SPEC.md](SPEC.md) is the design, and
+> **Status: in development.** [SPEC.md](SPEC.md) is the design, and
 > [TODO.md](TODO.md) is the work, split per agent.
+
+## Licence
+
+Apache-2.0. See [LICENSE](LICENSE).

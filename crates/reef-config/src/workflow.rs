@@ -22,6 +22,11 @@ pub struct Workflow {
     pub machine: Option<State>,
     /// The state a translation moves to when its source changes.
     pub source_changed: State,
+    /// The state of a translation that is in its catalog without a record of
+    /// where it stands: one written before Reef kept records, or by hand. It
+    /// is `machine` unless set, as nobody is known to have looked at it, or
+    /// the last state where there is no `machine`.
+    pub untracked: State,
     /// The states each environment may ship. Any may go to one that is not
     /// here.
     pub ship: BTreeMap<String, Vec<State>>,

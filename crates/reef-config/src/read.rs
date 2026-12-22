@@ -2,21 +2,37 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use reef_model::{CatalogFiles, ContextLevel, FormatId, Locale, Project, Syntax};
+use reef_model::{CatalogFiles, ContextLevel, Errors, FormatId, Locale, Mistake, Project, Syntax};
 use serde::Deserialize;
 use toml::Spanned;
 use toml::de::{DeTable, DeValue, Deserializer};
 
 use crate::config::{
-    Budget, Check, Checks, Config, Engine, PerLocale, Proposer, Provider, Service,
+    Authority, Budget, Call, Check, Checks, Config, Context, Engine, EngineContext, Framework,
+    GlossaryUse, Limits, PerLocale, PerRequest, Proposer, Provider, Scan, Service, Settings,
+    States,
 };
-use crate::error::{ConfigError, Errors};
-use crate::file::{self, File, Kind, Language, Or, RouteKey, Rule};
+use crate::file::{self, File, Kind, Language, Layout, Or, RouteKey, Rule};
 
 mod workflow;
 
 /// The name a person goes by in `[route]`.
 const HUMAN: &str = "human";
+
+/// The name the memory goes by in `[route]`, where only the same source
+/// counts.
+const MEMORY: &str = "tm-exact";
+
+/// The fields of a document's front matter that are translated, unless a
+/// catalog names its own: what static sites such as Hugo, Docusaurus and
+/// Jekyll show a reader.
+const FRONT_MATTER: [&str; 5] = [
+    "title",
+    "description",
+    "summary",
+    "sidebar_label",
+    "linkTitle",
+];
 
 /// The config that `text` holds, read from the file named `file`.
 ///
@@ -34,19 +50,15 @@ pub fn read(file: &str, text: &str) -> Result<Config, Errors> {
                 errors.push(error);
             }
         }
-        errors.sort_by_key(|error| (error.line, error.column));
-        Errors {
-            file: file.to_owned(),
-            errors,
-        }
+        Errors::new(file, errors)
     })
 }
 
-fn checked(text: &str) -> Result<Config, Vec<ConfigError>> {
+fn checked(text: &str) -> Result<Config, Vec<Mistake>> {
     let written = |error: toml::de::Error| {
         let (what, fix) = explained(error.message());
         let start = error.span().map_or(0, |span| span.start);
-        vec![at(text, start, what, fix)]
+        vec![Mistake::at(text, start, what, fix)]
     };
     let root = DeTable::parse(text).map_err(written)?;
     let file = File::deserialize(Deserializer::from(root.clone())).map_err(written)?;
@@ -61,21 +73,6 @@ fn checked(text: &str) -> Result<Config, Vec<ConfigError>> {
         Ok(config)
     } else {
         Err(reader.errors)
-    }
-}
-
-/// A mistake at the byte `offset` of `text`.
-fn at(text: &str, offset: usize, what: String, fix: String) -> ConfigError {
-    let before = text.get(..offset).unwrap_or(text);
-    let start = before.rfind('\n').map_or(0, |newline| newline + 1);
-    let count = |characters: usize| u32::try_from(characters + 1).unwrap_or(u32::MAX);
-    ConfigError {
-        line: count(before.matches('\n').count()),
-        column: count(
-            before.chars().count() - before.get(..start).unwrap_or_default().chars().count(),
-        ),
-        what,
-        fix,
     }
 }
 
@@ -101,7 +98,7 @@ struct Reader<'t> {
     root: Spanned<DeTable<'t>>,
     /// The project's locales, the source among them.
     locales: BTreeSet<Locale>,
-    errors: Vec<ConfigError>,
+    errors: Vec<Mistake>,
 }
 
 impl Reader<'_> {
@@ -132,7 +129,7 @@ impl Reader<'_> {
             value = next.map(|(_, value)| value);
         }
         self.errors
-            .push(at(self.text, offset, what.into(), fix.into()));
+            .push(Mistake::at(self.text, offset, what.into(), fix.into()));
     }
 
     fn config(&mut self, file: File) -> Config {
@@ -140,30 +137,27 @@ impl Reader<'_> {
         let catalogs = catalogs
             .map(|(index, catalog)| self.catalog(index, catalog))
             .collect();
+        let scan = self.scan(&file.scan);
         let project = self.project(&file.project, catalogs, file.scan.roots);
         let first = file.engine.first().map(|engine| engine.id.clone());
         let engines = self.engines(file.engine);
-        let levels = file
-            .context
-            .locale
-            .into_iter()
-            .map(|(language, of)| (language, of.level));
+        let budget = file.context.budget.as_ref().map(|budget| Budget {
+            per_run: budget.tokens,
+        });
+        let context = self.context(file.context, &engines);
         Config {
             project,
             truth: file.project.truth,
             layer: file.project.layer,
             frameworks: file.scan.frameworks,
             hardcoded: file.scan.hardcoded,
-            context: PerLocale {
-                default: file.context.level.unwrap_or(ContextLevel::Code),
-                locales: self.locales("context/locale", levels),
-            },
-            budget: file.context.budget.map(|budget| Budget {
-                per_run: budget.tokens,
-            }),
+            scan,
+            context,
+            budget,
             route: self.route(file.route, first, &engines),
             engines,
             workflow: self.workflow(file.workflow),
+            states: self.states(file.record),
             checks: self.checks(file.checks),
             glossary: file.glossary.file,
             auth: file.editor.auth,
@@ -206,25 +200,59 @@ impl Reader<'_> {
             path,
             source,
             syntax,
+            namespace,
+            layout,
+            front_matter,
         } = written;
+        let here = |key: &str| format!("catalog/{index}/{key}");
+        let document = matches!(format, FormatId::Markdown | FormatId::Email);
+        let (path, source) = match layout {
+            Some(_) if !document => {
+                self.wrong(
+                    &here("layout"),
+                    "only a document has a layout",
+                    "remove `layout`, and write `{locale}` in the path",
+                );
+                (path, source)
+            }
+            Some(_) if path.contains("{locale}") => {
+                self.wrong(
+                    &here("layout"),
+                    "the path says where the language is already",
+                    "remove `layout`, or `{locale}` from the path",
+                );
+                (path, source)
+            }
+            Some(layout) => (laid_out(&path, layout), source.or(Some(path))),
+            None => (path, source),
+        };
+        if front_matter.is_some() && format != FormatId::Markdown {
+            self.wrong(
+                &here("front_matter"),
+                "only Markdown has front matter",
+                "remove `front_matter`",
+            );
+        }
         // A String Catalog holds every language.
         if format != FormatId::Xcstrings && !path.contains("{locale}") {
+            let fix = if document {
+                "write `{locale}` there, or set `layout = \"directory\"` or `\"suffix\"`"
+            } else {
+                "write `{locale}` there, as in `lang/{locale}/*.php`"
+            };
             self.wrong(
-                &format!("catalog/{index}/path"),
+                &here("path"),
                 "the path does not say where the language is",
-                "write `{locale}` there, as in `lang/{locale}/*.php`",
+                fix,
             );
         }
         for (key, path) in [("path", Some(&path)), ("source", source.as_ref())] {
-            if path.is_some_and(|path| {
-                path.starts_with('/') || path.split('/').any(|part| part == "..")
-            }) {
-                self.wrong(
-                    &format!("catalog/{index}/{key}"),
-                    "the path leads out of the project",
-                    "write it from the directory `reef.toml` is in",
-                );
+            if let Some(path) = path {
+                self.below(&here(key), path);
             }
+        }
+        if let Some(namespace) = &namespace {
+            self.namespace(index, format, namespace);
         }
         CatalogFiles {
             format,
@@ -234,6 +262,82 @@ impl Reader<'_> {
                 FormatId::IcuJson | FormatId::Arb => Syntax::Icu,
                 _ => Syntax::Plain,
             }),
+            front_matter: match format {
+                FormatId::Markdown => {
+                    front_matter.unwrap_or_else(|| FRONT_MATTER.map(str::to_owned).to_vec())
+                }
+                _ => Vec::new(),
+            },
+            states: None,
+            namespace,
+        }
+    }
+
+    /// Whether a catalog of `format` can have `namespace` before the keys
+    /// code asks for, as Laravel does.
+    fn namespace(&mut self, index: usize, format: FormatId, namespace: &str) {
+        let at = format!("catalog/{index}/namespace");
+        if format != FormatId::LaravelPhp {
+            self.wrong(
+                &at,
+                "only Laravel's PHP files have a namespace",
+                "remove it, or set `format = \"laravel-php\"`",
+            );
+        } else if namespace.is_empty()
+            || namespace.contains("::")
+            || namespace.contains(char::is_whitespace)
+        {
+            self.wrong(
+                &at,
+                format!("`{namespace}` is no namespace"),
+                "write the one the service provider gives `loadTranslationsFrom`, as `billing`",
+            );
+        }
+    }
+
+    /// Adds that `written`, at `path`, is not a path in the project, where it
+    /// is not.
+    fn below(&mut self, path: &str, written: &str) {
+        match lunarlight_glob::stays_below(written) {
+            Ok(()) => {}
+            Err(lunarlight_glob::Error::Backslash) => self.wrong(
+                path,
+                "the path has a `\\` in it, which not every system reads alike",
+                "write `/` between its parts",
+            ),
+            Err(_) => self.wrong(
+                path,
+                "the path leads out of the project",
+                "write it from the directory `reef.toml` is in",
+            ),
+        }
+    }
+
+    /// `[state]`, where a format may be held to its own states only where
+    /// its files write them.
+    fn states(&mut self, written: file::Record) -> States {
+        if written.dir.is_empty() {
+            self.wrong(
+                "state/dir",
+                "the sidecars have no directory",
+                "write one, such as `.reef/state`",
+            );
+        } else {
+            self.below("state/dir", &written.dir);
+        }
+        for (format, authority) in &written.authority {
+            if *authority != Authority::Sidecar && !Authority::keeps_states(*format) {
+                let name = format.name();
+                self.wrong(
+                    &format!("state/authority/{name}"),
+                    format!("`{name}` files write no state, so the sidecar holds it"),
+                    format!("remove `{name}`, or write `\"sidecar\"`"),
+                );
+            }
+        }
+        States {
+            dir: written.dir,
+            authority: written.authority,
         }
     }
 
@@ -258,12 +362,91 @@ impl Reader<'_> {
         settings
     }
 
+    fn context(&mut self, written: file::Context, engines: &BTreeMap<String, Engine>) -> Context {
+        let levels = written
+            .locale
+            .into_iter()
+            .map(|(language, of)| (language, of.level));
+        let limits = Limits {
+            preset: written.preset,
+            request: self.request("context/request", written.request),
+            suggestions: written.suggestions,
+            usages: written.usages,
+            lines: written.lines,
+            neighbours: written.neighbours,
+        };
+        let mut each = BTreeMap::new();
+        for (id, engine) in written.engine {
+            let path = format!("context/engine/{id}");
+            if !engines.contains_key(&id) {
+                self.wrong(
+                    &path,
+                    format!("there is no engine `{id}`"),
+                    "write the id of an `[[engine]]`, or remove it here",
+                );
+            }
+            let limits = Limits {
+                preset: engine.preset,
+                request: self.request(&format!("{path}/request"), engine.request),
+                suggestions: engine.suggestions,
+                usages: engine.usages,
+                lines: engine.lines,
+                neighbours: engine.neighbours,
+            };
+            let level = engine.level;
+            each.insert(id, EngineContext { level, limits });
+        }
+        Context {
+            levels: PerLocale {
+                default: written.level.unwrap_or(ContextLevel::Code),
+                locales: self.locales("context/locale", levels),
+            },
+            limits,
+            engines: each,
+        }
+    }
+
+    /// What one request may carry, counted one way, and more than nothing.
+    fn request(&mut self, path: &str, written: Option<file::Request>) -> Option<PerRequest> {
+        let request = match written? {
+            file::Request {
+                tokens: Some(tokens),
+                chars: None,
+            } => PerRequest::Tokens(tokens),
+            file::Request {
+                tokens: None,
+                chars: Some(chars),
+            } => PerRequest::Chars(chars),
+            file::Request { tokens, .. } => {
+                let what = if tokens.is_some() {
+                    "`request` is counted in `tokens` and in `chars`"
+                } else {
+                    "`request` says neither `tokens` nor `chars`"
+                };
+                self.wrong(
+                    path,
+                    what,
+                    "write `{ tokens = 4000 }` or `{ chars = 2000 }`",
+                );
+                return None;
+            }
+        };
+        if matches!(request, PerRequest::Tokens(0) | PerRequest::Chars(0)) {
+            self.wrong(
+                path,
+                "a request of nothing carries not even the message",
+                "write a number above 0",
+            );
+        }
+        Some(request)
+    }
+
     fn engines(&mut self, written: Vec<file::Engine>) -> BTreeMap<String, Engine> {
         let mut engines = BTreeMap::new();
         for (index, engine) in written.into_iter().enumerate() {
             let path = format!("engine/{index}");
             let id = engine.id.clone();
-            if id == HUMAN || engines.contains_key(&id) {
+            if id == HUMAN || id == MEMORY || engines.contains_key(&id) {
                 self.wrong(
                     &format!("{path}/id"),
                     format!("there is already a `{id}`"),
@@ -279,11 +462,24 @@ impl Reader<'_> {
         let llm = engine.kind == Kind::Llm;
         let compatible = engine.provider == Some(file::Provider::OpenaiCompatible);
         let hosted = engine.kind == Kind::Libretranslate || compatible;
+        let google = engine.kind == Kind::Google;
+        let glossaries = engine.kind == Kind::Deepl || google;
         for (key, given, takes, needs) in [
             ("provider", engine.provider.is_some(), llm, llm),
             ("model", engine.model.is_some(), llm, llm),
             ("url", engine.url.is_some(), hosted, hosted),
             ("secret", engine.secret.is_some(), true, !hosted),
+            ("max_tokens", engine.max_tokens.is_some(), llm, false),
+            ("batch", engine.batch.is_some(), llm, false),
+            ("glossary", engine.glossary.is_some(), glossaries, false),
+            ("project", engine.project.is_some(), google, google),
+            ("location", engine.location.is_some(), google, false),
+            (
+                "region",
+                engine.region.is_some(),
+                engine.kind == Kind::Azure,
+                false,
+            ),
         ] {
             if needs && !given {
                 self.wrong(
@@ -312,27 +508,107 @@ impl Reader<'_> {
                 "write the name the key is kept under, such as `DEEPL_KEY`, and never the key",
             );
         }
-        let url = engine.url.unwrap_or_default();
-        Engine {
-            service: match engine.kind {
-                Kind::Llm => Service::Llm {
-                    provider: match engine.provider {
-                        Some(file::Provider::Openai) => Provider::Openai,
-                        Some(file::Provider::Mistral) => Provider::Mistral,
-                        Some(file::Provider::OpenaiCompatible) => {
-                            Provider::OpenaiCompatible { url }
-                        }
-                        // Without a provider there is an error, and no config.
-                        Some(file::Provider::Anthropic) | None => Provider::Anthropic,
-                    },
-                    model: engine.model.unwrap_or_default(),
+        let url = engine.url.clone().unwrap_or_default();
+        let service = match engine.kind {
+            Kind::Llm => Service::Llm {
+                provider: match engine.provider {
+                    Some(file::Provider::Openai) => Provider::Openai,
+                    Some(file::Provider::Mistral) => Provider::Mistral,
+                    Some(file::Provider::OpenaiCompatible) => Provider::OpenaiCompatible { url },
+                    // Without a provider there is an error, and no config.
+                    Some(file::Provider::Anthropic) | None => Provider::Anthropic,
                 },
-                Kind::Deepl => Service::Deepl,
-                Kind::Google => Service::Google,
-                Kind::Azure => Service::Azure,
-                Kind::Libretranslate => Service::Libretranslate { url },
+                model: engine.model.clone().unwrap_or_default(),
             },
+            Kind::Deepl => Service::Deepl,
+            Kind::Google => Service::Google,
+            Kind::Azure => Service::Azure,
+            Kind::Libretranslate => Service::Libretranslate { url },
+        };
+        let settings = self.settings(path, &service, &engine);
+        Engine {
+            service,
             variable: engine.secret,
+            settings,
+        }
+    }
+
+    /// How the engine `written` is asked, each setting it leaves out as the
+    /// preset of `service`.
+    fn settings(&mut self, path: &str, service: &Service, written: &file::Engine) -> Settings {
+        for (key, value) in [
+            ("timeout", written.timeout),
+            ("max_tokens", written.max_tokens),
+            ("batch", written.batch),
+        ] {
+            if value == Some(0) {
+                self.wrong(
+                    &format!("{path}/{key}"),
+                    format!("a `{key}` of 0 leaves the engine nothing to do"),
+                    "write a number above 0",
+                );
+            }
+        }
+        let preset = Settings::preset(service);
+        let glossary = match written.glossary.as_deref() {
+            None => preset.glossary,
+            Some("off") => GlossaryUse::Off,
+            Some("sync") if written.kind == Kind::Google => {
+                self.wrong(
+                    &format!("{path}/glossary"),
+                    "Google makes a glossary only from a file in Cloud Storage",
+                    "make it there, and write its id, or `off`",
+                );
+                GlossaryUse::Off
+            }
+            Some("sync") => GlossaryUse::Sync,
+            Some(id) => GlossaryUse::Named(id.to_owned()),
+        };
+        Settings {
+            timeout: written.timeout.unwrap_or(preset.timeout),
+            longest: written.max_tokens.unwrap_or(preset.longest),
+            batch: written.batch.unwrap_or(preset.batch),
+            glossary,
+            project: written.project.clone(),
+            location: written.location.clone().unwrap_or(preset.location),
+            region: written.region.clone(),
+        }
+    }
+
+    /// How the code is read. Every pattern holds a part of a key that is
+    /// written out, and every call is of a framework the project uses.
+    fn scan(&mut self, written: &file::Scan) -> Scan {
+        for (index, pattern) in written.dynamic.iter().enumerate() {
+            if pattern.chars().all(|character| character == '*') {
+                self.wrong(
+                    &format!("scan/dynamic/{index}"),
+                    "the pattern is no part of a key, so every key would count as used",
+                    "write the part that is always there, as in `errors.*`",
+                );
+            }
+        }
+        let calls = written.call.iter().enumerate().map(|(index, call)| {
+            if !written.frameworks.contains(&call.framework) {
+                let name = framework(call.framework);
+                self.wrong(
+                    &format!("scan/call/{index}/framework"),
+                    format!("the project does not use `{name}`"),
+                    format!("add `{name}` to `frameworks` in `[scan]`, or remove this call"),
+                );
+            }
+            Call {
+                framework: call.framework,
+                callee: call.name.clone(),
+                key: call.key,
+            }
+        });
+        Scan {
+            calls: calls.collect(),
+            ignore: written.ignore.clone(),
+            ignore_presets: written.ignore_presets.clone(),
+            dynamic: written.dynamic.clone(),
+            dynamic_presets: written.dynamic_presets,
+            mentions: written.mentions,
         }
     }
 
@@ -356,21 +632,29 @@ impl Reader<'_> {
                     "write an engine's id, or `human`",
                 );
             }
+            let last = names.len().saturating_sub(1);
             for (index, name) in names.iter().enumerate() {
-                if name != HUMAN && !engines.contains_key(name) {
+                let at = format!("{path}/{index}");
+                if name == MEMORY && index > 0 {
                     self.wrong(
-                        &format!("{path}/{index}"),
+                        &at,
+                        "`tm-exact` is asked after an engine, which has been paid by then",
+                        "write it first",
+                    );
+                } else if name == HUMAN && index < last {
+                    self.wrong(&at, "nobody is asked after a person", "write `human` last");
+                } else if name != HUMAN && name != MEMORY && !engines.contains_key(name) {
+                    self.wrong(
+                        &at,
                         format!("there is no engine `{name}`"),
-                        "write the id of an `[[engine]]`, or `human`",
+                        "write the id of an `[[engine]]`, `human` or `tm-exact`",
                     );
                 }
             }
-            let chain = names.into_iter().map(|name| {
-                if name == HUMAN {
-                    Proposer::Human
-                } else {
-                    Proposer::Engine(name)
-                }
+            let chain = names.into_iter().map(|name| match name.as_str() {
+                HUMAN => Proposer::Human,
+                MEMORY => Proposer::Memory,
+                _ => Proposer::Engine(name),
             });
             match key {
                 RouteKey::Default => default = chain.collect(),
@@ -423,10 +707,45 @@ fn entry<'a, 't>(table: &'a DeTable<'t>, key: &str) -> Option<(usize, &'a Spanne
         .map(|(written, value)| (written.span().start, value))
 }
 
+/// The name `reef.toml` gives `framework`.
+fn framework(framework: Framework) -> String {
+    toml::Value::try_from(framework)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
 /// Whether `name` is written as environment variables are, and keys are not.
 fn is_variable(name: &str) -> bool {
     name.starts_with(|first: char| first.is_ascii_uppercase())
         && name
             .chars()
             .all(|character| matches!(character, 'A'..='Z' | '0'..='9' | '_'))
+}
+
+/// Where the translations of the documents `path` leads to are, by `layout`.
+///
+/// A directory for each language goes after the directories the path names
+/// before its first wildcard, so `docs/**/*.md` gives `docs/{locale}/**/*.md`.
+/// The language before the extension makes `docs/**/*.{locale}.md`.
+fn laid_out(path: &str, layout: Layout) -> String {
+    match layout {
+        Layout::Directory => {
+            let fixed = path
+                .match_indices('/')
+                .map(|(at, _)| at)
+                .take_while(|at| !path.get(..*at).is_some_and(|before| before.contains('*')))
+                .last();
+            match fixed.map(|at| path.split_at(at)) {
+                Some((directories, rest)) => format!("{directories}/{{locale}}{rest}"),
+                None => format!("{{locale}}/{path}"),
+            }
+        }
+        Layout::Suffix => match path.rsplit_once('.') {
+            Some((name, extension)) if !extension.contains('/') => {
+                format!("{name}.{{locale}}.{extension}")
+            }
+            _ => format!("{path}.{{locale}}"),
+        },
+    }
 }

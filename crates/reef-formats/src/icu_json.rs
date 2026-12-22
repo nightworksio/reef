@@ -46,6 +46,7 @@ pub(crate) fn read(
         message: message(file.files.syntax, text),
         description: None,
         state: None,
+        references: Vec::new(),
     });
     Ok(vec![Catalog {
         path: file.place.path.clone(),

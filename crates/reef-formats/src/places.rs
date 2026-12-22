@@ -2,17 +2,11 @@
 
 use std::collections::BTreeMap;
 
-use reef_model::{CatalogFiles, Locale, Project, spelled};
+use lunarlight_glob::{Glob, Options, Wildcard};
+use reef_model::{CatalogFiles, FormatId, Listing, Locale, Project, module_namespace, spelled};
 
-/// What stands for something else in a path. `**/` is before `**`, which is
-/// how it starts.
-const WILD: [&str; 4] = [LOCALE, DIRECTORIES, "**", "*"];
+/// What stands for the language in a path.
 const LOCALE: &str = "{locale}";
-/// Any directories, or none.
-const DIRECTORIES: &str = "**/";
-
-/// The directories that hold modules, each with catalogs of its own.
-const MODULES: [&str; 4] = ["app-modules", "modules", "packages", "vendor"];
 
 /// One file of a `[[catalog]]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,8 +16,8 @@ pub struct Place {
     /// The language its path says, as the project writes it. The source
     /// language when the path says none, as that of a String Catalog.
     pub locale: Locale,
-    /// What each `*` and `**` of the catalog's path stands for, in turn.
-    wild: Vec<String>,
+    /// The pattern that led to it, with the language as the path spells it.
+    pattern: String,
 }
 
 /// The files of a `[[catalog]]` among `files`, which are named from the
@@ -37,21 +31,45 @@ pub fn places(project: &Project, catalog: &CatalogFiles, files: &[String]) -> Ve
         .chain(&project.locales)
         .map(|locale| (locale.canonical(), locale))
         .collect();
-    let known = |name: &str| locales.get(&spelled(name)?.canonical()).copied();
-    let patterns = || catalog.source.iter().chain([&catalog.path]);
+    // The translations first: a source's pattern may lead to them too, as
+    // `docs/**/*.md` does to `docs/a.nl.md`.
+    let globs: Vec<Glob> = [&catalog.path]
+        .into_iter()
+        .chain(&catalog.source)
+        .filter_map(|pattern| glob(pattern))
+        .collect();
     let place = |path: &String| {
-        let found =
-            patterns().find_map(|pattern| found(pattern, path, &|name| known(name).is_some()))?;
-        let wild = found.iter().filter(|(wild, _)| *wild != LOCALE);
+        // A store names some languages its own way: `nl-NL` is the project's
+        // `nl` where the store has no `nl`.
+        let listing = (catalog.format == FormatId::Fastlane).then(|| Listing::of(path));
+        let known = |name: &str| {
+            let named = spelled(name)
+                .into_iter()
+                .chain(listing.iter().flat_map(|listing| listing.locales(name)));
+            named
+                .map(|locale| locale.canonical())
+                .find_map(|locale| locales.get(&locale).copied())
+        };
+        let (glob, found) = globs.iter().find_map(|glob| {
+            let found = glob.captures_with(path, |slot| known(slot.as_str()).is_some())?;
+            Some((glob, found))
+        })?;
+        let slots = found
+            .iter()
+            .filter(|capture| matches!(capture.wildcard(), Wildcard::Slot(_)));
+        let named: Vec<&str> = slots.map(|slot| slot.as_str()).collect();
         Some(Place {
             path: path.clone(),
-            locale: found
-                .iter()
-                .find(|(wild, _)| *wild == LOCALE)
-                .and_then(|(_, name)| known(name))
+            locale: named
+                .first()
+                .and_then(|name| known(name))
                 .unwrap_or(&project.source)
                 .clone(),
-            wild: wild.map(|(_, part)| (*part).to_owned()).collect(),
+            pattern: named
+                .iter()
+                .fold(glob.as_str().to_owned(), |pattern, name| {
+                    pattern.replacen(LOCALE, name, 1)
+                }),
         })
     };
     files.iter().filter_map(place).collect()
@@ -59,22 +77,20 @@ pub fn places(project: &Project, catalog: &CatalogFiles, files: &[String]) -> Ve
 
 impl Place {
     /// Where the same texts are in another language, into which the project
-    /// is translated. The file need not be there yet.
+    /// is translated. The file need not be there yet. Nothing where the path
+    /// of `catalog`, which is this place's, leads to no file with what the
+    /// wildcards of this one stand for.
     #[must_use]
-    pub fn translated(&self, catalog: &CatalogFiles, locale: &Locale) -> String {
-        let mut path = String::new();
-        let mut pattern = catalog.path.as_str();
-        let mut parts = self.wild.iter();
-        while let Some((text, wild, after)) = next(pattern) {
-            path.push_str(text);
-            if wild == LOCALE {
-                path.push_str(&catalog.format.spell(locale));
-            } else {
-                path.extend(parts.next().map(String::as_str));
-            }
-            pattern = after;
-        }
-        path + pattern
+    pub fn translated(&self, catalog: &CatalogFiles, locale: &Locale) -> Option<String> {
+        let spelled = match catalog.format {
+            FormatId::Fastlane => Listing::of(&self.path).spell(locale),
+            format => format.spell(locale),
+        };
+        // The language is written into both, so that their wildcards are the
+        // same: the pattern of a source may have no slot for one.
+        let from = Glob::new(&self.pattern).ok()?;
+        let into = Glob::new(&catalog.path.replace(LOCALE, &spelled)).ok()?;
+        into.fill(&from.captures(&self.path)?, &[]).ok()
     }
 
     /// The file within the directory of its language, without its extension:
@@ -85,20 +101,21 @@ impl Place {
         Some(file.rsplit_once('.').map_or(file, |(name, _)| name))
     }
 
-    /// The module whose catalog this is, in lower case, as Laravel's modules
-    /// are registered: `tax` for `Modules/Tax/Resources/lang/en/page.php`.
-    ///
-    /// It is the part before `::` in the namespace of `laravel-php`. Without
-    /// it, the keys of two modules are the same.
+    /// The module or the package whose catalog this is, by its directory:
+    /// `tax` for `Modules/Tax/Resources/lang/en/page.php`, and `courier` for
+    /// `lang/vendor/courier/en/mail.php`. See [`module_namespace`].
     #[must_use]
     pub fn module(&self) -> Option<String> {
-        let (before, _) = self.around_language()?;
-        let is = |name: &str, names: &[&str]| names.contains(&name.to_lowercase().as_str());
-        let mut directories = before
-            .rsplit('/')
-            .skip_while(|name| is(name, &["", "lang", "resources"]));
-        let module = directories.next()?.to_lowercase();
-        is(directories.next()?, &MODULES).then_some(module)
+        module_namespace(self.around_language()?.0)
+    }
+
+    /// What Laravel puts before `::` in the keys of this file of `catalog`:
+    /// the namespace the catalog sets, or else [`module`](Self::module). It is
+    /// the part before `::` in the namespace of `laravel-php`. Without it, the
+    /// keys of two modules are the same.
+    #[must_use]
+    pub fn namespace(&self, catalog: &CatalogFiles) -> Option<String> {
+        catalog.module(self.around_language().map_or("", |(before, _)| before))
     }
 
     /// What is before the directory of its language, and what is after it.
@@ -114,39 +131,8 @@ impl Place {
     }
 }
 
-/// The first of [`WILD`] in a pattern, with what is before and after it.
-fn next(pattern: &str) -> Option<(&str, &'static str, &str)> {
-    WILD.into_iter()
-        .filter_map(|wild| {
-            let (before, after) = pattern.split_once(wild)?;
-            Some((before, wild, after))
-        })
-        // Of two that start in one place, the first is the longer.
-        .min_by_key(|(before, _, _)| before.len())
-}
-
-/// What each of [`WILD`] in `pattern` stands for in `path`, if it leads there.
-/// Each is as short as the rest of the pattern lets it be.
-fn found<'p>(
-    pattern: &str,
-    path: &'p str,
-    known: &dyn Fn(&str) -> bool,
-) -> Option<Vec<(&'static str, &'p str)>> {
-    let Some((text, wild, after)) = next(pattern) else {
-        return (pattern == path).then(Vec::new);
-    };
-    let path = path.strip_prefix(text)?;
-    let ends = path.char_indices().map(|(at, _)| at).chain([path.len()]);
-    ends.map(|end| path.split_at(end))
-        .filter(|(part, _)| match wild {
-            LOCALE => known(part),
-            DIRECTORIES => part.is_empty() || part.ends_with('/'),
-            "*" => !part.contains('/'),
-            _ => true,
-        })
-        .find_map(|(part, rest)| {
-            let mut parts = found(after, rest, known)?;
-            parts.insert(0, (wild, part));
-            Some(parts)
-        })
+/// `pattern`, with a slot for the language. Nothing where it is longer than a
+/// glob is read.
+fn glob(pattern: &str) -> Option<Glob> {
+    Glob::with(pattern, Options::new().slots(true)).ok()
 }

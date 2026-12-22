@@ -11,6 +11,9 @@ fn catalog(path: &str) -> CatalogFiles {
         path: path.to_owned(),
         source: None,
         syntax: Syntax::Icu,
+        namespace: None,
+        front_matter: vec![],
+        states: None,
     }
 }
 
@@ -61,6 +64,7 @@ fn entry(key: &str, text: &str) -> Entry {
         message: Message::new(Syntax::Icu, text),
         description: None,
         state: None,
+        references: Vec::new(),
     }
 }
 

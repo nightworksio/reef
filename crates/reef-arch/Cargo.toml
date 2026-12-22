@@ -4,14 +4,13 @@ description = "The architecture rules of this workspace, as tests"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license-file.workspace = true
+license.workspace = true
 repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
 [dependencies]
-cargo_metadata.workspace = true
-proc-macro2.workspace = true
+lunarlight-arch.workspace = true
 
 [lints]
 workspace = true

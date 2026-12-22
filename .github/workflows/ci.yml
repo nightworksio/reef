@@ -104,13 +104,13 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: crate-ci/typos@276087d9a4f06398b3e04825487805e2d7375888 # v1.52.2
+      - uses: crate-ci/typos@530a344fe896d73d3051f14d9985d10463c95fba # v1.53.0
       - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           args: --no-progress --config lychee.toml .
           fail: true
           failIfEmpty: true
-      - uses: DavidAnson/markdownlint-cli2-action@696eb3f2509270d7b882d2aa68347bc676e7af34 # v25.0.0
+      - uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25.1.0
         with:
           globs: |
             **/*.md
@@ -131,11 +131,51 @@ jobs:
       - run: zizmor --offline .
 
   # A pull request mutates what its diff touches. A push to main mutates
-  # nothing, its pull request having done it.
-  mutants:
+  # nothing, its pull request having done it. How many jobs share the mutants
+  # depends on how many there are.
+  mutant-shards:
     if: ${{ github.event_name != 'push' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: *in-reef
+    outputs:
+      shards: ${{ steps.shards.outputs.shards }}
+    steps:
+      - &history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: reef
+          fetch-depth: 0
+          persist-credentials: false
+      - *lunarlight
+      - &cargo-mutants
+        run: .github/scripts/install-tool.sh cargo-mutants
+      # What to mutate, as the arguments of cargo-mutants, one on each line.
+      - &mutated
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          echo --workspace > "$RUNNER_TEMP/mutated"
+          if [[ -n "$BASE" ]]; then
+            git diff "$BASE"...HEAD > "$RUNNER_TEMP/change.diff"
+            printf '%s\n' --in-diff "$RUNNER_TEMP/change.diff" >> "$RUNNER_TEMP/mutated"
+          fi
+      - id: shards
+        run: |
+          mapfile -t mutated < "$RUNNER_TEMP/mutated"
+          shards="$(.github/scripts/mutant-shards.sh "${mutated[@]}")"
+          echo "shards=$shards" >> "$GITHUB_OUTPUT"
+
+  mutants:
+    needs: mutant-shards
+    if: ${{ needs.mutant-shards.outputs.shards != '[]' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 180
+    strategy:
+      # Each shard names the mutants nothing noticed, so all are seen at once.
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.mutant-shards.outputs.shards) }}
     defaults: *in-reef
     # cargo-mutants copies the workspace into the temporary directory and
     # builds the copy there. Its `../lunarlight` has to be the checkout beside
@@ -143,19 +183,16 @@ jobs:
     env:
       TMPDIR: ${{ github.workspace }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: reef
-          fetch-depth: 0
-          persist-credentials: false
+      - *history
       - *lunarlight
       - run: .github/scripts/install-tool.sh cargo-nextest
-      - run: .github/scripts/install-tool.sh cargo-mutants
-      - if: ${{ github.event_name == 'pull_request' }}
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+      - *cargo-mutants
+      - *mutated
+      # A mutant that never stops allocating would take the runner with it, so
+      # no process gets more than 4 GiB.
+      - env:
+          SHARD: ${{ matrix.shard }}
         run: |
-          git diff "$BASE"...HEAD > "$RUNNER_TEMP/change.diff"
-          cargo mutants --workspace --no-shuffle --in-diff "$RUNNER_TEMP/change.diff"
-      - if: ${{ github.event_name == 'workflow_dispatch' }}
-        run: cargo mutants --workspace --no-shuffle
+          ulimit -v $((4 * 1024 * 1024))
+          mapfile -t mutated < "$RUNNER_TEMP/mutated"
+          cargo mutants "${mutated[@]}" --no-shuffle --sharding round-robin --shard "$SHARD"

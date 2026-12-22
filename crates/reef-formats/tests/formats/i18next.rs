@@ -11,6 +11,9 @@ fn catalog(path: &str) -> CatalogFiles {
         path: path.to_owned(),
         source: None,
         syntax: Syntax::Plain,
+        states: None,
+        front_matter: vec![],
+        namespace: None,
     }
 }
 
@@ -78,6 +81,7 @@ fn entry(key: &str, variants: &[(&[When], &str)]) -> Entry {
         },
         description: None,
         state: None,
+        references: Vec::new(),
     }
 }
 

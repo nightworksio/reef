@@ -7,12 +7,19 @@ use crate::config;
 /// What `reef init` writes for these files, which must be a config. A file
 /// given with a text holds it, and the others cannot be read.
 fn init(files: &[(&str, &str)]) -> String {
+    initialised(files).toml
+}
+
+/// What `reef init` makes of these files, as [`init`] does.
+fn initialised(files: &[(&str, &str)]) -> reef_config::Init {
     let texts: BTreeMap<&str, &str> = files.iter().copied().collect();
     let names: Vec<String> = files.iter().map(|(name, _)| (*name).to_owned()).collect();
     let read = |name: &str| {
         let asked = ["composer.json", "package.json", "Cargo.toml", ".xcstrings"];
         assert!(
-            asked.iter().any(|end| name.ends_with(end)),
+            asked.iter().any(|end| name.ends_with(end))
+                || name.ends_with("ServiceProvider.php")
+                || name.contains("/Providers/"),
             "{name} is not asked for"
         );
         texts
@@ -20,9 +27,9 @@ fn init(files: &[(&str, &str)]) -> String {
             .filter(|text| !text.is_empty())
             .map(|text| (*text).to_owned())
     };
-    let text = reef_config::init(&names, &read).expect("it is written");
-    config(&text);
-    text
+    let init = reef_config::init(&names, &read).expect("it is written");
+    config(&init.toml);
+    init
 }
 
 /// The catalogs and the languages, each catalog as its format and path.
@@ -66,6 +73,8 @@ fn a_laravel_app_in_modules() {
         ("Modules/Sync/Resources/lang/.gitkeep", ""),
         ("Modules/Sync/Providers/SyncServiceProvider.php", ""),
         ("lang/pt_BR/auth.php", ""),
+        ("lang/vendor/courier/nl/mail.php", ""),
+        ("lang/vendor/courier/LICENSE.php", ""),
         ("app/Rules/Nl/Iban.php", ""),
         ("README", ""),
     ]);
@@ -77,7 +86,15 @@ locales = ["nl", "pt-BR"]
 
 [[catalog]]
 format = "laravel-php"
-path = "Modules/*/Resources/lang/{locale}/*.php"
+path = "Modules/Sync/Resources/lang/{locale}/*.php"
+
+[[catalog]]
+format = "laravel-php"
+path = "Modules/Tax/Resources/lang/{locale}/*.php"
+
+[[catalog]]
+format = "laravel-php"
+path = "lang/vendor/*/{locale}/*.php"
 
 [[catalog]]
 format = "laravel-php"
@@ -191,7 +208,83 @@ fn catalogs_by_their_extension() {
             "Fastlane fastlane/metadata/{locale}/*.txt",
         ]
     );
-    assert_eq!(locales, "en-US > de fr it nl pt-BR");
+    assert_eq!(locales, "en > de fr it nl pt-BR");
+}
+
+#[test]
+fn a_store_listing_is_in_the_languages_of_the_project() {
+    let (catalogs, locales) = found(&[
+        ("fastlane/metadata/en-US/name.txt", ""),
+        ("fastlane/metadata/nl-NL/name.txt", ""),
+        ("fastlane/metadata/zh-Hans/name.txt", ""),
+        ("fastlane/metadata/review_information/notes.txt", ""),
+        ("fastlane/metadata/default/name.txt", ""),
+        ("fastlane/metadata/android/iw-IL/title.txt", ""),
+        ("fastlane/metadata/android/fil/title.txt", ""),
+    ]);
+    assert_eq!(
+        catalogs,
+        [
+            "Fastlane fastlane/metadata/android/{locale}/*.txt",
+            "Fastlane fastlane/metadata/{locale}/*.txt",
+        ]
+    );
+    assert_eq!(locales, "en > fil he nl zh-Hans");
+}
+
+#[test]
+fn documents_in_a_directory_for_each_language() {
+    let (catalogs, locales) = found(&[
+        ("docs/en/index.md", ""),
+        ("docs/nl/guide/start.md", ""),
+        ("site/content/de/blog/a.mdx", ""),
+        ("site/content/de/blog/b.mdx", ""),
+        ("README.md", ""),
+        ("mail/nl/welcome.mjml", ""),
+    ]);
+    assert_eq!(
+        catalogs,
+        [
+            "Markdown docs/{locale}/**/*.md",
+            "Markdown site/content/{locale}/**/*.mdx",
+            "Email mail/{locale}/**/*.mjml",
+        ]
+    );
+    assert_eq!(locales, "en > de nl");
+}
+
+#[test]
+fn documents_beside_their_sources() {
+    let (catalogs, locales) = found(&[
+        ("docs/guide/start.md", ""),
+        ("docs/nl/guide/start.md", ""),
+        ("docs/zh/guide/start.md", ""),
+        ("content/post.md", ""),
+        ("content/post.de.md", ""),
+        ("website/docs/intro.mdx", ""),
+        (
+            "website/i18n/fr/docusaurus-plugin-content-docs/current/intro.mdx",
+            "",
+        ),
+        (
+            "website/i18n/fr/docusaurus-plugin-content-blog/2024/a.md",
+            "",
+        ),
+        ("emails/welcome.nl.mjml", ""),
+        ("other/sub/fr/x.md", ""),
+    ]);
+    assert_eq!(
+        catalogs,
+        [
+            "Markdown content/*.{locale}.md (content/*.md)",
+            "Markdown docs/{locale}/**/*.md (docs/**/*.md)",
+            "Markdown other/sub/{locale}/**/*.md",
+            "Markdown website/i18n/{locale}/docusaurus-plugin-content-blog/**/*.md (website/blog/**/*.md)",
+            "Markdown website/i18n/{locale}/docusaurus-plugin-content-docs/current/**/*.mdx (website/docs/**/*.mdx)",
+            "Email emails/*.{locale}.mjml (emails/*.mjml)",
+        ]
+    );
+    assert_eq!(locales, "en > de fr nl zh");
 }
 
 #[test]
@@ -243,4 +336,238 @@ fn without_english_the_first_language_is_the_source() {
         found(&[("lang/nl/a.php", ""), ("lang/de/a.php", "")]).1,
         "de > nl"
     );
+}
+
+/// Each `[[catalog]]` that `reef init` writes for these files, with the
+/// namespace it sets, and those whose namespace is guessed.
+fn named(files: &[(&str, &str)]) -> (Vec<String>, Vec<String>) {
+    let init = initialised(files);
+    let catalogs = config(&init.toml).project.catalogs.into_iter();
+    let catalogs = catalogs.map(|catalog| match catalog.namespace {
+        Some(namespace) => format!("{} {namespace}", catalog.path),
+        None => catalog.path,
+    });
+    let guessed = init.guessed.into_iter();
+    let guessed = guessed.map(|(path, namespace)| format!("{path} {namespace}"));
+    (catalogs.collect(), guessed.collect())
+}
+
+/// A provider that loads its module's catalogs with `code`, in a class with
+/// these properties.
+fn provider(properties: &str, code: &str) -> String {
+    format!(
+        "<?php\nnamespace App;\n\nclass ThisServiceProvider extends ServiceProvider\n{{\n\
+         {properties}\n    public function boot(): void\n    {{\n        {code};\n    }}\n}}\n"
+    )
+}
+
+#[test]
+fn a_module_is_named_as_its_provider_registers_it() {
+    let billing = provider(
+        "",
+        "$this->loadTranslationsFrom(__DIR__.'/../lang', 'billing')",
+    );
+    let alerts = provider(
+        "",
+        "$this->loadTranslationsFrom(dirname(__DIR__) . '/Resources/lang', 'drift-alerts')",
+    );
+    let files = [
+        LARAVEL,
+        (
+            "Modules/Billing/Providers/BillingServiceProvider.php",
+            &billing,
+        ),
+        ("Modules/Billing/lang/en/invoice.php", ""),
+        ("Modules/Billing/lang/nl/invoice.php", ""),
+        (
+            "Modules/DriftAlerts/Providers/DriftAlertsServiceProvider.php",
+            &alerts,
+        ),
+        ("Modules/DriftAlerts/Resources/lang/en/alert.php", ""),
+    ];
+    let (catalogs, guessed) = named(&files);
+    assert_eq!(
+        catalogs,
+        [
+            "Modules/Billing/lang/{locale}/*.php",
+            "Modules/DriftAlerts/Resources/lang/{locale}/*.php drift-alerts",
+        ]
+    );
+    assert_eq!(guessed, Vec::<String>::new());
+    assert!(
+        init(&files).contains("namespace = \"drift-alerts\""),
+        "{}",
+        init(&files)
+    );
+}
+
+#[test]
+fn only_a_modules_own_php_has_a_namespace_to_guess() {
+    let files = [
+        LARAVEL,
+        ("Modules/Tax/Resources/lang/en.json", ""),
+        ("lang/vendor/courier/en/mail.php", ""),
+    ];
+    let (catalogs, guessed) = named(&files);
+    assert_eq!(
+        catalogs,
+        [
+            "lang/vendor/*/{locale}/*.php",
+            "Modules/Tax/Resources/lang/{locale}.json",
+        ]
+    );
+    assert_eq!(guessed, Vec::<String>::new());
+}
+
+/// nwidart's provider, as `module:make` writes it now and as it did before.
+const NWIDART: &str = "protected string $name = 'Blog';\n\
+                       protected string $nameLower = 'blog';";
+const NWIDART_LOAD: &str = "$this->loadTranslationsFrom(module_path($this->name, 'lang'), \
+                            $this->nameLower)";
+
+#[test]
+fn nwidarts_modules_are_named_as_it_registers_them() {
+    let blog = provider(NWIDART, NWIDART_LOAD);
+    let shop = provider(
+        &NWIDART.replace("Blog", "Shop").replace("blog", "shop"),
+        NWIDART_LOAD,
+    );
+    let old = provider(
+        "protected $moduleName = 'Legacy';\nprotected $moduleNameLower = 'legacy';",
+        "$this->loadTranslationsFrom(module_path($this->moduleName, 'Resources/lang'), \
+         $this->moduleNameLower)",
+    );
+    let files = [
+        LARAVEL,
+        (
+            "Modules/Blog/app/Providers/BlogServiceProvider.php",
+            blog.as_str(),
+        ),
+        ("Modules/Blog/lang/en/post.php", ""),
+        ("Modules/Blog/lang/de/post.php", ""),
+        ("Modules/Shop/app/Providers/ShopServiceProvider.php", &shop),
+        ("Modules/Shop/lang/en/cart.php", ""),
+        ("Modules/Legacy/Providers/LegacyServiceProvider.php", &old),
+        ("Modules/Legacy/Resources/lang/en/page.php", ""),
+    ];
+    let (catalogs, guessed) = named(&files);
+    assert_eq!(
+        catalogs,
+        [
+            "Modules/*/lang/{locale}/*.php",
+            "Modules/Legacy/Resources/lang/{locale}/*.php",
+        ]
+    );
+    assert_eq!(guessed, Vec::<String>::new());
+}
+
+#[test]
+fn a_namespace_a_helper_of_the_project_registers_is_a_guess() {
+    // The helper is the project's own, and how it finds the directory is only
+    // known when it runs.
+    let helper = "<?php\ntrait LoadsModuleResources\n{\n    protected function load(string $namespace): void\n    \
+                  {\n        $base = dirname(new ReflectionClass(static::class)->getFileName()).'/..';\n        \
+                  $this->loadTranslationsFrom($base.'/Resources/lang', $namespace);\n    }\n}\n";
+    let dev = provider("use LoadsModuleResources;", "$this->load('dev')");
+    let files = [
+        LARAVEL,
+        ("Modules/Core/Providers/LoadsModuleResources.php", helper),
+        ("Modules/DevMode/Providers/DevModeServiceProvider.php", &dev),
+        ("Modules/DevMode/Resources/lang/en/console.php", ""),
+        ("Modules/DevMode/Resources/lang/nl/console.php", ""),
+        ("lang/en/auth.php", ""),
+    ];
+    let (catalogs, guessed) = named(&files);
+    assert_eq!(
+        catalogs,
+        [
+            "Modules/DevMode/Resources/lang/{locale}/*.php",
+            "lang/{locale}/*.php",
+        ]
+    );
+    assert_eq!(
+        guessed,
+        ["Modules/DevMode/Resources/lang/{locale}/*.php devmode"]
+    );
+}
+
+#[test]
+fn a_path_is_followed_as_far_as_the_code_says_it() {
+    // Each module `M<n>` loads `Modules/M<n>/lang` as `n<n>`, or tries to.
+    let cases: &[(&str, &str, bool)] = &[
+        ("", "__DIR__.'/../lang', 'n0'", true),
+        ("", "\\dirname(__DIR__) . \"/lang\", 'n1'", true),
+        ("", "dirname(__DIR__, 2).'/M2/lang', 'n2'", true),
+        ("", "module_path('M3', 'lang'), 'n3'", true),
+        (
+            "protected $name = 'M4';",
+            "module_path($this->name).'/lang', 'n4'",
+            true,
+        ),
+        ("", "base_path('Modules/M5/lang'), 'n5'", true),
+        ("", "base_path() . '/Modules/M6/lang', 'n6'", true),
+        ("", "realpath(__DIR__.'/../lang'), 'n7'", true),
+        ("", "(__DIR__).('/../lang'), 'n8'", true),
+        ("", "namespace: 'n9', path: __DIR__.'/../lang'", true),
+        ("", "$base.'/lang', 'n10'", false),
+        ("", "$this->missing.'/lang', 'n11'", false),
+        (
+            "protected $name;",
+            "module_path($this->name).'/lang', 'n12'",
+            false,
+        ),
+        ("", "unknown('Modules/M13/lang'), 'n13'", false),
+        (
+            "",
+            "dirname('/var/www/Modules/M14/x').'/lang', 'n14'",
+            false,
+        ),
+        ("", "dirname(__DIR__, 9).'/lang', 'n15'", false),
+        ("", "dirname(__DIR__, $levels).'/lang', 'n16'", false),
+        ("", "...$arguments", false),
+        ("", "__DIR__.'/../../../../lang', 'n18'", false),
+        ("", "$this->path(), 'n19'", false),
+        // Without a namespace, Laravel adds the directory to its own.
+        ("", "__DIR__.'/../lang'", false),
+    ];
+    let mut files = vec![LARAVEL];
+    let texts: Vec<_> = cases
+        .iter()
+        .enumerate()
+        .map(|(at, (properties, arguments, _))| {
+            let load = format!("$this->loadTranslationsFrom({arguments})");
+            (
+                format!("Modules/M{at}/Providers/M{at}ServiceProvider.php"),
+                provider(properties, &load),
+                format!("Modules/M{at}/lang/en/a.php"),
+            )
+        })
+        .collect();
+    for (provider, text, catalog) in &texts {
+        files.extend([(provider.as_str(), text.as_str()), (catalog.as_str(), "")]);
+    }
+    // Paths the app's own providers load, which no catalog is in.
+    let app = provider(
+        "",
+        "$this->loadTranslationsFrom(resource_path('lang/x'), 'x');\n\
+         $this->loadTranslationsFrom(lang_path('x'), 'x');\n\
+         $this->loadTranslationsFrom(app_path('x'), 'x')",
+    );
+    files.push(("app/Providers/AppServiceProvider.php", &app));
+    let (catalogs, guessed) = named(&files);
+    for (at, (_, arguments, followed)) in cases.iter().enumerate() {
+        let catalog = format!("Modules/M{at}/lang/{{locale}}/*.php");
+        let expected = if *followed {
+            format!("{catalog} n{at}")
+        } else {
+            catalog.clone()
+        };
+        assert!(catalogs.contains(&expected), "{arguments}: {catalogs:?}");
+        let guess = format!("{catalog} m{at}");
+        assert_eq!(
+            guessed.contains(&guess),
+            !followed,
+            "{arguments}: {guessed:?}"
+        );
+    }
 }

@@ -155,19 +155,22 @@ this list as code:
 |---|---|
 | binary | `cli` |
 | surfaces | `store`, `server`, `auth`, `editor`, `mcp` |
-| work | `scan`, `checks`, `engines`, `context`, `workflow`, `typed` |
+| translate | `engines` |
+| work | `scan`, `checks`, `context`, `workflow`, `typed` |
 | files | `config`, `formats`, `memory` |
 | model | `model` |
 
-`model`, `formats`, `checks` and `workflow` are **core** crates: they reach no
-async runtime and build for wasm32, because the Worker runs them. What two
+`model`, `formats`, `memory`, `checks`, `context`, `workflow` and `engines` are **core** crates: they
+reach no async runtime and build for wasm32, because the Worker runs them. What two
 crates of a layer share, such as a port and its types, moves into a lower one,
 and `cli` and the Worker put the pieces together.
 
-Lunarlight components used: `secret`, `clock`, `rand`, `http`, `problem`,
-`redact`, `egress`, `testkit`, `cassette`, `doctor`, `webhook` (forge push
-hooks), plus four new ones Reef needs (§6): `store`, `messageformat`,
-`locale`, `facts`.
+Lunarlight components used: `cassette`, `clock`, `crypto` (the digests of a
+fingerprint and of a kept answer), `doctor`, `egress`, `facts`, `files`, `glob`
+(where catalogs are, and what is scanned), `http`, `lines` (where a mistake
+is), `llm`, `locale`, `markdown`, `messageformat`, `redact`, `secret`, `shown`,
+`testkit` and `xml`. Those to come are `store` (R4.3), `moth` (R5.1), `webhook`
+(forge push hooks) and `codegen` (R6.1).
 
 ### 4.2 `reef.toml`
 
@@ -180,30 +183,52 @@ layer = "actions"          # actions | serverless | container
 
 [[catalog]]
 format = "laravel-php"     # laravel-php | laravel-json | i18next | vue-i18n | icu-json
-                           # | po | xliff | android | xcstrings | arb | markdown | fastlane
+                           # | po | xliff | android | xcstrings | arb | markdown | email
+                           # | fastlane | strings | stringsdict (the last two read only)
 path = "Modules/*/Resources/lang/{locale}/*.php"
+
+[[catalog]]
+format = "laravel-php"
+path = "packages/billing/lang/{locale}/*.php"
+namespace = "invoices"     # as its service provider registers it
 
 [[catalog]]
 format = "vue-i18n"
 path = "resources/js/locales/{locale}.json"
 syntax = "icu"             # plain | icu | mf2
 
+[[catalog]]
+format = "markdown"        # and email: a document is a catalog
+path = "docs/**/*.md"      # the source's files
+layout = "directory"       # directory: docs/{locale}/… · suffix: x.{locale}.md
+front_matter = ["title", "description"]
+
 [scan]
 roots = ["Modules", "app", "resources"]
 frameworks = ["laravel", "blade", "vue-i18n"]
 hardcoded = { enabled = true, ignore = ["**/DevMode/**"] }
+ignore = ["**/DevMode/**"]  # beside ignore_presets: vendor, node-modules, build, hidden, tests
+dynamic = ["errors.*"]     # keys the code builds, which count as used
+  [[scan.call]]            # what else takes a key, beside each framework's own
+  framework = "laravel"
+  name = "Copy::line"      # `__`, `Lang::get`, `i18n.t`, `t!`, `<Trans i18nKey>`
+  key = 1                  # the argument that is the key
 
 [context]
 level = 2                  # 0 none · 1 glossary+TM · 2 + code usage · 3 + screenshots
+preset = "standard"        # lean | standard | rich: how much one request carries
 budget = { tokens = 400_000, per = "run" }
   [context.locale.uk]
   level = 3
+  [context.engine.deepl]   # the most this engine is told, and what a request carries
+  level = 1
+  request = { chars = 2_000 }
 
 [[engine]]
 id = "claude"
 kind = "llm"
 provider = "anthropic"
-model = "…"
+model = "claude-sonnet-5-5"
 secret = "ANTHROPIC_API_KEY"
 [[engine]]
 id = "deepl"
@@ -217,7 +242,7 @@ url = "http://localhost:5000"
 [route]                    # which engine per locale; human = queue only
 default = "claude"
 nl = "human"
-de = ["deepl", "claude"]   # first proposes, second reviews/repairs
+de = ["tm-exact", "deepl", "claude", "human"]   # memory, propose, review/repair, people
 
 [workflow]
 preset = "standard"        # missing → machine → reviewed → approved
@@ -248,9 +273,38 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   project does not have is passed over. Only a String Catalog has no
   `{locale}`. Where the source language is kept elsewhere, as Android's is, the
   catalog names that file as `source`.
+- `namespace` is what Laravel puts before `::` in a `laravel-php` catalog's
+  keys: the name its service provider gives `loadTranslationsFrom`. Without
+  it, a module's is its directory's name in lower case, as nwidart registers
+  it, and a package's in `lang/vendor/` is its directory's. `reef init` writes
+  the one each provider registers, where the provider's code says it without
+  being run (a text, `__DIR__`, Laravel's helpers for paths, `module_path`, a
+  property of the provider). It writes a catalog of its own for every module
+  whose namespace is not its directory's, or that it had to guess, and names
+  the guesses, so that their `namespace` is set by hand.
+- A document (`markdown`, `email`) may name its source's files and a
+  `layout` in place of `{locale}`: `directory` (the preset) puts each
+  language in a directory after the path's fixed directories
+  (`docs/**/*.md` → `docs/{locale}/**/*.md`), and `suffix` before the
+  extension (`x.md` → `x.{locale}.md`). `front_matter` names the fields of a
+  Markdown document's front matter that are translated, `a.b` for a nested
+  one; its preset is `title`, `description`, `summary`, `sidebar_label` and
+  `linkTitle`.
+- In `[scan]`, `ignore_presets` are on unless the list is written, and so is
+  `dynamic_presets`, the keys a framework looks up itself (Laravel's
+  `validation.*`, `auth.failed`…). `mentions = false` stops a text in code that
+  has the shape of a key from counting as a use of it (§4.4).
 - `secret` is the name of an environment variable, never the key.
 - Without a `[route]`, the first engine translates, or people do when there is
-  none.
+  none. A route may start with `tm-exact` and end with `human`; an engine id
+  may be neither.
+- An `[[engine]]` also takes `timeout` (seconds; 120 for an LLM, else 30).
+  An LLM takes `max_tokens` (4096) and `batch`, the most messages in one
+  request (8). DeepL and Google take `glossary`: `off`, `sync` (DeepL's
+  preset: Reef keeps a glossary there made from `glossary.toml`) or the id
+  of one made by hand, which is Google's only way. Google needs `project`
+  and takes `location` (`global`); Azure takes `region`. A model id is never
+  a default: it is written in `reef.toml`.
 - A check is a severity, or a table with a `default` and a severity per
   `locale`: `plurals = { default = "error", locale = { nl = "warn" } }`. The
   checks are `missing`, `unused`, `orphans`, `outdated`, `placeholders`,
@@ -263,15 +317,30 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   (comments, whitespace, quoting, key order), or by a parser that says where in
   the text each message is, so a write touches only the messages that changed.
   Golden tests prove it: reading and writing an unchanged file gives
-  byte-identical output.
+  byte-identical output. The golden files in the repository are public. A
+  project's own catalogs are held to the same tests where they are, with
+  `just corpus <directory>`, and are never copied into Reef.
 - A new message is written in the file's own style, and in its order if its
   keys are sorted.
-- The keys of a Laravel module start with its name (`tax::page.title`), or those
-  of two modules would be the same.
-- **laravel-php**: parsed with Mago (via `lunarlight-facts`). Nested arrays,
-  `:placeholder` and `{0}`/`[2,*]` pluralisation (`trans_choice`) mapped to
-  variants. New keys are written in the file's own style.
-- **laravel-json**, **i18next** (namespaces, `_one`/`_other` plural
+- The keys of a Laravel module start with its namespace (`tax::page.title`), or
+  those of two modules would be the same.
+- **laravel-php**: parsed by `lunarlight-facts`, which says where each key and
+  value is. A key is the file's name and the keys of the nested arrays that lead
+  to a text (`auth.failed`), with a module's or a package's namespace before it
+  (`tax::page.title`, from `Modules/Tax/Resources/lang/` or
+  `lang/vendor/tax/`, or as the catalog's `namespace` says). A value that PHP works out when it runs (a call, a
+  constant, texts joined with `.`) and a key written twice are kept as they are
+  and named, never read as a message. A new key is written in the file's own
+  quotes, indent, `=>` alignment, `[…]` or `array(…)` and trailing comma; a key
+  that is taken out takes its lines and its doc comment with it.
+- A Laravel text with a `|` has a variant for each part. A part with a count,
+  `{0}` or `[2,*]`, is a count; any other is the plural that Laravel's
+  `MessageSelector` gives its place in the language (`one`, `other` in Dutch;
+  `one`, `few`, `many` in Polish). A part beyond them is one more `other`.
+  `:placeholder` stays in the text as it is written.
+- **laravel-json**: `lang/nl.json`, whose keys are the source texts, as they
+  are, without a namespace. A value that is not a text is kept.
+- **i18next** (namespaces, `_one`/`_other` plural
   suffixes), **vue-i18n** (nested and flat, pipe plurals, linked messages),
   **icu-json**. Nested keys are joined with dots, and an array's items are
   named by their place (`steps.0`).
@@ -284,34 +353,115 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
     count, and `a | b | c` one for none too, as its default rule chooses.
     More forms need a project's own rule, so such a text is one. With
     `syntax = "icu"` the pipes stay in the text.
-- **po** (msgctxt, plural forms, translator comments, `#:` references updated
-  from scan) and **xliff** 1.2 and 2.x (notes, states mapped to the workflow).
+- **po**: a key is its `msgid`, after its `msgctxt` and a `\u{4}`. Plural
+  forms are named by CLDR category, by matching the file's `Plural-Forms` to
+  the language's usual one; a form that matches none is numbered. The code's
+  comments (`#.`), or else the translators', are the description, `#:` lines
+  the references a scan writes anew, and `fuzzy` the state. Obsolete `#~`
+  entries are kept as they are. A file holds its source text as its keys, so
+  it is one catalog; in the source language, a message without a `msgstr`
+  says its `msgid`.
+- **xliff** 1.2 and 2.x: a unit's key is its `resname` (1.2) or `name` (2), or
+  else its `id`. A file in another language than the source is two catalogs,
+  its sources and its targets. Notes are the description, and the target's
+  state (1.2) or the segment's (2) is the state. Inline codes stay in the text
+  as they are written. A DTD, every entity but XML's own, and elements
+  nested more than 128 deep are refused.
 - **android** (`<string>`, `<plurals>`, `<string-array>`,
   `translatable="false"`, escaping), **xcstrings** (String Catalogs, with
-  variations by plural and device; legacy `.strings`/`.stringsdict` read-only)
-  and **arb** (with `@key` metadata as context).
-- **Content**: **markdown/mdx** segmented by block, with front-matter fields
-  you choose; **email templates** as Blade/MJML text segments.
-- **fastlane**: `metadata/<locale>/*.txt` for App Store and Play listings,
-  with per-field length budgets (title 30, subtitle 30, keywords 100, …) as
-  checks.
+  variations by plural and device; legacy **strings** and **stringsdict**
+  read-only) and **arb** (with `@key` metadata as context).
+  - Android: a `<string>` is a message, `<plurals>` one with a variant per
+    category, and a `<string-array>` one with a variant per item, told by
+    `index`. Its text is what aapt makes of it: escapes and quotes read, space
+    run together, markup such as `<b>` and `<xliff:g>` kept as written. What is
+    `translatable="false"`, or stands for another resource (`@string/x`), is
+    no message. A changed text keeps its string's style: quoted, CDATA, or
+    `&lt;` for `Html.fromHtml`.
+  - A String Catalog's variants are told by `plural`, `device` and, for a
+    `%#@name@` substitution, `substitution` = `name`; a `.stringsdict` is
+    read the same way. Its states map `new` to `missing` and `stale` to
+    `outdated`, and its `comment` is the description. A key without a text in
+    the source language has no source entry; Xcode shows the key itself.
+    `shouldTranslate: false` is no message. A new substitution is refused, as
+    Reef does not know its argument's number and format.
+- **Content**: a document is a catalog whose messages are its blocks, keyed
+  by place; a translation starts as a copy of its source
+  (`Format::start`), and its blocks are written in place. What is never
+  translated (inline code, a link's address, a tag, a template's
+  `{{ name }}`) is a placeholder `{1}`, `{2}`, … in the message and is put
+  back from the file. A new text is laid out as the block was (one line, a
+  sentence a line, or wrapped at its width, with each line's `>` and
+  indentation), read again, and refused if it would not read back as itself
+  or would change the blocks around it. A block is not added or taken out
+  alone.
+  - **markdown/mdx** (`lunarlight-markdown`: `CommonMark` + GFM, MDX for
+    `.mdx`).
+    Messages are headings, paragraphs and table cells, in lists, quotes,
+    footnotes and JSX too, keyed `<section>.<n>` under the heading (`1`, or
+    `#id` for `{#id}`/`[#id]`), and the front-matter fields named
+    (YAML or TOML, written in the value's own quoting). Code, HTML and JSX
+    blocks, imports and exports, definitions, VitePress/Docusaurus container
+    lines (`::: tip`, but for their title) and `<<<` includes are kept.
+  - **email**: MJML (`lunarlight-xml`), with `title` (`mj-title`),
+    `preheader` (`mj-preview`), each block of `mj-text`, `mj-button` and the
+    like, and each `mj-image` `alt`; and plain text, with `Subject:` and
+    `Preheader:` lines and a message per paragraph. `{{ }}`, `{!! !!}`,
+    `{% %}`, `{# #}`, `<% %>`, `*| |*` and Blade's `@directive (…)` are
+    placeholders. HTML templates are not read yet.
+- **fastlane**: `metadata/<locale>/*.txt` (App Store) and
+  `metadata/android/<locale>/{title,short_description,full_description}.txt`
+  and `changelogs/<n>.txt` (Play), a message per file, keyed by its name
+  (`changelogs.100`); its line ends and byte-order mark are kept, and a web
+  address is no message. A store's folder names (`nl-NL`, `pt-BR`,
+  `zh-Hans`, `iw-IL`) map to the project's languages, and back. Each field's
+  limit (`Format::limit`: name 30, subtitle 30, promotional text 170,
+  keywords 100 bytes, description and release notes 4000; title 30, short
+  description 80, full description 4000, changelog 500) is for the `length`
+  check to hold.
 - Formats are plugins behind a `Format` trait; built-in for v0.1. It reads a
   file into catalogs, one for each language in it, and answers the file's text
-  with a list of changes made. All are made or none is.
+  with a list of changes made. All are made or none is. What a file holds that
+  is no message, such as PHP that is worked out when it runs, it names, for a
+  check to report.
+- Every reader is fuzzed: damaged real files are read or refused, never end
+  the process, and what is read is written back the same.
 
 ### 4.4 Scan
 
-- Source code is parsed in Rust through `lunarlight-facts` (Mago for PHP,
-  oxc for TS/JS/Vue script blocks, syn for Rust). Template parsing for Blade and
-  Vue SFC templates is Reef's own, on top of that.
-- Recognises key usages per framework: Laravel (`__()`, `trans()`,
-  `trans_choice()`, `@lang`, `Lang::get`), vue-i18n (`t()`, `$t`, `tc`,
-  `<i18n-t>`, `v-t`), i18next (`t()`, `<Trans>`), Rust (`t!()` from
-  rust-i18n, Fluent `fl!()`).
-- Each usage records file:line, the enclosing component or function, the
-  variables passed, and whether the key is **dynamic** (built from a
-  variable). Dynamic keys are reported, and patterns can be declared so they
-  count as used.
+- Source code is parsed in Rust through `lunarlight-facts` (php-rs-parser for
+  PHP and the PHP in a Blade template, oxc for TS/JS and the scripts and
+  template of a Vue component, syn for Rust). It also says where a component's
+  `<i18n>` blocks are, whose JSON Reef reads for the keys the component keeps
+  itself.
+- Recognises key usages per framework, each a preset that `[[scan.call]]` adds
+  to: Laravel (`__()`, `trans()`, `trans_choice()`, `Lang::get/choice/has`),
+  Blade (`@lang`, `@choice`, and the PHP in a template), vue-i18n (`$t`, `t`,
+  `tc`, `te`, `tm`, on `this` or `i18n.global` too, `v-t`, `<i18n-t keypath>`,
+  `<i18n path>`), i18next (`t()`, `i18n.t`, `<Trans i18nKey>`, with the
+  namespaces and `keyPrefix` of `useTranslation`, `withTranslation` and
+  `getFixedT`, `ns:key`, `{ ns }` and `{ context }`), Rust (`t!()` and `tr!()`
+  of rust-i18n, Fluent's `fl!()`). A name the code gives a framework's `t` is
+  followed: `const { t: label } = useI18n()`.
+- Each usage records the file, its bytes, line and column, the call, the
+  enclosing component, function or view, the variables passed, a confidence,
+  and the key: written out, a **pattern** where the code builds it
+  (`'errors.' . $code`, `"errors.{$code}"`, `` `errors.${code}` `` and
+  `sprintf('errors.%s', …)` are `errors.*`), or unknown. Patterns can be
+  declared so that keys count as used, and each framework declares the keys it
+  looks up itself.
+- A text elsewhere in the code that has the shape of a key (`'core::days.'`
+  in a constant, a key handed to a helper) is a **mention**. It counts as a
+  use, and says nothing about a missing key.
+- Usages are matched with the keys of the catalogs, namespaces included: a key
+  is itself and every key under it (`__('auth')`), a pattern every key it
+  matches, a component's `<i18n>` keys its own. What no usage, declaration or
+  mention matches is unused; a key that is written out and matches nothing is
+  missing (Laravel's text keys, `__('Save changes')`, are told apart).
+- Ignore globs, with presets for vendor, node_modules, build output, hidden
+  directories and tests. `just scan <directory> [reef.toml]` counts what a
+  project uses, read where it is, set up as `reef init` would or by a
+  `reef.toml` kept outside it.
 - **Hard-coded strings**: text nodes in Blade and Vue templates and JSX, and
   string literals passed to known UI sinks (`->label()`, `title=`,
   `Notification::make()`, …). Heuristics are configurable, with ignore globs and
@@ -341,20 +491,82 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
   `.reef/memory/<src>-<tgt>.jsonl` (append-only, deduplicated on write),
   `.reef/glossary.toml`, `.reef/style/<locale>.md`. In the store-backed
   layers the same data lives in the store and is exported to these files on
-  sync.
+  sync. `reef-memory` reads and writes no file itself: it is handed the text
+  and a clock, and answers the lines to add, so the Worker runs it too.
+- A memory line is one unit, with its fields always in this order:
+  `source`, `target`, `syntax` (unless plain), `key`, `note`, `origin`
+  (`human`, `human:<id>`, `engine:<id>`, `import:<tool>`), `state` and `at`
+  (RFC 3339, to the second). A message with variants is an object of its texts
+  by their conditions (`one`, `ordinal:few`, `=0`, `2..*`, `is:device=mac`,
+  joined by `&`), in the catalog's order. A later line replaces an earlier one
+  for the same source and key, or the same source and translation where there
+  is no key; of two, the later `at` wins. So two branches that each added lines
+  merge line by line (`merge=union`), and `compacted` writes one line per unit
+  in the order of their sources.
 - Fuzzy matching on normalised text (n-gram index plus Levenshtein ratio),
-  with placeholders abstracted so `Hello :name` matches `Hello :user`.
-- TMX import/export; XLIFF/PO round-trips for human translators who work in
-  their own tools.
+  with placeholders abstracted so `Hello :name` matches `Hello :user`. A text
+  is read as text and slots: the placeholders of every catalog format (`:name`,
+  `{name}`, `{{name}}`, printf, `@:key`), tags and numbers in a plain text, and
+  the variable names, markup, tags and numbers of an ICU or MF2 text, read by
+  `lunarlight-messageformat`. The score is the Levenshtein ratio of the
+  skeletons, less a point for each kind of slot written otherwise and for case
+  or spacing, so only the same text scores 100 and its `Display` says why. A
+  suggestion is the remembered translation with the query's slots put back,
+  and notes a placeholder it lacks or kept, and plural categories the target
+  language needs and it has not. Variants are compared by their conditions.
+  The preset: the three best of 70% or more.
+- Glossary: `case` (the preset, `insensitive`) and `[[term]]` with `source`,
+  `case`, `keep` (do not translate), `note` and `locale.<tag>`, either the
+  translation to use or `{ use, forbid, note }`.
+- Style guide: free text after optional TOML between lines of `+++`:
+  `formality` (`any`, the preset, `formal` or `informal`), `tone`,
+  `max_ratio`, `[markers]` (the words of each formality, preset for cs, de,
+  es, fr, it, nl, pl, pt, ro, ru and uk) and `[[rule]]` with `avoid`, `prefer`
+  and `note`.
+- TMX 1.4b import/export, lossless for a memory through Reef's own `x-reef-*`
+  properties (a message with variants is a `<tu>` per variant), and read from
+  OmegaT, memoQ, Okapi and Trados (UTF-16) files with what they carry. A unit
+  with a character XML cannot hold is left out of an export, and named;
+  XLIFF/PO round-trips for human translators who work in their own tools.
 
 ### 4.7 Context levels
 
 | Level | Adds | Cost |
 |---|---|---|
-| 0 | nothing (source text only) | — |
-| 1 | glossary hits, style guide, top-3 TM matches | small |
-| 2 | code usage: snippet around each usage, component name, variable names, sibling strings in the same view | medium |
+| 0 | the message alone: its texts, each placeholder and tag to keep (with what an ICU or MF2 argument takes), and the plural categories the target language needs | — |
+| 1 | key, catalog file, description, length limit, what its plurals and selects choose by, glossary terms, style guide, top-3 TM matches | small |
+| 2 | code usage: snippet around each usage, component name, variable names; the messages beside it, first those the same files use, then those near it in its catalog, with their translations | medium |
 | 3 | a screenshot of the string in the running app, highlighted | needs the container layer |
+
+- `reef-context` reads no file. It is handed the catalogs, the memory, the
+  glossary and the style guide, and the code through a `Code` port that a
+  scan result and the files it names fill. Level 3 comes through a `Screens`
+  port that the capture fills.
+- **Per engine and locale**: the level is the locale's (`[context] level`,
+  `[context.locale.<tag>] level`), and no more than an engine's
+  `[context.engine.<id>] level`. A preset (`lean`, `standard`, `rich`) sets
+  what one request carries; `request`, `suggestions`, `usages`, `lines` and
+  `neighbours` set each part of it, in `[context]` or for one engine. An
+  engine's own value comes first, then its preset, then `[context]`'s value
+  and preset.
+
+  | Preset | LLM request | MT request | TM | Usages | Lines each side | Neighbours |
+  |---|---|---|---|---|---|---|
+  | `lean` | 1 500 tokens | 1 000 chars | 1 | 1 | 2 | 2 |
+  | `standard` | 4 000 tokens | 2 000 chars | 3 | 3 | 3 | 6 |
+  | `rich` | 12 000 tokens | 5 000 chars | 5 | 5 | 6 | 12 |
+
+- **Budget**: a payload is weighed as it is sent (an LLM's as the longer of
+  its text and JSON renderings, an MT API's as its texts and context), with
+  tokens estimated as one per four bytes of ASCII and one per other
+  character. While it is over, the piece of lowest value goes first, one at a
+  time: neighbours (farthest first), code snippets (the usage stays), the
+  style guide's free text, TM matches (lowest score first), style rules,
+  usages, the tone, the file. The message, its placeholders and forms, the
+  key, the description, the length, the glossary and the formality are never
+  dropped; a payload over the budget with those alone says so. The same input
+  gives the same bytes, and the payload's hash is the context hash the engine
+  cache keys on.
 
 - **Screenshots** (level 3, container): Reef generates a **pseudo-locale**
   where every message is wrapped in invisible zero-width markers that encode
@@ -365,30 +577,121 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
   optional) or in the store.
 - The **pseudo-locale** is also a feature on its own (`reef pseudo`):
   accented and expanded text (+40%) for layout testing.
-- Context is assembled per engine. LLMs get text plus, at level 3, images. MT
-  engines get only what their API takes, which is glossaries where supported
-  (DeepL).
-- Everything sent to an outside engine passes `lunarlight-redact` first.
+- Context is assembled per engine, as engine-neutral structured data that is
+  rendered as text or JSON for an LLM. LLMs get text plus, at level 3, images.
+  MT engines get only what their API takes: DeepL the key, description and
+  neighbours as `context`, the glossary and the formality; Google the
+  glossary; Azure and LibreTranslate the text alone.
+- Everything sent to an outside engine passes `lunarlight-redact` first. Every
+  text of a payload is a `Clean`, which only the redactor makes while the
+  payload is assembled, and a payload cannot be built outside `reef-context`.
+  A file is redacted whole before a snippet is cut from it, once per
+  assembly, so a key that begins before the snippet or ends after it is
+  found; the lines it took up are left empty, so the others keep their numbers.
+  What was removed is reported by rule, without values, and whether the
+  message itself lost something, so the caller can hand it to a person.
 
 ### 4.8 Engines
 
-- `Engine` port: `propose(batch) -> Future<Vec<Proposal>>`, where a proposal
-  carries text per variant, a confidence and the engine id.
-- **LLM** (anthropic, openai, mistral, openai-compatible incl. Ollama):
-  batched prompts built from context, structured JSON output, and validation
-  through `lunarlight-messageformat` (placeholders, plural categories, syntax).
-  An invalid answer is retried once with the error; after that it becomes a
-  check failure, never written as if it were fine.
-- **MT APIs**: DeepL (with glossaries, formality), Google, Azure.
-  **LibreTranslate**: offline. **Human**: puts the string in the editor
-  queue for that locale.
-- **Chains**: `de = ["deepl", "claude"]` means the first proposes and the
-  second reviews or repairs against the checks.
-- **Cache** by (fingerprint, context hash, engine, glossary version), so
-  nothing is paid for twice. Each run has a token/character budget, and it
-  stops cleanly when the budget runs out.
-- All HTTP goes through `lunarlight-egress`. Tests replay recorded
-  `lunarlight-cassette` exchanges per engine.
+- **The port** (`reef-engines`, a core crate): `Engine::propose(&[Ask]) -> impl
+  Future<Output = Proposed> + Send`: a `Result<Proposal, EngineError>` for each
+  ask, and the tokens the call cost, whatever came of it. An `Ask` is a
+  `reef-context` payload, which only the redactor can fill, and the earlier
+  attempt to review, if any, whose texts and problems pass the redactor too: it
+  may come from the cache, a file anyone can write in. A `Proposal` is plain
+  text per condition (`one`, `=0`, `ordinal:other&device=mac`, or empty for a
+  message without variants), an optional confidence and note, and the engine
+  id. Engines are built from `reef.toml` with their keys read through
+  `lunarlight-secret`, and only ever with an `Egress` client: the standard
+  policy for `timeout`, which may also reach the internal network only for an
+  engine at a `url` of `reef.toml` (Ollama, LibreTranslate). A `url` with a
+  login in it is refused, and not shown. `reef doctor` names each engine
+  without its key, and the variable to set.
+- **Validation**: a proposal becomes a translation only through the checks.
+  It must give a text for each condition the target needs: the source's,
+  with plural and ordinal categories swapped for the target language's
+  CLDR categories. Each text is checked against its source text:
+  - In plain text, tags must be kept as a multiset. Placeholders are read as
+    the catalog's format writes them, by `lunarlight-messageformat`, and
+    compared by what they refer to: `$t(terms)` in i18next and `%#@files@` in
+    a `.stringsdict` must be there, Laravel's `:Name` is `:name`, `%2$d %1$s`
+    takes what `%s %d` takes, and one that does not read, such as `{name` in
+    vue-i18n, blocks. An Android or Apple string is held to this only where
+    its source has a placeholder: without one it is not formatted, and `50 %
+    de` is text.
+  - What the format does not write is scanned for as well, since a project
+    may have set its library to other delimiters, and it is all there is for
+    PO, XLIFF and documents, which hold the messages of any program. A
+    placeholder with a name or a number (`:name`, `{0}`, `%1$s`) must be
+    there, and may be moved and repeated. A `printf` conversion without one
+    (`%s`) takes its value by its place, so these must be there as often and
+    in the same order.
+  - An empty text or a redaction marker blocks.
+  - In ICU or MF2, the text must parse, every plural select must have the
+    categories its language has, and arguments and markup must match the
+    source through `lunarlight-messageformat`.
+  - The length limit applies too.
+  Each problem has the severity `[checks]` gives it for that locale, so what
+  is `off` does not block and what is `warn` goes with the translation.
+- **LLM** (anthropic Messages, openai Responses, mistral and
+  openai-compatible Chat Completions, incl. Ollama), written and read by
+  `lunarlight-llm`:
+  - Messages are batched by `batch` and by the request budget. The prompt is
+    `reef-context`'s text rendering per message and the conditions to answer.
+  - The answer is constrained by a strict JSON schema in each API's own form:
+    `output_config.format`, `text.format`, or `response_format`, and checked
+    against it again when it is read.
+  - A refusal, a cut-off answer, an error status and an unreadable answer are
+    errors. An error quotes what the service said without anything that looks
+    like a credential, and without the key that was sent.
+  - A proposal that fails the checks is asked for once more, with the
+    problems listed. After that it is a check failure (`Outcome::Failed`),
+    never written.
+- **MT APIs** never see a placeholder, tag or MF syntax as text:
+  - What must be kept is cut out and sent as an element the API leaves
+    alone, numbered: `<x id="0">` with `tag_handling=xml` and
+    `ignore_tags=x` for DeepL, and
+    `<span translate="no" class="notranslate" id="0">` as HTML for Google,
+    Azure and LibreTranslate. A message with a character markup cannot hold,
+    such as a control character, is not sent.
+  - The elements are put back by number on return, and validated. An
+    element that does not come back is a missing placeholder, which the
+    checks find; nothing is guessed. An MT API never makes up a plural
+    category the source lacks.
+  - DeepL also gets context, formality (`prefer_more`/`prefer_less`) and a
+    glossary. In `sync`, Reef makes one per language pair for the terms of
+    all the messages asked for together, named after a hash of its entries,
+    and uses the one of that name where DeepL has it. One that is no longer
+    used stays there. DeepL is reached at `api-free` for a `:fx` key.
+  - Google v3 gets a named glossary.
+- **Human** sends nothing: it records the payload and the last proposal with
+  its problems, for the editor's queue (R5).
+- **Chains** (`[route]`), for a whole batch at once, one round per engine:
+  - `tm-exact`, written first, answers from the memory where it has exactly
+    this source with nothing to note and its translation passes the checks.
+  - The first engine proposes. An LLM after it reviews and repairs the
+    previous proposal against the checks. An MT API after a passing proposal
+    is skipped, and proposes afresh otherwise.
+  - An engine that errs, declines, leaves a message out, has no key or is
+    over a request's budget is passed over, and `Done::errors` says why.
+  - A message the redactor took something out of is sent to no engine, and
+    can only go to `human`.
+  - `human`, written last, queues the message.
+- **Cache**: the key is a hash of the payload's hash (message, context and the
+  plan that made it), the engine id, its version (API, model and the settings
+  that change an answer, a digest of the instructions and the schema) and the
+  draft it reviewed, so nothing is paid for twice. Messages of one run that
+  would be asked the same are asked once. A cached proposal is checked again as
+  it is taken. The store is a small `Cache` port: in memory, or JSONL lines
+  (`.reef/cache/engines.jsonl`) that are only added to. The run's token budget
+  (`[context] budget`) is reserved before each round at an estimate (the
+  payload, the draft and an answer about as long as the message) and settled to
+  what the service counted, of a refused or cut-off answer too. Because it is
+  an estimate, the last round may go over. A job that cannot be afforded is
+  `Stopped`, and the run ends cleanly.
+- Tests replay `lunarlight-cassette` exchanges per engine, written from each
+  API's documented shapes, and assert that no planted credential is in any
+  request body.
 
 ### 4.9 Truth and sync
 
@@ -404,10 +707,52 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
   (base fingerprint, file value, store value). A real conflict goes to the
   editor's conflict queue and is never overwritten silently.
 
-Workflow state lives in a sidecar per locale, `.reef/state/<locale>.json`
-(catalog → key → state, fingerprint, by, at), in `files` mode, and in the
-store otherwise. Most catalog formats cannot hold state themselves. XLIFF and
-PO states are mapped both ways where the format has them.
+Where each translation stands (its state, the fingerprint of the source it
+translates, who moved it and when) is recorded in the store, or, in `files`
+mode, in a **state sidecar** per catalog and locale:
+`.reef/state/<locale>/<catalog path>.jsonl` (`[state] dir`), so that a
+`CODEOWNERS` line can give a locale's records to its reviewers.
+
+- A sidecar holds a line per key, a JSON object of `key`, `state`,
+  `fingerprint`, `by` (`person:<id>`, `engine:<id>` or `reef`) and `at`,
+  with a blank line between two, in key order. A write rewrites only the
+  lines that changed, and a sidecar read and written unchanged is the same
+  bytes. Nothing else is in it: a person is the id the editor's sign-in knows
+  them by.
+- Git merges two branches that moved different keys, because a blank line
+  keeps their lines apart. With `.reef/state/** merge=union` in
+  `.gitattributes`, which `reef init` suggests and never writes, a key both
+  branches moved is kept twice, and Reef shows it as a conflict. Without it,
+  git's markers stop Reef until the merge is resolved.
+- Reconciling a catalog puts the record, the catalog and its source's
+  fingerprints together. A translation without a record is recorded as its
+  file says, where the file is believed, or else as `[workflow] untracked`.
+  One whose source changed moves to `source_changed`. One recorded before its
+  source was there takes the source's fingerprint once it is. The record of a
+  key the catalog no longer has is pruned, and that is reported.
+- PO and XLIFF write states of their own, mapped both ways by a table per
+  format, which a catalog may replace (`states`). The record keeps the finer
+  workflow state while the file says what that state is written as: PO says
+  `reviewed` and `approved` both as not fuzzy. Where the file says something
+  else, `[state.authority]` decides per format: `file` (the record follows the
+  file, and says so; a move that may be older than a new source nobody was told
+  of is then outdated), `sidecar` (the file is put right when the message is
+  next written) or `both` (a conflict, for the queue). `both` is the preset
+  for PO and XLIFF; a format that writes no state is held by the sidecar.
+  `reef doctor` warns where `file` records a move made in the file as a
+  coarser state, and where a file is read as a state its workflow lacks.
+- The record is reached through a port, so that the store keeps the same
+  data. A write names what it saw for each key, every record of one kept twice,
+  and is refused whole when someone moved one since. A sidecar Reef cannot read
+  is named with its line and left as it is, and no path climbs out of the
+  project.
+
+```toml
+[state]
+dir = ".reef/state"
+  [state.authority]
+  po = "file"              # file | sidecar | both
+```
 
 ### 4.10 Workflow
 
@@ -431,6 +776,11 @@ PO states are mapped both ways where the format has them.
   without a role, and is never moved further by the engine.
 - A source change moves every translation of that key to `source_changed`
   (`outdated` unless set), which keeps its old text as a suggestion.
+- A translation found in its catalog without a record, written before Reef
+  kept records or by hand, is recorded in `untracked` (`machine` unless set,
+  or the last state of a workflow without one): nobody is known to have
+  looked at it. A project that trusts what it had sets `untracked =
+  "approved"`.
 - `[workflow.locale.<tag>]` takes the same settings but roles: without a
   `preset` it adds to the project's workflow, with one it starts from that
   preset.
@@ -448,7 +798,8 @@ PO states are mapped both ways where the format has them.
 
 - **reef-server**: one HTTP API with handlers written against ports, served
   by axum (CLI `reef edit`/`reef serve`, container) and by workers-rs (Workers).
-  Herald's `herald-server` + `herald-wasm` split is the model.
+  Lunarlight has the split Herald made by hand: `lunarlight-moth` and its
+  `tokio` and `workers` adapters.
 - **reef-editor**: Leptos, compiled client-side to wasm, embedded in the
   binary and the Worker. Views: a queue per locale and state; a string view
   with source, variants (a plural editor by CLDR category), live checks,
@@ -498,8 +849,9 @@ Lunarlight's rules apply: no `unsafe`, no `unwrap` in `src`, no `#[allow]`,
 architecture tests, nextest, deny, typos. In addition:
 
 - **Lossless round-trip** golden corpus per format, from real files:
-  Beatrax's 26 locales of Laravel lang files, Android/iOS samples, PO/XLIFF
-  from open projects with compatible licences.
+  Laravel, Android/iOS samples, PO/XLIFF from open projects with compatible
+  licences. A private project's catalogs are run with `just corpus
+  <directory>`, from where they are.
 - Fuzz every format reader and the Blade/Vue template scanners.
 - Property tests for the three-way merge (merge(a, a, a) = a; it never loses
   a non-conflicting change).
@@ -508,8 +860,8 @@ architecture tests, nextest, deny, typos. In addition:
 
 ## 6. What goes into Lunarlight
 
-Four new components, proposed in `LUNARLIGHT-ADDITIONS.md` next to this
-file:
+Four components, proposed in `LUNARLIGHT-ADDITIONS.md` next to this file. All
+four have landed:
 
 | Component | Why there and not in Reef |
 |---|---|

@@ -141,7 +141,8 @@ impl<'t> Reader<'t> {
 
     /// What was read since there was `rest` to read.
     fn since(&self, rest: &'t str) -> &'t str {
-        rest.strip_suffix(self.rest).unwrap_or_default()
+        let length = rest.len() - self.rest.len();
+        rest.get(..length).unwrap_or_default()
     }
 
     fn expected(&self, what: &str) -> Error {

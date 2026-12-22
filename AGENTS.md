@@ -1,7 +1,6 @@
 # AGENTS.md — reef
 
 Read [SPEC.md](SPEC.md), then take your package from [TODO.md](TODO.md).
-Private repository.
 
 ## What this repo is
 
@@ -26,8 +25,10 @@ Action.
    sensible preset. `reef doctor` names what the current layer can't serve.
 6. Lunarlight's code rules: no `unsafe`, no `unwrap`/`expect`/`panic!`/`todo!`
    outside tests, no `#[allow]` in `src/`. Core crates build for wasm32.
-7. If Reef needs something a Lunarlight component lacks, change Lunarlight
-   first.
+7. Reef and Lunarlight are built in tandem. What belongs in Lunarlight is
+   never built here, and a gap is closed on Lunarlight's side: ask for it,
+   then use it. [LUNARLIGHT-ADDITIONS.md](LUNARLIGHT-ADDITIONS.md) lists
+   what is asked for.
 
 ## Agent definitions
 

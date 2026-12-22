@@ -4,15 +4,21 @@ description = "The types every other crate speaks: projects, catalogs, keys, mes
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license-file.workspace = true
+license.workspace = true
 repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+# The digest a fingerprint is.
+lunarlight-crypto.workspace = true
+# The line and the column of a mistake.
+lunarlight-lines.workspace = true
 lunarlight-locale.workspace = true
 serde.workspace = true
-sha2.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
 
 [lints]
 workspace = true

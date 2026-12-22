@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<tmx version="1.4"><header creationtool="okapi" creationtoolversion="1.47.0" segtype="paragraph" o-tmf="okp" adminlang="en" srclang="en" datatype="x-undefined"></header><body>
+<tu tuid="welcome-1"><prop type="Txt::FileName">messages.properties</prop><tuv xml:lang="en"><seg>Welcome, <ph id="1" x="1">{0}</ph>! You have <ph id="2" x="2">%d</ph> new <hi type="b">messages</hi>.</seg></tuv><tuv xml:lang="nl"><seg>Welkom, <ph id="1" x="1">{0}</ph>! Je hebt <ph id="2" x="2">%d</ph> nieuwe <hi type="b">berichten</hi>.</seg></tuv></tu>
+<tu tuid="img-2"><tuv xml:lang="en"><seg>See <ph x="1">&lt;img alt="<sub>the logo</sub>"&gt;</ph> above</seg></tuv><tuv xml:lang="nl"><seg>Zie <ph x="1">&lt;img alt="<sub>het logo</sub>"&gt;</ph> hierboven</seg></tuv></tu>
+<tu tuid="cdata-3"><tuv lang="EN"><seg><![CDATA[Use <code> & "quotes"]]> &#x2014; &#8230; &apos;ok&apos;</seg></tuv><tuv lang="NL"><seg><![CDATA[Gebruik <code> & "aanhalingstekens"]]> &#x2014; &#8230; &apos;ok&apos;</seg></tuv></tu>
+<tu tuid="lines-4"><tuv xml:lang="en"><seg>First line
+second line</seg></tuv><tuv xml:lang="nl"><seg>Eerste regel
+tweede regel</seg></tuv></tu>
+</body></tmx>

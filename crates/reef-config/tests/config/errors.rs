@@ -101,6 +101,64 @@ fn a_setting_written_short_or_in_full() {
 }
 
 #[test]
+fn what_one_request_may_carry_is_counted_one_way() {
+    let fix = "write `{ tokens = 4000 }` or `{ chars = 2000 }`";
+    refused(
+        "[context]\nrequest = {}\n",
+        &format!("reef.toml:8:1: `request` says neither `tokens` nor `chars`; {fix}"),
+    );
+    refused(
+        "[context]\nrequest = { tokens = 1, chars = 1 }\n",
+        &format!("reef.toml:8:1: `request` is counted in `tokens` and in `chars`; {fix}"),
+    );
+    refused(
+        "[context]\nrequest = { chars = 0 }\n",
+        "reef.toml:8:1: a request of nothing carries not even the message; write a number above 0",
+    );
+    refused(
+        "[context]\nrequest = { words = 5 }\n",
+        "reef.toml:8:13: unknown field `words`; write `tokens` or `chars`",
+    );
+    refused(
+        "[context]\npreset = \"huge\"\n",
+        "reef.toml:8:10: unknown variant `huge`; write one of `lean`, `standard`, `rich`",
+    );
+}
+
+#[test]
+fn context_for_an_engine_that_is_not_there() {
+    refused(
+        "[context.engine.deepl]\nlevel = 1\nrequest = { tokens = 0 }\n",
+        "reef.toml:7:17: there is no engine `deepl`; write the id of an `[[engine]]`, or remove it here\n\
+         reef.toml:9:1: a request of nothing carries not even the message; write a number above 0",
+    );
+    refused(
+        "[context.engine.deepl]\nsnippets = 1\n",
+        "reef.toml:8:1: unknown field `snippets`; write one of `level`, `preset`, `request`, `suggestions`, `usages`, `lines`, `neighbours`",
+    );
+}
+
+#[test]
+fn a_scan_that_cannot_be_done() {
+    refused(
+        "[scan]\ndynamic = [\"a.*\", \"**\"]\nignore_presets = [\"cache\"]\n",
+        "reef.toml:9:19: unknown variant `cache`; write one of `vendor`, `node-modules`, `build`, `hidden`, `tests`",
+    );
+    refused(
+        "[scan]\ndynamic = [\"a.*\", \"**\"]\n",
+        "reef.toml:8:19: the pattern is no part of a key, so every key would count as used; write the part that is always there, as in `errors.*`",
+    );
+    refused(
+        "[[scan.call]]\nframework = \"laravel\"\nname = \"t(\"\n",
+        "reef.toml:9:8: `t(` is not something code calls; write a function such as `__`, a static call such as `Lang::get`, a method such as `i18n.t`, a macro such as `t!`, or an element and its attribute such as `<Trans i18nKey>`",
+    );
+    refused(
+        "[scan]\nframeworks = [\"laravel\"]\n[[scan.call]]\nframework = \"vue-i18n\"\nname = \"tt\"\n",
+        "reef.toml:10:1: the project does not use `vue-i18n`; add `vue-i18n` to `frameworks` in `[scan]`, or remove this call",
+    );
+}
+
+#[test]
 fn a_locale_that_is_not_the_projects() {
     let no = |place: &str| {
         format!(
@@ -138,6 +196,42 @@ fn a_catalog_that_cannot_be_found() {
 }
 
 #[test]
+fn a_namespace_that_cannot_be_one() {
+    refused(
+        "[[catalog]]\nformat = \"po\"\npath = \"po/{locale}.po\"\nnamespace = \"x\"\n",
+        "reef.toml:10:1: only Laravel's PHP files have a namespace; remove it, or set `format = \"laravel-php\"`",
+    );
+    let fix = "write the one the service provider gives `loadTranslationsFrom`, as `billing`";
+    for namespace in ["", "tax::x", "drift alerts"] {
+        refused(
+            &format!(
+                "[[catalog]]\nformat = \"laravel-php\"\npath = \"Modules/X/lang/{{locale}}/*.php\"\n\
+                 namespace = \"{namespace}\"\n"
+            ),
+            &format!("reef.toml:10:1: `{namespace}` is no namespace; {fix}"),
+        );
+    }
+}
+
+#[test]
+fn a_layout_or_front_matter_where_there_is_none() {
+    refused(
+        "[[catalog]]\nformat = \"po\"\npath = \"po/*.po\"\nlayout = \"suffix\"\nfront_matter = []\n",
+        "reef.toml:9:1: the path does not say where the language is; write `{locale}` there, as in `lang/{locale}/*.php`\n\
+         reef.toml:10:1: only a document has a layout; remove `layout`, and write `{locale}` in the path\n\
+         reef.toml:11:1: only Markdown has front matter; remove `front_matter`",
+    );
+    refused(
+        "[[catalog]]\nformat = \"markdown\"\npath = \"docs/{locale}/*.md\"\nlayout = \"suffix\"\n",
+        "reef.toml:10:1: the path says where the language is already; remove `layout`, or `{locale}` from the path",
+    );
+    refused(
+        "[[catalog]]\nformat = \"email\"\npath = \"mail/*.mjml\"\n",
+        "reef.toml:9:1: the path does not say where the language is; write `{locale}` there, or set `layout = \"directory\"` or `\"suffix\"`",
+    );
+}
+
+#[test]
 fn an_engine_that_cannot_be_asked() {
     refused(
         "[[engine]]\nid = \"a\"\nkind = \"llm\"\n",
@@ -171,10 +265,10 @@ fn a_key_where_its_name_belongs_is_not_repeated() {
 #[test]
 fn a_route_that_leads_nowhere() {
     refused(
-        "[route]\ndefault = []\nnl = [\"human\",\n \"deepl\"]\nde = \"deepl\"\n",
+        "[route]\ndefault = []\nnl = [\"tm-exact\",\n \"deepl\"]\nde = \"deepl\"\n",
         "reef.toml:8:1: nobody translates here; write an engine's id, or `human`\n\
-         reef.toml:10:2: there is no engine `deepl`; write the id of an `[[engine]]`, or `human`\n\
-         reef.toml:11:1: there is no engine `deepl`; write the id of an `[[engine]]`, or `human`",
+         reef.toml:10:2: there is no engine `deepl`; write the id of an `[[engine]]`, `human` or `tm-exact`\n\
+         reef.toml:11:1: there is no engine `deepl`; write the id of an `[[engine]]`, `human` or `tm-exact`",
     );
 }
 
@@ -210,4 +304,33 @@ fn a_length_that_means_nothing() {
             "reef.toml:8:12: no text is that long; write a number above 0, such as 1.4",
         );
     }
+}
+
+#[test]
+fn a_route_in_an_order_that_cannot_be_kept() {
+    refused(
+        "[route]\ndefault = [\"human\", \"tm-exact\"]\n",
+        "reef.toml:8:12: nobody is asked after a person; write `human` last\n\
+         reef.toml:8:21: `tm-exact` is asked after an engine, which has been paid by then; write it first",
+    );
+}
+
+#[test]
+fn a_setting_an_engine_does_not_take() {
+    refused(
+        "[[engine]]\nid = \"a\"\nkind = \"azure\"\nsecret = \"KEY\"\nbatch = 2\nglossary = \"x\"\nproject = \"p\"\n",
+        "reef.toml:11:1: the engine takes no `batch`; remove `batch`\n\
+         reef.toml:12:1: the engine takes no `glossary`; remove `glossary`\n\
+         reef.toml:13:1: the engine takes no `project`; remove `project`",
+    );
+    refused(
+        "[[engine]]\nid = \"a\"\nkind = \"google\"\nsecret = \"KEY\"\nglossary = \"sync\"\ntimeout = 0\n",
+        "reef.toml:7:1: the engine has no `project`; add `project`\n\
+         reef.toml:11:1: Google makes a glossary only from a file in Cloud Storage; make it there, and write its id, or `off`\n\
+         reef.toml:12:1: a `timeout` of 0 leaves the engine nothing to do; write a number above 0",
+    );
+    refused(
+        "[[engine]]\nid = \"tm-exact\"\nkind = \"deepl\"\nsecret = \"KEY\"\n",
+        "reef.toml:8:1: there is already a `tm-exact`; give this engine another id",
+    );
 }

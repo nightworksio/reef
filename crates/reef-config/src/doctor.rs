@@ -14,7 +14,7 @@ pub fn check(file: &str, text: &str, report: &mut Report) -> Option<Config> {
     let config = match read(file, text) {
         Ok(config) => config,
         Err(errors) => {
-            for error in errors.errors {
+            for error in errors.mistakes {
                 let place = Location::at_column(file, error.line, error.column);
                 let means = "Reef cannot use this configuration.";
                 add(Finding::fail(error.what, means, error.fix).at(place));

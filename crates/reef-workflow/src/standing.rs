@@ -1,5 +1,7 @@
 //! Who moves a translation, and where it stands after.
 
+use std::fmt;
+
 use jiff::Timestamp;
 use reef_model::{Fingerprint, Role, State};
 
@@ -38,6 +40,17 @@ pub enum By {
     Engine(String),
     /// Reef itself, when the source changed.
     Reef,
+}
+
+/// As a state sidecar writes it: `person:ana`, `engine:deepl` or `reef`.
+impl fmt::Display for By {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Person(id) => write!(f, "person:{id}"),
+            Self::Engine(id) => write!(f, "engine:{id}"),
+            Self::Reef => f.write_str("reef"),
+        }
+    }
 }
 
 /// Where one translation stands: what a state sidecar keeps for each key.

@@ -4,10 +4,23 @@ description = "What a translator or an engine is given with a string, by level"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license-file.workspace = true
+license.workspace = true
 repository.workspace = true
 authors.workspace = true
 publish.workspace = true
+
+[dependencies]
+lunarlight-crypto.workspace = true
+lunarlight-messageformat.workspace = true
+lunarlight-redact.workspace = true
+reef-config.workspace = true
+reef-memory.workspace = true
+reef-model.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+lunarlight-secret.workspace = true
 
 [lints]
 workspace = true

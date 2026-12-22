@@ -1,10 +1,34 @@
-# Proposed Lunarlight additions (from Reef planning, 2026-12-04)
+# What Reef asks of Lunarlight
+
+What belongs in Lunarlight is never built in Reef (AGENTS.md, rule 7). This is
+what is asked for, and what Reef does itself until it lands.
+
+## Asked for on 2026-12-21
+
+| Component | What | Until then |
+|---|---|---|
+| `messageformat` | Java's `Formatter` in a text whose file's escapes are read already | the general scan in `reef-context/src/keep.rs` |
+| `facts` | Blade comments in a directive's arguments and between a component's attributes | `reef-scan/src/blade.rs` |
+| `yaml`, `markdown` | A folded block kept, and words YAML 1.1 reads as other than text quoted | `reef-formats/src/front.rs` |
+| `json` | Many edits on one text in time about proportional to it | `reef-formats/src/json.rs` |
+| `config` | A PHP file that returns an array, edited in place | `reef-formats/src/laravel_php/` |
+| `messageformat` | A scan for the placeholders of any format, which refuses no text | `reef-memory/src/slots.rs` |
+| `facts` | The call, the literals and the assignment at a place, found without a scan | `reef-scan/src/source.rs` |
+| `named` | The edit distance, bounded, over characters | `reef-memory/src/score.rs` |
+| `messageformat` | i18next's placeholders between delimiters a project sets | the general scan in `reef-context/src/keep.rs` |
+| `arch` | A number is no credential, whatever its field is called | one finding passed over in `reef-arch/tests` |
+| to be decided | Machine translation services as requests and answers | `reef-engines/src/{mt,protect,wire}.rs` |
+
+## Asked for on 2026-12-04
+
+**All four have landed.** This is what was asked for; what each does now is in
+its own crate in `../lunarlight/crates`.
 
 Four components to add to `../lunarlight/SPEC.md` §2.2 and `TODO.md`. Written
 here because the Lunarlight session was mid-work when they were decided; that
 session folds them in.
 
-## L1 `lunarlight-locale`
+### L1 `lunarlight-locale`
 
 - BCP-47 language tags: parse, canonicalise, and validate against the IANA
   registry subset.
@@ -13,7 +37,7 @@ session folds them in.
   with q-values.
 - No runtime; wasm32. PHP + TS twins.
 
-## L2 `lunarlight-messageformat` (Rust + PHP ext + wasm)
+### L2 `lunarlight-messageformat` (Rust + PHP ext + wasm)
 
 - Parse, validate and format **ICU MessageFormat 1** and **Unicode
   MessageFormat 2**, with one AST and one validator for both.
@@ -27,7 +51,7 @@ session folds them in.
 - Vectors: the MF2 conformance test suite from the Unicode
   message-format-wg repository, plus ICU MF1 cases.
 
-## L3 `lunarlight-store` (+ backend adapter crates)
+### L3 `lunarlight-store` (+ backend adapter crates)
 
 - Extract from Herald: `herald-ports/src/{store,kv,sql,markers}.rs`, the
   `dyn_store` and erased wrappers, and the backends
@@ -40,7 +64,7 @@ session folds them in.
   (`kv_conformance`, `sql_conformance`), and every backend passes them.
 - Backends as `lunarlight-store-<backend>` crates; the core stays wasm-safe.
 
-## L2 `lunarlight-facts`
+### L2 `lunarlight-facts`
 
 - Source-code facts, parsed in Rust: **Mago** for PHP (first confirm its
   parser crates can be used as a library and pin a version; fall back to
@@ -53,7 +77,7 @@ session folds them in.
   strings). Kepler TODO D1 now builds on this component instead of its own.
 - Benchmark target: a full facts pass over Euclid in under 5 s on a laptop.
 
-## TODO entries to add
+### TODO entries to add
 
 - P2.4 `messageformat` (agent: `lunarlight-extractor`, or a new
   `lunarlight-messageformat` agent)

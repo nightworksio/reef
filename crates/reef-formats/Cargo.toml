@@ -4,15 +4,34 @@ description = "Lossless readers and writers, one module per catalog format"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license-file.workspace = true
+license.workspace = true
 repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+# PHP's lang files, with where each key and text is.
+lunarlight-facts.workspace = true
+# Where a catalog's files are, and what each wildcard of their path took.
+lunarlight-glob.workspace = true
+# The line an error is on.
+lunarlight-lines.workspace = true
+# Markdown and MDX with where each node is written, and where the front matter
+# is. Its own writer of a field is not used: see `front.rs`.
+lunarlight-markdown.workspace = true
+# CLDR's plural categories, and PO's `Plural-Forms`.
+lunarlight-messageformat.workspace = true
+# XLIFF, Android's resources and Apple's property lists, read with where in
+# the text each part of them is.
+lunarlight-xml.workspace = true
 reef-model.workspace = true
+saphyr-parser.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+lunarlight-testkit.workspace = true
 
 [lints]
 workspace = true

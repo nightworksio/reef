@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.deepl.com/v2/translate",
+        "headers": [
+          "Authorization: DeepL-Auth-Key [REDACTED:DEEPL_KEY]"
+        ],
+        "body": {
+          "text": [
+            "{\"text\": [\"Pay <x id=\\\"0\\\">&lt;b&gt;</x>now<x id=\\\"1\\\">&lt;/b&gt;</x>\"], \"source_lang\": \"EN\", \"target_lang\": \"NL\", \"tag_handling\": \"xml\", \"ignore_tags\": [\"x\"], \"context\": \"Staging login: password=[REDACTED]\\nKey: invoices.pay\"}"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"translations\": [{\"detected_source_language\": \"EN\", \"text\": \"Betaal nu <x id=\\\"0\\\">&lt;b&gt;</x>\"}]}"
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.deepl.com/v2/translate",
+        "headers": [
+          "Authorization: DeepL-Auth-Key [REDACTED:DEEPL_KEY]"
+        ],
+        "body": {
+          "text": [
+            "{\"text\": [\"Paid on <x id=\\\"0\\\">:date</x>\"], \"source_lang\": \"EN\", \"target_lang\": \"NL\", \"tag_handling\": \"xml\", \"ignore_tags\": [\"x\"], \"context\": \"Key: invoices.paid\"}"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"translations\": [{\"detected_source_language\": \"EN\", \"text\": \"Betaald op <x id=\\\"0\\\">:date</x>\"}]}"
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "headers": [
+          "anthropic-version: 2026-10-21",
+          "x-api-key: [REDACTED:ANTHROPIC_API_KEY]"
+        ],
+        "body": {
+          "text": [
+            "{\"max_tokens\": 1024, \"messages\": [{\"content\": [{\"type\": \"text\", \"text\": \"## Message 1\\n\\nTranslate from en into nl.\\n\\nMessage, in plain text:\\n  Pay <b>now</b>\\nKeep each of these exactly as it is written:\\n  <b>: markup\\n  </b>: markup\\n\\nKey: invoices.pay\\nFile: lang/en/invoices.php\\nDescription: Staging login: password=[REDACTED]\\n\\nAnswer with one text, with an empty `when`.\\n\\nAn earlier translation of it:\\n  Betaal nu <b>\\nWhat is wrong with it:\\n  - `</b>` is missing (markup)\\nAnswer with a translation that has none of this wrong, and keeps what is right.\\n\\n## Message 2\\n\\nTranslate from en into nl.\\n\\nMessage, in plain text:\\n  Paid on :date\\nKeep each of these exactly as it is written:\\n  :date: a value the app fills in\\n\\nKey: invoices.paid\\nFile: lang/en/invoices.php\\n\\nAnswer with one text, with an empty `when`.\\n\\nAn earlier translation of it:\\n  Betaald op :date\\nReview it against the message and what is said of it, and answer with the translation as it should be.\\n\\n\"}], \"role\": \"user\"}], \"model\": \"claude-sonnet-5-5\", \"output_config\": {\"format\": {\"schema\": \"[REDACTED]\", \"type\": \"json_schema\"}}, \"system\": \"[REDACTED]\"}"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "{\"id\": \"msg_05\", \"type\": \"message\", \"role\": \"assistant\", \"content\": [{\"type\": \"text\", \"text\": \"{\\\"translations\\\": [{\\\"id\\\": \\\"1\\\", \\\"texts\\\": [{\\\"when\\\": \\\"\\\", \\\"text\\\": \\\"Betaal <b>nu</b>\\\"}], \\\"confidence\\\": 0.9, \\\"note\\\": \\\"Repaired the markup.\\\"}, {\\\"id\\\": \\\"2\\\", \\\"texts\\\": [{\\\"when\\\": \\\"\\\", \\\"text\\\": \\\"Betaald op :date\\\"}], \\\"confidence\\\": 0.95, \\\"note\\\": \\\"\\\"}]}\"}], \"stop_reason\": \"end_turn\", \"usage\": {\"input_tokens\": 700, \"output_tokens\": 60}}"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -8,27 +8,27 @@ tool="${1:?usage: install-tool.sh <cargo-nextest|cargo-llvm-cov|cargo-deny|cargo
 
 case "$tool" in
   cargo-nextest)
-    version="0.9.150"
+    version="0.9.152"
     url="https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${version}/cargo-nextest-${version}-x86_64-unknown-linux-gnu.tar.gz"
-    sha256="b0959bc64232974224cf9fb22c915845398c0e8668fa7831eb5b43fb1eef781f"
+    sha256="d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a"
     member="cargo-nextest"
     ;;
   cargo-llvm-cov)
-    version="0.9.1"
+    version="0.9.4"
     url="https://github.com/taiki-e/cargo-llvm-cov/releases/download/v${version}/cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz"
-    sha256="b3f68e625481fed9b16444174f3fa5ebcdbde4a1878803a35eabe2dcefcdc41a"
+    sha256="d01fe75620737e7319bedcee93cd3a44d312ed0c0702cff6d4ea3e1a1f98b482"
     member="cargo-llvm-cov"
     ;;
   cargo-deny)
-    version="0.20.2"
+    version="0.22.3"
     url="https://github.com/EmbarkStudios/cargo-deny/releases/download/${version}/cargo-deny-${version}-x86_64-unknown-linux-musl.tar.gz"
-    sha256="9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f"
+    sha256="f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c"
     member="cargo-deny-${version}-x86_64-unknown-linux-musl/cargo-deny"
     ;;
   cargo-audit)
-    version="0.22.2"
+    version="0.23.0"
     url="https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv${version}/cargo-audit-x86_64-unknown-linux-gnu-v${version}.tgz"
-    sha256="ab28a1bdb54db4d5d8ad5981cf1f959410370b3d28250dbd35f6a44248620e39"
+    sha256="b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59"
     member="cargo-audit-x86_64-unknown-linux-gnu-v${version}/cargo-audit"
     ;;
   cargo-mutants)
@@ -50,9 +50,9 @@ case "$tool" in
     member="actionlint"
     ;;
   zizmor)
-    version="1.30.1"
+    version="1.33.1"
     url="https://github.com/zizmorcore/zizmor/releases/download/v${version}/zizmor-x86_64-unknown-linux-gnu.tar.gz"
-    sha256="e65324f4430c2717591937edcec90ccbefaf14c174f8ec9415e03ca875b46e1a"
+    sha256="3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43"
     member="zizmor"
     ;;
   *)

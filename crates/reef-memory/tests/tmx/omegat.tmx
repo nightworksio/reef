@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE tmx SYSTEM "tmx11.dtd">
+<tmx version="1.4">
+  <header creationtool="OmegaT" o-tmf="OmegaT TMX" adminlang="EN-US" datatype="plaintext" creationtoolversion="6.0.1_0_7b2d1c4f" segtype="sentence" srclang="en"/>
+  <body>
+<!-- Default translations -->
+    <tu>
+      <tuv xml:lang="en">
+        <seg>Save changes</seg>
+      </tuv>
+      <tuv xml:lang="nl" changeid="ana" changedate="20250312T094512Z" creationid="ana" creationdate="20250311T080000Z">
+        <seg>Wijzigingen opslaan</seg>
+      </tuv>
+    </tu>
+    <tu>
+      <tuv xml:lang="en">
+        <seg>Click <bpt i="0" x="0">&lt;b0&gt;</bpt>Save<ept i="0">&lt;/b0&gt;</ept> to keep your <ph x="1">&lt;x1/&gt;</ph> changes.</seg>
+      </tuv>
+      <tuv xml:lang="nl" changeid="ana" changedate="20250312T094630Z" creationid="ana" creationdate="20250312T094630Z">
+        <seg>Klik op <bpt i="0" x="0">&lt;b0&gt;</bpt>Opslaan<ept i="0">&lt;/b0&gt;</ept> om je <ph x="1">&lt;x1/&gt;</ph> wijzigingen te bewaren.</seg>
+      </tuv>
+    </tu>
+<!-- Alternative translations -->
+    <tu>
+      <prop type="file">lang/en/auth.php</prop>
+      <prop type="id">auth.failed</prop>
+      <tuv xml:lang="en">
+        <seg>These credentials do not match our records.</seg>
+      </tuv>
+      <tuv xml:lang="nl" changeid="bram" changedate="20250401T120000Z" creationid="bram" creationdate="20250401T120000Z">
+        <seg>Deze gegevens zijn niet bij ons bekend.</seg>
+      </tuv>
+    </tu>
+  </body>
+</tmx>

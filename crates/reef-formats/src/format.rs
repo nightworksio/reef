@@ -2,7 +2,8 @@
 
 use std::fmt;
 
-use reef_model::{Catalog, CatalogFiles, Entry, Key, Locale};
+use lunarlight_lines::{Ends, line_of};
+use reef_model::{Catalog, CatalogFiles, Entry, Key, Locale, StateMap};
 
 use crate::Place;
 
@@ -33,6 +34,98 @@ pub trait Format: Sync {
     /// When the text is not in this format, or when one of the changes cannot
     /// be written. Then none is.
     fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error>;
+
+    /// What the file holds that is not read as a message, and that a write
+    /// keeps as it is, for a check to name. Nothing, for most formats.
+    ///
+    /// # Errors
+    ///
+    /// When the text is not in this format.
+    fn kept(&self, file: &File<'_>) -> Result<Vec<Kept>, Error> {
+        self.read(file).map(|_| Vec::new())
+    }
+
+    /// The file for `locale` before any of its messages is written, made from
+    /// the file of the source language. Most formats start
+    /// [`empty`](Format::empty). A document, whose messages are its blocks in
+    /// their places, starts as a copy of its source, in which each block is
+    /// then written.
+    fn start(&self, source: &File<'_>, locale: &Locale) -> String {
+        self.empty(&source.place.locale, locale)
+    }
+
+    /// How long the message `key` of `file` may be, where the place it goes
+    /// says so, as an app store does for each field of a listing. The checks
+    /// hold a translation to it.
+    fn limit(&self, _file: &File<'_>, _key: &Key) -> Option<Limit> {
+        None
+    }
+
+    /// How the states the format keeps are mapped to the workflow's, unless a
+    /// catalog sets its own. None for a format that keeps no state.
+    fn states(&self) -> Option<StateMap> {
+        None
+    }
+}
+
+/// Something in a file that is no message, and that Reef keeps as it is: a
+/// value that PHP works out when it runs, or a key that is written twice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Kept {
+    /// The line it is on, counted from one.
+    pub line: usize,
+    /// The key it is at, where it has one.
+    pub key: Option<Key>,
+    /// What it is, and why it is not read.
+    pub what: String,
+}
+
+/// How long a message may be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limit {
+    /// The most it may be.
+    pub most: usize,
+    /// What is counted.
+    pub counted: Counted,
+}
+
+impl Limit {
+    /// At most `most` characters.
+    #[must_use]
+    pub const fn characters(most: usize) -> Self {
+        Self {
+            most,
+            counted: Counted::Characters,
+        }
+    }
+
+    /// At most `most` bytes of UTF-8, as the App Store counts its keywords.
+    #[must_use]
+    pub const fn bytes(most: usize) -> Self {
+        Self {
+            most,
+            counted: Counted::Bytes,
+        }
+    }
+
+    /// Whether `text` is longer than it may be.
+    #[must_use]
+    pub fn exceeded(&self, text: &str) -> bool {
+        let length = match self.counted {
+            Counted::Characters => text.chars().count(),
+            Counted::Bytes => text.len(),
+        };
+        length > self.most
+    }
+}
+
+/// What a [`Limit`] counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Counted {
+    /// Characters, as a reader sees them.
+    Characters,
+    /// Bytes of UTF-8.
+    Bytes,
 }
 
 /// One file of a `[[catalog]]`, and all that is known about it.
@@ -100,9 +193,8 @@ impl Error {
     /// The text is wrong at this byte.
     #[must_use]
     pub fn at(text: &str, byte: usize, what: impl Into<String>) -> Self {
-        let before = text.bytes().take(byte);
         Self::Syntax {
-            line: before.filter(|byte| *byte == b'\n').count() + 1,
+            line: line_of(text, Ends::Newline, byte),
             what: what.into(),
         }
     }

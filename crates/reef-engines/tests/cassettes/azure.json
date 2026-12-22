@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&from=en&to=pl&textType=html",
+        "headers": [
+          "Ocp-Apim-Subscription-Key: [REDACTED:AZURE_KEY]",
+          "Ocp-Apim-Subscription-Region: westeurope"
+        ],
+        "body": {
+          "text": [
+            "[{\"Text\": \"<span translate=\\\"no\\\" class=\\\"notranslate\\\" id=\\\"0\\\">{count, plural, one {#</span> file<span translate=\\\"no\\\" class=\\\"notranslate\\\" id=\\\"1\\\">} other {#</span> files<span translate=\\\"no\\\" class=\\\"notranslate\\\" id=\\\"2\\\">}}</span>\"}]"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": [
+          "Content-Type: application/json"
+        ],
+        "body": {
+          "text": [
+            "[{\"detectedLanguage\": {\"language\": \"en\", \"score\": 1.0}, \"translations\": [{\"text\": \"<span translate=\\\"no\\\" class=\\\"notranslate\\\" id=\\\"0\\\">{count, plural, one {#</span> plik<span translate=\\\"no\\\" class=\\\"notranslate\\\" id=\\\"1\\\">} other {#</span> pliku<span translate=\\\"no\\\" class=\\\"notranslate\\\" id=\\\"2\\\">}}</span>\", \"to\": \"pl\"}]}]"
+          ]
+        }
+      }
+    }
+  ]
+}

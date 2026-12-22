@@ -4,7 +4,7 @@ description = "The `reef` binary"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license-file.workspace = true
+license.workspace = true
 repository.workspace = true
 authors.workspace = true
 publish.workspace = true
@@ -14,7 +14,10 @@ name = "reef"
 path = "src/main.rs"
 
 [dependencies]
+# A project's names, written so that they cannot drive the terminal.
+lunarlight-shown.workspace = true
 reef-config.workspace = true
+reef-workflow.workspace = true
 
 [lints]
 workspace = true

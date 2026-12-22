@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use lunarlight_messageformat::Category;
 use reef_model::{Catalog, Entry, Key, Locale, Message, Variant, When};
 
 use crate::json::{Json, Object, Value};
@@ -23,9 +24,6 @@ use crate::{Change, Error, File, Format};
 /// `clear_all` beside `clear`, and real files are full of those.
 pub(crate) struct I18next;
 
-/// The plural categories of CLDR, which i18next names its forms after.
-const CATEGORIES: [&str; 6] = ["zero", "one", "two", "few", "many", "other"];
-
 impl Format for I18next {
     fn read(&self, file: &File<'_>) -> Result<Vec<Catalog>, Error> {
         let json = Json::parse(file.text)?;
@@ -45,6 +43,7 @@ impl Format for I18next {
             },
             description: None,
             state: None,
+            references: Vec::new(),
         });
         Ok(vec![Catalog {
             path: file.place.path.clone(),
@@ -169,23 +168,23 @@ impl Group {
 /// file's order. A message is where its first form is.
 fn groups(object: &Object<'_>, path: &mut Vec<String>, found: &mut Vec<Group>) {
     let texts = texts(object);
-    let mine = found.len();
+    // Where each message of this object is in what is found.
+    let mut mine: BTreeMap<&str, usize> = BTreeMap::new();
     for (name, value) in object.members() {
         match value {
             Value::Text(_, text) => {
                 let (root, when) = parse(name, &texts);
                 let form = (name.to_owned(), when, text.clone());
-                let group = found
-                    .iter_mut()
-                    .skip(mine)
-                    .find(|group| group.path == *path && group.root == root);
-                match group {
-                    Some(group) => group.forms.push(form),
-                    None => found.push(Group {
+                let group = mine.get(root).and_then(|at| found.get_mut(*at));
+                if let Some(group) = group {
+                    group.forms.push(form);
+                } else {
+                    mine.insert(root, found.len());
+                    found.push(Group {
                         path: path.clone(),
                         root: root.to_owned(),
                         forms: vec![form],
-                    }),
+                    });
                 }
             }
             Value::Object(inner) | Value::Array(inner) => {
@@ -220,21 +219,20 @@ fn has(texts: &BTreeSet<&str>, stem: &str, suffix: &str) -> bool {
 /// The name a plural form is of, and its category, where the form for
 /// `other` is beside it.
 fn plural<'n>(name: &'n str, texts: &BTreeSet<&str>) -> Option<(&'n str, When)> {
-    CATEGORIES.iter().find_map(|category| {
+    Category::ALL.iter().find_map(|category| {
+        let category = category.name();
         let stem = name.strip_suffix(category)?.strip_suffix('_')?;
         let ordinal = stem.strip_suffix("_ordinal");
         match ordinal.filter(|ordinal| has(texts, ordinal, "_ordinal_other")) {
-            Some(ordinal) => Some((ordinal, When::Ordinal((*category).to_owned()))),
-            None => {
-                has(texts, stem, "_other").then(|| (stem, When::Plural((*category).to_owned())))
-            }
+            Some(ordinal) => Some((ordinal, When::Ordinal(category.to_owned()))),
+            None => has(texts, stem, "_other").then(|| (stem, When::Plural(category.to_owned()))),
         }
     })
 }
 
 /// The name of the form of `root` for `when`, if i18next has one.
 fn named(root: &str, when: &[When]) -> Option<String> {
-    let known = |category: &String| CATEGORIES.contains(&category.as_str());
+    let known = |category: &String| Category::named(category).is_some();
     match when {
         [] => Some(root.to_owned()),
         [When::Plural(category)] if known(category) => Some(format!("{root}_{category}")),

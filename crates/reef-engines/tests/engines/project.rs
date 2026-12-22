@@ -493,7 +493,21 @@ path = \"twice/{{locale}}.json\"
         .iter()
         .map(|note| format!("{}: {}", note.path, note.what))
         .collect();
-    assert_eq!(notes, Vec::<String>::new());
+    let sidecar = "line 1: this is not a record: expected ident; write the record as Reef does, \
+                   or remove the line and run Reef again";
+    assert_eq!(
+        notes,
+        [
+            format!(".reef/state/nl/lang/nl.json.jsonl: {sidecar}"),
+            "locales/de/common.json: it cannot be read: line 1: a value was expected".to_owned(),
+            "locales/nl/common.json: it is not UTF-8 text, which is all Reef writes".to_owned(),
+            "web/en.json: it cannot be read: line 1: `{` was expected".to_owned(),
+            "bytes/en.json: it is not UTF-8 text, which is all Reef writes".to_owned(),
+            "gone/en.json: it is no longer there".to_owned(),
+            "base/a/b/en.json: it has no place for `de` beside it".to_owned(),
+            "base/a/b/en.json: it has no place for `nl` beside it".to_owned(),
+        ]
+    );
 }
 
 #[test]

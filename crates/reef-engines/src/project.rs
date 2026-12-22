@@ -361,10 +361,14 @@ pub async fn plan<F: Files>(
 
 impl Plan {
     fn note(&mut self, path: &str, what: String) {
-        self.notes.push(Note {
+        let note = Note {
             path: path.to_owned(),
             what,
-        });
+        };
+        // A file two catalogs name is passed over once.
+        if !self.notes.contains(&note) {
+            self.notes.push(note);
+        }
     }
 
     /// Nothing, with a note that `path` was passed over, and `what` it is.

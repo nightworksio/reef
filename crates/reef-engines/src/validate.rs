@@ -394,7 +394,7 @@ impl Found<'_> {
         // An app formats a string only when it has a value for it. Without
         // one a `%` is a percent sign, also in `50 % de`, where a string that
         // is formatted has a conversion.
-        if asked.is_empty() && matches!(style, Style::Android | Style::Apple) {
+        if asked.is_empty() && matches!(style, Style::AndroidText | Style::Apple) {
             return Ok(Default::default());
         }
         Ok((asked, style.find(text)?))

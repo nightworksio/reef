@@ -24,7 +24,7 @@ pub(crate) const fn style(format: FormatId, syntax: Syntax) -> Option<Style> {
         (Syntax::Plain, FormatId::LaravelPhp | FormatId::LaravelJson) => Some(Style::Laravel),
         (Syntax::Plain, FormatId::I18next) => Some(Style::I18next),
         (Syntax::Plain, FormatId::VueI18n) => Some(Style::VueI18n),
-        (Syntax::Plain, FormatId::Android) => Some(Style::Android),
+        (Syntax::Plain, FormatId::Android) => Some(Style::AndroidText),
         (Syntax::Plain, FormatId::Xcstrings | FormatId::Strings | FormatId::Stringsdict) => {
             Some(Style::Apple)
         }
@@ -84,7 +84,9 @@ mod tests {
                 vec!["$t(terms, { \"n\": {{n}} })", "{{count}}"],
             ),
             (Style::Apple, "%#@files@ left", vec!["%#@files@"]),
-            (Style::Android, "Total %1$,d", vec!["%1$,d"]),
+            (Style::AndroidText, "Total %1$,d", vec!["%1$,d"]),
+            // The text is the message as the app has it: a `\` is itself.
+            (Style::AndroidText, r"C:\users %1$,d", vec!["%1$,d"]),
             (Style::VueI18n, "%{name} pays", vec!["%{name}"]),
         ] {
             assert_eq!(written(text, Some(style)), expected, "{text}");
@@ -123,7 +125,7 @@ mod tests {
             (FormatId::LaravelJson, Some(Style::Laravel)),
             (FormatId::I18next, Some(Style::I18next)),
             (FormatId::VueI18n, Some(Style::VueI18n)),
-            (FormatId::Android, Some(Style::Android)),
+            (FormatId::Android, Some(Style::AndroidText)),
             (FormatId::Xcstrings, Some(Style::Apple)),
             (FormatId::Strings, Some(Style::Apple)),
             (FormatId::Stringsdict, Some(Style::Apple)),

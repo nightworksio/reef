@@ -245,6 +245,46 @@ fn a_memory_exported_and_imported_is_the_same_memory() {
 }
 
 #[test]
+fn the_units_of_variants_are_numbered_from_one() {
+    let mut memory = Memory::new(locale("en"), locale("nl"));
+    memory.learn(
+        plurals(
+            Syntax::Plain,
+            &[("one", ":count file"), ("other", ":count files")],
+        ),
+        plurals(
+            Syntax::Plain,
+            &[("one", ":count bestand"), ("other", ":count bestanden")],
+        ),
+        Provenance::by(Origin::Human(None)),
+        &still("2026-12-05T10:00:00Z"),
+    );
+    let text = export(&memory).text;
+    assert!(
+        text.contains("<prop type=\"x-reef-unit\">1</prop>"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("<prop type=\"x-reef-unit\">0</prop>"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_placeholder_of_messageformat_is_written_as_it_is() {
+    let mut memory = Memory::new(locale("en"), locale("nl"));
+    memory.learn(
+        Message::new(Syntax::Mf2, "Hi {$name}"),
+        Message::new(Syntax::Mf2, "Hoi {$name}"),
+        Provenance::by(Origin::Human(None)),
+        &still("2026-12-05T10:00:00Z"),
+    );
+    let text = export(&memory).text;
+    assert!(text.contains("<seg>Hi {$name}</seg>"), "{text}");
+    assert!(text.contains("<seg>Hoi {$name}</seg>"), "{text}");
+}
+
+#[test]
 fn each_pair_of_tags_is_numbered_as_it_closes() {
     let mut memory = Memory::new(locale("en"), locale("nl"));
     memory.learn(

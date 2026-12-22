@@ -269,16 +269,18 @@ fn a_name_the_runner_keeps_for_itself_is_no_engines_key() {
         "GITHUB_PAT",
         "ACTIONS_RUNTIME_TOKEN",
         "RUNNER_TEMP",
+        "GH_TOKEN",
+        "GH_ENTERPRISE_TOKEN",
     ] {
         refused(
             &format!("[[engine]]\nid = \"a\"\nkind = \"deepl\"\nsecret = \"{name}\"\n"),
             &format!(
-                "reef.toml:10:1: `{name}` is the CI runner's own, and no engine's key; keep the \
-                 engine's key under a name of its own, such as `DEEPL_KEY`"
+                "reef.toml:10:1: `{name}` is kept for GitHub's runner and tokens, and no engine's \
+                 key; keep the engine's key under a name of its own, such as `DEEPL_KEY`"
             ),
         );
     }
-    for name in ["MY_GITHUB_TOKEN", "GITHUB", "RUNNER"] {
+    for name in ["MY_GITHUB_TOKEN", "GITHUB", "RUNNER", "GHOST_KEY", "GH"] {
         let text =
             format!("{LEAST}[[engine]]\nid = \"a\"\nkind = \"deepl\"\nsecret = \"{name}\"\n");
         crate::config(&text);

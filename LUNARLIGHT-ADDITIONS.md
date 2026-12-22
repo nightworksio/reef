@@ -17,7 +17,21 @@ what is asked for, and what Reef does itself until it lands.
 | `named` | The edit distance, bounded, over characters | `reef-memory/src/score.rs` |
 | `messageformat` | i18next's placeholders between delimiters a project sets | the general scan in `reef-context/src/keep.rs` |
 | `arch` | A bool, a count or a measure is no credential | landed in `b19a2621a` |
-| to be decided | Machine translation services as requests and answers | `reef-engines/src/{mt,protect,wire}.rs` |
+| `translate`, new | Machine translation services as requests and answers | `reef-engines/src/{mt,protect,wire}.rs` |
+
+## Asked for on 2026-12-22
+
+For R2.2, text written in code instead of going through translation. The user
+decided which parts are Lunarlight's. Reef keeps which attributes and calls
+show text, per framework, with their presets, the `reef-ignore` directive and
+the findings. Nothing of R2.2 is built until these land.
+
+| Component | What | Until then |
+|---|---|---|
+| `facts` | The comments of every reader, with where each one is | R2.2 waits |
+| `facts` | The HTML of a Blade view or of PHP's inline HTML, read as elements, attributes and text | R2.2 waits |
+| new, working name `prose` | Whether a text is prose, or a URL, path, identifier, CSS classes, number or the like | R2.2 waits |
+| new or in `facts` | A directive in a comment that suppresses a rule for a line, an element or a file | R2.2 waits |
 
 ## Asked for on 2026-12-04
 

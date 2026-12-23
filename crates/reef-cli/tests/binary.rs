@@ -32,7 +32,11 @@ fn reef(directory: &Path, arguments: &[&str]) -> (Option<i32>, String, String) {
 /// How `reef` is used, as it says it.
 const USAGE: &str = "usage: reef init\n       reef doctor [--config <file>] \
                      [--layer actions|serverless|container] \
-                     [--format text|json|github|markdown|sarif]\n";
+                     [--format text|json|github|markdown|sarif]\n       \
+                     reef translate [--config <file>] [--locale <tag>[,<tag>…]] \
+                     [--engine <id>] [--level <0-3>] [--outdated] [--dry-run] \
+                     [--into files|branch|pull] [--pull-request] [--branch <name>] \
+                     [--base <branch>]\n";
 
 #[test]
 fn without_a_command_it_says_how_it_is_used() {
@@ -49,6 +53,34 @@ fn it_says_its_version() {
     assert_eq!(
         reef(&directory("version"), &["--version"]),
         (Some(0), version, String::new())
+    );
+}
+
+#[test]
+fn translate_says_what_it_would_ask_for() {
+    let directory = directory("translate");
+    let catalog = directory.join("lang/en.json");
+    fs::create_dir_all(catalog.parent().unwrap()).unwrap();
+    fs::write(&catalog, "{\"Save\": \"Save\"}\n").unwrap();
+    fs::write(
+        directory.join("reef.toml"),
+        "[project]\nsource = \"en\"\nlocales = [\"de\"]\n\n\
+         [[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{locale}.json\"\n",
+    )
+    .unwrap();
+    let said = "1 messages would be asked for; nothing is asked or written.\n\n\
+                lang/de.json (de), 1:\n  Save\n";
+    assert_eq!(
+        reef(&directory, &["translate", "--dry-run"]),
+        (Some(0), said.to_owned(), String::new())
+    );
+    // What stops a run goes to the standard error.
+    let usage = USAGE.lines().last().unwrap().trim_start();
+    let stopped =
+        format!("reef translate: `x` is no context level; write 0, 1, 2 or 3\nusage: {usage}\n");
+    assert_eq!(
+        reef(&directory, &["translate", "--level=x"]),
+        (Some(2), String::new(), stopped)
     );
 }
 

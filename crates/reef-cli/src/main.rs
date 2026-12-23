@@ -3,7 +3,11 @@
 #![forbid(unsafe_code)]
 
 mod doctor;
+mod forge;
 mod init;
+mod report;
+mod translate;
+mod walk;
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -32,7 +36,10 @@ fn main() -> ExitCode {
 /// What `reef` answers `arguments` with: its exit code, and what it writes
 /// to its standard output and to its standard error.
 fn run(arguments: &[&str]) -> (u8, String, String) {
-    let usage = || (2, String::new(), USAGE.to_owned());
+    let usage = || {
+        let translate = translate::USAGE.trim_start_matches("usage: ");
+        (2, String::new(), format!("{USAGE}\n       {translate}"))
+    };
     match arguments {
         // What is said names what the project holds, which must not drive
         // the terminal.
@@ -48,6 +55,20 @@ fn run(arguments: &[&str]) -> (u8, String, String) {
         // written whatever it found, so that a CI reads it.
         ["doctor", options @ ..] => doctor::doctor(".".as_ref(), options)
             .map_or_else(usage, |(code, report)| (code, report, String::new())),
+        // A run's report goes to the standard output, whatever it found;
+        // what stopped it before it asked anything, to the standard error.
+        ["translate", options @ ..] => {
+            let environment = translate::Environment {
+                vars: std::env::vars().collect(),
+            };
+            let (code, said) = translate::translate(".".as_ref(), options, &environment);
+            let said = ShownLines(&said).to_string();
+            if code == 2 {
+                (code, String::new(), said)
+            } else {
+                (code, said, String::new())
+            }
+        }
         ["--version"] => (
             0,
             format!("reef {}", env!("CARGO_PKG_VERSION")),

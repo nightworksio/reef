@@ -425,7 +425,17 @@ impl Reader<'_> {
         for (index, engine) in written.into_iter().enumerate() {
             let path = format!("engine/{index}");
             let id = engine.id.clone();
-            if id == HUMAN || id == MEMORY || engines.contains_key(&id) {
+            // An id is said in reports and logs, so it holds nothing that
+            // could break a line or act on a terminal.
+            let named =
+                |character: char| character.is_ascii_alphanumeric() || "-_".contains(character);
+            if id.is_empty() || !id.chars().all(named) {
+                self.wrong(
+                    &format!("{path}/id"),
+                    format!("`{}` is not an engine id", id.escape_default()),
+                    "write one of letters, digits, `-` and `_`, such as `deepl` or `llm-fast`",
+                );
+            } else if id == HUMAN || id == MEMORY || engines.contains_key(&id) {
                 self.wrong(
                     &format!("{path}/id"),
                     format!("there is already a `{id}`"),
@@ -749,8 +759,9 @@ fn is_variable(name: &str) -> bool {
 
 /// Whether `name` is one a CI runner sets for itself, or a token of
 /// GitHub's: everything GitHub Actions names its own, and the `gh` CLI's
-/// `GH_TOKEN` and its kin.
-fn is_reserved(name: &str) -> bool {
+/// `GH_TOKEN` and its kin. No engine's secret may be one.
+#[must_use]
+pub fn is_reserved(name: &str) -> bool {
     ["ACTIONS_", "GITHUB_", "RUNNER_", "GH_"]
         .iter()
         .any(|prefix| name.starts_with(prefix))

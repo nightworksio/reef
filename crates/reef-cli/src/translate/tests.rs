@@ -90,6 +90,8 @@ fn its_options_are_read() {
         (&["--outdated=yes"], "`--outdated` takes no value"),
         (&["--dry-run=1"], "`--dry-run` takes no value"),
         (&["--fast"], "`--fast` is not an option of reef translate"),
+        // Only an option is split at its `=`.
+        (&["de=x"], "`de=x` is not an option of reef translate"),
     ] {
         let refused = options(arguments).unwrap_err();
         assert!(refused.starts_with(error), "{arguments:?}: {refused}");
@@ -309,6 +311,40 @@ fn a_pull_request_that_cannot_be_made_is_said() {
     assert!(!said.contains("ghs_job_token_of_the_test"), "{said}");
     // Nothing was written in place.
     assert!(!directory.join("lang/de").exists());
+    let _ = fs::remove_dir_all(directory);
+}
+
+#[test]
+fn only_a_pull_request_is_opened_where_one_is_asked_for() {
+    assert!(Into::Pull.pulls());
+    assert!(!Into::Branch.pulls());
+    assert!(!Into::Files.pulls());
+}
+
+#[test]
+fn the_cache_is_read_whole_up_to_a_quarter_of_a_gibibyte() {
+    assert_eq!(MOST, 256 * 1024 * 1024);
+    let directory = project("cached", &[(CACHE, "{\"a\":1}\n")]);
+    let files = Directory::new(&directory);
+    assert_eq!(now(cached(&files)), Ok(Some(b"{\"a\":1}\n".to_vec())));
+    let _ = fs::remove_dir_all(directory);
+}
+
+#[test]
+fn the_walk_passes_over_hidden_and_built_directories_and_links() {
+    let directory = project(
+        "walk",
+        &[
+            ("src/a.json", "{}"),
+            (".git/b.json", "{}"),
+            ("node_modules/c.json", "{}"),
+            ("target/d.json", "{}"),
+            ("lang/.e.json", "{}"),
+        ],
+    );
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(directory.join("src"), directory.join("linked")).unwrap();
+    assert_eq!(walk::files(&directory), ["lang/.e.json", "src/a.json"]);
     let _ = fs::remove_dir_all(directory);
 }
 

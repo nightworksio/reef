@@ -706,8 +706,82 @@ fn a_file_that_keeps_each_source_is_given_it_before_its_translation() {
         ]
     );
     let written = after(&translated, "xliff/de.xlf");
-    assert!(written.contains("<source>Close</source>"), "{written}");
-    assert!(written.contains("Schließen"), "{written}");
+    // Each target, the one already there too, stands in the state the run
+    // gave it.
+    let target = |id: &str, source: &str, text: &str| {
+        format!(
+            "            <trans-unit id=\"{id}\">\n                <source>{source}</source>\n                <target state=\"translated\">{text}</target>\n            </trans-unit>\n"
+        )
+    };
+    let wanted = xliff(
+        "de",
+        &format!(
+            "{}{}",
+            target("a", "Open", "Öffnen"),
+            target("b", "Close", "Schließen")
+        ),
+    );
+    assert_eq!(written, wanted);
+}
+
+#[test]
+fn an_outdated_target_is_written_in_the_state_the_run_gave_it() {
+    let mut config = read(&format!(
+        "{SCRIPTED}[[catalog]]\nformat = \"xliff\"\npath = \"xliff/{{locale}}.xlf\"\n"
+    ));
+    config.project.locales = vec![locale("de")];
+    let unit = |source: &str, target: &str| {
+        format!(
+            "            <trans-unit id=\"a\">\n                <source>{source}</source>\n{target}            </trans-unit>\n"
+        )
+    };
+    let old = Entry {
+        key: Key::new("a"),
+        message: Message::new(Syntax::Plain, "Shut"),
+        description: None,
+        state: None,
+        references: Vec::new(),
+    };
+    let reviewed = Standing {
+        state: State::new("reviewed"),
+        fingerprint: Some(Fingerprint::of(&old)),
+        by: Some(By::Person("ana".to_owned())),
+        at: Some("2026-12-01T00:00:00Z".parse().unwrap()),
+    };
+    let sidecar = ".reef/state/de/xliff/de.xlf.jsonl";
+    let line = reef_workflow::sidecar::encode(&Key::new("a"), &reviewed);
+    let english = xliff("en", &unit("Close", ""));
+    let german = xliff(
+        "de",
+        &unit(
+            "Close",
+            "                <target state=\"signed-off\">Zu</target>\n",
+        ),
+    );
+    let project = files(&[
+        ("xliff/en.xlf", english.as_str()),
+        ("xliff/de.xlf", german.as_str()),
+        (sidecar, &format!("{line}\n")),
+    ]);
+    let outdated = Asked {
+        outdated: true,
+        ..Asked::default()
+    };
+    let (_, translated) = translate(&config, &project, &scripted(&["Schließen"]), &outdated);
+    assert_eq!(
+        came(&translated),
+        ["xliff/de.xlf de a: machine by scripted, 0 warned"]
+    );
+    // The target it had was signed off; the one written is not, whatever the
+    // file said of it before.
+    let wanted = xliff(
+        "de",
+        &unit(
+            "Close",
+            "                <target state=\"translated\">Schließen</target>\n",
+        ),
+    );
+    assert_eq!(after(&translated, "xliff/de.xlf"), wanted);
 }
 
 #[test]

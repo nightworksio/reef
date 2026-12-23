@@ -63,6 +63,13 @@ pub(crate) enum Into {
     Pull,
 }
 
+impl Into {
+    /// Whether a pull request is opened of the branch.
+    const fn pulls(self) -> bool {
+        matches!(self, Self::Pull)
+    }
+}
+
 /// What `reef translate` was asked.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Options {
@@ -257,7 +264,7 @@ async fn ran(
     let delivered = match &forge {
         None => Delivered::Files(project::apply(&files, &translated.files).await),
         Some(forge) => {
-            let pull = options.into == Into::Pull;
+            let pull = options.into.pulls();
             let branch = options.branch.clone().unwrap_or_else(|| forge.branch());
             let base = options.base.as_deref();
             forge

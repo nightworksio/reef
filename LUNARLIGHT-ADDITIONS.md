@@ -3,6 +3,15 @@
 What belongs in Lunarlight is never built in Reef (AGENTS.md, rule 7). This is
 what is asked for, and what Reef does itself until it lands.
 
+## Asked for on 2026-12-24
+
+For R2.3, the checks. The user decided both are Lunarlight's.
+
+| Component | What | Until then |
+|---|---|---|
+| `markdown` | The links of a message (`[text](url)`, with what each points to), read as `lunarlight-markdown` reads them, so that `markup` holds a translation to its source's links | `markup` compares tags alone |
+| new or in `named` | The length of a text in what a reader sees as one character, Unicode's extended grapheme clusters (UAX #29) | `length` counts Rust's `char`s |
+
 ## Asked for on 2026-12-21
 
 | Component | What | Until then |

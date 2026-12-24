@@ -1,0 +1,223 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use lunarlight_doctor::ExitCodes;
+use reef_model::FormatId;
+
+use super::*;
+use crate::project::tests::{catalog, config, plain, project, said};
+use crate::project::{Passed, Source, Target, check};
+use crate::text::tests::locale;
+
+#[test]
+fn a_list_of_keys_says_what_they_are() {
+    let keys = [Key::new("a"), Key::new("b.c")];
+    let nl = locale("nl");
+    assert_eq!(
+        listed(Check::Missing, &nl, &keys),
+        "2 not translated into nl: `a`, `b.c`"
+    );
+    assert_eq!(
+        listed(Check::Unused, &nl, &keys),
+        "2 used by no code: `a`, `b.c`"
+    );
+    assert_eq!(
+        listed(Check::Orphans, &nl, &keys),
+        "2 in nl and not in the source: `a`, `b.c`"
+    );
+    assert_eq!(
+        listed(Check::Outdated, &nl, &keys[..1]),
+        "1 in nl whose source changed since: `a`"
+    );
+}
+
+#[test]
+fn each_check_has_a_title_and_says_what_it_means_and_what_to_do() {
+    let all = [
+        Check::Missing,
+        Check::Unused,
+        Check::Orphans,
+        Check::Outdated,
+        Check::Placeholders,
+        Check::Markup,
+        Check::Syntax,
+        Check::Plurals,
+        Check::Glossary,
+        Check::Formality,
+        Check::Length,
+        Check::Hardcoded,
+    ];
+    let titles: Vec<&str> = all.iter().map(|check| described(*check).0).collect();
+    assert_eq!(
+        titles,
+        [
+            "Missing translations",
+            "Unused keys",
+            "Orphan keys",
+            "Outdated translations",
+            "Placeholders",
+            "Markup",
+            "Syntax",
+            "Plurals",
+            "Glossary",
+            "Formality",
+            "Length",
+            "Hard-coded text"
+        ]
+    );
+    for check in all {
+        let (_, means, todo) = described(check);
+        assert!(!means.is_empty() && !todo.is_empty(), "{check:?}");
+    }
+    assert_eq!(
+        described(Check::Missing),
+        (
+            "Missing translations",
+            "the app shows the source text, or the key, in their place",
+            "translate them, with `reef translate` or by hand"
+        )
+    );
+}
+
+#[test]
+fn a_report_reads_as_lines_for_a_person() {
+    let usages = Usages::Scanned(["app.hello", "app.files"].map(Key::new).into());
+    let report = check(
+        &project(),
+        &config("[checks]\nhardcoded = \"off\"\n"),
+        &usages,
+    );
+    let text = report.text().to_string();
+    assert!(
+        text.starts_with(
+            "[warn] read: A file\n  what:  passed over: it cannot be read: a `,` should be here\n  \
+             means: nothing of it is checked\n  todo:  put it right, and run again\n  \
+             at:    lang/fr/app.php\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "[fail] placeholders: Placeholders\n  what:  `app.hello` in nl: `:name` is missing\n  \
+             means: the app fills in other values than the source asks for, or shows a \
+             placeholder as it is\n  todo:  write each placeholder of the source as the source \
+             writes it\n  at:    lang/nl/app.php\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.ends_with("[fail] reef check: 2 failed, 7 warned, 1 ok, 0 skipped\n"),
+        "{text}"
+    );
+    assert_eq!(report.name(), NAME);
+}
+
+/// A project whose keys and texts are written to drive a GitHub Actions
+/// runner: a line break that starts a workflow command, the escape of one,
+/// and a carriage return.
+fn hostile() -> crate::project::Project {
+    let key = "Save\n::set-output name=leak::1\r\n::add-mask::x%0A::error::forged";
+    let english = catalog("lang/en.json", "en", vec![plain(key, "Save :name")]);
+    let dutch = catalog(
+        "lang/nl.json",
+        "nl",
+        vec![
+            plain(
+                key,
+                "Opslaan :naam\n::warning file=x::forged%0D%0A::stop-commands::t",
+            ),
+            plain("Orphan\n::add-mask::secret", "x"),
+        ],
+    );
+    crate::project::Project {
+        sources: vec![Source {
+            path: "lang/en.json".to_owned(),
+            format: FormatId::LaravelJson,
+            catalog: english,
+        }],
+        targets: vec![Target {
+            source: 0,
+            path: "lang/nl.json".to_owned(),
+            catalog: dutch,
+            outdated: BTreeSet::from([Key::new(key)]),
+            limits: BTreeMap::new(),
+        }],
+        passed: vec![Passed {
+            path: "lang/\n::error::x.json".to_owned(),
+            what: "it cannot be read\n::add-mask::y".to_owned(),
+        }],
+        ..crate::project::Project::default()
+    }
+}
+
+#[test]
+fn no_key_or_text_of_a_catalog_can_write_a_workflow_command() {
+    let report = check(
+        &hostile(),
+        &config(""),
+        &Usages::Unscanned("not\n::set-output name=x::y".to_owned()),
+    );
+    let annotations = report.github().to_string();
+    let lines: Vec<&str> = annotations.lines().collect();
+    // One annotation for each finding but the one that holds, each on one
+    // line of its own that starts as Reef started it: what the catalog wrote
+    // as a line break is written as `%0A`, which the runner reads back as a
+    // line of the annotation's message and never as a command, and what it
+    // wrote as `%0A` is written as `%250A`, which the runner reads back as it
+    // was written.
+    let key = "`Save%0A::set-output name=leak::1%0D%0A::add-mask::x%250A::error::forged`";
+    let placeholders = "%0Athe app fills in other values than the source asks for, or shows a \
+                        placeholder as it is%0Awrite each placeholder of the source as the source \
+                        writes it";
+    assert_eq!(
+        lines,
+        [
+            "::warning title=reef check%3A A file,file=lang/%0A%3A%3Aerror%3A%3Ax.json::passed \
+             over: it cannot be read%0A::add-mask::y%0Anothing of it is checked%0Aput it right, \
+             and run again"
+                .to_owned(),
+            "::warning title=reef check%3A Orphan keys,file=lang/nl.json::1 in nl and not in the \
+             source: `Orphan%0A::add-mask::secret`%0Ano source text says what they should say, \
+             and the app does not ask for them%0Aremove them, or give them a source text"
+                .to_owned(),
+            format!(
+                "::warning title=reef check%3A Outdated translations,file=lang/nl.json::1 in nl \
+                 whose source changed since: {key}%0Athey translate a source text that has \
+                 changed since%0Atranslate them again, with `reef translate --outdated` or by hand"
+            ),
+            format!(
+                "::error title=reef check%3A Placeholders,file=lang/nl.json::{key} in nl: `:name` \
+                 is missing{placeholders}"
+            ),
+            format!(
+                "::error title=reef check%3A Placeholders,file=lang/nl.json::{key} in nl: `:naam` \
+                 is no placeholder of the message{placeholders}"
+            ),
+            "::notice title=reef check%3A Unused keys::not%0A::set-output name=x::y".to_owned(),
+            "::notice title=reef check%3A Hard-coded text::text written in code is not looked for \
+             yet: the check waits for R2.2, which finds it"
+                .to_owned(),
+        ]
+    );
+    assert_eq!(lines.len(), report.checks().len() - 1);
+    assert!(!annotations.contains('\r'), "{annotations}");
+    assert_eq!(report.exit_code(ExitCodes::FAILURES), 1);
+    // A person's lines continue a value on a line that starts with `  | `.
+    for line in report.text().to_string().lines() {
+        assert!(!line.starts_with("::"), "{line}");
+    }
+}
+
+#[test]
+fn a_report_is_written_for_each_reader() {
+    let report = check(&hostile(), &config(""), &Usages::Scanned(BTreeSet::new()));
+    let json = report.json().to_string();
+    assert!(json.starts_with("{\"version\":"), "{json}");
+    assert!(json.contains("\"name\":\"reef check\""), "{json}");
+    let markdown = report.markdown().to_string();
+    assert!(markdown.starts_with("## reef check: fail\n"), "{markdown}");
+    assert!(!markdown.contains("\n::"), "{markdown}");
+    let sarif = report.sarif().to_string();
+    assert!(sarif.contains("\"version\":\"2.1.0\""), "{sarif}");
+    let names: Vec<String> = said(&report);
+    assert_eq!(names.len(), 8, "{names:#?}");
+}

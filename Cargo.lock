@@ -1713,6 +1713,16 @@ version = "0.0.0"
 [[package]]
 name = "reef-checks"
 version = "0.0.0"
+dependencies = [
+ "lunarlight-doctor",
+ "lunarlight-messageformat",
+ "lunarlight-secret",
+ "reef-config",
+ "reef-formats",
+ "reef-memory",
+ "reef-model",
+ "serde",
+]
 
 [[package]]
 name = "reef-cli"

@@ -15,6 +15,7 @@ publish = false
 # `workspace = true`. A Lunarlight component is a path dependency on the
 # checkout beside this one: `{ path = "../lunarlight/crates/lunarlight-…" }`.
 [workspace.dependencies]
+reef-checks = { path = "crates/reef-checks" }
 reef-config = { path = "crates/reef-config" }
 reef-context = { path = "crates/reef-context" }
 reef-engines = { path = "crates/reef-engines" }

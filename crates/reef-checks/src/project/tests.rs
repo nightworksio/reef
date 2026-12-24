@@ -1,0 +1,354 @@
+use lunarlight_doctor::{ExitCodes, Status};
+use reef_model::{Message, Syntax, Variant, When};
+
+use super::*;
+use crate::text::tests::locale;
+
+/// A `reef.toml` with `more` after its project.
+pub(crate) fn config(more: &str) -> Config {
+    let text = format!("[project]\nsource = \"en\"\nlocales = [\"nl\", \"de\"]\n{more}");
+    reef_config::read("reef.toml", &text).unwrap()
+}
+
+pub(crate) fn entry(key: &str, message: Message) -> Entry {
+    Entry {
+        key: Key::new(key),
+        message,
+        description: None,
+        state: None,
+        references: Vec::new(),
+    }
+}
+
+pub(crate) fn plain(key: &str, text: &str) -> Entry {
+    entry(key, Message::new(Syntax::Plain, text))
+}
+
+pub(crate) fn catalog(path: &str, tag: &str, entries: Vec<Entry>) -> Catalog {
+    Catalog {
+        path: path.to_owned(),
+        locale: locale(tag),
+        namespace: None,
+        entries,
+    }
+}
+
+/// English, and its Dutch, of a Laravel app.
+pub(crate) fn project() -> Project {
+    let english = catalog(
+        "lang/en/app.php",
+        "en",
+        vec![
+            plain("app.hello", "Hello :name"),
+            plain("app.pay", "Pay <b>now</b>"),
+            plain("app.bye", "Goodbye"),
+            plain("app.blank", ""),
+            entry(
+                "app.files",
+                Message {
+                    syntax: Syntax::Plain,
+                    variants: vec![
+                        Variant {
+                            when: vec![When::Plural("one".to_owned())],
+                            text: "One file".to_owned(),
+                        },
+                        Variant {
+                            when: vec![When::Plural("other".to_owned())],
+                            text: ":count files".to_owned(),
+                        },
+                    ],
+                },
+            ),
+            plain("app.hello", "Hello again"),
+        ],
+    );
+    let dutch = catalog(
+        "lang/nl/app.php",
+        "nl",
+        vec![
+            plain("app.hello", "Hallo :naam"),
+            plain("app.pay", "Betaal <b>nu</b>"),
+            plain("app.bye", ""),
+            plain("app.blank", "Niets"),
+            entry(
+                "app.files",
+                Message {
+                    syntax: Syntax::Plain,
+                    variants: vec![
+                        Variant {
+                            when: vec![When::Plural("one".to_owned())],
+                            text: "Eén bestand".to_owned(),
+                        },
+                        Variant {
+                            when: vec![When::Plural("other".to_owned())],
+                            text: " ".to_owned(),
+                        },
+                    ],
+                },
+            ),
+            plain("app.gone", "Weg"),
+            plain("app.gone", "Weer weg"),
+        ],
+    );
+    Project {
+        sources: vec![Source {
+            path: "lang/en/app.php".to_owned(),
+            format: FormatId::LaravelPhp,
+            catalog: english,
+        }],
+        targets: vec![
+            Target {
+                source: 0,
+                path: "lang/nl/app.php".to_owned(),
+                catalog: dutch,
+                outdated: [Key::new("app.pay"), Key::new("app.bye")].into(),
+                limits: BTreeMap::new(),
+            },
+            Target {
+                source: 0,
+                path: "lang/de/app.php".to_owned(),
+                catalog: catalog("lang/de/app.php", "de", Vec::new()),
+                outdated: BTreeSet::new(),
+                limits: BTreeMap::new(),
+            },
+        ],
+        glossary: None,
+        styles: BTreeMap::new(),
+        passed: vec![Passed {
+            path: "lang/fr/app.php".to_owned(),
+            what: "it cannot be read: a `,` should be here".to_owned(),
+        }],
+    }
+}
+
+/// What each finding of `report` is, by its status, its check and what it
+/// says, with where it is.
+pub(crate) fn said(report: &Report) -> Vec<String> {
+    report
+        .checks()
+        .iter()
+        .map(|checked| {
+            let finding = checked.finding();
+            let at = finding
+                .location()
+                .map_or_else(String::new, |at| format!(" at {}", at.file()));
+            format!(
+                "{} {}: {}{at}",
+                finding.status().as_str(),
+                checked.id(),
+                finding.what()
+            )
+        })
+        .collect()
+}
+
+fn used(keys: &[&str]) -> Usages {
+    Usages::Scanned(keys.iter().map(|key| Key::new(*key)).collect())
+}
+
+#[test]
+fn a_project_is_held_to_every_check_in_each_language() {
+    let report = check(&project(), &config(""), &used(&["app.hello", "app.files"]));
+    assert_eq!(
+        said(&report),
+        [
+            "warn read: passed over: it cannot be read: a `,` should be here at lang/fr/app.php",
+            "warn missing: 4 not translated into de: `app.hello`, `app.pay`, `app.bye`, `app.files` \
+             at lang/de/app.php",
+            "warn missing: 1 not translated into nl: `app.bye` at lang/nl/app.php",
+            "warn missing: `app.files` in nl [other]: the text is empty at lang/nl/app.php",
+            "warn unused: 2 used by no code: `app.pay`, `app.bye` at lang/en/app.php",
+            "warn orphans: 1 in nl and not in the source: `app.gone` at lang/nl/app.php",
+            "warn outdated: 1 in nl whose source changed since: `app.pay` at lang/nl/app.php",
+            "fail placeholders: `app.hello` in nl: `:name` is missing at lang/nl/app.php",
+            "fail placeholders: `app.hello` in nl: `:naam` is no placeholder of the message \
+             at lang/nl/app.php",
+            "skip hardcoded: text written in code is not looked for yet: the check waits for R2.2, \
+             which finds it",
+            "ok checked: 4 messages in 1 catalogs of the source language, held to 2 languages",
+        ]
+    );
+    assert_eq!(
+        (
+            report.count(Status::Fail),
+            report.count(Status::Warn),
+            report.exit_code(ExitCodes::FAILURES)
+        ),
+        (2, 7, 1)
+    );
+}
+
+#[test]
+fn each_check_is_as_serious_as_checks_makes_it_in_each_language() {
+    let config = config(
+        "[checks]\nmissing = { default = \"error\", locale = { de = \"off\" } }\n\
+         placeholders = \"warn\"\nunused = \"off\"\norphans = \"off\"\noutdated = \"error\"\n\
+         hardcoded = \"off\"\n",
+    );
+    let report = check(&project(), &config, &used(&[]));
+    assert_eq!(
+        said(&report),
+        [
+            "warn read: passed over: it cannot be read: a `,` should be here at lang/fr/app.php",
+            "fail missing: 1 not translated into nl: `app.bye` at lang/nl/app.php",
+            "fail missing: `app.files` in nl [other]: the text is empty at lang/nl/app.php",
+            "fail outdated: 1 in nl whose source changed since: `app.pay` at lang/nl/app.php",
+            "warn placeholders: `app.hello` in nl: `:name` is missing at lang/nl/app.php",
+            "warn placeholders: `app.hello` in nl: `:naam` is no placeholder of the message \
+             at lang/nl/app.php",
+            "ok checked: 4 messages in 1 catalogs of the source language, held to 2 languages",
+        ]
+    );
+    // What is off in a language is not reported in it.
+    let lenient = config_off_in_nl();
+    let report = check(
+        &project(),
+        &lenient,
+        &used(&["app.hello", "app.pay", "app.bye", "app.files"]),
+    );
+    let missing: Vec<String> = said(&report)
+        .into_iter()
+        .filter(|said| said.contains(" missing: "))
+        .collect();
+    assert_eq!(
+        missing,
+        [
+            "warn missing: 4 not translated into de: `app.hello`, `app.pay`, `app.bye`, `app.files` \
+          at lang/de/app.php"
+        ]
+    );
+}
+
+fn config_off_in_nl() -> Config {
+    config("[checks]\nmissing = { locale = { nl = \"off\" } }\n")
+}
+
+#[test]
+fn a_check_that_cannot_run_says_why() {
+    let report = check(
+        &Project::default(),
+        &config("[scan]\nhardcoded = { enabled = false }\n"),
+        &Usages::Unscanned("nothing says how the code asks for a key".to_owned()),
+    );
+    assert_eq!(
+        said(&report),
+        [
+            "skip unused: nothing says how the code asks for a key",
+            "ok checked: 0 messages in 0 catalogs of the source language, held to 0 languages",
+        ]
+    );
+    let quiet = check(
+        &Project::default(),
+        &config("[checks]\nunused = \"off\"\nhardcoded = \"off\"\n"),
+        &Usages::Unscanned("unread".to_owned()),
+    );
+    assert_eq!(said(&quiet).len(), 1);
+}
+
+#[test]
+fn a_source_text_that_does_not_read_fails_the_syntax_in_its_own_language() {
+    let english = catalog(
+        "messages/en.json",
+        "en",
+        vec![
+            entry(
+                "broken",
+                Message::new(Syntax::Icu, "{count, plural, one {#}"),
+            ),
+            entry(
+                "fine",
+                Message::new(Syntax::Icu, "{count, plural, one {#} other {#}}"),
+            ),
+            // Only its syntax: English has no `few`, and that is a plural's.
+            entry(
+                "odd",
+                Message::new(Syntax::Icu, "{n, plural, few {#} other {#}}"),
+            ),
+        ],
+    );
+    let project = Project {
+        sources: vec![Source {
+            path: "messages/en.json".to_owned(),
+            format: FormatId::IcuJson,
+            catalog: english,
+        }],
+        // A target whose source is not there is passed over.
+        targets: vec![Target {
+            source: 1,
+            path: "messages/nl.json".to_owned(),
+            catalog: catalog("messages/nl.json", "nl", Vec::new()),
+            outdated: BTreeSet::new(),
+            limits: BTreeMap::new(),
+        }],
+        ..Project::default()
+    };
+    let report = check(
+        &project,
+        &config("[checks]\nhardcoded = \"off\"\n"),
+        &used(&["broken", "fine", "odd"]),
+    );
+    assert_eq!(
+        said(&report),
+        [
+            "fail syntax: `broken` in en: the text is no ICU MessageFormat: a case, or } should be \
+             here (at byte 23) at messages/en.json",
+            "ok checked: 3 messages in 1 catalogs of the source language, held to 1 languages",
+        ]
+    );
+}
+
+#[test]
+fn a_translation_is_held_to_its_limit_the_glossary_and_the_style_guide() {
+    let mut project = project();
+    let glossary = Glossary::read(
+        "glossary.toml",
+        "[[term]]\nsource = \"Goodbye\"\nlocale.nl = \"Tot ziens\"\n",
+    )
+    .unwrap();
+    project.glossary = Some(glossary);
+    let guide = "+++\nformality = \"formal\"\n[markers]\ninformal = [\"bestand\"]\n+++\n";
+    let guide = StyleGuide::read(&locale("nl"), ".reef/style/nl.md", guide).unwrap();
+    project.styles.insert(locale("nl"), guide);
+    if let Some(dutch) = project.targets.first_mut() {
+        dutch.catalog.entries[2] = plain("app.bye", "Dag dag");
+        dutch
+            .limits
+            .insert(Key::new("app.pay"), Limit::characters(8));
+    }
+    let report = check(
+        &project,
+        &config("[checks]\nplaceholders = \"off\"\nmissing = \"off\"\n"),
+        &used(&["app.hello", "app.pay", "app.bye", "app.files"]),
+    );
+    assert_eq!(
+        said(&report),
+        [
+            "warn read: passed over: it cannot be read: a `,` should be here at lang/fr/app.php",
+            "warn orphans: 1 in nl and not in the source: `app.gone` at lang/nl/app.php",
+            "warn outdated: 2 in nl whose source changed since: `app.pay`, `app.bye` \
+             at lang/nl/app.php",
+            "fail glossary: `app.bye` in nl: `Goodbye` is translated as `Tot ziens`, which is \
+             not here at lang/nl/app.php",
+            "warn formality: `app.files` in nl [one]: `bestand` addresses the reader \
+             informally, and the style guide asks for it formally at lang/nl/app.php",
+            "warn length: `app.pay` in nl: the text has 16 characters, more than the 8 it may \
+             at lang/nl/app.php",
+            "skip hardcoded: text written in code is not looked for yet: the check waits for R2.2, \
+             which finds it",
+            "ok checked: 4 messages in 1 catalogs of the source language, held to 2 languages",
+        ]
+    );
+}
+
+#[test]
+fn a_message_is_counted_once_and_a_blank_one_not_at_all() {
+    let english = catalog(
+        "lang/en.json",
+        "en",
+        vec![plain("a", "A"), plain("a", "B"), plain("b", "")],
+    );
+    let entries: Vec<&str> = keys(&english).map(|entry| entry.key.as_str()).collect();
+    assert_eq!(entries, ["a"]);
+    assert!(blank(&plain("b", "")));
+    assert!(!blank(&plain("b", " ")));
+}

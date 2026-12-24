@@ -58,7 +58,7 @@ fn anthropic_answers_in_the_schema_and_is_told_nothing_unredacted() {
 }
 
 #[test]
-fn openai_answers_through_the_responses_api_with_every_plural_of_the_language() {
+fn openai_answers_through_the_responses_api_with_every_plural_its_file_shows() {
     let (project, config) = (Project::new(), config(""));
     let wire = Wire::new(include_str!("../cassettes/openai.json"));
     let engines = engines(&config, &wire);
@@ -76,7 +76,9 @@ fn openai_answers_through_the_responses_api_with_every_plural_of_the_language() 
         .iter()
         .map(|said| said.when.as_str())
         .collect();
-    assert_eq!(whens, ["one", "few", "many", "other"]);
+    // Laravel shows a Polish plural by three places, and not by the four
+    // of CLDR.
+    assert_eq!(whens, ["one", "few", "many"]);
     assert_eq!(
         ask(gpt, &payload),
         Err(EngineError::Refused(

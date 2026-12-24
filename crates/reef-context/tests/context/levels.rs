@@ -476,3 +476,17 @@ fn a_scan_answers_the_keys_of_one_file_from_its_top() {
     );
     assert_eq!(keys("routes/web.php"), Vec::<String>::new());
 }
+
+#[test]
+fn a_plural_of_laravel_is_asked_for_by_the_places_laravel_shows() {
+    let project = Project::new();
+    let count = entry("count", plurals(":count file", ":count files"), None);
+    let asked = |target: &str| assembled(&project, &count, target, ContextLevel::Text);
+    // Laravel shows a Polish text by three places, and a Czech one by
+    // `one`, `few` and `other`, where CLDR names four.
+    assert_eq!(asked("pl").message.plurals, ["one", "few", "many"]);
+    assert_eq!(asked("cs").message.plurals, ["one", "few", "other"]);
+    let plain = entry("plain", Message::new(Syntax::Plain, "A file"), None);
+    let plain = assembled(&project, &plain, "pl", ContextLevel::Text);
+    assert_eq!(plain.message.plurals, Vec::<&str>::new());
+}

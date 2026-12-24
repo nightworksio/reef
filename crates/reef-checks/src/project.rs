@@ -18,7 +18,7 @@ use crate::original::{Original, Said};
 use crate::problem::Problem;
 use crate::report::{Found, Said as Saying, reported};
 use crate::rules::{Guides, guided};
-use crate::text::validate;
+use crate::text::validate_written;
 
 /// A catalog in the source language.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -179,7 +179,7 @@ fn syntax(of: &Source, config: &Config, found: &mut Vec<Found>) {
     let source = &config.project.source;
     for entry in keys(&of.catalog) {
         let original = Original::of(&entry.message, of.format, source, None);
-        let problems = validate(&original, &original.texts, &config.checks);
+        let problems = validate_written(&original, &original.texts, &config.checks);
         for problem in problems.into_iter().filter(|p| p.check == Check::Syntax) {
             texts(found, &of.path, source, &entry.key, problem);
         }
@@ -252,7 +252,7 @@ fn held(of: &Source, target: &Target, guides: Guides<'_>, config: &Config, found
             .iter()
             .map(|variant| Said::new(&crate::written(&variant.when), &variant.text))
             .collect();
-        let mut problems = validate(&original, &said, checks);
+        let mut problems = validate_written(&original, &said, checks);
         problems.extend(guided(&original, &said, guides, checks));
         for mut problem in problems {
             // A catalog's absent or empty text is a translation it does not

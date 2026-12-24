@@ -627,3 +627,90 @@ fn a_problem_reads_as_a_check_result() {
         ("[one] it does not read (syntax)".to_owned(), false)
     );
 }
+
+/// The counts a text is for, from and to, either open.
+pub(crate) type Counts = (Option<i64>, Option<i64>);
+
+/// A message of counts alone, as Laravel writes `{1} …|[2,*] …`.
+pub(crate) fn counts(texts: &[(Counts, &str)]) -> Message {
+    let variants = texts.iter().map(|((from, to), text)| Variant {
+        when: vec![When::Count {
+            from: *from,
+            to: *to,
+        }],
+        text: (*text).to_owned(),
+    });
+    Message {
+        syntax: Syntax::Plain,
+        variants: variants.collect(),
+    }
+}
+
+#[test]
+fn a_catalog_may_split_its_counts_otherwise_than_its_source() {
+    let english = counts(&[
+        ((Some(1), Some(1)), ":count digit entered"),
+        ((Some(2), None), ":count digits entered"),
+    ]);
+    let original = Original::of(&english, FormatId::LaravelPhp, &locale("pl"), None);
+    let polish = [
+        ("=1", "wpisana :count cyfra"),
+        ("2..4", "wpisane :count cyfry"),
+        ("5..*", "wpisanych :count cyfr"),
+    ];
+    let written = |texts: &[(&str, &str)], checks: &Checks| {
+        let texts: Vec<Said> = texts
+            .iter()
+            .map(|(when, text)| Said::new(when, text))
+            .collect();
+        let problems = validate_written(&original, &texts, checks);
+        problems.iter().map(ToString::to_string).collect::<Vec<_>>()
+    };
+    let preset = checks("");
+    assert_eq!(written(&polish, &preset), NONE);
+    // Asked of an engine, the counts are the source's.
+    assert_eq!(
+        found(&original, &polish, &preset),
+        [
+            "[2..*] there is no text for `2..*` (missing)",
+            "[2..4] no text for `2..4` is asked for (syntax)",
+            "[5..*] no text for `5..*` is asked for (syntax)",
+        ]
+    );
+    // Each of its own is held to the source text, and given once.
+    let hostile = [
+        ("=1", "wpisana :count cyfra"),
+        ("2..4", "wpisane <b>cyfry"),
+        ("5..*", "wpisanych :count cyfr"),
+        ("5..*", "wpisanych :count cyfr"),
+    ];
+    assert_eq!(
+        written(&hostile, &checks("[checks]\nmissing = \"warn\"\n")),
+        [
+            "[2..4] `:count` is missing (placeholders)",
+            "[2..4] `<b>` is not in the message (markup)",
+            "[5..*] there is more than one text for it (syntax)",
+        ]
+    );
+    // A translation without counts of its own is asked for the source's,
+    // and a condition that is no count is still not taken.
+    assert_eq!(
+        written(&[("device=mac", "x :count")], &preset),
+        [
+            "[=1] there is no text for `=1` (missing)",
+            "[2..*] there is no text for `2..*` (missing)",
+            "[device=mac] no text for `device=mac` is asked for (syntax)",
+        ]
+    );
+    assert_eq!(
+        written(
+            &[
+                ("=1", "x :count"),
+                ("2..4", "y :count"),
+                ("device=mac", "z :count")
+            ],
+            &preset
+        ),
+        ["[device=mac] no text for `device=mac` is asked for (syntax)"]
+    );
+}

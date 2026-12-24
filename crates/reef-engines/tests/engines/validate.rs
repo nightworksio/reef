@@ -573,3 +573,52 @@ fn a_form_may_say_the_count_another_form_of_the_source_says() {
         ["[one] `{{n}}` is no placeholder of the message (placeholders)"]
     );
 }
+
+#[test]
+fn an_engine_is_held_to_the_counts_it_was_asked_for() {
+    let count = |from: Option<i64>, to: Option<i64>, text: &str| Variant {
+        when: vec![When::Count { from, to }],
+        text: text.to_owned(),
+    };
+    let english = Message {
+        syntax: Syntax::Plain,
+        variants: vec![
+            count(Some(1), Some(1), ":count digit entered"),
+            count(Some(2), None, ":count digits entered"),
+        ],
+    };
+    let payload = payload_in(FormatId::LaravelPhp, english, "pl", None);
+    let polish = [
+        ("=1", "wpisana :count cyfra"),
+        ("2..4", "wpisane :count cyfry"),
+        ("5..*", "wpisanych :count cyfr"),
+    ];
+    // What a translator may write in a catalog is no answer to what the
+    // engine was asked for.
+    let texts: Vec<Said> = polish
+        .iter()
+        .map(|(when, text)| Said::new(when, text))
+        .collect();
+    let problems = validate(&payload, &texts, &checks(""));
+    let said: Vec<(String, bool)> = problems
+        .iter()
+        .map(|problem| (problem.to_string(), problem.blocks()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (
+                "[2..*] there is no text for `2..*` (missing)".to_owned(),
+                true
+            ),
+            (
+                "[2..4] no text for `2..4` is asked for (syntax)".to_owned(),
+                true
+            ),
+            (
+                "[5..*] no text for `5..*` is asked for (syntax)".to_owned(),
+                true
+            ),
+        ]
+    );
+}

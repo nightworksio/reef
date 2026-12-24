@@ -504,3 +504,45 @@ fn a_file_the_gate_cannot_read_fails_it_whatever_the_checks_are_set_to() {
         )
     );
 }
+
+#[test]
+fn a_language_that_splits_its_counts_otherwise_passes_the_gate() {
+    use crate::text::tests::counts;
+    let english = counts(&[
+        ((Some(1), Some(1)), ":count digit entered"),
+        ((Some(2), None), ":count digits entered"),
+    ]);
+    let polish = counts(&[
+        ((Some(1), Some(1)), "wpisana :count cyfra"),
+        ((Some(2), Some(4)), "wpisane :count cyfry"),
+        ((Some(5), None), "wpisanych :count cyfr"),
+    ]);
+    let project = Project {
+        sources: vec![Source {
+            path: "lang/en/auth.php".to_owned(),
+            format: FormatId::LaravelPhp,
+            catalog: catalog(
+                "lang/en/auth.php",
+                "en",
+                vec![entry("auth.digits", english)],
+            ),
+        }],
+        targets: vec![Target {
+            source: 0,
+            path: "lang/pl/auth.php".to_owned(),
+            catalog: catalog("lang/pl/auth.php", "pl", vec![entry("auth.digits", polish)]),
+            outdated: BTreeSet::new(),
+            limits: BTreeMap::new(),
+        }],
+        ..Project::default()
+    };
+    let text = "[project]\nsource = \"en\"\nlocales = [\"pl\"]\n[checks]\nunused = \"off\"\n\
+                hardcoded = \"off\"\n";
+    let config = reef_config::read("reef.toml", text).unwrap();
+    let report = check(&project, &config, &Usages::Unscanned(String::new()));
+    assert_eq!(
+        said(&report),
+        ["ok checked: 1 messages in 1 catalogs of the source language, held to 1 languages"]
+    );
+    assert_eq!(report.exit_code(ExitCodes::FAILURES), 0);
+}

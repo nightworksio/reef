@@ -43,5 +43,5 @@ pub use problem::Problem;
 pub use project::{Note, Project, Source, Target, Usages, check};
 pub use report::NAME;
 pub use rules::{Guides, guided};
-pub use text::{too_long, validate};
+pub use text::{too_long, validate, validate_written};
 pub use when::{conditions, written};

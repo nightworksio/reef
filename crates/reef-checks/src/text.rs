@@ -6,6 +6,15 @@
 //! place takes. Each problem is a check result, of the check `reef.toml` sets
 //! its severity by.
 //!
+//! A count is a condition a person may choose: Laravel and ICU let a
+//! language split its counts otherwise than its source, as Polish needs
+//! `{1}`, `[2,4]` and `[5,*]` where English has `{1}` and `[2,*]`. So where a
+//! catalog's translation has counts of its own, [`validate_written`] asks for
+//! none of the source's and takes each of its own, held to the source text of
+//! its condition. Whether its counts cover the language's categories is not
+//! checked yet; a category it lacks is still said. An engine is asked for the
+//! source's conditions, so [`validate`] takes no other.
+//!
 //! A text that is absent or empty, for a condition that is no plural, is
 //! always an error of `missing`: a caller that reads a catalog rather than an
 //! engine's answer may hold it to `missing` as `reef.toml` sets it, and
@@ -22,24 +31,54 @@ use lunarlight_secret::REDACTED;
 use reef_config::{Check, Checks, Severity};
 use reef_formats::{Counted, Limit};
 use reef_memory::{Abstracted, Slot, SlotKind};
-use reef_model::Syntax;
+use reef_model::{Syntax, When};
 
 use crate::original::{Original, Said};
 use crate::problem::Problem;
-use crate::when::{form, named};
+use crate::when::{conditions, form, named};
 
-/// What is wrong with `texts` as a translation of `original`, as serious as
-/// `checks` makes each for the language translated into.
+/// What is wrong with `texts` as a translation of `original` that Reef asked
+/// for, as of an engine: a text for each condition asked for and no other,
+/// as serious as `checks` makes each for the language translated into.
 #[must_use]
 pub fn validate(original: &Original, texts: &[Said], checks: &Checks) -> Vec<Problem> {
+    validated(original, texts, checks, false)
+}
+
+/// What is wrong with `texts` as a translation of `original` that a person
+/// wrote, in a catalog: as [`validate`] says, but where the texts have counts
+/// of their own, the source's counts are not asked for and theirs are taken.
+#[must_use]
+pub fn validate_written(original: &Original, texts: &[Said], checks: &Checks) -> Vec<Problem> {
+    validated(original, texts, checks, true)
+}
+
+/// Whether `when` is a count alone: `=1`, `2..4` or `5..*`.
+fn counted(when: &str) -> bool {
+    let all = conditions(when);
+    !all.is_empty()
+        && all
+            .iter()
+            .all(|when| matches!(when, When::Count { from, to } if from.is_some() || to.is_some()))
+}
+
+/// What [`validate`] and [`validate_written`] say, the latter where
+/// `written`.
+fn validated(original: &Original, texts: &[Said], checks: &Checks, written: bool) -> Vec<Problem> {
     let mut found = Found {
         original,
         checks,
         problems: Vec::new(),
     };
     let expected = original.expected();
+    // Counts the translation chose for itself.
+    let own = written && texts.iter().any(|said| counted(&said.when));
+    let mut seen: Vec<&str> = Vec::new();
     for when in &expected {
         let given: Vec<&Said> = texts.iter().filter(|said| said.when == *when).collect();
+        if given.is_empty() && own && counted(when) {
+            continue;
+        }
         if given.is_empty() {
             let what = format!("there is no text for {}", named(when));
             if is_form(when) {
@@ -56,6 +95,15 @@ pub fn validate(original: &Original, texts: &[Said], checks: &Checks) -> Vec<Pro
         }
     }
     for said in texts.iter().filter(|said| !expected.contains(&said.when)) {
+        if own && counted(&said.when) {
+            let twice = texts.iter().filter(|other| other.when == said.when).count() > 1;
+            if twice && !seen.contains(&said.when.as_str()) {
+                found.condition(&said.when, "there is more than one text for it".to_owned());
+            }
+            seen.push(&said.when);
+            found.text(&said.when, &said.text);
+            continue;
+        }
         let what = format!("no text for {} is asked for", named(&said.when));
         found.condition(&said.when, what);
         found.text(&said.when, &said.text);

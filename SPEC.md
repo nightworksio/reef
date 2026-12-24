@@ -524,6 +524,9 @@ What each check reads and says:
   category and `syntax` where it is not, and never `missing`: which text the
   app shows is not known. Every text is held to the source text of its
   condition, such a one too.
+- A catalog may split its counts its own way (Polish `{1}`, `[2,4]`, `[5,*]`
+  for English `{1}`, `[2,*]`): its own counts are then taken, not the
+  source's. Their coverage of the categories is not checked yet.
 - `unused` holds the keys of the source language to the code that
   `frameworks` of `[scan]` reads. Without a framework it is skipped, and says
   why.

@@ -17,7 +17,7 @@ use crate::chain::{Scripted, proposal};
 
 const NOW: &str = "2026-12-22T10:00:00Z";
 
-fn clock() -> FakeClock {
+pub(crate) fn clock() -> FakeClock {
     FakeClock::at(NOW.parse().unwrap())
 }
 
@@ -26,7 +26,7 @@ fn below(path: &str) -> Below {
 }
 
 /// A project of `files`, each a path and its text.
-fn files(of: &[(&str, &str)]) -> FakeFiles {
+pub(crate) fn files(of: &[(&str, &str)]) -> FakeFiles {
     let files = FakeFiles::new();
     for (path, text) in of {
         put(&files, path, text.as_bytes());
@@ -43,7 +43,7 @@ fn text(files: &FakeFiles, path: &str) -> Option<String> {
     bytes.map(|bytes| String::from_utf8(bytes).unwrap())
 }
 
-fn read(more: &str) -> Config {
+pub(crate) fn read(more: &str) -> Config {
     let text = format!("[project]\nsource = \"en\"\nlocales = [\"de\", \"nl\"]\n{more}");
     reef_config::read("reef.toml", &text).unwrap_or_else(|errors| panic!("{errors}"))
 }

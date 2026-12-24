@@ -41,6 +41,7 @@ use std::slice;
 use std::sync::{Mutex, PoisonError};
 
 use lunarlight_redact::Redactor;
+use reef_checks::written;
 use reef_config::{Checks, Config, ContextPreset, PerRequest, Proposer};
 use reef_context::{Audience, Material, Payload, Plan, Subject, assemble};
 use reef_memory::Lookup;
@@ -51,7 +52,7 @@ use crate::error::EngineError;
 use crate::human::Human;
 use crate::port::{Ask, Engine, Kind, Proposed};
 use crate::proposal::{Attempt, Proposal, Said};
-use crate::validate::{Problem, Translation, translation, validate, written};
+use crate::validate::{Problem, Translation, translation, validate};
 
 /// The id a translation from the memory goes by.
 pub const MEMORY: &str = "tm-exact";

@@ -385,16 +385,13 @@ fn held(
     let problems: Vec<Problem> = translation
         .texts()
         .iter()
-        .filter(|said| limit.exceeded(&said.text))
-        .map(|said| Problem {
-            check: Check::Length,
-            severity,
-            when: said.when.clone(),
-            what: format!(
-                "the text has {} bytes, more than the {} its place may hold",
-                said.text.len(),
-                limit.most
-            ),
+        .filter_map(|said| {
+            Some(Problem {
+                check: Check::Length,
+                severity,
+                when: said.when.clone(),
+                what: reef_checks::too_long(&said.text, limit)?,
+            })
         })
         .collect();
     if problems.iter().any(Problem::blocks) {

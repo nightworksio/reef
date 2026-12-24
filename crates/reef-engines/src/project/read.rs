@@ -64,12 +64,14 @@ impl<'f, F: Files> Reader<'f, F> {
         None
     }
 
-    /// The glossary, and the style guide and the memory of each of
-    /// `targets`, from `source`, where the project keeps them.
+    /// The glossary, and the style guide of each of `targets`, where the
+    /// project keeps them, and where `remembered` says so the memory of each
+    /// from the source language.
     pub(super) async fn material(
         &mut self,
         config: &Config,
         targets: &[&Locale],
+        remembered: bool,
     ) -> Result<Gathered, Unread> {
         let glossary = match required(self.files, &config.glossary).await? {
             Some(text) => {
@@ -93,6 +95,9 @@ impl<'f, F: Files> Reader<'f, F> {
                     what: errors.to_string(),
                 })?;
                 styles.insert((*target).clone(), style);
+            }
+            if !remembered {
+                continue;
             }
             let path = format!("{MEMORY_DIR}/{source}-{target}.jsonl");
             let before = required(self.files, &path).await?;

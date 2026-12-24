@@ -1800,6 +1800,7 @@ dependencies = [
  "lunarlight-secret",
  "lunarlight-testkit",
  "lunarlight-xml",
+ "reef-checks",
  "reef-config",
  "reef-context",
  "reef-formats",

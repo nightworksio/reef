@@ -1740,6 +1740,7 @@ dependencies = [
  "lunarlight-secret",
  "lunarlight-shown",
  "lunarlight-testkit",
+ "reef-checks",
  "reef-config",
  "reef-context",
  "reef-engines",

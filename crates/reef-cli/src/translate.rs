@@ -107,14 +107,7 @@ pub(crate) fn options(arguments: &[&str]) -> Result<Options, String> {
                 .ok_or_else(|| format!("`{name}` needs a value"))
         };
         match name {
-            "--locale" => {
-                for tag in value()?.split(',').filter(|tag| !tag.is_empty()) {
-                    let locale: Locale = tag
-                        .parse()
-                        .map_err(|error| format!("`{tag}` is no language tag: {error}"))?;
-                    options.asked.locales.push(locale);
-                }
-            }
+            "--locale" => options.asked.locales.extend(locales(&value()?)?),
             "--engine" => options.asked.engine = Some(value()?),
             "--level" => {
                 let level = value()?;
@@ -150,6 +143,20 @@ pub(crate) fn options(arguments: &[&str]) -> Result<Options, String> {
         }
     }
     Ok(options)
+}
+
+/// The languages `value` names, separated by commas.
+///
+/// # Errors
+///
+/// One that is no language tag.
+pub(crate) fn locales(value: &str) -> Result<Vec<Locale>, String> {
+    let tags = value.split(',').filter(|tag| !tag.is_empty());
+    tags.map(|tag| {
+        tag.parse()
+            .map_err(|error| format!("`{tag}` is no language tag: {error}"))
+    })
+    .collect()
 }
 
 /// Runs `reef translate` with `arguments` on the project at `root`, and
@@ -195,6 +202,12 @@ fn stopped(what: impl std::convert::Into<String>) -> Stop {
 /// A run stopped by the mistakes of `reef.toml`, each on a line of its own
 /// and escaped as [`stopped`] escapes one.
 fn mistaken(errors: &reef_config::Errors) -> Stop {
+    (2, format!("reef translate: {}", mistakes(errors)))
+}
+
+/// The mistakes of `reef.toml`, each on a line of its own, with each control
+/// character written as its escape.
+pub(crate) fn mistakes(errors: &reef_config::Errors) -> String {
     let file = &errors.file;
     let lines: Vec<String> = errors
         .mistakes
@@ -202,7 +215,7 @@ fn mistaken(errors: &reef_config::Errors) -> Stop {
         .map(|mistake| reef_config::Errors::new(file, vec![mistake.clone()]).to_string())
         .map(|line| Shown(&line).to_string())
         .collect();
-    (2, format!("reef translate: {}", lines.join("\n")))
+    lines.join("\n")
 }
 
 /// What makes an error into what is said of it, after `what`.
@@ -422,6 +435,21 @@ fn wants_code(config: &Config, asked: &Asked) -> bool {
 /// Where the code of the project at `root` uses each key, and the text of
 /// each file that uses one.
 fn scan(root: &Path, config: &Config, paths: &[String]) -> Scanned {
+    let (index, texts) = index(root, config, paths);
+    let usages = index.usages().iter().filter_map(reef_scan::Usage::context);
+    Scanned {
+        usages: usages.collect(),
+        files: texts,
+    }
+}
+
+/// Every usage the code of the project at `root` has, of the files at
+/// `paths` within its roots, and the text of each file that has one.
+pub(crate) fn index(
+    root: &Path,
+    config: &Config,
+    paths: &[String],
+) -> (reef_scan::Index, BTreeMap<String, String>) {
     let settings = reef_scan::Settings::new(config);
     let mut index = reef_scan::Index::new(&settings);
     let mut texts = BTreeMap::new();
@@ -450,11 +478,7 @@ fn scan(root: &Path, config: &Config, paths: &[String]) -> Scanned {
         }
         index.add(path, found);
     }
-    let usages = index.usages().iter().filter_map(reef_scan::Usage::context);
-    Scanned {
-        usages: usages.collect(),
-        files: texts,
-    }
+    (index, texts)
 }
 
 #[cfg(test)]

@@ -4,10 +4,17 @@
 //! condition the language needs, the plural categories of that language, the
 //! placeholders and tags of the source, syntax that reads, and the length its
 //! place takes. Each problem is a check result, of the check `reef.toml` sets
-//! its severity by. What makes a text no text at all, such as an empty one or
-//! a second one for the same condition, is always an error of `missing`: a
-//! caller that reads a catalog rather than an engine's answer may hold it to
-//! `missing` as `reef.toml` sets it.
+//! its severity by.
+//!
+//! A text that is absent or empty, for a condition that is no plural, is
+//! always an error of `missing`: a caller that reads a catalog rather than an
+//! engine's answer may hold it to `missing` as `reef.toml` sets it, and
+//! nothing else is. A second text for a condition, or one for a condition the
+//! translation is not asked for, fails `plurals` where the condition is a
+//! plural or ordinal category and `syntax` where it is not: which text the
+//! app shows for it is not known. Every text given is held to the source
+//! text of its condition, such a one too, so that what it says is checked
+//! whatever is wrong with where it stands.
 
 use lunarlight_messageformat as mf;
 use lunarlight_messageformat::placeholder::{self, MismatchKind, PlaceholderError, Style};
@@ -32,20 +39,26 @@ pub fn validate(original: &Original, texts: &[Said], checks: &Checks) -> Vec<Pro
     };
     let expected = original.expected();
     for when in &expected {
-        let mut given = texts.iter().filter(|said| said.when == *when);
-        match (given.next(), given.next()) {
-            (None, _) => found.form(when, format!("there is no text for {}", named(when))),
-            (Some(said), second) => {
-                if second.is_some() {
-                    found.always(when, "there is more than one text for it".to_owned());
-                }
-                found.text(when, &said.text);
+        let given: Vec<&Said> = texts.iter().filter(|said| said.when == *when).collect();
+        if given.is_empty() {
+            let what = format!("there is no text for {}", named(when));
+            if is_form(when) {
+                found.add(Check::Plurals, when, what);
+            } else {
+                found.always(when, what);
             }
+        }
+        if given.len() > 1 {
+            found.condition(when, "there is more than one text for it".to_owned());
+        }
+        for said in given {
+            found.text(when, &said.text);
         }
     }
     for said in texts.iter().filter(|said| !expected.contains(&said.when)) {
         let what = format!("no text for {} is asked for", named(&said.when));
-        found.form(&said.when, what);
+        found.condition(&said.when, what);
+        found.text(&said.when, &said.text);
     }
     found.problems
 }
@@ -91,7 +104,7 @@ impl Found<'_> {
         }
     }
 
-    /// A problem that leaves no text to speak of.
+    /// A text that is absent or empty: no translation of its condition.
     fn always(&mut self, when: &str, what: String) {
         self.problems.push(Problem {
             check: Check::Missing,
@@ -101,13 +114,16 @@ impl Found<'_> {
         });
     }
 
-    /// A text that is missing or not asked for, by what its condition is.
-    fn form(&mut self, when: &str, what: String) {
-        if when.split('&').any(|part| form(part).is_some()) {
-            self.add(Check::Plurals, when, what);
+    /// A text whose condition is given twice, or not asked for: a problem
+    /// of the plurals where the condition is a category, and of the syntax
+    /// of the message where it is not.
+    fn condition(&mut self, when: &str, what: String) {
+        let check = if is_form(when) {
+            Check::Plurals
         } else {
-            self.always(when, what);
-        }
+            Check::Syntax
+        };
+        self.add(check, when, what);
     }
 
     fn text(&mut self, when: &str, text: &str) {
@@ -273,6 +289,11 @@ impl Found<'_> {
             self.add(check, when, format!("{said}: `{}`", finding.name));
         }
     }
+}
+
+/// Whether `when` chooses by a plural or ordinal category.
+fn is_form(when: &str) -> bool {
+    when.split('&').any(|part| form(part).is_some())
 }
 
 /// The check a finding of `lunarlight-messageformat` fails, and what it says.

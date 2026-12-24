@@ -255,7 +255,9 @@ fn held(of: &Source, target: &Target, guides: Guides<'_>, config: &Config, found
         let mut problems = validate(&original, &said, checks);
         problems.extend(guided(&original, &said, guides, checks));
         for mut problem in problems {
-            // A catalog's empty text is a translation it does not have yet.
+            // A catalog's absent or empty text is a translation it does not
+            // have yet, as `missing` says of its keys. A text that is there
+            // and wrong is not lowered with it.
             if problem.check == Check::Missing {
                 problem.severity = checks.severity(Check::Missing, locale);
             }

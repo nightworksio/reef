@@ -373,6 +373,71 @@ fn a_message_is_counted_once_and_a_blank_one_not_at_all() {
 }
 
 #[test]
+fn a_wrong_condition_does_not_hide_behind_missing() {
+    let variant = |category: &str, text: &str| Variant {
+        when: vec![When::Plural(category.to_owned())],
+        text: text.to_owned(),
+    };
+    let files = |variants: Vec<Variant>| Message {
+        syntax: Syntax::Plain,
+        variants,
+    };
+    let english = catalog(
+        "lang/en.json",
+        "en",
+        vec![entry(
+            "Files",
+            files(vec![
+                variant("one", ":count file"),
+                variant("other", ":count files"),
+            ]),
+        )],
+    );
+    // An empty `one`, which is a translation Dutch does not have yet, and a
+    // second `other` that drops the count.
+    let dutch = catalog(
+        "lang/nl.json",
+        "nl",
+        vec![entry(
+            "Files",
+            files(vec![
+                variant("one", ""),
+                variant("other", ":count bestanden"),
+                variant("other", "bestanden"),
+            ]),
+        )],
+    );
+    let project = Project {
+        sources: vec![Source {
+            path: "lang/en.json".to_owned(),
+            format: FormatId::LaravelJson,
+            catalog: english,
+        }],
+        targets: vec![Target {
+            source: 0,
+            path: "lang/nl.json".to_owned(),
+            catalog: dutch,
+            outdated: BTreeSet::new(),
+            limits: BTreeMap::new(),
+        }],
+        ..Project::default()
+    };
+    let config = config("[checks]\nmissing = \"warn\"\nunused = \"off\"\nhardcoded = \"off\"\n");
+    let report = check(&project, &config, &Usages::Unscanned(String::new()));
+    assert_eq!(
+        said(&report),
+        [
+            "warn missing: `Files` in nl [one]: the text is empty at lang/nl.json",
+            "fail placeholders: `Files` in nl [other]: `:count` is missing at lang/nl.json",
+            "fail plurals: `Files` in nl [other]: there is more than one text for it at \
+             lang/nl.json",
+            "ok checked: 1 messages in 1 catalogs of the source language, held to 1 languages",
+        ]
+    );
+    assert_eq!(report.exit_code(ExitCodes::FAILURES), 1);
+}
+
+#[test]
 fn a_file_the_gate_cannot_read_fails_it_whatever_the_checks_are_set_to() {
     let quiet = config(
         "[checks]\nmissing = \"off\"\nunused = \"off\"\norphans = \"off\"\noutdated = \"off\"\n\

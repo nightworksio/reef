@@ -7,9 +7,10 @@
 //! categories of that language, the placeholders and tags of the source,
 //! syntax that reads, and the length its place takes. Each problem is a check
 //! result, of the check `reef.toml` sets its severity by, so a project that
-//! lets a locale warn of its plurals has them warned of here too. What makes a
-//! text no text at all, such as an empty one or a second one for the same
-//! condition, always fails.
+//! lets a locale warn of its plurals has them warned of here too. A text that
+//! is absent or empty always fails. A second text for a condition, or one for
+//! a condition that is not asked for, fails `plurals` or `syntax`, and what
+//! it says is held to the source as every other text is.
 
 use reef_checks::{Original, Said, conditions};
 use reef_config::Checks;

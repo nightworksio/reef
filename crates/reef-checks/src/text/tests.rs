@@ -102,45 +102,126 @@ fn the_placeholders_and_tags_of_the_source() {
 #[test]
 fn no_text_is_no_translation_whatever_the_checks_are_set_to() {
     let lenient = checks("[checks]\nmissing = \"off\"\n");
-    assert_eq!(
-        found(
-            &po(&count(), "nl"),
-            &[
-                ("one", " "),
-                ("other", "Je hebt :count facturen"),
-                ("other", "nog een")
-            ],
-            &lenient
-        ),
-        [
-            "[one] the text is empty (missing)",
-            "[other] there is more than one text for it (missing)",
-        ]
+    let problems = validate(
+        &po(&count(), "nl"),
+        &[
+            Said::new("one", " "),
+            Said::new("other", "Je hebt :count facturen"),
+        ],
+        &lenient,
     );
-    let plain = po(&Message::new(Syntax::Plain, "Hello"), "nl");
-    let problems = validate(&plain, &[Said::new("device=mac", "Hallo")], &lenient);
     let said: Vec<(Check, Severity, String)> = problems
         .iter()
         .map(|problem| (problem.check, problem.severity, problem.to_string()))
         .collect();
     assert_eq!(
         said,
-        [
-            (
-                Check::Missing,
-                Severity::Error,
-                "there is no text for the message (missing)".to_owned()
-            ),
-            (
-                Check::Missing,
-                Severity::Error,
-                "[device=mac] no text for `device=mac` is asked for (missing)".to_owned()
-            ),
-        ]
+        [(
+            Check::Missing,
+            Severity::Error,
+            "[one] the text is empty (missing)".to_owned()
+        )]
+    );
+    let plain = po(&Message::new(Syntax::Plain, "Hello"), "nl");
+    let problems = validate(&plain, &[], &lenient);
+    let said: Vec<(Check, Severity, String)> = problems
+        .iter()
+        .map(|problem| (problem.check, problem.severity, problem.to_string()))
+        .collect();
+    assert_eq!(
+        said,
+        [(
+            Check::Missing,
+            Severity::Error,
+            "there is no text for the message (missing)".to_owned()
+        )]
     );
     // An empty source may have an empty translation.
     let empty = po(&Message::new(Syntax::Plain, " "), "nl");
     assert_eq!(found(&empty, &[("", "")], &lenient), NONE);
+}
+
+/// Each problem `texts` have as a translation of `original`, with its check
+/// and how serious it is.
+fn judged(original: &Original, texts: &[(&str, &str)], checks: &Checks) -> Vec<String> {
+    let texts: Vec<Said> = texts
+        .iter()
+        .map(|(when, text)| Said::new(when, text))
+        .collect();
+    let problems = validate(original, &texts, checks);
+    let said = problems.iter().map(|problem| {
+        let severity = match problem.severity {
+            Severity::Error => "error",
+            Severity::Warn => "warn",
+            Severity::Off => "off",
+        };
+        format!("{severity}: {problem}")
+    });
+    said.collect()
+}
+
+#[test]
+fn a_text_given_twice_or_unasked_fails_its_own_check_and_says_what_it_says() {
+    let lenient = checks("[checks]\nmissing = \"warn\"\n");
+    // A second `other`, which drops the count and opens a tag, and a `two`
+    // Dutch has no use for, which drops it too.
+    let texts = [
+        ("one", "Je hebt :count factuur"),
+        ("other", "Je hebt :count facturen"),
+        ("other", "Je hebt <b>facturen"),
+        ("two", "Twee facturen"),
+    ];
+    assert_eq!(
+        judged(&po(&count(), "nl"), &texts, &lenient),
+        [
+            "error: [other] there is more than one text for it (plurals)",
+            "error: [other] `:count` is missing (placeholders)",
+            "error: [other] `<b>` is not in the message (markup)",
+            "error: [two] no text for `two` is asked for (plurals)",
+            "error: [two] `:count` is missing (placeholders)",
+        ]
+    );
+    // A condition that is no category fails the syntax of the message: which
+    // text the app shows for it is not known.
+    let plain = po(&Message::new(Syntax::Plain, "Hello :name"), "nl");
+    let texts = [
+        ("", "Hallo :name"),
+        ("", "Hoi"),
+        ("device=mac", "Hallo <i>:naam"),
+        ("=1", ""),
+    ];
+    assert_eq!(
+        judged(&plain, &texts, &lenient),
+        [
+            "error: there is more than one text for it (syntax)",
+            "error: `:name` is missing (placeholders)",
+            "error: [device=mac] no text for `device=mac` is asked for (syntax)",
+            "error: [device=mac] `:naam` is no placeholder of the message (placeholders)",
+            "error: [device=mac] `:name` is missing (placeholders)",
+            "error: [device=mac] `<i>` is not in the message (markup)",
+            "error: [=1] no text for `=1` is asked for (syntax)",
+            "error: [=1] the text is empty (missing)",
+        ]
+    );
+    // Each is as serious as its check is set to be.
+    let warned = checks("[checks]\nsyntax = \"warn\"\nplurals = \"off\"\n");
+    assert_eq!(
+        judged(&plain, &[("", "Hallo :name"), ("", "Hallo :name")], &warned),
+        ["warn: there is more than one text for it (syntax)"]
+    );
+    assert_eq!(
+        judged(&po(&count(), "nl"), &texts_of_two(), &warned),
+        ["error: [two] `:count` is missing (placeholders)"]
+    );
+}
+
+/// A Dutch translation of the count with a `two` besides, which drops it.
+fn texts_of_two() -> [(&'static str, &'static str); 3] {
+    [
+        ("one", "Je hebt :count factuur"),
+        ("other", "Je hebt :count facturen"),
+        ("two", "Twee facturen"),
+    ]
 }
 
 #[test]

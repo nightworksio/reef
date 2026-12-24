@@ -133,7 +133,8 @@ fn no_text_is_no_translation_whatever_the_checks_are_set_to() {
         ),
         [
             "[one] the text is empty (missing)",
-            "[other] there is more than one text for it (missing)",
+            "[other] there is more than one text for it (plurals)",
+            "[other] `:count` is missing (placeholders)",
         ]
     );
     let plain = payload_of(Message::new(Syntax::Plain, "Hello"), "nl", None);
@@ -141,7 +142,7 @@ fn no_text_is_no_translation_whatever_the_checks_are_set_to() {
         found(&plain, &[("device=mac", "Hallo")], &lenient),
         [
             "there is no text for the message (missing)",
-            "[device=mac] no text for `device=mac` is asked for (missing)",
+            "[device=mac] no text for `device=mac` is asked for (syntax)",
         ]
     );
 }

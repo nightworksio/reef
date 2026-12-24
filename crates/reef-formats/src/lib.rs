@@ -14,7 +14,10 @@
 //! `golden::elsewhere` names the paths a format's files have in a project.
 //!
 //! What formats share is in [`json`], which is JSON that keeps every byte, and
-//! [`Edits`], for a parser that says where in the text things are. XML is read
+//! [`Edits`], for a parser that says where in the text things are. What the
+//! checks and the engines hold a message to by its format is in
+//! [`placeholders`], how it writes its placeholders, and [`plurals`], which
+//! plurals its library chooses between. XML is read
 //! with `lunarlight-xml`, which says where each part of it is. Documents, whose
 //! messages are their blocks, share how a block is read as a message
 //! with what is kept in it, and how a new text is laid out and read again.
@@ -37,7 +40,9 @@ mod laravel_json;
 mod laravel_php;
 mod markdown;
 mod pieces;
+pub mod placeholders;
 mod places;
+pub mod plurals;
 mod po;
 mod segment;
 mod strings;

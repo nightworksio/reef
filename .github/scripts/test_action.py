@@ -69,6 +69,16 @@ class Run(Scripts):
     def test_without_a_command_it_checks_as_annotations(self):
         self.assertEqual(self.arguments(), ["check", "--config=reef.toml", "--format=github"])
 
+    def test_check_takes_each_locale_as_one_argument(self):
+        self.assertEqual(
+            self.arguments("pull_request", config="app/reef.toml", locales=" nl\n\npt-BR  $(touch x) "),
+            [
+                "check", "--config=app/reef.toml", "--locale=nl", "--locale=pt-BR",
+                "--locale=$(touch", "--locale=x)", "--format=github",
+            ],
+        )
+        self.assertFalse((self.folder / "x").exists())
+
     def test_doctor_holds_the_config_to_the_layer_it_is_given(self):
         self.assertEqual(
             self.arguments(command="doctor", config="app/reef.toml"),
@@ -133,12 +143,13 @@ class Run(Scripts):
     def test_an_input_another_command_takes_is_refused(self):
         self.refused("reef's layer input is doctor's alone", layer="actions")
         self.refused("reef's layer input is doctor's alone", command="translate", layer="actions")
-        for name in ("locales", "engine", "level"):
-            self.refused("reef's locales, engine and level inputs are translate's alone", **{name: "1"})
-            self.refused(
-                "reef's locales, engine and level inputs are translate's alone",
-                command="doctor", **{name: "1"},
-            )
+        self.refused("reef's locales input is check's and translate's alone", command="doctor", locales="nl")
+        for name in ("engine", "level"):
+            for command in ("check", "doctor"):
+                self.refused(
+                    "reef's engine and level inputs are translate's alone",
+                    command=command, **{name: "1"},
+                )
 
     def test_a_value_an_input_cannot_have_is_refused(self):
         self.refused("reef's command input is check, doctor or translate", command="publish")

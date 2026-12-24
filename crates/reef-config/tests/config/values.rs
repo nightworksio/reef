@@ -138,6 +138,7 @@ fn the_example_of_the_spec_is_a_config() {
         [State::new("approved")]
     );
     assert!((config.checks.max_ratio - 1.4).abs() < f64::EPSILON);
+    assert_eq!(config.checks.min_source, 50);
     assert_eq!(
         config.checks.severity(Check::Length, &locale("nl")),
         Severity::Warn
@@ -491,13 +492,14 @@ fn the_memory_is_asked_first_where_a_route_says() {
 #[test]
 fn a_check_is_set_for_every_locale_or_for_one() {
     let config = config(&format!(
-        "{LEAST}[checks]\nmissing = \"off\"\nplurals = {{ locale = {{ nl = \"warn\" }} }}\nlength = {{ max_ratio = 2.0 }}\n"
+        "{LEAST}[checks]\nmissing = \"off\"\nplurals = {{ locale = {{ nl = \"warn\" }} }}\nlength = {{ max_ratio = 2.0, min_source = 8 }}\n"
     ));
     let severity = |check, tag| config.checks.severity(check, &locale(tag));
     assert_eq!(severity(Check::Missing, "nl"), Severity::Off);
     assert_eq!(severity(Check::Plurals, "nl"), Severity::Warn);
     assert_eq!(severity(Check::Plurals, "de"), Severity::Error);
     assert!((config.checks.max_ratio - 2.0).abs() < f64::EPSILON);
+    assert_eq!(config.checks.min_source, 8);
 }
 
 #[test]

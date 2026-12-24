@@ -88,7 +88,7 @@ fn a_setting_written_short_or_in_full() {
     );
     refused(
         "[checks]\nplurals = { min = 5 }\n",
-        "reef.toml:8:13: unknown field `min`; write one of `default`, `locale`, `max_ratio`",
+        "reef.toml:8:13: unknown field `min`; write one of `default`, `locale`, `max_ratio`, `min_source`",
     );
     refused(
         "[route]\nnl = 5\n",
@@ -344,6 +344,10 @@ fn a_length_that_means_nothing() {
     refused(
         "[checks]\nplurals = { max_ratio = 2.0 }\n",
         "reef.toml:8:13: `plurals` has no `max_ratio`; set it on `length`",
+    );
+    refused(
+        "[checks]\nglossary = { min_source = 5 }\n",
+        "reef.toml:8:14: `glossary` has no `min_source`; set it on `length`",
     );
     for ratio in ["0.0", "-1.0", "inf", "nan"] {
         refused(

@@ -114,9 +114,19 @@ pub(crate) fn project() -> Project {
         ],
         glossary: None,
         styles: BTreeMap::new(),
-        passed: vec![Passed {
+        passed: vec![Note {
             path: "lang/fr/app.php".to_owned(),
             what: "it cannot be read: a `,` should be here".to_owned(),
+        }],
+        unkept: vec![Note {
+            path: ".reef/state/de/lang/de/app.php.jsonl".to_owned(),
+            what: "line 1: this is not a record".to_owned(),
+        }],
+        conflicts: vec![Note {
+            path: "lang/nl/app.php".to_owned(),
+            what: "`app.hello` was moved on two branches, to `machine` and `reviewed`; choose \
+                   where it stands"
+                .to_owned(),
         }],
     }
 }
@@ -152,7 +162,10 @@ fn a_project_is_held_to_every_check_in_each_language() {
     assert_eq!(
         said(&report),
         [
-            "warn read: passed over: it cannot be read: a `,` should be here at lang/fr/app.php",
+            "fail read: passed over: it cannot be read: a `,` should be here at lang/fr/app.php",
+            "fail state: line 1: this is not a record at .reef/state/de/lang/de/app.php.jsonl",
+            "warn conflict: `app.hello` was moved on two branches, to `machine` and `reviewed`; \
+             choose where it stands at lang/nl/app.php",
             "warn missing: 4 not translated into de: `app.hello`, `app.pay`, `app.bye`, `app.files` \
              at lang/de/app.php",
             "warn missing: 1 not translated into nl: `app.bye` at lang/nl/app.php",
@@ -174,7 +187,7 @@ fn a_project_is_held_to_every_check_in_each_language() {
             report.count(Status::Warn),
             report.exit_code(ExitCodes::FAILURES)
         ),
-        (2, 7, 1)
+        (4, 7, 1)
     );
 }
 
@@ -189,7 +202,10 @@ fn each_check_is_as_serious_as_checks_makes_it_in_each_language() {
     assert_eq!(
         said(&report),
         [
-            "warn read: passed over: it cannot be read: a `,` should be here at lang/fr/app.php",
+            "fail read: passed over: it cannot be read: a `,` should be here at lang/fr/app.php",
+            "fail state: line 1: this is not a record at .reef/state/de/lang/de/app.php.jsonl",
+            "warn conflict: `app.hello` was moved on two branches, to `machine` and `reviewed`; \
+             choose where it stands at lang/nl/app.php",
             "fail missing: 1 not translated into nl: `app.bye` at lang/nl/app.php",
             "fail missing: `app.files` in nl [other]: the text is empty at lang/nl/app.php",
             "fail outdated: 1 in nl whose source changed since: `app.pay` at lang/nl/app.php",
@@ -323,7 +339,10 @@ fn a_translation_is_held_to_its_limit_the_glossary_and_the_style_guide() {
     assert_eq!(
         said(&report),
         [
-            "warn read: passed over: it cannot be read: a `,` should be here at lang/fr/app.php",
+            "fail read: passed over: it cannot be read: a `,` should be here at lang/fr/app.php",
+            "fail state: line 1: this is not a record at .reef/state/de/lang/de/app.php.jsonl",
+            "warn conflict: `app.hello` was moved on two branches, to `machine` and `reviewed`; \
+             choose where it stands at lang/nl/app.php",
             "warn orphans: 1 in nl and not in the source: `app.gone` at lang/nl/app.php",
             "warn outdated: 2 in nl whose source changed since: `app.pay`, `app.bye` \
              at lang/nl/app.php",
@@ -351,4 +370,72 @@ fn a_message_is_counted_once_and_a_blank_one_not_at_all() {
     assert_eq!(entries, ["a"]);
     assert!(blank(&plain("b", "")));
     assert!(!blank(&plain("b", " ")));
+}
+
+#[test]
+fn a_file_the_gate_cannot_read_fails_it_whatever_the_checks_are_set_to() {
+    let quiet = config(
+        "[checks]\nmissing = \"off\"\nunused = \"off\"\norphans = \"off\"\noutdated = \"off\"\n\
+         placeholders = \"off\"\nmarkup = \"off\"\nsyntax = \"off\"\nplurals = \"off\"\n\
+         glossary = \"off\"\nformality = \"off\"\nlength = \"off\"\nhardcoded = \"off\"\n",
+    );
+    let unread = |project: Project| {
+        let report = check(&project, &quiet, &Usages::Unscanned(String::new()));
+        (said(&report), report.exit_code(ExitCodes::FAILURES))
+    };
+    let checked =
+        "ok checked: 0 messages in 0 catalogs of the source language, held to 0 languages";
+    let note = |path: &str, what: &str| Note {
+        path: path.to_owned(),
+        what: what.to_owned(),
+    };
+    assert_eq!(
+        unread(Project {
+            passed: vec![note(
+                "lang/nl.json",
+                "it is not UTF-8 text, which is all Reef writes"
+            )],
+            ..Project::default()
+        }),
+        (
+            vec![
+                "fail read: passed over: it is not UTF-8 text, which is all Reef writes at \
+                 lang/nl.json"
+                    .to_owned(),
+                checked.to_owned()
+            ],
+            1
+        )
+    );
+    assert_eq!(
+        unread(Project {
+            unkept: vec![note(
+                ".reef/state/nl/lang/nl.json.jsonl",
+                "line 2: this is not a record"
+            )],
+            ..Project::default()
+        }),
+        (
+            vec![
+                "fail state: line 2: this is not a record at .reef/state/nl/lang/nl.json.jsonl"
+                    .to_owned(),
+                checked.to_owned()
+            ],
+            1
+        )
+    );
+    // A key in conflict is read: it warns.
+    assert_eq!(
+        unread(Project {
+            conflicts: vec![note("lang/nl.json", "`a` was moved on two branches")],
+            ..Project::default()
+        }),
+        (
+            vec![
+                "warn conflict: `a` was moved on two branches at lang/nl.json".to_owned(),
+                checked.to_owned()
+            ],
+            0
+        )
+    );
 }

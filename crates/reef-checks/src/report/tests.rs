@@ -5,7 +5,7 @@ use reef_model::FormatId;
 
 use super::*;
 use crate::project::tests::{catalog, config, plain, project, said};
-use crate::project::{Passed, Source, Target, check};
+use crate::project::{Note, Source, Target, check};
 use crate::text::tests::locale;
 
 #[test]
@@ -89,7 +89,7 @@ fn a_report_reads_as_lines_for_a_person() {
     let text = report.text().to_string();
     assert!(
         text.starts_with(
-            "[warn] read: A file\n  what:  passed over: it cannot be read: a `,` should be here\n  \
+            "[fail] read: A file\n  what:  passed over: it cannot be read: a `,` should be here\n  \
              means: nothing of it is checked\n  todo:  put it right, and run again\n  \
              at:    lang/fr/app.php\n"
         ),
@@ -105,7 +105,20 @@ fn a_report_reads_as_lines_for_a_person() {
         "{text}"
     );
     assert!(
-        text.ends_with("[fail] reef check: 2 failed, 7 warned, 1 ok, 0 skipped\n"),
+        text.contains(
+            "[fail] state: A state sidecar\n  what:  line 1: this is not a record\n  means: where \
+             each translation of its catalog stands is not known, so `outdated` is not checked \
+             there\n  todo:  put it right, or remove the line it names, and run again\n  \
+             at:    .reef/state/de/lang/de/app.php.jsonl\n[warn] conflict: A key in conflict\n  \
+             what:  `app.hello` was moved on two branches, to `machine` and `reviewed`; choose \
+             where it stands\n  means: two branches moved where its translation stands apart, \
+             and nothing of it is written until someone chooses\n  todo:  choose where it \
+             stands\n  at:    lang/nl/app.php\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.ends_with("[fail] reef check: 4 failed, 7 warned, 1 ok, 0 skipped\n"),
         "{text}"
     );
     assert_eq!(report.name(), NAME);
@@ -141,9 +154,13 @@ fn hostile() -> crate::project::Project {
             outdated: BTreeSet::from([Key::new(key)]),
             limits: BTreeMap::new(),
         }],
-        passed: vec![Passed {
+        passed: vec![Note {
             path: "lang/\n::error::x.json".to_owned(),
             what: "it cannot be read\n::add-mask::y".to_owned(),
+        }],
+        conflicts: vec![Note {
+            path: "lang/nl.json".to_owned(),
+            what: "`Orphan\n::add-mask::secret` was moved on two branches".to_owned(),
         }],
         ..crate::project::Project::default()
     }
@@ -171,9 +188,13 @@ fn no_key_or_text_of_a_catalog_can_write_a_workflow_command() {
     assert_eq!(
         lines,
         [
-            "::warning title=reef check%3A A file,file=lang/%0A%3A%3Aerror%3A%3Ax.json::passed \
+            "::error title=reef check%3A A file,file=lang/%0A%3A%3Aerror%3A%3Ax.json::passed \
              over: it cannot be read%0A::add-mask::y%0Anothing of it is checked%0Aput it right, \
              and run again"
+                .to_owned(),
+            "::warning title=reef check%3A A key in conflict,file=lang/nl.json::`Orphan%0A::add-mask::\
+             secret` was moved on two branches%0Atwo branches moved where its translation stands \
+             apart, and nothing of it is written until someone chooses%0Achoose where it stands"
                 .to_owned(),
             "::warning title=reef check%3A Orphan keys,file=lang/nl.json::1 in nl and not in the \
              source: `Orphan%0A::add-mask::secret`%0Ano source text says what they should say, \
@@ -219,5 +240,5 @@ fn a_report_is_written_for_each_reader() {
     let sarif = report.sarif().to_string();
     assert!(sarif.contains("\"version\":\"2.1.0\""), "{sarif}");
     let names: Vec<String> = said(&report);
-    assert_eq!(names.len(), 8, "{names:#?}");
+    assert_eq!(names.len(), 9, "{names:#?}");
 }

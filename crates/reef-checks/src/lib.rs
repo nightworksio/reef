@@ -40,7 +40,7 @@ mod when;
 
 pub use original::{Original, Said};
 pub use problem::Problem;
-pub use project::{Passed, Project, Source, Target, Usages, check};
+pub use project::{Note, Project, Source, Target, Usages, check};
 pub use report::NAME;
 pub use rules::{Guides, guided};
 pub use text::{too_long, validate};

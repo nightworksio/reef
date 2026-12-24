@@ -216,3 +216,31 @@ fn what_stops_a_check_is_said_on_one_line() {
     assert!(!said.contains('\n'), "{said}");
     let _ = fs::remove_dir_all(directory);
 }
+
+#[test]
+fn a_catalog_whose_sidecar_does_not_read_is_checked_and_fails_the_gate() {
+    let directory = laravel(
+        "unkept",
+        "[checks]\nunused = \"off\"\nhardcoded = \"off\"\nplaceholders = \"warn\"\n",
+    );
+    let sidecar = directory.join(".reef/state/nl/lang/nl.json.jsonl");
+    fs::create_dir_all(sidecar.parent().unwrap()).unwrap();
+    fs::write(&sidecar, "not a record\n").unwrap();
+    let (code, said) = check(&directory, &["--locale=nl", "--format=github"]);
+    assert_eq!(
+        said,
+        "::error title=reef check%3A A state sidecar,file=.reef/state/nl/lang/nl.json.jsonl::line \
+         1: this is not a record: expected ident; write the record as Reef does, or remove the \
+         line and run Reef again%0Awhere each translation of its catalog stands is not known, so \
+         `outdated` is not checked there%0Aput it right, or remove the line it names, and run \
+         again\n::warning title=reef check%3A Placeholders,file=lang/nl.json::`Hello :name` in \
+         nl: `:name` is missing%0Athe app fills in other values than the source asks for, or \
+         shows a placeholder as it is%0Awrite each placeholder of the source as the source \
+         writes it\n::warning title=reef check%3A Placeholders,file=lang/nl.json::`Hello :name` \
+         in nl: `:naam` is no placeholder of the message%0Athe app fills in other values than \
+         the source asks for, or shows a placeholder as it is%0Awrite each placeholder of the \
+         source as the source writes it\n"
+    );
+    assert_eq!(code, 1);
+    let _ = fs::remove_dir_all(directory);
+}

@@ -45,7 +45,7 @@ pub use finish::{Came, Reported, Translated, Written, appended};
 
 use crate::chain::{Job, MEMORY, prepare};
 use read::Reader;
-use walk::{Pair, Read, Walk, walk};
+use walk::{Noted, Read, Stood, Walk, walk};
 
 /// Where the memory of each pair of languages is kept, from the project's
 /// root.
@@ -302,6 +302,15 @@ pub async fn plan<F: Files>(
         notes,
         starts,
     } = walk(project, &targets, &mut reader, clock).await;
+    // A key in conflict is said, translated or not: until someone chooses,
+    // nothing of it is written.
+    let notes = notes.into_iter().map(|(note, noted)| match noted {
+        Noted::Conflict => Note {
+            what: format!("{}; it is left as it is until then", note.what),
+            ..note
+        },
+        Noted::Passed | Noted::Unkept => note,
+    });
     let mut plan = Plan {
         jobs: Vec::new(),
         pending: Vec::new(),
@@ -309,19 +318,22 @@ pub async fn plan<F: Files>(
         texts: BTreeMap::new(),
         starts,
         memories: BTreeMap::new(),
-        notes,
+        notes: notes.collect(),
     };
-    for (read, pair) in pairs
-        .into_iter()
-        .filter_map(|pair| Some((sources.get(pair.source)?, pair)))
-    {
+    // A catalog whose sidecar cannot be read is not written: where its
+    // translations stand would be lost.
+    for (read, pair, stood) in pairs.into_iter().filter_map(|pair| {
+        let read = sources.get(pair.source)?;
+        let stood = pair.stood?;
+        Some((read, (pair.locale, pair.opened), stood))
+    }) {
         let context = Context {
             project,
             asked,
-            material: material.of(&pair.locale, project.code),
+            material: material.of(&pair.0, project.code),
             redactor,
         };
-        plan_into(read, pair, &context, &mut plan);
+        plan_into(read, pair, stood, &context, &mut plan);
     }
     plan.texts.extend(reader.texts);
     plan.memories = material.memories;
@@ -332,7 +344,10 @@ pub async fn plan<F: Files>(
 /// its languages: each catalog of the source language and each catalog it is
 /// translated into, read as [`plan`] reads them, with the keys whose source
 /// changed since, the length each place takes, the glossary and the style
-/// guides. A catalog that is not there yet holds nothing.
+/// guides. A catalog that is not there yet holds nothing, and one whose
+/// sidecar cannot be read is gathered without what is outdated in it: a
+/// note says why, as one says what was passed over and what is in
+/// conflict.
 ///
 /// # Errors
 ///
@@ -377,7 +392,7 @@ pub async fn gather<F: Files>(
             source: pair.source,
             path: opened.path,
             catalog,
-            outdated: pair.outdated,
+            outdated: pair.stood.map(|stood| stood.outdated).unwrap_or_default(),
             limits,
         });
     }
@@ -390,14 +405,17 @@ pub async fn gather<F: Files>(
             catalog: read.source,
         })
         .collect();
-    gathered.passed = walk
-        .notes
-        .into_iter()
-        .map(|note| reef_checks::Passed {
+    for (note, noted) in walk.notes {
+        let said = reef_checks::Note {
             path: note.path,
             what: note.what,
-        })
-        .collect();
+        };
+        match noted {
+            Noted::Passed => gathered.passed.push(said),
+            Noted::Unkept => gathered.unkept.push(said),
+            Noted::Conflict => gathered.conflicts.push(said),
+        }
+    }
     Ok(gathered)
 }
 
@@ -414,18 +432,22 @@ struct Context<'c, F> {
     redactor: &'c Redactor,
 }
 
-/// Plans the translation of `read` into the language of `pair`, its pair.
-fn plan_into<F>(read: &Read<'_>, pair: Pair, context: &Context<'_, F>, plan: &mut Plan) {
+/// Plans the translation of `read` into the language of `opened`, its
+/// catalog there, whose translations stand as `stood` says.
+fn plan_into<F>(
+    read: &Read<'_>,
+    (locale, opened): (Locale, walk::Opened),
+    stood: Stood,
+    context: &Context<'_, F>,
+    plan: &mut Plan,
+) {
     let config = context.project.config;
-    let Pair {
-        locale,
-        opened,
+    let Stood {
         sidecar,
         kept,
         reconciled,
         outdated,
-        ..
-    } = pair;
+    } = stood;
     let target = plan.targets.len();
     plan.targets.push(Target {
         catalog: read.catalog,

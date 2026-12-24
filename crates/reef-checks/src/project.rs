@@ -47,12 +47,12 @@ pub struct Target {
     pub limits: BTreeMap<Key, Limit>,
 }
 
-/// A file a check passed over, and why.
+/// What reading a file said of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Passed {
+pub struct Note {
     /// The file, from the project's root.
     pub path: String,
-    /// Why it was passed over.
+    /// What it said.
     pub what: String,
 }
 
@@ -76,8 +76,14 @@ pub struct Project {
     pub glossary: Option<Glossary>,
     /// The style guide of each language that has one.
     pub styles: BTreeMap<Locale, StyleGuide>,
-    /// What was passed over while it was read.
-    pub passed: Vec<Passed>,
+    /// The files that were passed over while it was read, and why: what they
+    /// hold is not checked, and fails the gate.
+    pub passed: Vec<Note>,
+    /// The state sidecars that cannot be read, and why: their catalogs are
+    /// held to every check but `outdated`, and each fails the gate.
+    pub unkept: Vec<Note>,
+    /// The keys of a catalog that two branches moved apart in its sidecar.
+    pub conflicts: Vec<Note>,
 }
 
 /// What the gate says of `project`, configured by `config`, whose code uses

@@ -57,9 +57,24 @@ path = \"lang/{locale}.json\"
 [[catalog]]
 format = \"markdown\"
 path = \"docs/{locale}/guide.md\"
+[[catalog]]
+format = \"vue-i18n\"
+path = \"web/{locale}.json\"
 ";
 
-/// A record that `Invoices` was reviewed when its source said `Bills`.
+/// A record that `key` stands at `state`, with no fingerprint.
+fn standing(key: &str, state: &str) -> String {
+    let standing = Standing {
+        state: State::new(state),
+        fingerprint: None,
+        by: None,
+        at: None,
+    };
+    reef_workflow::sidecar::encode(&Key::new(key), &standing)
+}
+
+/// A record that `Invoices` was reviewed when its source said `Bills`, and
+/// one that two branches moved `Save` apart.
 fn reviewed() -> String {
     let old = Entry {
         key: Key::new("Invoices"),
@@ -75,8 +90,10 @@ fn reviewed() -> String {
         at: Some("2026-12-01T00:00:00Z".parse().unwrap()),
     };
     format!(
-        "{}\n",
-        reef_workflow::sidecar::encode(&Key::new("Invoices"), &standing)
+        "{}\n{}\n{}\n",
+        reef_workflow::sidecar::encode(&Key::new("Invoices"), &standing),
+        self::standing("Save", "machine"),
+        self::standing("Save", "reviewed"),
     )
 }
 
@@ -91,10 +108,12 @@ fn each_catalog_is_gathered_as_its_file_has_it_beside_its_source() {
         ),
         (
             "lang/de.json",
-            "{\"Invoices\": \"Rechnungen\", \"Gone\": \"Weg\"}\n",
+            "{\"Invoices\": \"Rechnungen\", \"Save\": \"Speichern\", \"Gone\": \"Weg\"}\n",
         ),
         (".reef/state/de/lang/de.json.jsonl", reviewed.as_str()),
+        ("lang/nl.json", "{\"Invoices\": \"Facturen :n\"}\n"),
         (".reef/state/nl/lang/nl.json.jsonl", "not a record\n"),
+        ("web/en.json", "["),
         ("docs/en/guide.md", "# Guide\n\nRead this.\n"),
         // A memory that does not read is no memory a check asks for.
         (".reef/memory/en-de.jsonl", "not a memory\n"),
@@ -124,26 +143,39 @@ fn each_catalog_is_gathered_as_its_file_has_it_beside_its_source() {
         ]
     );
     // A file that is not there yet has nothing translated, though it starts
-    // as a copy of its source; one whose record does not read is passed
-    // over, as a translation passes it over.
+    // as a copy of its source; one whose record does not read is held to
+    // the gate as it is, without what is outdated in it.
     assert_eq!(
         targets(&project),
         [
-            "lang/en.json: lang/de.json in de: Invoices,Gone; Invoices; ",
+            "lang/en.json: lang/de.json in de: Invoices,Save,Gone; Invoices; ",
+            "lang/en.json: lang/nl.json in nl: Invoices; ; ",
             "docs/en/guide.md: docs/de/guide.md in de: ; ; ",
             "docs/en/guide.md: docs/nl/guide.md in nl: ; ; ",
         ]
     );
-    let passed: Vec<String> = project
-        .passed
-        .iter()
-        .map(|passed| format!("{}: {}", passed.path, passed.what))
-        .collect();
+    let notes = |notes: &[reef_checks::Note]| -> Vec<String> {
+        let notes = notes.iter();
+        notes
+            .map(|note| format!("{}: {}", note.path, note.what))
+            .collect()
+    };
     assert_eq!(
-        passed,
+        notes(&project.passed),
+        ["web/en.json: it cannot be read: line 1: `{` was expected"]
+    );
+    assert_eq!(
+        notes(&project.unkept),
         [
             ".reef/state/nl/lang/nl.json.jsonl: line 1: this is not a record: expected ident; write \
           the record as Reef does, or remove the line and run Reef again"
+        ]
+    );
+    assert_eq!(
+        notes(&project.conflicts),
+        [
+            "lang/de.json: `Save` was moved on two branches, to `machine` and `reviewed`; choose \
+          where it stands"
         ]
     );
     assert!(project.glossary.is_some());
@@ -157,7 +189,10 @@ fn each_catalog_is_gathered_as_its_file_has_it_beside_its_source() {
     let project = gathered(&config, &of, &only_nl);
     assert_eq!(
         targets(&project),
-        ["docs/en/guide.md: docs/nl/guide.md in nl: ; ; "]
+        [
+            "lang/en.json: lang/nl.json in nl: Invoices; ; ",
+            "docs/en/guide.md: docs/nl/guide.md in nl: ; ; ",
+        ]
     );
 }
 

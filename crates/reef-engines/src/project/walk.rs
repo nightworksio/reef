@@ -42,12 +42,20 @@ pub(super) struct Opened {
 }
 
 /// A catalog in the source language and the catalog of one language it is
-/// translated into, with where each translation stands.
+/// translated into, with where each translation stands, where its sidecar
+/// could be read.
 pub(super) struct Pair {
     /// Which of the walk's sources it translates.
     pub(super) source: usize,
     pub(super) locale: Locale,
     pub(super) opened: Opened,
+    /// Where each translation stands: nothing where the sidecar that keeps
+    /// it cannot be read, which a note says.
+    pub(super) stood: Option<Stood>,
+}
+
+/// Where the translations of a pair stand, as its sidecar keeps them.
+pub(super) struct Stood {
     /// The path of its state sidecar.
     pub(super) sidecar: String,
     /// What the sidecar keeps.
@@ -58,37 +66,50 @@ pub(super) struct Pair {
     pub(super) outdated: BTreeSet<Key>,
 }
 
+/// What a walk says of a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Noted {
+    /// It was passed over: nothing of it was read.
+    Passed,
+    /// It is a catalog's sidecar, which cannot be read, so where the
+    /// catalog's translations stand is not known.
+    Unkept,
+    /// A key of it is in conflict: two branches moved it apart.
+    Conflict,
+}
+
 /// What a walk read, and what it passed over.
 #[derive(Default)]
 pub(super) struct Walk<'p> {
     pub(super) sources: Vec<Read<'p>>,
     pub(super) pairs: Vec<Pair>,
-    pub(super) notes: Vec<Note>,
+    /// What it says of each file, in the order it read them.
+    pub(super) notes: Vec<(Note, Noted)>,
     /// The text each catalog that is not there yet starts from, by its path.
     pub(super) starts: BTreeMap<String, String>,
 }
 
 impl Walk<'_> {
-    fn note(&mut self, path: &str, what: String) {
+    fn note(&mut self, path: &str, what: String, noted: Noted) {
         let note = Note {
             path: path.to_owned(),
             what,
         };
         // A file two catalogs name is passed over once.
-        if !self.notes.contains(&note) {
-            self.notes.push(note);
+        if !self.notes.iter().any(|(known, _)| *known == note) {
+            self.notes.push((note, noted));
         }
     }
 
     /// Nothing, with a note that `path` was passed over, and `what` it is.
     fn noted<T>(&mut self, path: &str, what: String) -> Option<T> {
-        self.note(path, what);
+        self.note(path, what, Noted::Passed);
         None
     }
 
     /// What `result` holds; or nothing, and a note of why on `path`.
-    fn unless<T>(&mut self, path: &str, result: Result<T, String>) -> Option<T> {
-        result.map_err(|what| self.note(path, what)).ok()
+    fn unless<T>(&mut self, path: &str, result: Result<T, String>, noted: Noted) -> Option<T> {
+        result.map_err(|what| self.note(path, what, noted)).ok()
     }
 }
 
@@ -114,7 +135,8 @@ pub(super) async fn walk<'p, F: Files>(
             .into_iter()
             .filter(|place| same(&place.locale, source))
         {
-            let Some(text) = reader.catalog(&place.path, &mut walk.notes).await else {
+            let text = reader.catalog(&place.path).await;
+            let Some(text) = walk.unless(&place.path, text, Noted::Passed) else {
                 continue;
             };
             let file = File {
@@ -126,7 +148,8 @@ pub(super) async fn walk<'p, F: Files>(
             let read = match format.read(&file) {
                 Ok(read) => read,
                 Err(error) => {
-                    walk.note(&place.path, format!("it cannot be read: {error}"));
+                    let what = format!("it cannot be read: {error}");
+                    walk.note(&place.path, what, Noted::Passed);
                     continue;
                 }
             };
@@ -155,7 +178,8 @@ pub(super) async fn walk<'p, F: Files>(
 
 impl Walk<'_> {
     /// `read`, which is to be the walk's source at `at`, with the catalog of
-    /// `locale` beside it, where that can be read.
+    /// `locale` beside it, where that can be read, and where its translations
+    /// stand, where its sidecar can be read.
     async fn pair<F: Files>(
         &mut self,
         read: &Read<'_>,
@@ -169,6 +193,12 @@ impl Walk<'_> {
             return;
         };
         let Some((sidecar, kept)) = self.kept(&opened, config, reader).await else {
+            self.pairs.push(Pair {
+                source: at,
+                locale: locale.clone(),
+                opened,
+                stood: None,
+            });
             return;
         };
         let flow = Flow::of(config, locale);
@@ -199,20 +229,22 @@ impl Walk<'_> {
                 continue;
             }
             if let Some(conflict) = reconciled.conflicts.iter().find(|one| one.key() == key) {
-                notes.push(format!("{conflict}; it is left as it is until then"));
+                notes.push(conflict.to_string());
             }
         }
         for what in notes {
-            self.note(&opened.path, what);
+            self.note(&opened.path, what, Noted::Conflict);
         }
         self.pairs.push(Pair {
             source: at,
             locale: locale.clone(),
             opened,
-            sidecar,
-            kept,
-            reconciled,
-            outdated,
+            stood: Some(Stood {
+                sidecar,
+                kept,
+                reconciled,
+                outdated,
+            }),
         });
     }
 
@@ -247,7 +279,7 @@ impl Walk<'_> {
                 .next()
         };
         let unplaced = format!("its path is not one of `{}`", files.path);
-        let place = self.unless(&path, place.ok_or(unplaced))?;
+        let place = self.unless(&path, place.ok_or(unplaced), Noted::Passed)?;
         let text = match reader.optional(&path).await {
             Ok(Some(text)) => text,
             Ok(None) => {
@@ -261,10 +293,7 @@ impl Walk<'_> {
                 self.starts.insert(path.clone(), text.clone());
                 text
             }
-            Err(what) => {
-                self.note(&path, what);
-                return None;
-            }
+            Err(what) => return self.noted(&path, what),
         };
         let file = File {
             files,
@@ -274,10 +303,7 @@ impl Walk<'_> {
         };
         let opened = match format.read(&file) {
             Ok(opened) => opened,
-            Err(error) => {
-                self.note(&path, format!("it cannot be read: {error}"));
-                return None;
-            }
+            Err(error) => return self.noted(&path, format!("it cannot be read: {error}")),
         };
         let keeps_sources = files.format == FormatId::Xliff && path != read.place.path;
         let sourced = keeps_sources.then(|| {
@@ -306,7 +332,7 @@ impl Walk<'_> {
     }
 
     /// The path of the sidecar of `opened`, and what it keeps. Nothing, and a
-    /// note, where it has no place or cannot be read.
+    /// note that it is unkept, where it has no place or cannot be read.
     async fn kept<F: Files>(
         &mut self,
         opened: &Opened,
@@ -315,11 +341,12 @@ impl Walk<'_> {
     ) -> Option<(String, Kept)> {
         let sheet = Sheet::of(&opened.translated);
         let path = sheet.sidecar(&config.states.dir).map_err(saying(UNPLACED));
-        let path = self.unless(&opened.path, path)?.as_str().to_owned();
+        let path = self.unless(&opened.path, path, Noted::Unkept)?;
+        let path = path.as_str().to_owned();
         let text = reader.optional(&path).await;
-        let text = self.unless(&path, text)?.unwrap_or_default();
+        let text = self.unless(&path, text, Noted::Unkept)?.unwrap_or_default();
         let parsed = Sidecar::parse(&text).map_err(|error| error.to_string());
-        let parsed = self.unless(&path, parsed)?;
+        let parsed = self.unless(&path, parsed, Noted::Unkept)?;
         Some((path, parsed.kept()))
     }
 }

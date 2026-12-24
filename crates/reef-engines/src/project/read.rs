@@ -7,7 +7,7 @@ use reef_config::Config;
 use reef_memory::{Glossary, Memory, StyleGuide};
 use reef_model::Locale;
 
-use super::{Gathered, MEMORY_DIR, Note, PLACELESS, Remembered, STYLE_DIR, Unread, saying};
+use super::{Gathered, MEMORY_DIR, PLACELESS, Remembered, STYLE_DIR, Unread, saying};
 
 /// The most bytes of one file that are read: more than any catalog, memory
 /// or sidecar a project keeps by hand.
@@ -49,19 +49,15 @@ impl<'f, F: Files> Reader<'f, F> {
         Ok(text)
     }
 
-    /// The text of the catalog at `path`, which is there: nothing, and a
-    /// note, where it cannot be read.
-    pub(super) async fn catalog(&mut self, path: &str, notes: &mut Vec<Note>) -> Option<String> {
-        let what = match self.optional(path).await {
-            Ok(Some(text)) => return Some(text),
-            Ok(None) => "it is no longer there".to_owned(),
-            Err(what) => what,
-        };
-        notes.push(Note {
-            path: path.to_owned(),
-            what,
-        });
-        None
+    /// The text of the catalog at `path`, which is there.
+    ///
+    /// # Errors
+    ///
+    /// Why it cannot be read, or that it is no longer there.
+    pub(super) async fn catalog(&mut self, path: &str) -> Result<String, String> {
+        self.optional(path)
+            .await?
+            .ok_or_else(|| "it is no longer there".to_owned())
     }
 
     /// The glossary, and the style guide of each of `targets`, where the

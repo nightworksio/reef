@@ -121,14 +121,46 @@ pub(crate) fn reported(
     checked: &Checked,
 ) -> Report {
     let mut report = Report::new(NAME);
-    for passed in &project.passed {
-        let finding = Finding::warn(
-            format!("passed over: {}", passed.what),
+    // What the gate cannot read, it cannot say passes: whatever its checks
+    // are set to, the file fails it.
+    for (notes, status, id, title, before, means, todo) in [
+        (
+            &project.passed,
+            Status::Fail,
+            "read",
+            "A file",
+            "passed over: ",
             "nothing of it is checked",
             "put it right, and run again",
-        );
-        let finding = finding.at(Location::in_file(passed.path.clone()));
-        report.push("read", "A file", finding);
+        ),
+        (
+            &project.unkept,
+            Status::Fail,
+            "state",
+            "A state sidecar",
+            "",
+            "where each translation of its catalog stands is not known, so `outdated` is not \
+             checked there",
+            "put it right, or remove the line it names, and run again",
+        ),
+        (
+            &project.conflicts,
+            Status::Warn,
+            "conflict",
+            "A key in conflict",
+            "",
+            "two branches moved where its translation stands apart, and nothing of it is written \
+             until someone chooses",
+            "choose where it stands",
+        ),
+    ] {
+        for note in notes {
+            let finding = Finding::said(status, format!("{before}{}", note.what))
+                .with_means(means)
+                .with_todo(todo)
+                .at(Location::in_file(note.path.clone()));
+            report.push(id, title, finding);
+        }
     }
     found.sort_by(|one, other| {
         let at = |found: &Found| (found.check, found.path.clone(), found.locale.to_string());

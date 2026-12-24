@@ -517,9 +517,13 @@ What each check reads and says:
 - `missing`, `orphans` and `outdated` are one finding per catalog and
   language, naming its keys. A key is outdated where its sidecar's state is
   the workflow's `source_changed`, as `reef translate --outdated` reads it.
-  `missing` also names a text that is empty, a condition with two texts, and
-  a variant the source has none like; those fail a translation whatever
-  `missing` is set to.
+  `missing` also names a text that is absent or empty; such a text fails an
+  engine's proposal whatever `missing` is set to.
+- A second text for a condition, or a text for a condition the language does
+  not ask for, fails `plurals` where the condition is a plural or ordinal
+  category and `syntax` where it is not, and never `missing`: which text the
+  app shows is not known. Every text is held to the source text of its
+  condition, such a one too.
 - `unused` holds the keys of the source language to the code that
   `frameworks` of `[scan]` reads. Without a framework it is skipped, and says
   why.
@@ -541,7 +545,10 @@ What each check reads and says:
   characters often grows by more than half, and says no more). Characters
   are Rust's `char`s until `lunarlight` counts what a reader sees as one.
 - `hardcoded` is skipped, and says so, until R2.2 finds text written in code.
-- A file that cannot be read is a warning that names it, and is passed over.
+- A catalog that cannot be read fails the gate, whatever `[checks]` says:
+  what the gate cannot read, it cannot say passes. A sidecar that cannot be
+  read fails it too, and its catalog is held to every check but `outdated`.
+  A key two branches moved apart in a sidecar is a warning.
 
 ### 4.6 Memory, glossary, style
 

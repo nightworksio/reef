@@ -5,12 +5,17 @@ what is asked for, and what Reef does itself until it lands.
 
 ## Asked for on 2026-12-24
 
-For R2.3, the checks. The user decided both are Lunarlight's.
+For R2.3, the checks. The user decided all six are Lunarlight's. The last four
+come from a run of the checks on real catalogs.
 
 | Component | What | Until then |
 |---|---|---|
 | `markdown` | The links of a message (`[text](url)`, with what each points to), read as `lunarlight-markdown` reads them, so that `markup` holds a translation to its source's links | `markup` compares tags alone |
 | new or in `named` | The length of a text in what a reader sees as one character, Unicode's extended grapheme clusters (UAX #29) | `length` counts Rust's `char`s |
+| `messageformat` | Laravel's placeholders followed by letters, compared by prefix: `:nmin` is `:n` followed by `min` | such a placeholder is a placeholder failure |
+| `messageformat` | Explicit counts in a plain Laravel text (`{1}`, `[2,4]`, `[5,*]`) credited to the plural categories they cover, fully or in part | a category such counts cover is still asked for |
+| `messageformat` | Laravel's own plural forms per locale (`MessageSelector::getPluralIndex`), beside the gettext mapping | `reef-formats/src/laravel.rs`, which goes once it lands |
+| `locale` | The words of formal and informal address per language | `reef-memory/src/style/markers.rs`, which goes once it lands |
 
 ## Asked for on 2026-12-21
 

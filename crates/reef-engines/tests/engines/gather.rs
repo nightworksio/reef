@@ -216,3 +216,39 @@ fn a_message_of_a_listing_is_given_the_length_its_store_takes() {
         ]
     );
 }
+
+#[test]
+fn a_key_with_no_text_in_its_source_is_said_to_be_in_no_conflict() {
+    let config = read("[[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{locale}.json\"\n");
+    let moved = |key: &str| {
+        format!(
+            "{}\n{}\n",
+            standing(key, "machine"),
+            standing(key, "reviewed")
+        )
+    };
+    let sidecar = format!("{}{}", moved("Blank"), moved("Save"));
+    let of = [
+        ("lang/en.json", "{\"Blank\": \"\", \"Save\": \"Save\"}\n"),
+        (
+            "lang/de.json",
+            "{\"Blank\": \"Nichts\", \"Save\": \"Speichern\"}\n",
+        ),
+        (".reef/state/de/lang/de.json.jsonl", sidecar.as_str()),
+    ];
+    // A key whose source says nothing is not translated, so it waits for
+    // no choice.
+    let project = gathered(&config, &of, &Asked::default());
+    let conflicts: Vec<String> = project
+        .conflicts
+        .iter()
+        .map(|note| format!("{}: {}", note.path, note.what))
+        .collect();
+    assert_eq!(
+        conflicts,
+        [
+            "lang/de.json: `Save` was moved on two branches, to `machine` and `reviewed`; choose \
+          where it stands"
+        ]
+    );
+}

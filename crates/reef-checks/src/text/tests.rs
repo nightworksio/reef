@@ -714,3 +714,30 @@ fn a_catalog_may_split_its_counts_otherwise_than_its_source() {
         ["[device=mac] no text for `device=mac` is asked for (syntax)"]
     );
 }
+
+#[test]
+fn a_count_given_more_than_twice_is_said_once_before_what_its_first_text_says() {
+    let english = counts(&[
+        ((Some(1), Some(1)), ":count digit entered"),
+        ((Some(2), None), ":count digits entered"),
+    ]);
+    let original = Original::of(&english, FormatId::LaravelPhp, &locale("pl"), None);
+    let texts: Vec<Said> = [
+        ("=1", "wpisana :count cyfra"),
+        ("5..*", "wpisanych cyfr"),
+        ("5..*", "wpisanych :count cyfr"),
+        ("5..*", "wpisanych cyfr!"),
+    ]
+    .iter()
+    .map(|(when, text)| Said::new(when, text))
+    .collect();
+    let problems = validate_written(&original, &texts, &checks(""));
+    assert_eq!(
+        problems.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        [
+            "[5..*] there is more than one text for it (syntax)",
+            "[5..*] `:count` is missing (placeholders)",
+            "[5..*] `:count` is missing (placeholders)",
+        ]
+    );
+}

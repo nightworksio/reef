@@ -91,6 +91,7 @@ pub(crate) fn server(config: Config, files: &Arc<FakeFiles>, sent: &Arc<Sent>) -
         csrf: crate::loopback(PORT).unwrap(),
         pushes: Queue::new(QueueName::new("pushes").unwrap()),
         sender: Arc::clone(sent) as _,
+        writing: crate::Writing::default(),
     }
 }
 
@@ -137,8 +138,9 @@ pub(crate) fn ask(
     (status, String::from_utf8(response.into_body()).unwrap())
 }
 
-/// Files that read as `files` do, and write nothing.
-pub(crate) struct Unwritable(pub(crate) Arc<FakeFiles>);
+/// Files that read as `files` do, and refuse to write the file at the path
+/// it names, or any for an empty one.
+pub(crate) struct Unwritable(pub(crate) Arc<FakeFiles>, pub(crate) &'static str);
 
 impl Files for Unwritable {
     fn read(
@@ -152,15 +154,55 @@ impl Files for Unwritable {
     fn write(
         &self,
         path: &Below,
-        _: Vec<u8>,
-        _: Kept,
+        contents: Vec<u8>,
+        kept: Kept,
     ) -> impl Future<Output = Result<(), FilesError>> + Send {
-        let refused = FilesError::new(FilesErrorKind::Refused, path, "read-only");
-        std::future::ready(Err(refused))
+        let refused = self.1.is_empty() || path.as_str() == self.1;
+        let refused = refused.then(|| FilesError::new(FilesErrorKind::Refused, path, "read-only"));
+        let written = refused.map_or_else(
+            || answered(self.0.write(path, contents, kept)).unwrap(),
+            Err,
+        );
+        std::future::ready(written)
     }
 
-    fn remove(&self, _: &Below) -> impl Future<Output = Result<bool, FilesError>> + Send {
-        std::future::ready(Ok(false))
+    fn remove(&self, path: &Below) -> impl Future<Output = Result<bool, FilesError>> + Send {
+        self.0.remove(path)
+    }
+}
+
+/// Files that read as `files` do, but that someone changes the file at the
+/// path it names in, once it was read: as an editor or git changes one while
+/// a save is made.
+pub(crate) struct Meddled(pub(crate) Arc<FakeFiles>, pub(crate) &'static str);
+
+impl Files for Meddled {
+    fn read(
+        &self,
+        path: &Below,
+        most: u64,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, FilesError>> + Send {
+        let read = answered(self.0.read(path, most)).unwrap();
+        if path.as_str() == self.1 {
+            let meddled = b"{\n    \"Hello\": \"Hoi\"\n}\n".to_vec();
+            answered(self.0.write(path, meddled, Kept::SHARED))
+                .unwrap()
+                .unwrap();
+        }
+        std::future::ready(read)
+    }
+
+    fn write(
+        &self,
+        path: &Below,
+        contents: Vec<u8>,
+        kept: Kept,
+    ) -> impl Future<Output = Result<(), FilesError>> + Send {
+        self.0.write(path, contents, kept)
+    }
+
+    fn remove(&self, path: &Below) -> impl Future<Output = Result<bool, FilesError>> + Send {
+        self.0.remove(path)
     }
 }
 

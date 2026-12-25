@@ -421,7 +421,7 @@ fn a_project_that_does_not_read_or_files_that_do_not_write_are_problems() {
 
     let fake = files(&[("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)]);
     let mut server = server(config(""), &fake, &Arc::new(Sent::default()));
-    server.files = Arc::new(Unwritable(Arc::clone(&fake)));
+    server.files = Arc::new(Unwritable(Arc::clone(&fake), ""));
     let host = crate::testing::host(local(
         crate::app(server, None).unwrap(),
         crate::testing::PORT,
@@ -432,17 +432,16 @@ fn a_project_that_does_not_read_or_files_that_do_not_write_are_problems() {
             500,
             5,
             "A file could not be written",
-            "These files were not written: .reef/memory/en-nl.jsonl, \
-             .reef/state/nl/lang/nl.json.jsonl, lang/nl.json.",
-            "What was saved is in the files that were written, and not in these.",
+            "`.reef/memory/en-nl.jsonl` could not be written.",
+            "Nothing was saved: every file is as it was.",
             "Make the files writable, and save again.",
         )
     );
     assert_eq!(text(&fake, "lang/nl.json").unwrap(), DUTCH);
     let below = lunarlight_files::Below::new("lang/nl.json").unwrap();
-    let unwritable = Unwritable(fake);
+    let unwritable = Unwritable(fake, "");
     let removed = lunarlight_files::Files::remove(&unwritable, &below);
-    assert_eq!(lunarlight_testkit::answered(removed).unwrap(), Ok(false));
+    assert_eq!(lunarlight_testkit::answered(removed).unwrap(), Ok(true));
 }
 
 #[test]
@@ -485,4 +484,79 @@ fn a_warning_is_said_and_a_listing_its_file_cannot_take_is_refused() {
         ),
         "{body}"
     );
+}
+
+/// `reef edit`'s API over `files` as `wrapped` reads and writes them.
+fn over(
+    fake: &Arc<lunarlight_testkit::FakeFiles>,
+    wrapped: Arc<dyn lunarlight_files::DynFiles + Send>,
+) -> TestHost<Server> {
+    let mut server = server(config(""), fake, &Arc::new(Sent::default()));
+    server.files = wrapped;
+    crate::testing::host(local(
+        crate::app(server, None).unwrap(),
+        crate::testing::PORT,
+    ))
+}
+
+#[test]
+fn a_record_that_cannot_be_written_leaves_every_file_as_it_was() {
+    let fake = files(&[("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)]);
+    let host = over(&fake, Arc::new(Unwritable(Arc::clone(&fake), SIDECAR)));
+    let saved =
+        r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","texts":[{"when":"","text":"Doei"}]}"#;
+    assert_eq!(
+        send(&host, Method::PUT, "/api/message", saved),
+        problem(
+            500,
+            5,
+            "A file could not be written",
+            "`.reef/state/nl/lang/nl.json.jsonl` could not be written.",
+            "Nothing was saved: every file is as it was.",
+            "Make the files writable, and save again.",
+        )
+    );
+    assert_eq!(text(&fake, "lang/nl.json").unwrap(), DUTCH);
+    assert_eq!(text(&fake, SIDECAR), None);
+    assert_eq!(text(&fake, ".reef/memory/en-nl.jsonl"), None);
+}
+
+#[test]
+fn a_save_of_a_file_that_changed_while_it_was_made_is_stale_and_writes_nothing() {
+    let fake = files(&[("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)]);
+    let host = over(
+        &fake,
+        Arc::new(crate::testing::Meddled(Arc::clone(&fake), "lang/nl.json")),
+    );
+    let saved =
+        r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","texts":[{"when":"","text":"Doei"}]}"#;
+    assert_eq!(
+        send(&host, Method::PUT, "/api/message", saved),
+        (
+            StatusCode::CONFLICT,
+            r#"{"outcome":"refused","why":"stale","what":"it changed since it was read","todo":"read it again, and make the change to what it is now"}"#
+                .to_owned()
+        )
+    );
+    assert_eq!(
+        text(&fake, "lang/nl.json").unwrap(),
+        "{\n    \"Hello\": \"Hoi\"\n}\n"
+    );
+    assert_eq!(text(&fake, SIDECAR), None);
+    assert_eq!(text(&fake, ".reef/memory/en-nl.jsonl"), None);
+    // An edit that was not to be written says what it was.
+    let missing = r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","to":"reviewed"}"#;
+    let (status, _) = send(&host, Method::POST, "/api/message/move", missing);
+    assert_eq!(status, StatusCode::CONFLICT);
+    // Once nobody changes it in between, it is saved.
+    let (status, _) = send(&host, Method::PUT, "/api/message", saved);
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        text(&fake, "lang/nl.json").unwrap(),
+        "{\n    \"Hello\": \"Hoi\",\n    \"Bye\": \"Doei\"\n}\n"
+    );
+    let meddled = crate::testing::Meddled(Arc::clone(&fake), "lang/nl.json");
+    let below = lunarlight_files::Below::new(SIDECAR).unwrap();
+    let removed = lunarlight_files::Files::remove(&meddled, &below);
+    assert_eq!(lunarlight_testkit::answered(removed).unwrap(), Ok(true));
 }

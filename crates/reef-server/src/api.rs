@@ -23,7 +23,9 @@ use lunarlight_moth_auth::SameOrigin;
 use lunarlight_problem::Problem;
 use reef_checks::{Guides, Original, Said};
 use reef_config::Severity;
-use reef_engines::project::{self, Asked, Edit, Edited, Project, Refused, Survey, Wanted};
+use reef_engines::project::{
+    self, Asked, Edit, Edited, Project, Refused, Survey, Uncommitted, Wanted,
+};
 use reef_model::{Key, Locale, State};
 use reef_workflow::{Person, Standing};
 use serde::{Deserialize, Serialize};
@@ -521,7 +523,12 @@ async fn surveyed(server: &Server, locale: &Locale) -> Result<Survey, Problem> {
     survey.map_err(|why| problem::unread(&why))
 }
 
-/// What came of `edits` by `person`, their files written.
+/// What came of `edits` by `person`, their files written, all or none.
+///
+/// The edits are read, made and written under the server's lock, one call
+/// at a time. A file that changed in between, as an editor or git changes
+/// one, writes nothing and refuses each edit that was to be written as
+/// stale.
 async fn edited(
     server: &Server,
     person: &Person,
@@ -534,14 +541,20 @@ async fn edited(
         paths: &paths,
         code: None,
     };
+    let _writing = server.writing.0.lock().await;
     let made = project::edit(&project, person, &edits, &server.clock).await;
     let made = made.map_err(|why| problem::unread(&why))?;
-    let left = project::apply(&server.files, &made.files).await;
-    if !left.is_empty() {
-        let paths: Vec<String> = left.into_iter().map(|(path, _)| path).collect();
-        return Err(problem::unwritten(&paths));
+    match project::commit(&server.files, &made.files).await {
+        Ok(()) => Ok(made.edits),
+        Err(Uncommitted::Changed(_)) => {
+            let stale = |edited: Edited| match edited {
+                Edited::Written { .. } => Edited::Refused(Refused::Stale),
+                other => other,
+            };
+            Ok(made.edits.into_iter().map(stale).collect())
+        }
+        Err(Uncommitted::Unwritten { path, .. }) => Err(problem::unwritten(&path)),
     }
-    Ok(made.edits)
 }
 
 /// What came of the one edit `edit` by `person`, with the status it is

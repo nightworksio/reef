@@ -17,7 +17,13 @@ written against ports, that each host serves. SPEC §4.11 says what it is for.
 | `POST /hooks/github` | a push, checked as GitHub signs it, its run sent to a queue |
 
 An edit names the `version` it saw, and is refused where the message moved
-since. What came of an edit is the answer: `written` (200), `failed` with
+since. Edits are read, made and written one call at a time, and written
+all or none: every file is checked to be what the edit read before any is
+written, so a file an editor or git changed in between refuses the edit as
+`stale`, and a write that is refused puts back those written before it, so
+a catalog is never left without its record. The lock is one process's;
+the Worker serves no files truth, and the store's compare-and-set is what
+keeps two edits apart there. What came of an edit is the answer: `written` (200), `failed` with
 the checks' problems (422, and nothing is written), or `refused` with why
 and what to do (`stale` and `unkept` 409, `moved` 403, `unknown` 404,
 `untranslated` 409, `unwritable` 422).
@@ -69,8 +75,8 @@ not read (500).
 
 ### REEF-SERVER-5
 
-A file could not be written: what was saved is in the files that were
-written, and not in these (500).
+A file could not be written, and so none was: every file is as it was
+(500).
 
 ### REEF-SERVER-6
 

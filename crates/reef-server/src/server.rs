@@ -33,7 +33,16 @@ pub struct Server {
     pub pushes: Queue<Pushed>,
     /// What sends to it.
     pub sender: Arc<dyn DynSender + Send>,
+    /// Held from an edit's read of the files to its write, so that two
+    /// edits at once are made one after the other.
+    pub writing: Writing,
 }
+
+/// One edit at a time, in one process: what `reef edit` and `reef serve`
+/// serve from one checkout. The Worker serves no files truth; the store's
+/// compare-and-set is what keeps two edits apart there.
+#[derive(Debug, Default)]
+pub struct Writing(pub(crate) tokio::sync::Mutex<()>);
 
 impl fmt::Debug for Server {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

@@ -28,7 +28,7 @@ lunarlight_problem::codes! {
     UNWRITTEN = "REEF-SERVER-5" {
         status: 500,
         title: "A file could not be written",
-        docs: "What a person saved was not written whole."
+        docs: "A file of what a person saved could not be written, and so none was."
     },
     UNPUSHED = "REEF-SERVER-7" {
         status: 400,
@@ -85,12 +85,12 @@ pub(crate) fn unread(why: &impl std::fmt::Display) -> Problem {
     )
 }
 
-/// That the files at `paths` were not written.
-pub(crate) fn unwritten(paths: &[String]) -> Problem {
+/// That the file at `path` was not written, and so none was.
+pub(crate) fn unwritten(path: &str) -> Problem {
     Problem::new(
         UNWRITTEN,
-        format!("These files were not written: {}.", paths.join(", ")),
-        "What was saved is in the files that were written, and not in these.",
+        format!("`{path}` could not be written."),
+        "Nothing was saved: every file is as it was.",
         "Make the files writable, and save again.",
     )
 }

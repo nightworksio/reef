@@ -34,4 +34,4 @@ mod testing;
 
 pub use api::app;
 pub use person::{Asker, Local, local, loopback};
-pub use server::{Listing, Server};
+pub use server::{Listing, Server, Writing};

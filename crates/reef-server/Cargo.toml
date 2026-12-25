@@ -45,6 +45,8 @@ reef-workflow.workspace = true
 serde = { workspace = true, features = ["derive"] }
 # A forge's delivery, read as the JSON it is.
 serde_json.workspace = true
+# One edit at a time is written: an async lock, which reaches no runtime.
+tokio = { workspace = true, features = ["sync"] }
 
 [dev-dependencies]
 # A delivery signed as GitHub signs one, checked by the pure verifier.

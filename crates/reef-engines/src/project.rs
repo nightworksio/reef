@@ -41,7 +41,7 @@ use reef_memory::{Glossary, Memory, StyleGuide};
 use reef_model::{ContextLevel, Entry, Fingerprint, FormatId, Key, Locale};
 use reef_workflow::Standing;
 
-pub use apply::apply;
+pub use apply::{Uncommitted, apply, commit};
 pub use edit::{
     Edit, Edited, Edits, Judged, Judging, Refused, Verdict, Wanted, edit, unknown, version,
 };

@@ -114,6 +114,8 @@ pub struct Listed {
     pub key: String,
     /// Where it stands: a state of the workflow, or `conflict`.
     pub state: String,
+    /// What it is now, for an edit of it to name as what it saw.
+    pub version: String,
 }
 
 /// What is said of a file.
@@ -152,21 +154,25 @@ async fn queue(server: Arc<Server>, _: Asker, query: Query) -> Result<Json<Queue
         });
     for (target, standings, source) in kept {
         for entry in source.catalog.entries.iter().filter(|entry| said(entry)) {
-            let translated = target
+            let existing = target
                 .catalog
                 .entries
                 .iter()
-                .any(|has| has.key == entry.key);
-            let at = match standings.get(&entry.key) {
+                .find(|has| has.key == entry.key);
+            let standing = standings.get(&entry.key);
+            let at = match standing {
                 Some(standing) => standing.state.to_string(),
-                None if translated => CONFLICT.to_owned(),
+                None if existing.is_some() => CONFLICT.to_owned(),
                 None => State::MISSING.to_owned(),
             };
+            let missing = Standing::missing();
+            let version = project::version(existing, standing.unwrap_or(&missing));
             if state.as_ref().is_none_or(|state| *state == at) {
                 messages.push(Listed {
                     path: target.path.clone(),
                     key: entry.key.to_string(),
                     state: at,
+                    version,
                 });
             }
         }
@@ -397,13 +403,18 @@ pub struct Bulk {
     pub messages: Vec<Named>,
 }
 
-/// A message, by its catalog and key.
+/// A message, by its catalog and key, as it was seen.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Named {
     /// The path of its catalog in the language.
     pub path: String,
     /// Its key.
     pub key: String,
+    /// The version the queue listed it at. An approval names it, and is
+    /// refused where the message changed since; marking it outdated may go
+    /// without one, as that moves nothing forward.
+    #[serde(default)]
+    pub seen: Option<String>,
 }
 
 /// What came of each message of a bulk action.
@@ -426,7 +437,7 @@ pub struct Each {
 }
 
 /// Many messages approved or marked outdated, each held to the workflow
-/// on its own.
+/// on its own, and each approval to the version it names.
 async fn bulk(
     server: Arc<Server>,
     _: SameOrigin,
@@ -442,16 +453,27 @@ async fn bulk(
         }
         Action::Outdated => Wanted::Outdated,
     };
-    let edits = bulk.messages.iter().map(|named| Edit {
+    // An approval of a message not seen at a version approves nothing.
+    let approving = bulk.action == Action::Approve;
+    let (unseen, seen): (Vec<_>, Vec<_>) = bulk
+        .messages
+        .into_iter()
+        .enumerate()
+        .partition(|(_, named)| approving && named.seen.is_none());
+    let edits = seen.iter().map(|(_, named)| Edit {
         locale: locale.clone(),
         path: named.path.clone(),
         key: Key::new(named.key.as_str()),
-        seen: None,
+        seen: named.seen.clone(),
         wanted: wanted.clone(),
     });
     let edited = edited(&server, &person, edits.collect()).await?;
-    let each = bulk.messages.into_iter().zip(edited);
-    let outcomes = each.map(|(named, edited)| Each {
+    let stale = unseen
+        .into_iter()
+        .map(|named| (named, Edited::Refused(Refused::Stale)));
+    let mut each: Vec<_> = seen.into_iter().zip(edited).chain(stale).collect();
+    each.sort_by_key(|((at, _), _)| *at);
+    let outcomes = each.into_iter().map(|((_, named), edited)| Each {
         path: named.path,
         key: named.key,
         outcome: outcome(&edited).1,

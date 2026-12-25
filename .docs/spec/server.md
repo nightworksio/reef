@@ -8,22 +8,27 @@ written against ports, that each host serves. SPEC §4.11 says what it is for.
 | Route | What it answers |
 |---|---|
 | `GET /api/project` | the source language, and each language with its workflow's states |
-| `GET /api/queue?locale=&state=` | each message of a language and where it stands, or those in `state`; the records that do not read, and the keys in conflict |
+| `GET /api/queue?locale=&state=` | each message of a language, where it stands and its version, or those in `state`; the records that do not read, and the keys in conflict |
 | `GET /api/message?locale=&path=&key=` | a message: its source and translation by condition, where it stands, its version, and what the checks say |
 | `PUT /api/message` | a person's translation, held to the checks before anything is written |
 | `POST /api/message/move` | a translation moved, as the workflow lets them |
-| `POST /api/bulk` | many messages approved (moved to the workflow's last state) or marked outdated, each on its own |
+| `POST /api/bulk` | many messages approved (moved to the workflow's last state), each at the version the queue listed, or marked outdated, each on its own |
 | `GET /api/conflicts?locale=` | the keys two branches moved apart |
 | `POST /hooks/github` | a push, checked as GitHub signs it, its run sent to a queue |
 
 An edit names the `version` it saw, and is refused where the message moved
-since. Edits are read, made and written one call at a time, and written
+since. In a bulk approve each message names the version the queue listed it
+at, and one that names none, or an old one, is refused as `stale` while the
+rest are approved; marking one outdated moves nothing forward and needs
+none. Edits are read, made and written one call at a time, and written
 all or none: every file is checked to be what the edit read before any is
 written, so a file an editor or git changed in between refuses the edit as
 `stale`, and a write that is refused puts back those written before it, so
 a catalog is never left without its record. The lock is one process's;
 the Worker serves no files truth, and the store's compare-and-set is what
-keeps two edits apart there. What came of an edit is the answer: `written` (200), `failed` with
+keeps two edits apart there.
+
+What came of an edit is the answer: `written` (200), `failed` with
 the checks' problems (422, and nothing is written), or `refused` with why
 and what to do (`stale` and `unkept` 409, `moved` 403, `unknown` 404,
 `untranslated` 409, `unwritable` 422).

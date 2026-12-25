@@ -74,6 +74,19 @@ fn send(host: &TestHost<Server>, method: Method, uri: &str, body: &str) -> (Stat
     ask(host, method, uri, body, &[])
 }
 
+/// The version of the message `key` translated as `text`, standing in
+/// `state`, as the queue lists it.
+fn version(key: &str, text: &str, state: &str) -> String {
+    let entry = reef_model::Entry {
+        key: reef_model::Key::new(key),
+        message: reef_model::Message::new(reef_model::Syntax::Plain, text),
+        description: None,
+        state: None,
+        references: Vec::new(),
+    };
+    format!("{}:{state}", reef_model::Fingerprint::of(&entry))
+}
+
 /// The fingerprint of the source `text`, as a record holds it.
 fn fingerprint(text: &str) -> String {
     let entry = reef_model::Entry {
@@ -102,19 +115,23 @@ fn the_project_is_its_languages_and_their_states() {
 #[test]
 fn the_queue_of_a_language_is_each_message_where_it_stands() {
     let (host, _) = project();
+    let hello = version("Hello", "Hallo", "machine");
     assert_eq!(
         get(&host, "/api/queue?locale=nl"),
         (
             StatusCode::OK,
-            r#"{"messages":[{"path":"lang/nl.json","key":"Hello","state":"machine"},{"path":"lang/nl.json","key":"Paid on :date","state":"missing"},{"path":"lang/nl.json","key":"Bye","state":"missing"}],"unkept":[],"conflicts":[]}"#
-                .to_owned()
+            format!(
+                r#"{{"messages":[{{"path":"lang/nl.json","key":"Hello","state":"machine","version":"{hello}"}},{{"path":"lang/nl.json","key":"Paid on :date","state":"missing","version":"-:missing"}},{{"path":"lang/nl.json","key":"Bye","state":"missing","version":"-:missing"}}],"unkept":[],"conflicts":[]}}"#
+            )
         )
     );
     let (status, body) = get(&host, "/api/queue?locale=NL&state=machine");
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         body,
-        r#"{"messages":[{"path":"lang/nl.json","key":"Hello","state":"machine"}],"unkept":[],"conflicts":[]}"#
+        format!(
+            r#"{{"messages":[{{"path":"lang/nl.json","key":"Hello","state":"machine","version":"{hello}"}}],"unkept":[],"conflicts":[]}}"#
+        )
     );
 }
 
@@ -287,7 +304,8 @@ fn a_record_in_conflict_or_unread_holds_its_messages_back() {
     assert_eq!(
         body,
         format!(
-            r#"{{"messages":[{{"path":"lang/nl.json","key":"Hello","state":"conflict"}}],"unkept":[],"conflicts":[{conflict}]}}"#
+            r#"{{"messages":[{{"path":"lang/nl.json","key":"Hello","state":"conflict","version":"{}"}}],"unkept":[],"conflicts":[{conflict}]}}"#,
+            version("Hello", "Hallo", "missing")
         )
     );
     assert_eq!(
@@ -320,20 +338,51 @@ fn a_record_in_conflict_or_unread_holds_its_messages_back() {
 }
 
 #[test]
-fn many_messages_are_approved_or_outdated_each_on_its_own() {
-    let (host, files) = project();
-    let moved = r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","to":"reviewed"}"#;
-    let (status, _) = send(&host, Method::POST, "/api/message/move", moved);
+fn many_messages_are_approved_each_as_it_was_seen_or_outdated() {
+    let (host, files) = edit(
+        &[
+            ("lang/en.json", ENGLISH),
+            (
+                "lang/nl.json",
+                "{\n    \"Hello\": \"Hallo\",\n    \"Bye\": \"Doei\"\n}\n",
+            ),
+        ],
+        "",
+    );
+    for key in ["Hello", "Bye"] {
+        let moved =
+            format!(r#"{{"locale":"nl","path":"lang/nl.json","key":"{key}","to":"reviewed"}}"#);
+        let (status, _) = send(&host, Method::POST, "/api/message/move", &moved);
+        assert_eq!(status, StatusCode::OK);
+    }
+    let (hello, bye) = (
+        version("Hello", "Hallo", "reviewed"),
+        version("Bye", "Doei", "reviewed"),
+    );
+    let (_, listed) = get(&host, "/api/queue?locale=nl&state=reviewed");
+    assert!(listed.contains(&hello) && listed.contains(&bye), "{listed}");
+    // Bye is written anew after the reviewer listed it.
+    let saved = r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","texts":[{"when":"","text":"Dag"}],"to":"reviewed"}"#;
+    let (status, _) = send(&host, Method::PUT, "/api/message", saved);
     assert_eq!(status, StatusCode::OK);
-    let approve = r#"{"locale":"nl","action":"approve","messages":[{"path":"lang/nl.json","key":"Hello"},{"path":"lang/nl.json","key":"Bye"}]}"#;
+    let approve = format!(
+        r#"{{"locale":"nl","action":"approve","messages":[{{"path":"lang/nl.json","key":"Bye","seen":"{bye}"}},{{"path":"lang/nl.json","key":"Paid on :date"}},{{"path":"lang/nl.json","key":"Hello","seen":"{hello}"}}]}}"#
+    );
+    let stale = r#""outcome":"refused","why":"stale","what":"it changed since it was read","todo":"read it again, and make the change to what it is now""#;
     assert_eq!(
-        send(&host, Method::POST, "/api/bulk", approve),
+        send(&host, Method::POST, "/api/bulk", &approve),
         (
             StatusCode::OK,
-            r#"{"outcomes":[{"path":"lang/nl.json","key":"Hello","outcome":"written","state":"approved","warnings":[]},{"path":"lang/nl.json","key":"Bye","outcome":"refused","why":"untranslated","what":"it has no translation to move","todo":"write one, and move that"}]}"#
-                .to_owned()
+            format!(
+                r#"{{"outcomes":[{{"path":"lang/nl.json","key":"Bye",{stale}}},{{"path":"lang/nl.json","key":"Paid on :date",{stale}}},{{"path":"lang/nl.json","key":"Hello","outcome":"written","state":"approved","warnings":[]}}]}}"#
+            )
         )
     );
+    assert_eq!(
+        text(&files, "lang/nl.json").unwrap(),
+        "{\n    \"Hello\": \"Hallo\",\n    \"Bye\": \"Dag\"\n}\n"
+    );
+    // Marking one outdated moves nothing forward, and names no version.
     let outdated =
         r#"{"locale":"nl","action":"outdated","messages":[{"path":"lang/nl.json","key":"Hello"}]}"#;
     assert_eq!(

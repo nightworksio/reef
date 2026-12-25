@@ -319,9 +319,11 @@ fn where_the_file_wins_the_record_follows_a_move_made_in_it() {
     );
     let po = po();
     let reconciled = reconcile(&config, Authority::File, Some(&po), &target, &records);
+    // Who moved it in the file is not known; who wrote it still is.
     let followed = Standing {
         state: state("machine"),
         by: None,
+        author: Some(ana()),
         at: Some(now()),
         ..reviewed.clone()
     };

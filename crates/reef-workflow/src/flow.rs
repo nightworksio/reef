@@ -326,10 +326,7 @@ impl<'w> Flow<'w> {
             state: changed.clone(),
             fingerprint: standing.fingerprint.clone(),
             by: Some(By::Reef),
-            author: standing
-                .writer()
-                .filter(|writer| **writer != By::Reef)
-                .cloned(),
+            author: standing.writer().cloned(),
             at: Some(at),
         })
     }

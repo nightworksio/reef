@@ -86,10 +86,12 @@ impl Standing {
     }
 
     /// Who wrote its translation, as far as Reef knows: its author, and
-    /// otherwise who made its last move.
+    /// otherwise who made its last move, unless that was Reef, which writes
+    /// no translation.
     #[must_use]
     pub fn writer(&self) -> Option<&By> {
-        self.author.as_ref().or(self.by.as_ref())
+        let mover = self.by.as_ref().filter(|by| **by != By::Reef);
+        self.author.as_ref().or(mover)
     }
 
     /// Whether the source has moved since the translation was made: its

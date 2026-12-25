@@ -34,6 +34,14 @@ waits for `lunarlight-forge`.
   role of a move into the state it stands in. A move keeps the text and its
   `author`; an engine's proposal and a person's text have none but who
   wrote it.
+- A move made in a file and followed keeps who wrote the text, and who made
+  it is not known (`by` is left out). A text changed in a catalog outside
+  Reef says nothing of who changed it, and Reef keeps the writer it knew: an
+  author it cannot name blocks nobody, as a review gate that refused every
+  text from git would stop a files project, and one Reef guessed at would be
+  no gate. That change is git's to review, with the sidecars of a locale in
+  one directory for `CODEOWNERS`; a translation found without a record lands
+  in `untracked`, which nobody is known to have looked at.
 - Git merges two branches that moved different keys, because a blank line
   keeps their lines apart. With `.reef/state/** merge=union` in
   `.gitattributes`, which `reef init` suggests and never writes, a key both

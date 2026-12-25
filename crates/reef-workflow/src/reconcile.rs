@@ -417,6 +417,10 @@ impl Reconcile<'_> {
                 if untold {
                     followed.fingerprint.clone_from(&record.fingerprint);
                 }
+                // Who moved it in the file is not known, and who wrote its
+                // text is as it was: a move in a file keeps the text, as one
+                // in Reef does.
+                followed.author = record.writer().cloned();
                 followed
             }
             (Some(record), _) => record.clone(),

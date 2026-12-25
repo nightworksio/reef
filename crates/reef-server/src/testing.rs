@@ -58,7 +58,7 @@ pub(crate) fn config(more: &str) -> Config {
         "[project]\nsource = \"en\"\nlocales = [\"nl\"]\n\n\
          [[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{{locale}}.json\"\n{more}"
     );
-    reef_config::read("reef.toml", &text).unwrap_or_else(|errors| panic!("{errors}"))
+    reef_config::read("reef.toml", &text).unwrap()
 }
 
 /// A project of `files`, each a path and its text.

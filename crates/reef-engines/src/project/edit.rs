@@ -483,7 +483,7 @@ impl Judging<'_> {
         let translation = Translation::written(verdict.texts, by, verdict.warnings);
         let placed = targets
             .get(target)
-            .ok_or_else(|| refused(unknown(&edit.path, key)))?;
+            .ok_or(refused(unknown(&edit.path, key)))?;
         let translation = held(self.config, placed, &pending, translation);
         let translation = translation.map_err(Edited::Failed)?;
         let now = verdict.now;

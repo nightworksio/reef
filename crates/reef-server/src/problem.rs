@@ -96,7 +96,7 @@ pub(crate) fn unwritten(path: &str) -> Problem {
 }
 
 /// That a push does not read, as `why` says.
-pub(crate) fn unpushed(why: &impl std::fmt::Display) -> Problem {
+pub(crate) fn unpushed(why: impl std::fmt::Display) -> Problem {
     Problem::new(
         UNPUSHED,
         format!("The push does not read: {why}."),

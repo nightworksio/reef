@@ -449,7 +449,7 @@ async fn bulk(
         Action::Approve => {
             let states = &server.config.workflow.get(&locale).states;
             let last = states.last().cloned();
-            Wanted::Move(last.unwrap_or_else(|| State::new(State::MISSING)))
+            Wanted::Move(last.unwrap_or(State::new(State::MISSING)))
         }
         Action::Outdated => Wanted::Outdated,
     };

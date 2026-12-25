@@ -100,9 +100,9 @@ pub async fn github(
         let ignored = Delivered::Ignored(event.to_owned());
         return Ok((StatusCode::OK, Json(ignored)));
     }
-    let push: Push = serde_json::from_slice(&body).map_err(|error| problem::unpushed(&error))?;
+    let push: Push = serde_json::from_slice(&body).map_err(problem::unpushed)?;
     let id = verified.id().unwrap_or(push.after.as_str());
-    let id = MessageId::new(id).map_err(|error| problem::unpushed(&error))?;
+    let id = MessageId::new(id).map_err(problem::unpushed)?;
     let pushed = Pushed {
         repository: push.repository.full_name,
         reference: push.reference,

@@ -39,7 +39,8 @@ impl<'w> Flow<'w> {
     /// # Errors
     ///
     /// Why they may not: there is no such transition, it needs a role they
-    /// do not hold, or it needs someone other than who made the move before.
+    /// do not hold, or it needs someone other than who made the move before
+    /// or wrote the translation.
     pub fn may(
         &self,
         standing: &Standing,
@@ -64,7 +65,9 @@ impl<'w> Flow<'w> {
                 });
             }
         }
-        if way.someone_else && standing.by == Some(actor.by()) {
+        let by = actor.by();
+        if way.someone_else && (standing.by.as_ref() == Some(&by) || standing.writer() == Some(&by))
+        {
             return Err(Refusal::SomeoneElse);
         }
         Ok(way)
@@ -105,12 +108,110 @@ impl<'w> Flow<'w> {
             });
         }
         self.may(standing, to, actor)?;
+        let by = actor.by();
+        let author = standing.writer().filter(|writer| **writer != by).cloned();
         Ok(Standing {
             state: to.clone(),
             fingerprint: Some(source.clone()),
-            by: Some(actor.by()),
+            by: Some(by),
+            author,
             at: Some(at),
         })
+    }
+
+    /// The translation at `standing` once `actor` wrote it anew at `at`, its
+    /// source's fingerprint now `source`, in `to` or, without one, where a
+    /// new translation of theirs lands first.
+    ///
+    /// A text written anew is theirs: each move to where it lands is judged
+    /// as though they made the one before, so that none that needs someone
+    /// else is theirs to make with it, and the moves after it need someone
+    /// other than them. It lands where a transition from where it stands, or
+    /// from where a new translation starts, leads; where it stands already,
+    /// where some transition into that state is theirs; and without a state
+    /// named, in the first state a new translation of theirs may go to that
+    /// is not where an engine's lands, or that one where it is the only one.
+    /// A new translation starts at `missing`, and an outdated one where it is.
+    ///
+    /// # Errors
+    ///
+    /// Why it may not land there, as [`may`](Self::may) says.
+    pub fn write(
+        &self,
+        standing: &Standing,
+        to: Option<&State>,
+        actor: &Actor,
+        source: &Fingerprint,
+        at: Timestamp,
+    ) -> Result<Standing, Refusal> {
+        let workflow = self.workflow;
+        let theirs = |state: &State| Standing {
+            state: state.clone(),
+            by: Some(actor.by()),
+            author: None,
+            ..standing.clone()
+        };
+        let missing = State::new(State::MISSING);
+        let start = if standing.state == workflow.source_changed {
+            &standing.state
+        } else {
+            &missing
+        };
+        let to = if let Some(to) = to {
+            to.clone()
+        } else {
+            self.lands(&theirs(start), actor)?
+        };
+        let froms: Vec<&State> = if to == standing.state {
+            let into = workflow.transitions.iter().filter(|way| way.to == to);
+            into.map(|way| &way.from).collect()
+        } else {
+            vec![&standing.state, start]
+        };
+        let mut why = None;
+        for from in froms {
+            match self.may(&theirs(from), &to, actor) {
+                Ok(_) => {
+                    return Ok(Standing {
+                        state: to,
+                        fingerprint: Some(source.clone()),
+                        by: Some(actor.by()),
+                        author: None,
+                        at: Some(at),
+                    });
+                }
+                Err(Refusal::NoWay { .. }) => {}
+                Err(refused) => why = why.or(Some(refused)),
+            }
+        }
+        Err(why.unwrap_or(Refusal::NoWay {
+            from: standing.state.clone(),
+            to,
+        }))
+    }
+
+    /// Where a new translation of `actor`'s that stands at `standing` lands
+    /// first: the first state they may move it to that is not where an
+    /// engine's lands, or that one where it is the only one.
+    ///
+    /// # Errors
+    ///
+    /// There is none: what the first state they may not move it to asks of
+    /// them, or that no transition leads anywhere from it.
+    fn lands(self, standing: &Standing, actor: &Actor) -> Result<State, Refusal> {
+        let moves = self.moves(standing, actor);
+        let machine = self.workflow.machine.as_ref();
+        let human = moves.iter().find(|state| Some(**state) != machine);
+        if let Some(first) = human.or_else(|| moves.first()) {
+            return Ok((*first).clone());
+        }
+        let states = self.workflow.states.iter();
+        let refusals = states.filter_map(|to| self.may(standing, to, actor).err());
+        let mut refusals = refusals.filter(|why| !matches!(why, Refusal::NoWay { .. }));
+        Err(refusals.next().unwrap_or_else(|| Refusal::NoWay {
+            from: standing.state.clone(),
+            to: standing.state.clone(),
+        }))
     }
 
     /// The translation at `standing`, after the engine `engine` proposed a
@@ -134,12 +235,19 @@ impl<'w> Flow<'w> {
         let machine = self.workflow.machine.as_ref().ok_or(Refusal::NoMachine)?;
         let actor = Actor::Engine(engine.to_owned());
         if standing.state != *machine {
-            return self.advance(standing, machine, &actor, source, at);
+            let changed = &self.workflow.source_changed;
+            if standing.is_behind(source) && standing.state != *changed {
+                return Err(Refusal::Behind {
+                    changed: changed.clone(),
+                });
+            }
+            self.may(standing, machine, &actor)?;
         }
         Ok(Standing {
             state: machine.clone(),
             fingerprint: Some(source.clone()),
             by: Some(actor.by()),
+            author: None,
             at: Some(at),
         })
     }
@@ -164,6 +272,10 @@ impl<'w> Flow<'w> {
             state: changed.clone(),
             fingerprint: standing.fingerprint.clone(),
             by: Some(By::Reef),
+            author: standing
+                .writer()
+                .filter(|writer| **writer != By::Reef)
+                .cloned(),
             at: Some(at),
         })
     }

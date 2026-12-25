@@ -64,6 +64,10 @@ pub struct Standing {
     pub fingerprint: Option<Fingerprint>,
     /// Who made its last move, where that is known.
     pub by: Option<By>,
+    /// Who wrote its translation, where that is known and is not who made
+    /// its last move: a move keeps the text, and the one who wrote it may
+    /// not make a move that needs someone else.
+    pub author: Option<By>,
     /// When, where that is known.
     pub at: Option<Timestamp>,
 }
@@ -76,8 +80,16 @@ impl Standing {
             state: State::new(State::MISSING),
             fingerprint: None,
             by: None,
+            author: None,
             at: None,
         }
+    }
+
+    /// Who wrote its translation, as far as Reef knows: its author, and
+    /// otherwise who made its last move.
+    #[must_use]
+    pub fn writer(&self) -> Option<&By> {
+        self.author.as_ref().or(self.by.as_ref())
     }
 
     /// Whether the source has moved since the translation was made: its

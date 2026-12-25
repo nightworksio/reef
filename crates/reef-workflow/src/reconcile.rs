@@ -375,6 +375,7 @@ impl Reconcile<'_> {
             state: state.clone(),
             fingerprint: source.cloned(),
             by: None,
+            author: None,
             at: Some(now),
         };
         let standing = match (was, &file) {

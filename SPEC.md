@@ -831,8 +831,8 @@ dir = ".reef/state"
   a transition replaces the preset's between the same two states. A project
   that names states and no preset has only its own.
 - `missing` and `outdated` are in every workflow. A transition without a `role`
-  is open to anyone, and to an engine. `someone_else = true` on a transition
-  asks for a second pair of eyes.
+  is open to anyone, and to an engine. `someone_else = true` asks for someone
+  other than who moved it last and who wrote its text (its `author`).
 - Roles: `translator`, `reviewer` (includes translator) and `admin` (includes
   reviewer) are in every project; `[[workflow.role]] id = "legal" includes =
   ["reviewer"]` adds one. Who holds which role in which locale is `reef-auth`'s.

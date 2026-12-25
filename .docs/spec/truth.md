@@ -19,11 +19,18 @@ waits for `lunarlight-forge`.
 ## State sidecars
 
 - A sidecar holds a line per key, a JSON object of `key`, `state`,
-  `fingerprint`, `by` (`person:<id>`, `engine:<id>` or `reef`) and `at`,
+  `fingerprint`, `by` (`person:<id>`, `engine:<id>` or `reef`), `author`
+  (who wrote the text, where that is not `by`, written as `by` is) and `at`,
   with a blank line between two, in key order. A write rewrites only the
   lines that changed, and a sidecar read and written unchanged is the same
   bytes. Nothing else is in it: a person is the id the editor's sign-in knows
   them by.
+- A text written anew is its writer's: each move to where it lands is judged
+  as though they made the one before, so none that needs someone else is
+  theirs, and without a state named it lands where a new translation of
+  theirs starts (from `missing`, or from `source_changed` where it is
+  outdated). A move keeps the text and its `author`; an engine's proposal
+  and a person's text have none but who wrote it.
 - Git merges two branches that moved different keys, because a blank line
   keeps their lines apart. With `.reef/state/** merge=union` in
   `.gitattributes`, which `reef init` suggests and never writes, a key both

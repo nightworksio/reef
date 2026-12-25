@@ -222,6 +222,7 @@ return [
                 state: State::new("machine"),
                 fingerprint: Some(english[key].clone()),
                 by: Some(By::Engine(engine.to_owned())),
+                author: None,
                 at: Some(at),
             }
         );
@@ -311,6 +312,7 @@ fn an_outdated_translation_is_translated_again_only_when_asked() {
         state: State::new("reviewed"),
         fingerprint: Some(Fingerprint::of(&old)),
         by: Some(By::Person("ana".to_owned())),
+        author: None,
         at: Some("2026-12-01T00:00:00Z".parse().unwrap()),
     };
     let sidecar = ".reef/state/de/lang/de.json.jsonl";
@@ -452,6 +454,7 @@ fn what_cannot_be_read_is_passed_over_and_named() {
             state: State::new(state),
             fingerprint: None,
             by: None,
+            author: None,
             at: None,
         };
         reef_workflow::sidecar::encode(&Key::new("a"), &standing)
@@ -532,6 +535,7 @@ fn a_key_in_conflict_holds_back_only_itself() {
             state: State::new(state),
             fingerprint: None,
             by: None,
+            author: None,
             at: None,
         };
         reef_workflow::sidecar::encode(&Key::new("Save"), &standing)
@@ -800,6 +804,7 @@ fn an_outdated_target_is_written_in_the_state_the_run_gave_it() {
         state: State::new("reviewed"),
         fingerprint: Some(Fingerprint::of(&old)),
         by: Some(By::Person("ana".to_owned())),
+        author: None,
         at: Some("2026-12-01T00:00:00Z".parse().unwrap()),
     };
     let sidecar = ".reef/state/de/xliff/de.xlf.jsonl";

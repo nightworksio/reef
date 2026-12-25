@@ -47,10 +47,12 @@ pub struct Edit {
 /// What a person asks of a message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Wanted {
-    /// Its translation written as these texts, each by its condition, and
-    /// moved to `to`. Without a state, one that is missing or outdated moves
-    /// to the first state the workflow lets them move it to other than where
-    /// an engine's translation lands, and any other stays where it is.
+    /// Its translation written as these texts, each by its condition, in
+    /// `to`, as [`Flow::write`] lets its writer: they are its author, and a
+    /// move after that needs someone else needs someone other than them.
+    /// Without a state, it lands where a new translation of theirs lands
+    /// first. Texts that are the ones there already are a move to `to`, and
+    /// without one they stay where they stand.
     Text {
         /// The texts.
         texts: Vec<Said>,
@@ -455,7 +457,9 @@ impl Judging<'_> {
     }
 
     /// The texts `edit` writes, where the message then stands, and whether
-    /// the memory learns them.
+    /// the memory learns them. A text that differs from the one there is
+    /// written anew, as the workflow lets its writer; one that does not, or
+    /// a move, moves the text that is there.
     fn moved(
         &self,
         edit: &Edit,
@@ -466,109 +470,54 @@ impl Judging<'_> {
         let flow = Flow::of(self.config, &edit.locale);
         let actor = self.person.actor(&edit.locale);
         let kept = || existing.map(reef_checks::said).ok_or(Refused::Untranslated);
-        match &edit.wanted {
-            Wanted::Text { texts, to } => {
-                let to = match to {
-                    Some(to) => to.clone(),
-                    None => first(flow, standing, &actor),
-                };
-                let now = self.lands(flow, standing, &to, &actor, fingerprint)?;
-                Ok((texts.clone(), now, true))
+        let to = match &edit.wanted {
+            Wanted::Text { texts, to }
+                if existing.is_none_or(|was| reef_checks::said(was) != *texts) =>
+            {
+                let now = flow.write(standing, to.as_ref(), &actor, fingerprint, self.at);
+                return Ok((texts.clone(), now.map_err(Refused::Moved)?, true));
             }
-            Wanted::Move(to) => {
-                let texts = kept()?;
-                let now = flow
-                    .advance(standing, to, &actor, fingerprint, self.at)
-                    .map_err(Refused::Moved)?;
-                Ok((texts, now, false))
-            }
-            Wanted::Outdated => {
-                let texts = kept()?;
-                let reviewer = Role::new(Role::REVIEWER);
-                let held = match &actor {
-                    Actor::Person { roles, .. } => roles.as_slice(),
-                    Actor::Engine(_) => &[],
-                };
-                let workflow = flow.workflow();
-                if !held.iter().any(|role| workflow.holds(role, &reviewer)) {
-                    return Err(Refused::Moved(Refusal::Role { needed: reviewer }));
-                }
-                let now = Standing {
-                    state: workflow.source_changed.clone(),
-                    fingerprint: standing.fingerprint.clone(),
-                    by: Some(actor.by()),
-                    at: Some(self.at),
-                };
-                Ok((texts, now, false))
-            }
+            Wanted::Text { to: None, .. } => return Ok((kept()?, standing.clone(), false)),
+            Wanted::Text { to: Some(to), .. } | Wanted::Move(to) => to,
+            Wanted::Outdated => return self.outdated(flow, &actor, standing, kept()?),
+        };
+        let texts = kept()?;
+        if *to == standing.state {
+            return Ok((texts, standing.clone(), false));
         }
+        let now = flow.advance(standing, to, &actor, fingerprint, self.at);
+        Ok((texts, now.map_err(Refused::Moved)?, false))
     }
 
-    /// Where a translation that stands at `standing` stands once `actor`
-    /// wrote it anew in `to`: a move there, as the workflow lets them, or,
-    /// where it is in `to` already, the same state, where some transition
-    /// into it is theirs to make.
-    fn lands(
+    /// A translation that stands at `standing`, marked outdated by `actor`:
+    /// a reviewer's to do, and its source's fingerprint kept as it was, so
+    /// that it says what it translated.
+    fn outdated(
         &self,
         flow: Flow<'_>,
-        standing: &Standing,
-        to: &State,
         actor: &Actor,
-        fingerprint: &Fingerprint,
-    ) -> Result<Standing, Refused> {
-        if *to != standing.state {
-            return flow
-                .advance(standing, to, actor, fingerprint, self.at)
-                .map_err(Refused::Moved);
-        }
-        let workflow = flow.workflow();
-        let changed = &workflow.source_changed;
-        if standing.is_behind(fingerprint) && standing.state != *changed {
-            return Err(Refused::Moved(Refusal::Behind {
-                changed: changed.clone(),
-            }));
-        }
-        let mut refusal = Refusal::NoWay {
-            from: standing.state.clone(),
-            to: to.clone(),
+        standing: &Standing,
+        texts: Vec<Said>,
+    ) -> Result<(Vec<Said>, Standing, bool), Refused> {
+        let reviewer = Role::new(Role::REVIEWER);
+        let held = match actor {
+            Actor::Person { roles, .. } => roles.as_slice(),
+            Actor::Engine(_) => &[],
         };
-        for way in workflow.transitions.iter().filter(|way| way.to == *to) {
-            let before = Standing {
-                state: way.from.clone(),
-                ..standing.clone()
-            };
-            match flow.may(&before, to, actor) {
-                Ok(_) => {
-                    return Ok(Standing {
-                        state: to.clone(),
-                        fingerprint: Some(fingerprint.clone()),
-                        by: Some(actor.by()),
-                        at: Some(self.at),
-                    });
-                }
-                Err(why) => refusal = why,
-            }
+        let workflow = flow.workflow();
+        if !held.iter().any(|role| workflow.holds(role, &reviewer)) {
+            return Err(Refused::Moved(Refusal::Role { needed: reviewer }));
         }
-        Err(Refused::Moved(refusal))
+        let by = actor.by();
+        let now = Standing {
+            state: workflow.source_changed.clone(),
+            fingerprint: standing.fingerprint.clone(),
+            author: standing.writer().filter(|writer| **writer != by).cloned(),
+            by: Some(by),
+            at: Some(self.at),
+        };
+        Ok((texts, now, false))
     }
-}
-
-/// The state a translation written anew moves to where the edit names none:
-/// for a missing or outdated one, the first the workflow lets `actor` move
-/// it to that is not where an engine's lands, as a person's translation is
-/// not a machine's, or that one where it is the only way; and the one it
-/// stands in otherwise, where it then stays, if they may put it there.
-fn first(flow: Flow<'_>, standing: &Standing, actor: &Actor) -> State {
-    let workflow = flow.workflow();
-    if standing.state.as_str() != State::MISSING && standing.state != workflow.source_changed {
-        return standing.state.clone();
-    }
-    let moves = flow.moves(standing, actor);
-    let machine = workflow.machine.as_ref();
-    let found = moves.iter().find(|state| Some(**state) != machine);
-    found
-        .or_else(|| moves.first())
-        .map_or_else(|| standing.state.clone(), |state| (*state).clone())
 }
 
 /// The index in `targets` of the catalog of `pair`, added where it is not

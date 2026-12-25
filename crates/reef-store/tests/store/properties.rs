@@ -75,6 +75,7 @@ fn standings() -> impl Strategy<Value = Standing> {
             fingerprint: None,
             by,
             at: second.map(|second| Timestamp::from_second(second).unwrap()),
+            author: None,
         })
 }
 

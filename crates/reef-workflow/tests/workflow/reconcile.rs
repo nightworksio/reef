@@ -51,6 +51,7 @@ fn recorded(state: &str, source: &str, by: Option<By>) -> Standing {
         fingerprint: Some(fingerprint(source)),
         by,
         at: Some(at(1)),
+        author: None,
     }
 }
 
@@ -89,6 +90,7 @@ fn fresh(state: &str, text: &str) -> Standing {
         state: State::new(state),
         fingerprint: Some(fingerprint(text)),
         by: None,
+        author: None,
         at: Some(now()),
     }
 }
@@ -190,6 +192,7 @@ fn a_changed_source_outdates_its_translation() {
         state: state("outdated"),
         fingerprint: Some(fingerprint("Hi")),
         by: Some(By::Reef),
+        author: Some(ana()),
         at: Some(now()),
     };
     assert_eq!(reconciled.standings[&key("a")], outdated);
@@ -645,6 +648,7 @@ fn a_move_in_the_file_that_may_be_older_than_its_new_source_is_outdated() {
         state: state("outdated"),
         fingerprint: Some(fingerprint("Hi")),
         by: Some(By::Reef),
+        author: None,
         at: Some(now()),
     };
     assert_eq!(reconciled.standings[&key("a")], outdated);

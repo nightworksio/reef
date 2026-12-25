@@ -30,6 +30,7 @@ fn standing() -> impl Strategy<Value = Standing> {
             state: State::new(state),
             fingerprint: text.map(fingerprint),
             by: reef.then_some(By::Reef),
+            author: None,
             at: Some(at(1)),
         })
 }

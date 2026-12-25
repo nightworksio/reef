@@ -52,8 +52,12 @@ fn text(files: &FakeFiles, path: &str) -> Option<String> {
 }
 
 fn person(roles: &[&str]) -> Person {
+    named("ana", roles)
+}
+
+fn named(id: &str, roles: &[&str]) -> Person {
     Person {
-        id: "ana".to_owned(),
+        id: id.to_owned(),
         roles: Roles {
             everywhere: roles.iter().map(|role| Role::new(*role)).collect(),
             ..Roles::default()
@@ -281,15 +285,16 @@ fn a_reviewer_marks_a_translation_outdated_and_a_translator_may_not() {
 }
 
 #[test]
-fn a_translation_written_again_stays_where_it_stands_where_they_could_have_put_it_there() {
+fn a_text_written_anew_lands_where_a_new_translation_of_theirs_starts() {
     let config = config("");
     let files = files(&[("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)]);
     let to = |state: &str| wanted("Hello", Wanted::Move(State::new(state)));
+    let reviewer = named("bo", &["reviewer"]);
     // Each edit of a call is held to what was read before any of them.
     let made = edited(
         &config,
         &files,
-        &person(&["reviewer"]),
+        &reviewer,
         &[to("reviewed"), to("approved")],
     );
     assert_eq!(
@@ -299,23 +304,15 @@ fn a_translation_written_again_stays_where_it_stands_where_they_could_have_put_i
             to: State::new("approved"),
         }))
     );
-    let made = edited(&config, &files, &person(&["reviewer"]), &[to("approved")]);
+    let made = edited(&config, &files, &reviewer, &[to("approved")]);
     assert!(
         matches!(made.edits[0], Edited::Written { .. }),
         "{:?}",
         made.edits
     );
-    let again = [written("Hello", "Hoi", None)];
-    // Only a reviewer puts a translation in `approved`.
-    let made = edited(&config, &files, &person(&["translator"]), &again);
-    assert_eq!(
-        made.edits,
-        [Edited::Refused(Refused::Moved(Refusal::Role {
-            needed: Role::new("reviewer"),
-        }))]
-    );
-    assert_eq!(text(&files, "lang/nl.json").unwrap(), DUTCH);
-    let made = edited(&config, &files, &person(&["reviewer"]), &again);
+    // The same text, without a state, stays where it stands.
+    let same = [written("Hello", "Hallo", None)];
+    let made = edited(&config, &files, &person(&["translator"]), &same);
     assert_eq!(
         made.edits,
         [Edited::Written {
@@ -323,23 +320,239 @@ fn a_translation_written_again_stays_where_it_stands_where_they_could_have_put_i
             warnings: Vec::new(),
         }]
     );
+    // A text of their own is not the one that was approved.
+    let again = [written("Hello", "Hoi", None)];
+    let made = edited(&config, &files, &person(&["translator"]), &again);
+    assert_eq!(
+        made.edits,
+        [Edited::Written {
+            state: State::new("reviewed"),
+            warnings: Vec::new(),
+        }]
+    );
     assert_eq!(
         text(&files, "lang/nl.json").unwrap(),
         "{\n    \"Hello\": \"Hoi\"\n}\n"
     );
-    // Nothing leads into `missing`.
+    assert_eq!(
+        text(&files, SIDECAR).unwrap(),
+        line("Hello", "reviewed", &fingerprint("Hello"), "person:ana")
+    );
+    // Only a reviewer puts a translation in `approved`, and nothing leads
+    // into `missing`.
+    let at = |state: &str| written("Hello", "Hoi!", Some(state));
     let made = edited(
         &config,
         &files,
-        &person(&["admin"]),
-        &[written("Hello", "Hoi", Some("missing"))],
+        &person(&["translator"]),
+        &[at("approved"), at("missing")],
     );
     assert_eq!(
         made.edits,
-        [Edited::Refused(Refused::Moved(Refusal::NoWay {
-            from: State::new("approved"),
-            to: State::new("missing"),
-        }))]
+        [
+            Edited::Refused(Refused::Moved(Refusal::Role {
+                needed: Role::new("reviewer"),
+            })),
+            Edited::Refused(Refused::Moved(Refusal::NoWay {
+                from: State::new("reviewed"),
+                to: State::new("missing"),
+            })),
+        ]
+    );
+}
+
+/// The edit of `key` to `text`, in `to`.
+fn rewritten(key: &str, text: &str, to: &str) -> Edit {
+    written(key, text, Some(to))
+}
+
+/// The move of `key` to `to`.
+fn moved(key: &str, to: &str) -> Edit {
+    wanted(key, Wanted::Move(State::new(to)))
+}
+
+/// What each of `steps`, an edit by one person after another, came to.
+fn steps(config: &Config, files: &FakeFiles, steps: &[(&Person, Edit)]) -> Vec<Edited> {
+    let each = steps.iter();
+    each.map(|(person, edit)| {
+        let mut made = edited(config, files, person, std::slice::from_ref(edit)).edits;
+        made.remove(0)
+    })
+    .collect()
+}
+
+fn written_in(state: &str) -> Edited {
+    Edited::Written {
+        state: State::new(state),
+        warnings: Vec::new(),
+    }
+}
+
+const SOMEONE_ELSE: Edited = Edited::Refused(Refused::Moved(Refusal::SomeoneElse));
+
+#[test]
+fn who_wrote_a_translation_never_makes_a_move_that_needs_someone_else() {
+    let config = config("[workflow]\npreset = \"strict\"\n");
+    let files = files(&[("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)]);
+    let (ana, bo, cy) = (
+        named("ana", &["reviewer"]),
+        named("bo", &["reviewer"]),
+        named("cy", &["reviewer"]),
+    );
+    let came = steps(
+        &config,
+        &files,
+        &[
+            (&ana, written("Bye", "Doei", None)),
+            // Writing it again does not make it someone else's.
+            (&ana, rewritten("Bye", "Dag", "reviewed-twice")),
+            (&ana, moved("Bye", "reviewed-twice")),
+            (&bo, moved("Bye", "reviewed-twice")),
+        ],
+    );
+    assert_eq!(
+        came,
+        [
+            written_in("reviewed"),
+            SOMEONE_ELSE,
+            SOMEONE_ELSE,
+            written_in("reviewed-twice"),
+        ]
+    );
+    // The record says who wrote it besides who moved it last.
+    assert_eq!(
+        text(&files, SIDECAR).unwrap(),
+        format!(
+            "{{\"key\":\"Bye\",\"state\":\"reviewed-twice\",\"fingerprint\":\"{}\",\
+             \"by\":\"person:bo\",\"author\":\"person:ana\",\"at\":\"{NOW}\"}}\n",
+            fingerprint("Bye")
+        )
+    );
+    let came = steps(
+        &config,
+        &files,
+        &[
+            // Its author may not approve it after someone else's review.
+            (&ana, moved("Bye", "approved")),
+            (&bo, moved("Bye", "approved")),
+            // A text of their own does not stay where someone else put it.
+            (&ana, rewritten("Bye", "Dag", "reviewed-twice")),
+            (&cy, moved("Bye", "approved")),
+        ],
+    );
+    assert_eq!(
+        came,
+        [
+            SOMEONE_ELSE,
+            SOMEONE_ELSE,
+            SOMEONE_ELSE,
+            written_in("approved")
+        ]
+    );
+    assert_eq!(
+        text(&files, "lang/nl.json").unwrap(),
+        "{\n    \"Hello\": \"Hallo\",\n    \"Bye\": \"Doei\"\n}\n"
+    );
+    // Without a state, a text of their own goes back to where one starts.
+    let came = steps(&config, &files, &[(&cy, written("Bye", "Dag", None))]);
+    assert_eq!(came, [written_in("reviewed")]);
+}
+
+/// A workflow of three reviews, each by someone other than the one before.
+const REVIEWS: &str = r#"
+[[workflow.state]]
+id = "draft"
+[[workflow.state]]
+id = "checked"
+[[workflow.state]]
+id = "proofread"
+[[workflow.state]]
+id = "signed-off"
+[[workflow.transition]]
+from = "missing"
+to = "draft"
+role = "translator"
+[[workflow.transition]]
+from = "outdated"
+to = "draft"
+role = "translator"
+[[workflow.transition]]
+from = "draft"
+to = "checked"
+role = "reviewer"
+someone_else = true
+[[workflow.transition]]
+from = "checked"
+to = "proofread"
+role = "reviewer"
+someone_else = true
+[[workflow.transition]]
+from = "proofread"
+to = "signed-off"
+role = "reviewer"
+someone_else = true
+"#;
+
+#[test]
+fn a_workflow_of_many_reviews_holds_each_to_someone_other_than_its_writer() {
+    let config = config(REVIEWS);
+    let files = files(&[("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)]);
+    let (ana, bo, cy, di) = (
+        named("ana", &["reviewer"]),
+        named("bo", &["reviewer"]),
+        named("cy", &["reviewer"]),
+        named("di", &["reviewer"]),
+    );
+    let came = steps(
+        &config,
+        &files,
+        &[
+            (&ana, written("Bye", "Doei", None)),
+            (&ana, moved("Bye", "checked")),
+            (&ana, rewritten("Bye", "Dag", "checked")),
+            (&bo, moved("Bye", "checked")),
+            (&ana, rewritten("Bye", "Dag", "proofread")),
+            (&ana, moved("Bye", "proofread")),
+            (&cy, moved("Bye", "proofread")),
+            (&ana, rewritten("Bye", "Dag", "proofread")),
+            (&ana, moved("Bye", "signed-off")),
+            (&di, moved("Bye", "signed-off")),
+        ],
+    );
+    assert_eq!(
+        came,
+        [
+            written_in("draft"),
+            SOMEONE_ELSE,
+            SOMEONE_ELSE,
+            written_in("checked"),
+            SOMEONE_ELSE,
+            SOMEONE_ELSE,
+            written_in("proofread"),
+            SOMEONE_ELSE,
+            SOMEONE_ELSE,
+            written_in("signed-off"),
+        ]
+    );
+    // A reviewer who writes it anew is its author, and sends it back.
+    let came = steps(
+        &config,
+        &files,
+        &[
+            (&di, rewritten("Bye", "Dag", "signed-off")),
+            (&di, written("Bye", "Dag", None)),
+            (&di, moved("Bye", "checked")),
+            (&ana, moved("Bye", "checked")),
+        ],
+    );
+    assert_eq!(
+        came,
+        [
+            SOMEONE_ELSE,
+            written_in("draft"),
+            SOMEONE_ELSE,
+            written_in("checked")
+        ]
     );
 }
 

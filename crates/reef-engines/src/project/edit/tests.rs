@@ -87,15 +87,7 @@ fn wanted(key: &str, wanted: Wanted) -> Edit {
 
 /// What `edits` by `person` come to over `files`, and the files written.
 fn edited(config: &Config, files: &FakeFiles, person: &Person, edits: &[Edit]) -> Edits {
-    let paths = files.paths();
-    let project = Project {
-        config,
-        files,
-        paths: &paths,
-        code: None,
-    };
-    let clock = FakeClock::at(NOW.parse().unwrap());
-    let made = now(edit(&project, person, edits, &clock)).unwrap();
+    let made = made(config, files, person, edits);
     let left = now(apply(files, &made.files));
     assert_eq!(left, Vec::new());
     made

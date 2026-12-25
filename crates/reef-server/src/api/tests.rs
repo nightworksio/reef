@@ -608,6 +608,22 @@ fn a_save_of_a_file_that_changed_while_it_was_made_is_stale_and_writes_nothing()
     let below = lunarlight_files::Below::new(SIDECAR).unwrap();
     let removed = lunarlight_files::Files::remove(&meddled, &below);
     assert_eq!(lunarlight_testkit::answered(removed).unwrap(), Ok(true));
+    // A record changed underneath stales the move to be written in it; an
+    // edit not to be written says its own.
+    let fake = files(&[("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)]);
+    let host = over(
+        &fake,
+        Arc::new(crate::testing::Meddled(Arc::clone(&fake), SIDECAR)),
+    );
+    let both = r#"{"locale":"nl","action":"outdated","messages":[{"path":"lang/nl.json","key":"Hello"},{"path":"lang/nl.json","key":"Nope"}]}"#;
+    assert_eq!(
+        send(&host, Method::POST, "/api/bulk", both),
+        (
+            StatusCode::OK,
+            r#"{"outcomes":[{"path":"lang/nl.json","key":"Hello","outcome":"refused","why":"stale","what":"it changed since it was read","todo":"read it again, and make the change to what it is now"},{"path":"lang/nl.json","key":"Nope","outcome":"refused","why":"unknown","what":"`lang/en.json` has no message `Nope` in the source language","todo":"name one it has"}]}"#
+                .to_owned()
+        )
+    );
 }
 
 #[test]

@@ -23,6 +23,7 @@
 //! reported in [`Translated::messages`], and never written.
 
 mod apply;
+mod edit;
 mod finish;
 mod read;
 mod walk;
@@ -41,6 +42,7 @@ use reef_model::{ContextLevel, Entry, Fingerprint, FormatId, Key, Locale};
 use reef_workflow::Standing;
 
 pub use apply::apply;
+pub use edit::{Edit, Edited, Edits, Refused, Wanted, edit, version};
 pub use finish::{Came, Reported, Translated, Written, appended};
 
 use crate::chain::{Job, MEMORY, prepare};
@@ -209,6 +211,21 @@ struct Target {
     sourced: Option<BTreeSet<Key>>,
 }
 
+impl Target {
+    /// The catalog of `locale` that `opened` is, beside `read`, whose
+    /// translations stand as the sidecar at `sidecar` keeps them.
+    fn of(read: &Read<'_>, locale: &Locale, opened: &walk::Opened, sidecar: &str) -> Self {
+        Self {
+            catalog: read.catalog,
+            format: read.files.format,
+            place: opened.place.clone(),
+            locale: locale.clone(),
+            sidecar: sidecar.to_owned(),
+            sourced: opened.sourced.clone(),
+        }
+    }
+}
+
 /// A message to translate, and what its translation is written as.
 #[derive(Debug, Clone)]
 struct Pending {
@@ -358,6 +375,33 @@ pub async fn gather<F: Files>(
     asked: &Asked,
     clock: &impl Clock,
 ) -> Result<reef_checks::Project, Unread> {
+    Ok(survey(project, asked, clock).await?.project)
+}
+
+/// What the editor shows of a project: what [`gather`] reads, and where each
+/// translation of each catalog it is translated into stands.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Survey {
+    /// The project, as [`gather`] reads it.
+    pub project: reef_checks::Project,
+    /// Where each translation stands, by key, for each of the project's
+    /// targets in their order: nothing of a catalog whose sidecar cannot be
+    /// read, and nothing of a key in conflict.
+    pub standings: Vec<BTreeMap<Key, Standing>>,
+}
+
+/// What [`gather`] reads of `project`, as `asked` narrows it to its
+/// languages, with where each translation stands, reconciled at the time
+/// `clock` tells.
+///
+/// # Errors
+///
+/// As [`gather`] says.
+pub async fn survey<F: Files>(
+    project: &Project<'_, F>,
+    asked: &Asked,
+    clock: &impl Clock,
+) -> Result<Survey, Unread> {
     let config = project.config;
     let targets = asked.targets(config);
     let mut reader = Reader::new(project.files);
@@ -369,6 +413,7 @@ pub async fn gather<F: Files>(
         styles: material.styles,
         ..reef_checks::Project::default()
     };
+    let mut standings = Vec::new();
     let pairs = walk.pairs.into_iter();
     for (read, pair) in pairs.filter_map(|pair| Some((walk.sources.get(pair.source)?, pair))) {
         let opened = pair.opened;
@@ -388,6 +433,12 @@ pub async fn gather<F: Files>(
         if walk.starts.contains_key(&opened.path) {
             catalog.entries.clear();
         }
+        standings.push(
+            pair.stood
+                .as_ref()
+                .map(|stood| stood.reconciled.standings.clone())
+                .unwrap_or_default(),
+        );
         gathered.targets.push(reef_checks::Target {
             source: pair.source,
             path: opened.path,
@@ -416,7 +467,10 @@ pub async fn gather<F: Files>(
             Noted::Conflict => gathered.conflicts.push(said),
         }
     }
-    Ok(gathered)
+    Ok(Survey {
+        project: gathered,
+        standings,
+    })
 }
 
 /// What is said of an `error`, after `what`.
@@ -449,14 +503,8 @@ fn plan_into<F>(
         outdated,
     } = stood;
     let target = plan.targets.len();
-    plan.targets.push(Target {
-        catalog: read.catalog,
-        format: read.files.format,
-        place: opened.place.clone(),
-        locale: locale.clone(),
-        sidecar,
-        sourced: opened.sourced.clone(),
-    });
+    plan.targets
+        .push(Target::of(read, &locale, &opened, &sidecar));
     let mut seen = BTreeSet::new();
     for entry in &read.source.entries {
         let key = &entry.key;

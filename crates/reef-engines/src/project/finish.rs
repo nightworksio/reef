@@ -92,13 +92,15 @@ pub enum Came {
 }
 
 /// A translation to write, and where it then stands.
-struct Accepted<'p> {
-    pending: &'p Pending,
-    target: &'p Target,
-    translation: Translation,
-    state: State,
-    moved: Moved,
-    report: usize,
+pub(super) struct Accepted<'p> {
+    pub(super) pending: &'p Pending,
+    pub(super) target: &'p Target,
+    pub(super) translation: Translation,
+    /// Who the memory learns it from.
+    pub(super) origin: Origin,
+    pub(super) state: State,
+    pub(super) moved: Moved,
+    pub(super) report: usize,
 }
 
 impl Plan {
@@ -150,6 +152,7 @@ impl Plan {
                                     accepted.push(Accepted {
                                         pending,
                                         target,
+                                        origin: Origin::Engine(engine.to_owned()),
                                         moved: Moved {
                                             key: pending.entry.key.clone(),
                                             was: pending.was.clone(),
@@ -193,16 +196,16 @@ impl Plan {
 
 /// The files a plan read, and the text each catalog that is not there yet
 /// starts from.
-struct Files<'p> {
-    texts: &'p BTreeMap<String, Option<String>>,
-    starts: &'p BTreeMap<String, String>,
+pub(super) struct Files<'p> {
+    pub(super) texts: &'p BTreeMap<String, Option<String>>,
+    pub(super) starts: &'p BTreeMap<String, String>,
 }
 
 impl Files<'_> {
     /// Writes each translation of `accepted` into its catalog, and answers
     /// the reports of those written. Those whose file cannot take them are
     /// refused, every one of that file.
-    fn catalogs(
+    pub(super) fn catalogs(
         &self,
         config: &Config,
         accepted: &[Accepted<'_>],
@@ -280,7 +283,7 @@ impl Files<'_> {
 
     /// Records where each translation of `accepted` stands, in the sidecar of
     /// its catalog.
-    fn sidecars(&self, accepted: &[&Accepted<'_>], translated: &mut Translated) {
+    pub(super) fn sidecars(&self, accepted: &[&Accepted<'_>], translated: &mut Translated) {
         let mut by_sidecar: BTreeMap<&str, Vec<Moved>> = BTreeMap::new();
         for accepted in accepted {
             let moves = by_sidecar.entry(&accepted.target.sidecar).or_default();
@@ -303,7 +306,7 @@ impl Files<'_> {
 
 /// Adds what each memory of `memories` learned from `accepted` to its file.
 /// What a memory answered itself it knows already.
-fn remember(
+pub(super) fn remember(
     memories: &mut BTreeMap<Locale, Remembered>,
     accepted: &[&Accepted<'_>],
     clock: &impl Clock,
@@ -322,7 +325,7 @@ fn remember(
             variants: accepted.translation.variants(),
         };
         let provenance = Provenance {
-            origin: Origin::Engine(engine.to_owned()),
+            origin: accepted.origin.clone(),
             key: Some(entry.key.clone()),
             note: entry.description.clone(),
             state: Some(accepted.state.clone()),
@@ -369,7 +372,7 @@ pub fn appended(path: &str, before: Option<Vec<u8>>, lines: &str) -> Written {
 /// # Errors
 ///
 /// Every problem found, the warnings among them, where one fails the gate.
-fn held(
+pub(super) fn held(
     config: &Config,
     target: &Target,
     pending: &Pending,

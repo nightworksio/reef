@@ -17,7 +17,8 @@ written against ports, that each host serves. SPEC §4.11 says what it is for.
 | `POST /hooks/github` | a push, checked as GitHub signs it, its run sent to a queue |
 
 An edit names the `version` it saw, and is refused where the message moved
-since. In a bulk approve each message names the version the queue listed it
+since: a version is the fingerprint of the source, that of the translation
+and the state, so a change to any of them makes what was seen stale. In a bulk approve each message names the version the queue listed it
 at, and one that names none, or an old one, is refused as `stale` while the
 rest are approved; marking one outdated moves nothing forward and needs
 none. Edits are read, made and written one call at a time, and written

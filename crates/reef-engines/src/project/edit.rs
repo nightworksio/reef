@@ -174,14 +174,16 @@ pub fn unknown(path: &str, key: &Key) -> Refused {
 }
 
 /// What a message is now, for an edit to name as what it saw: the
-/// fingerprint of its translation, `-` where it has none, and its state.
+/// fingerprint of its `source`, that of its translation, `-` where it has
+/// none, and its state. A change to any of the three makes what was seen
+/// stale.
 #[must_use]
-pub fn version(translation: Option<&Entry>, standing: &Standing) -> String {
+pub fn version(source: &Entry, translation: Option<&Entry>, standing: &Standing) -> String {
     let made = translation.map_or_else(
         || "-".to_owned(),
         |entry| Fingerprint::of(entry).to_string(),
     );
-    format!("{made}:{}", standing.state)
+    format!("{}:{made}:{}", Fingerprint::of(source), standing.state)
 }
 
 /// An edit that passed, before it is made into files.
@@ -376,11 +378,9 @@ impl Judging<'_> {
             locale: locale.clone(),
             ..edit.clone()
         };
-        if edit
-            .seen
-            .as_ref()
-            .is_some_and(|seen| *seen != version(message.existing, message.standing))
-        {
+        if edit.seen.as_ref().is_some_and(|seen| {
+            *seen != version(message.source, message.existing, message.standing)
+        }) {
             return Err(refused(Refused::Stale));
         }
         let fingerprint = Fingerprint::of(message.source);

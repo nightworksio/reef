@@ -74,17 +74,25 @@ fn send(host: &TestHost<Server>, method: Method, uri: &str, body: &str) -> (Stat
     ask(host, method, uri, body, &[])
 }
 
-/// The version of the message `key` translated as `text`, standing in
-/// `state`, as the queue lists it.
-fn version(key: &str, text: &str, state: &str) -> String {
-    let entry = reef_model::Entry {
+/// The version of the message `key`, its source the same as its key,
+/// translated as `text` or not at all, standing in `state`, as the queue
+/// lists it.
+fn version(key: &str, text: Option<&str>, state: &str) -> String {
+    let entry = |text: &str| reef_model::Entry {
         key: reef_model::Key::new(key),
         message: reef_model::Message::new(reef_model::Syntax::Plain, text),
         description: None,
         state: None,
         references: Vec::new(),
     };
-    format!("{}:{state}", reef_model::Fingerprint::of(&entry))
+    let made = text.map_or_else(
+        || "-".to_owned(),
+        |text| reef_model::Fingerprint::of(&entry(text)).to_string(),
+    );
+    format!(
+        "{}:{made}:{state}",
+        reef_model::Fingerprint::of(&entry(key))
+    )
 }
 
 /// The fingerprint of the source `text`, as a record holds it.
@@ -115,13 +123,15 @@ fn the_project_is_its_languages_and_their_states() {
 #[test]
 fn the_queue_of_a_language_is_each_message_where_it_stands() {
     let (host, _) = project();
-    let hello = version("Hello", "Hallo", "machine");
+    let hello = version("Hello", Some("Hallo"), "machine");
+    let paid = version("Paid on :date", None, "missing");
+    let bye = version("Bye", None, "missing");
     assert_eq!(
         get(&host, "/api/queue?locale=nl"),
         (
             StatusCode::OK,
             format!(
-                r#"{{"messages":[{{"path":"lang/nl.json","key":"Hello","state":"machine","version":"{hello}"}},{{"path":"lang/nl.json","key":"Paid on :date","state":"missing","version":"-:missing"}},{{"path":"lang/nl.json","key":"Bye","state":"missing","version":"-:missing"}}],"unkept":[],"conflicts":[]}}"#
+                r#"{{"messages":[{{"path":"lang/nl.json","key":"Hello","state":"machine","version":"{hello}"}},{{"path":"lang/nl.json","key":"Paid on :date","state":"missing","version":"{paid}"}},{{"path":"lang/nl.json","key":"Bye","state":"missing","version":"{bye}"}}],"unkept":[],"conflicts":[]}}"#
             )
         )
     );
@@ -167,15 +177,18 @@ fn a_message_is_its_source_its_translation_and_what_the_checks_say() {
     assert_eq!(
         body,
         format!(
-            r#"{{"path":"lang/nl.json","key":"{key}","source":[{{"when":"","text":"{key}"}}],"translation":[{{"when":"","text":"Betaald"}}],"state":"machine","version":"{}:machine","problems":[{{"check":"placeholders","severity":"error","when":"","what":"`:date` is missing"}}]}}"#,
-            fingerprint_of_text("Betaald")
+            r#"{{"path":"lang/nl.json","key":"{key}","source":[{{"when":"","text":"{key}"}}],"translation":[{{"when":"","text":"Betaald"}}],"state":"machine","version":"{}","problems":[{{"check":"placeholders","severity":"error","when":"","what":"`:date` is missing"}}]}}"#,
+            version(key, Some("Betaald"), "machine")
         )
     );
     let (status, body) = get(&host, "/api/message?locale=nl&path=lang/nl.json&key=Bye");
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         body,
-        r#"{"path":"lang/nl.json","key":"Bye","source":[{"when":"","text":"Bye"}],"translation":null,"state":"missing","version":"-:missing","problems":[]}"#
+        format!(
+            r#"{{"path":"lang/nl.json","key":"Bye","source":[{{"when":"","text":"Bye"}}],"translation":null,"state":"missing","version":"{}","problems":[]}}"#,
+            version("Bye", None, "missing")
+        )
     );
     assert_eq!(
         get(&host, "/api/message?locale=nl&path=lang/nl.json&key=Nope"),
@@ -185,19 +198,6 @@ fn a_message_is_its_source_its_translation_and_what_the_checks_say() {
         get(&host, "/api/message?locale=nl&path=lang/xx.json&key=Bye"),
         unknown("lang/xx.json", "Bye")
     );
-}
-
-/// The fingerprint of a translation `text` of the key `Paid on :date`, as
-/// the version of a message names it.
-fn fingerprint_of_text(text: &str) -> String {
-    let entry = reef_model::Entry {
-        key: reef_model::Key::new("Paid on :date"),
-        message: reef_model::Message::new(reef_model::Syntax::Plain, text),
-        description: None,
-        state: None,
-        references: Vec::new(),
-    };
-    reef_model::Fingerprint::of(&entry).to_string()
 }
 
 #[test]
@@ -305,7 +305,7 @@ fn a_record_in_conflict_or_unread_holds_its_messages_back() {
         body,
         format!(
             r#"{{"messages":[{{"path":"lang/nl.json","key":"Hello","state":"conflict","version":"{}"}}],"unkept":[],"conflicts":[{conflict}]}}"#,
-            version("Hello", "Hallo", "missing")
+            version("Hello", Some("Hallo"), "missing")
         )
     );
     assert_eq!(
@@ -356,8 +356,8 @@ fn many_messages_are_approved_each_as_it_was_seen_or_outdated() {
         assert_eq!(status, StatusCode::OK);
     }
     let (hello, bye) = (
-        version("Hello", "Hallo", "reviewed"),
-        version("Bye", "Doei", "reviewed"),
+        version("Hello", Some("Hallo"), "reviewed"),
+        version("Bye", Some("Doei"), "reviewed"),
     );
     let (_, listed) = get(&host, "/api/queue?locale=nl&state=reviewed");
     assert!(listed.contains(&hello) && listed.contains(&bye), "{listed}");
@@ -608,4 +608,43 @@ fn a_save_of_a_file_that_changed_while_it_was_made_is_stale_and_writes_nothing()
     let below = lunarlight_files::Below::new(SIDECAR).unwrap();
     let removed = lunarlight_files::Files::remove(&meddled, &below);
     assert_eq!(lunarlight_testkit::answered(removed).unwrap(), Ok(true));
+}
+
+#[test]
+fn an_approval_of_a_message_whose_source_changed_since_it_was_listed_is_stale() {
+    // Hello is translated, and has no record: only its source changes.
+    let (host, files) = project();
+    // Without a record, it stands where an untracked translation lands,
+    // made anew from the files each time: never behind its source.
+    let listed = version("Hello", Some("Hallo"), "machine");
+    let (_, queue) = get(&host, "/api/queue?locale=nl&state=machine");
+    assert!(queue.contains(&listed), "{queue}");
+    let source = ENGLISH.replace(r#""Hello": "Hello""#, r#""Hello": "Hello there""#);
+    let below = lunarlight_files::Below::new("lang/en.json").unwrap();
+    let written = lunarlight_files::Files::write(
+        &*files,
+        &below,
+        source.into_bytes(),
+        lunarlight_files::Kept::SHARED,
+    );
+    lunarlight_testkit::answered(written).unwrap().unwrap();
+    let approve = format!(
+        r#"{{"locale":"nl","action":"approve","messages":[{{"path":"lang/nl.json","key":"Hello","seen":"{listed}"}}]}}"#
+    );
+    assert_eq!(
+        send(&host, Method::POST, "/api/bulk", &approve),
+        (
+            StatusCode::OK,
+            r#"{"outcomes":[{"path":"lang/nl.json","key":"Hello","outcome":"refused","why":"stale","what":"it changed since it was read","todo":"read it again, and make the change to what it is now"}]}"#
+                .to_owned()
+        )
+    );
+    assert_eq!(text(&files, SIDECAR), None);
+    // Listed again, it names the new source.
+    let (_, queue) = get(&host, "/api/queue?locale=nl&state=machine");
+    assert!(!queue.contains(&listed), "{queue}");
+    assert!(
+        queue.contains(&listed[listed.find(':').unwrap()..]),
+        "{queue}"
+    );
 }

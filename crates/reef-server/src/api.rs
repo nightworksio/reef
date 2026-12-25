@@ -166,7 +166,7 @@ async fn queue(server: Arc<Server>, _: Asker, query: Query) -> Result<Json<Queue
                 None => State::MISSING.to_owned(),
             };
             let missing = Standing::missing();
-            let version = project::version(existing, standing.unwrap_or(&missing));
+            let version = project::version(entry, existing, standing.unwrap_or(&missing));
             if state.as_ref().is_none_or(|state| *state == at) {
                 messages.push(Listed {
                     path: target.path.clone(),
@@ -276,7 +276,7 @@ async fn message(server: Arc<Server>, _: Asker, query: Query) -> Result<Json<Sho
         source: texts(&reef_checks::said(entry)),
         translation: existing.map(|existing| texts(&reef_checks::said(existing))),
         state: standing.state.to_string(),
-        version: project::version(existing, &standing),
+        version: project::version(entry, existing, &standing),
         problems: found(&problems),
     }))
 }

@@ -699,14 +699,22 @@ fn an_edit_of_what_changed_since_it_was_seen_is_refused() {
         state: State::new("machine"),
         ..Standing::missing()
     };
-    let seen = version(Some(&hallo), &machine);
-    assert_eq!(seen, format!("{}:machine", Fingerprint::of(&hallo)));
-    assert_eq!(version(None, &Standing::missing()), "-:missing");
+    let english = entry("Hello", "Hello");
+    let seen = version(&english, Some(&hallo), &machine);
+    let source = Fingerprint::of(&english);
+    assert_eq!(
+        seen,
+        format!("{source}:{}:machine", Fingerprint::of(&hallo))
+    );
+    let unseen = version(&english, None, &Standing::missing());
+    assert_eq!(unseen, format!("{source}:-:missing"));
+    // A change to the source alone is a change to what was seen.
+    assert_ne!(version(&entry("Hello", "Hi"), Some(&hallo), &machine), seen);
     let at = |seen: &str| Edit {
         seen: Some(seen.to_owned()),
         ..written("Hello", "Hoi", None)
     };
-    let made = edited(&config, &files, &person(&["admin"]), &[at("-:missing")]);
+    let made = edited(&config, &files, &person(&["admin"]), &[at(&unseen)]);
     assert_eq!(made.edits, [Edited::Refused(Refused::Stale)]);
     assert_eq!(
         Refused::Stale.to_string(),

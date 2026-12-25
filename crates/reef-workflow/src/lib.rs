@@ -68,6 +68,7 @@
 mod doctor;
 mod flow;
 mod ledger;
+mod person;
 mod reconcile;
 mod ship;
 pub mod sidecar;
@@ -77,6 +78,7 @@ mod table;
 pub use doctor::{STATES, check};
 pub use flow::{Flow, Refusal};
 pub use ledger::{Change, Kept, Ledger, LedgerError, Sheet, Sidecars};
+pub use person::{Person, Roles};
 pub use reconcile::{Conflict, Found, Reconcile, Reconciled, fingerprints};
 pub use ship::{ID, Shipped, ship};
 pub use sidecar::{GITATTRIBUTES, Sidecar, SidecarError};

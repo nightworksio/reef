@@ -25,7 +25,10 @@ use reef_workflow::{Actor, Change as Moved, Flow, Person, Refusal, Standing};
 use super::finish::{Accepted, Files as Made, held, remember};
 use super::read::Reader;
 use super::walk::{Pair, Read, Stood, walk};
-use super::{Came, Pending, Project, Reported, Target, Translated, Unread, Written, same};
+use super::{
+    Came, Pending, Project, Reported, Target, Translated, Unread, Written, same, translated,
+    unlisted,
+};
 use crate::validate::{Problem, Translation};
 
 /// What a person asks of one message of one catalog.
@@ -131,6 +134,36 @@ pub struct Edits {
     pub edits: Vec<Edited>,
 }
 
+/// Each of `edits` in the language `reef.toml` names, spelled as it spells
+/// it, and refused in a language the project is not translated into; and
+/// those languages, each once.
+fn languages<'c>(
+    config: &'c Config,
+    edits: &[Edit],
+) -> (Vec<Result<Edit, Edited>>, Vec<&'c Locale>) {
+    let mut locales: Vec<&Locale> = Vec::new();
+    let mut resolved = Vec::new();
+    for edit in edits {
+        let locale = resolve(config, edit);
+        if let Ok(locale) = locale
+            && !locales.contains(&locale)
+        {
+            locales.push(locale);
+        }
+        resolved.push(locale.map(|locale| Edit {
+            locale: locale.clone(),
+            ..edit.clone()
+        }));
+    }
+    (resolved, locales)
+}
+
+/// The language `reef.toml` translates into that `edit` names.
+fn resolve<'c>(config: &'c Config, edit: &Edit) -> Result<&'c Locale, Edited> {
+    let unlisted = || Edited::Refused(Refused::Unknown(unlisted(&edit.locale)));
+    translated(config, &edit.locale).ok_or_else(unlisted)
+}
+
 /// Why an edit names a message `key` that the catalog in the source language
 /// at `path` does not have.
 #[must_use]
@@ -176,12 +209,7 @@ pub async fn edit<F: Files>(
     clock: &impl Clock,
 ) -> Result<Edits, Unread> {
     let config = project.config;
-    let mut locales: Vec<&Locale> = Vec::new();
-    for edit in edits {
-        if !locales.iter().any(|known| same(known, &edit.locale)) {
-            locales.push(&edit.locale);
-        }
-    }
+    let (resolved, locales) = languages(config, edits);
     let mut reader = Reader::new(project.files);
     let mut material = reader.material(config, &locales, true).await?;
     let walked = walk(project, &locales, &mut reader, clock).await;
@@ -193,14 +221,22 @@ pub async fn edit<F: Files>(
     let mut targets: Vec<Target> = Vec::new();
     let mut translated = Translated::default();
     let mut checked: Vec<Result<Checked, Edited>> = Vec::new();
-    for edit in edits {
+    for (asked, resolved) in edits.iter().zip(resolved) {
         translated.messages.push(Reported {
-            path: edit.path.clone(),
-            locale: edit.locale.clone(),
-            key: edit.key.clone(),
+            path: asked.path.clone(),
+            locale: asked.locale.clone(),
+            key: asked.key.clone(),
             came: Came::Queued,
             errors: Vec::new(),
         });
+        let edit = match resolved {
+            Ok(edit) => edit,
+            Err(edited) => {
+                checked.push(Err(edited));
+                continue;
+            }
+        };
+        let edit = &edit;
         let found = walked
             .pairs
             .iter()
@@ -323,8 +359,9 @@ pub struct Verdict {
 }
 
 impl Judging<'_> {
-    /// `edit` of `message`: refused where the message moved since it was
-    /// seen or the workflow does not let them, failed where it fails the
+    /// `edit` of `message`: refused where its language is not one the
+    /// project is translated into, the message moved since it was seen or
+    /// the workflow does not let them, failed where it fails the
     /// checks, and otherwise what to write and where it then stands.
     ///
     /// # Errors
@@ -332,6 +369,13 @@ impl Judging<'_> {
     /// What comes of an edit that is not written, as [`Edited`] says.
     pub fn judge(&self, edit: &Edit, message: &Judged<'_>) -> Result<Verdict, Edited> {
         let refused = |why: Refused| Edited::Refused(why);
+        // Every rule of its language is found under the name `reef.toml`
+        // gives it.
+        let locale = resolve(self.config, edit)?;
+        let edit = &Edit {
+            locale: locale.clone(),
+            ..edit.clone()
+        };
         if edit
             .seen
             .as_ref()

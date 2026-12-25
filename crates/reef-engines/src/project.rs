@@ -92,10 +92,7 @@ impl Asked {
                 .iter()
                 .any(|known| same(known, locale))
             {
-                return Err(format!(
-                    "`{locale}` is not a language the project is translated into; \
-                     add it to `locales` in reef.toml, or name one of them"
-                ));
+                return Err(unlisted(locale));
             }
         }
         if let Some(engine) = &self.engine {
@@ -139,6 +136,23 @@ impl Asked {
 /// Whether two tags name the same language.
 fn same(one: &Locale, other: &Locale) -> bool {
     one.canonical() == other.canonical()
+}
+
+/// That `locale` is not one `reef.toml` translates into, the source
+/// language among them, and what to do.
+#[must_use]
+pub fn unlisted(locale: &Locale) -> String {
+    format!(
+        "`{locale}` is not a language the project is translated into; \
+         add it to `locales` in reef.toml, or name one of them"
+    )
+}
+
+/// The language `config` translates into that `locale` names, as
+/// `reef.toml` spells it, so that every rule of that language is found.
+fn translated<'c>(config: &'c Config, locale: &Locale) -> Option<&'c Locale> {
+    let locales = config.project.locales.iter();
+    locales.into_iter().find(|known| same(known, locale))
 }
 
 /// The project a run reads.

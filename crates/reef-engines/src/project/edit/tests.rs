@@ -4,12 +4,12 @@ use std::task::{Context, Poll, Waker};
 
 use lunarlight_files::{Below, Files, Kept};
 use lunarlight_testkit::{FakeClock, FakeFiles};
-use reef_checks::Said;
+use reef_checks::{Guides, Said};
 use reef_config::{Check, Config, Severity};
-use reef_model::{Entry, Fingerprint, Key, Locale, Message, Role, State, Syntax};
+use reef_model::{Entry, Fingerprint, FormatId, Key, Locale, Message, Role, State, Syntax};
 use reef_workflow::{Person, Refusal, Roles, Standing};
 
-use super::{Edit, Edited, Edits, Refused, Wanted, edit, version};
+use super::{Edit, Edited, Edits, Judged, Judging, Refused, Wanted, edit, version};
 use crate::project::{Project, apply};
 
 const NOW: &str = "2026-12-24T10:00:00Z";
@@ -554,6 +554,68 @@ fn a_workflow_of_many_reviews_holds_each_to_someone_other_than_its_writer() {
             written_in("checked")
         ]
     );
+}
+
+#[test]
+fn an_edit_in_a_language_the_project_is_not_translated_into_is_refused() {
+    let config = config("");
+    let files = files(&[("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)]);
+    let into = |tag: &str| Edit {
+        locale: locale(tag),
+        path: format!("lang/{tag}.json"),
+        ..written("Bye", "Tschüss", None)
+    };
+    let made = edited(
+        &config,
+        &files,
+        &person(&["admin"]),
+        &[into("de"), into("en")],
+    );
+    let unlisted = |tag: &str| {
+        Edited::Refused(Refused::Unknown(format!(
+            "`{tag}` is not a language the project is translated into; \
+             add it to `locales` in reef.toml, or name one of them"
+        )))
+    };
+    assert_eq!(made.edits, [unlisted("de"), unlisted("en")]);
+    assert_eq!(made.files, []);
+    assert_eq!(text(&files, "lang/de.json"), None);
+    assert_eq!(text(&files, "lang/en.json").unwrap(), ENGLISH);
+}
+
+#[test]
+fn a_judgement_is_of_a_language_the_project_is_translated_into() {
+    let config = config("");
+    let person = person(&["admin"]);
+    let judging = Judging {
+        config: &config,
+        person: &person,
+        at: NOW.parse().unwrap(),
+    };
+    let source = entry("Bye", "Bye");
+    let missing = Standing::missing();
+    let message = Judged {
+        source: &source,
+        format: FormatId::LaravelJson,
+        existing: None,
+        standing: &missing,
+        limit: None,
+        guides: Guides::default(),
+    };
+    let german = Edit {
+        locale: locale("de"),
+        ..written("Bye", "Tschüss", None)
+    };
+    let Err(Edited::Refused(Refused::Unknown(why))) = judging.judge(&german, &message) else {
+        panic!("judged");
+    };
+    assert!(why.starts_with("`de` is not a language"), "{why}");
+    let verdict = judging
+        .judge(&written("Bye", "Doei", None), &message)
+        .unwrap();
+    assert_eq!(verdict.texts, [Said::new("", "Doei")]);
+    assert_eq!(verdict.now.state.as_str(), "reviewed");
+    assert!(verdict.learns);
 }
 
 #[test]

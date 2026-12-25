@@ -1,0 +1,81 @@
+# Server
+
+`reef-server` is the API the editor asks of a project: one set of handlers,
+written against ports, that each host serves. SPEC §4.11 says what it is for.
+
+## Routes
+
+| Route | What it answers |
+|---|---|
+| `GET /api/project` | the source language, and each language with its workflow's states |
+| `GET /api/queue?locale=&state=` | each message of a language and where it stands, or those in `state`; the records that do not read, and the keys in conflict |
+| `GET /api/message?locale=&path=&key=` | a message: its source and translation by condition, where it stands, its version, and what the checks say |
+| `PUT /api/message` | a person's translation, held to the checks before anything is written |
+| `POST /api/message/move` | a translation moved, as the workflow lets them |
+| `POST /api/bulk` | many messages approved (moved to the workflow's last state) or marked outdated, each on its own |
+| `GET /api/conflicts?locale=` | the keys two branches moved apart |
+| `POST /hooks/github` | a push, checked as GitHub signs it, its run sent to a queue |
+
+An edit names the `version` it saw, and is refused where the message moved
+since. What came of an edit is the answer: `written` (200), `failed` with
+the checks' problems (422, and nothing is written), or `refused` with why
+and what to do (`stale` and `unkept` 409, `moved` 403, `unknown` 404,
+`untranslated` 409, `unwritable` 422).
+
+## Who asks
+
+Every route but the hook asks who sent the request, as an admission put
+them beside it. `reef edit` admits its one person, `local`, an admin of
+every language. The editor's sign-in (`reef-auth`) admits whoever signed in,
+with the roles they hold in each language.
+
+## `reef edit` on this machine
+
+A request whose `Host` names anything but the loopback port `reef edit`
+listens on is refused (421), so a page whose name rebinds to this machine
+reaches nothing; one whose `Origin` names another is refused (403). Every
+route that changes anything refuses a request from another site, by its
+`Origin` and, without one, its `Sec-Fetch-Site`.
+
+## A push
+
+A push's run is sent to a queue under its delivery's id, so that a delivery
+sent twice runs once, and no request runs it. Any other event is answered
+and left. Its consumer, and the check run it opens, come with `reef serve`.
+
+## Errors
+
+Every answer but an edit's that is not what was asked is a problem document
+with its code.
+
+### REEF-SERVER-1
+
+Who asks is not known: no admission named who sent the request (401).
+
+### REEF-SERVER-2
+
+No such language: the request names a language the project is not
+translated into (404).
+
+### REEF-SERVER-3
+
+No such message: the request names a message no catalog of the language
+has (404).
+
+### REEF-SERVER-4
+
+The project could not be read: its glossary, a style guide or a memory does
+not read (500).
+
+### REEF-SERVER-5
+
+A file could not be written: what was saved is in the files that were
+written, and not in these (500).
+
+### REEF-SERVER-6
+
+The run could not be queued: the queue did not take a push's run (503).
+
+### REEF-SERVER-7
+
+The push does not read: it names no repository, reference or commit (400).

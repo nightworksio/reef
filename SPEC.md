@@ -861,10 +861,10 @@ dir = ".reef/state"
 
 ### 4.11 Server, editor, auth
 
-- **reef-server**: one HTTP API with handlers written against ports, served
-  by axum (CLI `reef edit`/`reef serve`, container) and by workers-rs (Workers).
-  Lunarlight has the split Herald made by hand: `lunarlight-moth` and its
-  `tokio` and `workers` adapters.
+- **reef-server**: one HTTP API with handlers written against ports, on
+  `lunarlight-moth`: served over hyper by its native host, `-moth-tokio`
+  (`reef edit`/`reef serve`, container), and by `-moth-workers` (Workers).
+  Routes, guards and errors: [server](.docs/spec/server.md).
 - **reef-editor**: Leptos, compiled client-side to wasm, embedded in the
   binary and the Worker. Views: a queue per locale and state; a string view
   with source, variants (a plural editor by CLDR category), live checks,

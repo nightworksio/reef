@@ -46,31 +46,47 @@ fi
 
 arguments=("$command" "--config=$CONFIG")
 writes=false
+
+# The locales are separated by spaces or lines, and each is one argument.
+each_locale() {
+  local locale
+  local -a locales
+  read -r -d '' -a locales <<< "$LOCALES" || true
+  for locale in ${locales[@]+"${locales[@]}"}; do
+    arguments+=("--locale=$locale")
+  done
+}
+
 case "$command" in
-  check | doctor)
-    if [[ -n "$LOCALES$ENGINE$LEVEL" ]]; then
-      refuse "reef's locales, engine and level inputs are translate's alone"
+  doctor)
+    if [[ -n "$LOCALES" ]]; then
+      refuse "reef's locales input is check's and translate's alone"
+    fi
+    if [[ -n "$ENGINE$LEVEL" ]]; then
+      refuse "reef's engine and level inputs are translate's alone"
+    fi
+    case "$LAYER" in
+      "") ;;
+      actions | serverless | container) arguments+=("--layer=$LAYER") ;;
+      *) refuse "reef's layer input is actions, serverless or container" ;;
+    esac
+    arguments+=(--format=github)
+    ;;
+  check)
+    if [[ -n "$ENGINE$LEVEL" ]]; then
+      refuse "reef's engine and level inputs are translate's alone"
     fi
     if [[ -n "$LAYER" ]]; then
-      if [[ "$command" != doctor ]]; then
-        refuse "reef's layer input is doctor's alone"
-      fi
-      case "$LAYER" in
-        actions | serverless | container) arguments+=("--layer=$LAYER") ;;
-        *) refuse "reef's layer input is actions, serverless or container" ;;
-      esac
+      refuse "reef's layer input is doctor's alone"
     fi
+    each_locale
     arguments+=(--format=github)
     ;;
   translate)
     if [[ -n "$LAYER" ]]; then
       refuse "reef's layer input is doctor's alone"
     fi
-    # The locales are separated by spaces or lines, and each is one argument.
-    read -r -d '' -a locales <<< "$LOCALES" || true
-    for locale in ${locales[@]+"${locales[@]}"}; do
-      arguments+=("--locale=$locale")
-    done
+    each_locale
     if [[ -n "$ENGINE" ]]; then
       arguments+=("--engine=$ENGINE")
     fi

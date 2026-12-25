@@ -494,6 +494,10 @@ pub struct Checks {
     pub set: BTreeMap<Check, PerLocale<Severity>>,
     /// How many times as long as its source a translation may be.
     pub max_ratio: f64,
+    /// The fewest characters a source text has for its translation to be
+    /// held to `max_ratio`, 50 where `reef.toml` does not say: a short text
+    /// may well be twice as long in another language, and say no more.
+    pub min_source: usize,
 }
 
 impl Checks {

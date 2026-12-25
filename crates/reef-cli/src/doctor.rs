@@ -7,9 +7,9 @@ use std::path::Path;
 use lunarlight_doctor::{ExitCodes, Finding, Location, Report};
 use reef_config::Layer;
 
-/// How the report is written, each by `lunarlight-doctor`.
+/// How a report is written, each by `lunarlight-doctor`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Format {
+pub(crate) enum Format {
     /// Lines for a person.
     Text,
     /// JSON, as `lunarlight-doctor`'s schema describes it.
@@ -31,6 +31,26 @@ impl Format {
         ("markdown", Self::Markdown),
         ("sarif", Self::Sarif),
     ];
+
+    /// The format `--format` names `name`.
+    pub(crate) fn named(name: &str) -> Option<Self> {
+        let all = Self::ALL.into_iter();
+        all.into_iter()
+            .find(|(named, _)| *named == name)
+            .map(|(_, format)| format)
+    }
+
+    /// `report`, written in this format. Each renderer escapes what the
+    /// report quotes, as its reader needs.
+    pub(crate) fn render(self, report: &Report) -> String {
+        match self {
+            Self::Text => report.text().to_string(),
+            Self::Json => report.json().to_string(),
+            Self::Github => report.github().to_string(),
+            Self::Markdown => report.markdown().to_string(),
+            Self::Sarif => report.sarif().to_string(),
+        }
+    }
 }
 
 /// What `reef doctor` is asked to do.
@@ -71,10 +91,7 @@ fn options(arguments: &[&str]) -> Option<Options> {
                 let layer = Layer::ALL.into_iter().find(|layer| layer.name() == value);
                 options.layer = Some(layer?);
             }
-            "--format" => {
-                let format = Format::ALL.into_iter().find(|(named, _)| *named == value);
-                options.format = format?.1;
-            }
+            "--format" => options.format = Format::named(value)?,
             _ => return None,
         }
     }
@@ -104,13 +121,7 @@ pub(crate) fn doctor(root: &Path, arguments: &[&str]) -> Option<(u8, String)> {
             report.push("config", "The configuration", finding);
         }
     }
-    let written = match options.format {
-        Format::Text => report.text().to_string(),
-        Format::Json => report.json().to_string(),
-        Format::Github => report.github().to_string(),
-        Format::Markdown => report.markdown().to_string(),
-        Format::Sarif => report.sarif().to_string(),
-    };
+    let written = options.format.render(&report);
     Some((report.exit_code(ExitCodes::FAILURES), written))
 }
 

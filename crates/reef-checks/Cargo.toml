@@ -9,5 +9,21 @@ repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[dependencies]
+# What the gate found, in the form every report is said in.
+lunarlight-doctor.workspace = true
+# Messages read and held to their source: syntax, arguments, markup, and the
+# plural categories of each language.
+lunarlight-messageformat.workspace = true
+# The marker a redacted text holds, which no translation may.
+lunarlight-secret.workspace = true
+reef-config.workspace = true
+# How a format writes its placeholders, and how long its places may be.
+reef-formats.workspace = true
+# The glossary, the style guides, and what of a text is kept as it is.
+reef-memory.workspace = true
+reef-model.workspace = true
+serde.workspace = true
+
 [lints]
 workspace = true

@@ -49,6 +49,12 @@ something, change it there first. Don't write a private copy.
 - [ ] **R2.3** `reef-checks`: structure, plurals/locale rules (via
       `lunarlight-messageformat` + CLDR), glossary/style, hard-coded, all per
       locale, in the doctor format; `reef check` + GitHub annotations.
+      Built: `reef-checks`, whose text rules `reef translate` validates with
+      too; every check but `hardcoded`, per locale; `reef check` in each
+      doctor format, and in the Action with its `locales`. Waits on
+      `lunarlight-markdown` for Markdown links in `markup`, on Lunarlight's
+      grapheme count for `length`, and on R2.2 for `hardcoded`, which is
+      skipped and says so.
 - [ ] **R2.4** Run scan + check on Beatrax, Happklaar and OpinionsBox (read
       only). Report in `.docs/first-scan.md`: false positives, and what was
       tuned because of them.
@@ -105,9 +111,9 @@ something, change it there first. Don't write a private copy.
       `lunarlight_json::rpc`.
 - [ ] **R6.3** `reef doctor --layer` with the capability table of SPEC §3;
       the GitHub Action (check, and optionally translate into a PR). Built:
-      the doctor, the table and the Action. The Action's `check` runs once
-      R2.3 brings `reef check`, and its `translate` once R3.5 brings
-      `reef translate --pull-request`.
+      the doctor, the table and the Action. The Action's `check` runs
+      `reef check` (R2.3) with its `locales`, and its `translate` once R3.5
+      brings `reef translate --pull-request`.
 
 ## R7 — Dogfood (agent: `reef-engines`)
 

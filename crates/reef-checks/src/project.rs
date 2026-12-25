@@ -1,0 +1,272 @@
+//! A whole project held to the gate, as `reef check` holds it.
+//!
+//! A caller reads the project, as `reef_engines::project::gather` does on
+//! the files port, and hands in what it read: each catalog in the source
+//! language, the catalog of each language it is translated into with the
+//! keys whose source changed since, the glossary and the style guides, and
+//! what the code uses. Nothing here reads a file.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use lunarlight_doctor::Report;
+use reef_config::{Check, Config, Severity};
+use reef_formats::Limit;
+use reef_memory::{Glossary, StyleGuide};
+use reef_model::{Catalog, Entry, FormatId, Key, Locale};
+
+use crate::original::{Original, Said};
+use crate::problem::Problem;
+use crate::report::{Found, Said as Saying, reported};
+use crate::rules::{Guides, guided};
+use crate::text::validate_written;
+
+/// A catalog in the source language.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Source {
+    /// Its file, from the project's root.
+    pub path: String,
+    /// The format of its file.
+    pub format: FormatId,
+    /// What its file holds.
+    pub catalog: Catalog,
+}
+
+/// The catalog of one language a catalog of the source language is
+/// translated into.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    /// Which of the project's sources it translates.
+    pub source: usize,
+    /// Its file, from the project's root, there or not.
+    pub path: String,
+    /// What its file holds: nothing where there is no file yet.
+    pub catalog: Catalog,
+    /// The keys whose translation is outdated: its source changed since.
+    pub outdated: BTreeSet<Key>,
+    /// How long the translation of each key may be, where its place says.
+    pub limits: BTreeMap<Key, Limit>,
+}
+
+/// What reading a file said of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Note {
+    /// The file, from the project's root.
+    pub path: String,
+    /// What it said.
+    pub what: String,
+}
+
+/// What the code of a project uses.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Usages {
+    /// The keys some code uses, declares as used or mentions.
+    Scanned(BTreeSet<Key>),
+    /// The code was not read, and why: `unused` is then skipped.
+    Unscanned(String),
+}
+
+/// A project as the gate reads it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Project {
+    /// Every catalog in the source language.
+    pub sources: Vec<Source>,
+    /// Every catalog it is translated into.
+    pub targets: Vec<Target>,
+    /// The glossary, where the project has one.
+    pub glossary: Option<Glossary>,
+    /// The style guide of each language that has one.
+    pub styles: BTreeMap<Locale, StyleGuide>,
+    /// The files that were passed over while it was read, and why: what they
+    /// hold is not checked, and fails the gate.
+    pub passed: Vec<Note>,
+    /// The state sidecars that cannot be read, and why: their catalogs are
+    /// held to every check but `outdated`, and each fails the gate.
+    pub unkept: Vec<Note>,
+    /// The keys of a catalog that two branches moved apart in its sidecar.
+    pub conflicts: Vec<Note>,
+}
+
+/// What the gate says of `project`, configured by `config`, whose code uses
+/// what `usages` says: a finding for each problem, of the severity
+/// `[checks]` gives it in its language, under the check it fails.
+#[must_use]
+pub fn check(project: &Project, config: &Config, usages: &Usages) -> Report {
+    let mut found = Vec::new();
+    let source = &config.project.source;
+    let severity = |check: Check, locale: &Locale| config.checks.severity(check, locale);
+    for catalog in &project.sources {
+        syntax(catalog, config, &mut found);
+        if let (Usages::Scanned(used), wanted) = (usages, severity(Check::Unused, source)) {
+            let unused = keys(&catalog.catalog).filter(|entry| !used.contains(&entry.key));
+            let unused: Vec<Key> = unused.map(|entry| entry.key.clone()).collect();
+            let path = catalog.path.as_str();
+            listed(&mut found, Check::Unused, wanted, path, source, unused);
+        }
+    }
+    for target in &project.targets {
+        let Some(of) = project.sources.get(target.source) else {
+            continue;
+        };
+        let guides = Guides {
+            glossary: project.glossary.as_ref(),
+            style: project.styles.get(&target.catalog.locale),
+        };
+        held(of, target, guides, config, &mut found);
+    }
+    let checked = Checked {
+        messages: project
+            .sources
+            .iter()
+            .map(|of| keys(&of.catalog).count())
+            .sum(),
+        catalogs: project.sources.len(),
+        locales: project
+            .targets
+            .iter()
+            .map(|target| &target.catalog.locale)
+            .collect::<BTreeSet<_>>()
+            .len(),
+    };
+    reported(project, config, usages, found, &checked)
+}
+
+/// How much was checked.
+pub(crate) struct Checked {
+    pub(crate) messages: usize,
+    pub(crate) catalogs: usize,
+    pub(crate) locales: usize,
+}
+
+/// The entries of `catalog` that are messages: each key once, the first, and
+/// none whose texts are all empty.
+fn keys(catalog: &Catalog) -> impl Iterator<Item = &Entry> {
+    let mut seen = BTreeSet::new();
+    catalog
+        .entries
+        .iter()
+        .filter(move |entry| !blank(entry) && seen.insert(&entry.key))
+}
+
+/// Whether every text of `entry` is empty.
+fn blank(entry: &Entry) -> bool {
+    let mut variants = entry.message.variants.iter();
+    variants.all(|variant| variant.text.is_empty())
+}
+
+/// A finding of `check` for `keys`, all in the file at `path`, where there
+/// are any.
+fn listed(
+    found: &mut Vec<Found>,
+    check: Check,
+    severity: Severity,
+    path: &str,
+    locale: &Locale,
+    keys: Vec<Key>,
+) {
+    if severity != Severity::Off && !keys.is_empty() {
+        found.push(Found {
+            check,
+            severity,
+            path: path.to_owned(),
+            locale: locale.clone(),
+            said: Saying::Keys(keys),
+        });
+    }
+}
+
+/// Each message of a catalog in the source language that does not read.
+fn syntax(of: &Source, config: &Config, found: &mut Vec<Found>) {
+    let source = &config.project.source;
+    for entry in keys(&of.catalog) {
+        let original = Original::of(&entry.message, of.format, source, None);
+        let problems = validate_written(&original, &original.texts, &config.checks);
+        for problem in problems.into_iter().filter(|p| p.check == Check::Syntax) {
+            texts(found, &of.path, source, &entry.key, problem);
+        }
+    }
+}
+
+/// A finding of `problem`, in the text of `key` in `path`.
+fn texts(found: &mut Vec<Found>, path: &str, locale: &Locale, key: &Key, problem: Problem) {
+    found.push(Found {
+        check: problem.check,
+        severity: problem.severity,
+        path: path.to_owned(),
+        locale: locale.clone(),
+        said: Saying::Text {
+            key: key.clone(),
+            problem,
+        },
+    });
+}
+
+/// `target` held to its source, `of`: what is missing, what is not in the
+/// source, what is outdated, and each translation, text by text.
+fn held(of: &Source, target: &Target, guides: Guides<'_>, config: &Config, found: &mut Vec<Found>) {
+    let checks = &config.checks;
+    let locale = &target.catalog.locale;
+    let path = target.path.as_str();
+    let translated: BTreeMap<&Key, &Entry> = keys(&target.catalog)
+        .map(|entry| (&entry.key, entry))
+        .collect();
+    let sources: BTreeSet<&Key> = of.catalog.entries.iter().map(|e| &e.key).collect();
+    let missing = keys(&of.catalog).filter(|entry| !translated.contains_key(&entry.key));
+    let missing = missing.map(|entry| entry.key.clone()).collect();
+    listed(
+        found,
+        Check::Missing,
+        checks.severity(Check::Missing, locale),
+        path,
+        locale,
+        missing,
+    );
+    let orphans = target.catalog.entries.iter().map(|entry| &entry.key);
+    let mut seen = BTreeSet::new();
+    let orphans = orphans.filter(|key| !sources.contains(key) && seen.insert(*key));
+    listed(
+        found,
+        Check::Orphans,
+        checks.severity(Check::Orphans, locale),
+        path,
+        locale,
+        orphans.cloned().collect(),
+    );
+    let outdated = keys(&target.catalog).filter(|entry| target.outdated.contains(&entry.key));
+    listed(
+        found,
+        Check::Outdated,
+        checks.severity(Check::Outdated, locale),
+        path,
+        locale,
+        outdated.map(|entry| entry.key.clone()).collect(),
+    );
+    for entry in keys(&of.catalog) {
+        let Some(translation) = translated.get(&entry.key) else {
+            continue;
+        };
+        let limit = target.limits.get(&entry.key).copied();
+        let original = Original::of(&entry.message, of.format, locale, limit);
+        let said: Vec<Said> = translation
+            .message
+            .variants
+            .iter()
+            .map(|variant| Said::new(&crate::written(&variant.when), &variant.text))
+            .collect();
+        let mut problems = validate_written(&original, &said, checks);
+        problems.extend(guided(&original, &said, guides, checks));
+        for mut problem in problems {
+            // A catalog's absent or empty text is a translation it does not
+            // have yet, as `missing` says of its keys. A text that is there
+            // and wrong is not lowered with it.
+            if problem.check == Check::Missing {
+                problem.severity = checks.severity(Check::Missing, locale);
+            }
+            if problem.severity != Severity::Off {
+                texts(found, path, locale, &entry.key, problem);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests;

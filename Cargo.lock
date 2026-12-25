@@ -1713,6 +1713,16 @@ version = "0.0.0"
 [[package]]
 name = "reef-checks"
 version = "0.0.0"
+dependencies = [
+ "lunarlight-doctor",
+ "lunarlight-messageformat",
+ "lunarlight-secret",
+ "reef-config",
+ "reef-formats",
+ "reef-memory",
+ "reef-model",
+ "serde",
+]
 
 [[package]]
 name = "reef-cli"
@@ -1730,6 +1740,7 @@ dependencies = [
  "lunarlight-secret",
  "lunarlight-shown",
  "lunarlight-testkit",
+ "reef-checks",
  "reef-config",
  "reef-context",
  "reef-engines",
@@ -1761,6 +1772,7 @@ dependencies = [
  "lunarlight-redact",
  "lunarlight-secret",
  "reef-config",
+ "reef-formats",
  "reef-memory",
  "reef-model",
  "serde",
@@ -1789,6 +1801,7 @@ dependencies = [
  "lunarlight-secret",
  "lunarlight-testkit",
  "lunarlight-xml",
+ "reef-checks",
  "reef-config",
  "reef-context",
  "reef-formats",

@@ -33,6 +33,8 @@ fn reef(directory: &Path, arguments: &[&str]) -> (Option<i32>, String, String) {
 const USAGE: &str = "usage: reef init\n       reef doctor [--config <file>] \
                      [--layer actions|serverless|container] \
                      [--format text|json|github|markdown|sarif]\n       \
+                     reef check [--config <file>] [--locale <tag>[,<tag>…]] \
+                     [--format text|json|github|markdown|sarif]\n       \
                      reef translate [--config <file>] [--locale <tag>[,<tag>…]] \
                      [--engine <id>] [--level <0-3>] [--outdated] [--dry-run] \
                      [--into files|branch|pull] [--pull-request] [--branch <name>] \
@@ -302,4 +304,38 @@ fn doctor_reads_the_config_it_is_named_and_says_what_it_cannot_read() {
     assert_eq!(code, Some(1));
     assert!(said.contains("`source` is missing"), "{said}");
     assert!(!said.contains("layer"), "{said}");
+}
+
+#[test]
+fn check_writes_its_report_to_the_output_and_what_stops_it_to_the_error() {
+    let directory = directory("check");
+    let (code, said, err) = reef(&directory, &["check"]);
+    assert_eq!((code, said.as_str()), (Some(2), ""));
+    assert!(
+        err.starts_with("reef check: reef.toml cannot be read: "),
+        "{err}"
+    );
+    fs::write(
+        directory.join("reef.toml"),
+        "[project]\nsource = \"en\"\nlocales = [\"nl\"]\n[[catalog]]\nformat = \"laravel-json\"\n\
+         path = \"{locale}.json\"\n[checks]\nunused = \"off\"\nhardcoded = \"off\"\n",
+    )
+    .unwrap();
+    fs::write(directory.join("en.json"), "{\"Hi :name\": \"Hi :name\"}\n").unwrap();
+    fs::write(directory.join("nl.json"), "{\"Hi :name\": \"Hoi\"}\n").unwrap();
+    let (code, said, err) = reef(&directory, &["check", "--format=github"]);
+    assert_eq!((code, err.as_str()), (Some(1), ""));
+    assert_eq!(
+        said,
+        "::error title=reef check%3A Placeholders,file=nl.json::`Hi :name` in nl: `:name` is \
+         missing%0Athe app fills in other values than the source asks for, or shows a \
+         placeholder as it is%0Awrite each placeholder of the source as the source writes it\n"
+    );
+    fs::write(directory.join("nl.json"), "{\"Hi :name\": \"Hoi :name\"}\n").unwrap();
+    let (code, said, err) = reef(&directory, &["check"]);
+    assert_eq!((code, err.as_str()), (Some(0), ""));
+    assert!(
+        said.ends_with("[ok]   reef check: 0 failed, 0 warned, 1 ok, 0 skipped\n"),
+        "{said}"
+    );
 }

@@ -666,9 +666,23 @@ impl Reader<'_> {
 
     fn checks(&mut self, written: BTreeMap<Check, Or<Rule>>) -> Checks {
         let mut max_ratio = 1.4;
+        // Text under fifty characters often grows by more than half in
+        // another language, and says no more.
+        let mut min_source = 50;
         let mut set = BTreeMap::new();
         for (check, Or(rule)) in written {
             let name = check.name();
+            if let Some(least) = rule.min_source {
+                if check == Check::Length {
+                    min_source = least;
+                } else {
+                    self.wrong(
+                        &format!("checks/{name}/min_source"),
+                        format!("`{name}` has no `min_source`"),
+                        "set it on `length`",
+                    );
+                }
+            }
             if let Some(ratio) = rule.max_ratio {
                 let path = format!("checks/{name}/max_ratio");
                 if check != Check::Length {
@@ -692,7 +706,11 @@ impl Reader<'_> {
             };
             set.insert(check, severities);
         }
-        Checks { set, max_ratio }
+        Checks {
+            set,
+            max_ratio,
+            min_source,
+        }
     }
 }
 

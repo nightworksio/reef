@@ -23,6 +23,8 @@ lunarlight-messageformat.workspace = true
 lunarlight-redact.workspace = true
 lunarlight-secret.workspace = true
 lunarlight-xml.workspace = true
+# The rules a proposal is held to, as `reef check` holds a catalog to them.
+reef-checks.workspace = true
 reef-config.workspace = true
 reef-context.workspace = true
 reef-formats.workspace = true

@@ -273,7 +273,7 @@ preset = "standard"        # missing → machine → reviewed → approved
 placeholders = "error"
 plurals = "error"
 glossary = "error"
-length = { default = "warn", max_ratio = 1.4 }
+length = { default = "warn", max_ratio = 1.4, min_source = 50 }
 hardcoded = "warn"
 
 [glossary]
@@ -491,8 +491,13 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
 
 ### 4.5 Checks (the gate)
 
-Each check is configured per locale as `off | warn | error`. Results are in
-the `lunarlight-doctor` format, with GitHub annotations in the Action.
+Each check is configured per locale as `off | warn | error`: a word, or
+`{ default, locale = { <tag> = … } }`. `placeholders`, `markup`, `syntax`,
+`plurals` and `glossary` are errors where `reef.toml` does not say, the rest
+warnings. Results are in the `lunarlight-doctor` format, with GitHub
+annotations in the Action. `reef-checks` holds each text to its source, and
+`reef translate` holds an engine's proposal to the same code: placeholders,
+markup, syntax and plurals, and a length limit a place sets.
 
 - **Structure**: missing translations, unused keys (no usage in code), orphan
   keys (in a target but not the source), outdated translations (source
@@ -506,6 +511,47 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
   terms left intact, forbidden terms, formality markers per the style guide,
   and length budgets (absolute, or as a ratio to the source).
 - **Hard-coded strings**: from scan.
+
+What each check reads and says:
+
+- `missing`, `orphans` and `outdated` are one finding per catalog and
+  language, naming its keys. A key is outdated where its sidecar's state is
+  the workflow's `source_changed`, as `reef translate --outdated` reads it.
+  `missing` also names a text that is absent or empty; such a text fails an
+  engine's proposal whatever `missing` is set to.
+- A second text for a condition, or a text for a condition the language does
+  not ask for, fails `plurals` where the condition is a plural or ordinal
+  category and `syntax` where it is not, and never `missing`: which text the
+  app shows is not known. Every text is held to the source text of its
+  condition, such a one too.
+- A catalog may split its counts its own way (Polish `{1}`, `[2,4]`, `[5,*]`
+  for English `{1}`, `[2,*]`): its own counts are then taken, not the
+  source's. Their coverage of the categories is not checked yet.
+- `unused` holds the keys of the source language to the code that
+  `frameworks` of `[scan]` reads. Without a framework it is skipped, and says
+  why.
+- A source text is held to its own syntax. Placeholders are read as the
+  catalog's format writes them, so `:Name` is Laravel's `:name`. A plural is
+  held to the categories the format's library chooses between, where it
+  counts its own: Laravel gives Polish three places, `one`, `few` and `many`,
+  where CLDR names four.
+- `markup` compares tags. Markdown links wait for a reader of a message's
+  links in `lunarlight-markdown`.
+- `glossary`: a term's `use` is in the text, a `keep` term is there as it is,
+  and no `forbid` word is.
+- `formality` uses the words of the language's style guide. A language
+  without a guide is not held to any.
+- `length`: a text is no longer than its place's limit (an app store's
+  field), in the unit the place counts, and no more than `max_ratio` times as
+  long as its source (the style guide's, or `[checks]`'s), where the source
+  has `min_source` characters or more (preset 50: text under fifty
+  characters often grows by more than half, and says no more). Characters
+  are Rust's `char`s until `lunarlight` counts what a reader sees as one.
+- `hardcoded` is skipped, and says so, until R2.2 finds text written in code.
+- A catalog that cannot be read fails the gate, whatever `[checks]` says:
+  what the gate cannot read, it cannot say passes. A sidecar that cannot be
+  read fails it too, and its catalog is held to every check but `outdated`.
+  A key two branches moved apart in a sidecar is a warning.
 
 ### 4.6 Memory, glossary, style
 
@@ -895,6 +941,17 @@ the Worker can run it too. Options, with their presets:
 
 The report is `lunarlight-doctor`'s: lines, and annotations in the Action.
 The exit code is 1 where a translation failed or was not kept.
+
+`reef check [--config <file>] [--locale de,nl] [--format
+text|json|github|markdown|sarif]` reads the catalogs, their sidecars, the
+glossary, the style guides and, for `unused`, the code, and asks nothing of
+any service. Its report goes to the standard output in the format asked for
+(`text` the preset), each of which escapes what it quotes from a catalog for
+its reader: `github` writes `%`, CR and LF as `%25`, `%0D` and `%0A`, so no
+key or text starts a workflow command. The exit code is 1 where a check set
+to `error` failed, 0 otherwise, and 2, with why on the standard error, where
+the check could not start. The Action runs it with `--format=github` and its
+`locales` input.
 
 ---
 

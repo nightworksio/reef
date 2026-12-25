@@ -25,6 +25,7 @@
 mod apply;
 mod finish;
 mod read;
+mod walk;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -34,16 +35,17 @@ use lunarlight_files::Files;
 use lunarlight_redact::Redactor;
 use reef_config::{Config, PerLocale, Proposer};
 use reef_context::{Code, Material, Subject};
-use reef_formats::{File, Format, Limit, Place, places};
+use reef_formats::{File, Limit, Place};
 use reef_memory::{Glossary, Memory, StyleGuide};
-use reef_model::{Catalog, CatalogFiles, ContextLevel, Entry, Fingerprint, FormatId, Key, Locale};
-use reef_workflow::{Flow, Kept, Reconcile, Sheet, Sidecar, Standing, StateTable, fingerprints};
+use reef_model::{ContextLevel, Entry, Fingerprint, FormatId, Key, Locale};
+use reef_workflow::Standing;
 
 pub use apply::apply;
 pub use finish::{Came, Reported, Translated, Written, appended};
 
 use crate::chain::{Job, MEMORY, prepare};
 use read::Reader;
+use walk::{Noted, Read, Stood, Walk, walk};
 
 /// Where the memory of each pair of languages is kept, from the project's
 /// root.
@@ -121,6 +123,12 @@ impl Asked {
     /// Whether `locale` is one to translate into.
     fn wants(&self, locale: &Locale) -> bool {
         self.locales.is_empty() || self.locales.iter().any(|asked| same(asked, locale))
+    }
+
+    /// The languages of `config` to translate into.
+    fn targets<'c>(&self, config: &'c Config) -> Vec<&'c Locale> {
+        let locales = config.project.locales.iter();
+        locales.filter(|locale| self.wants(locale)).collect()
     }
 }
 
@@ -285,102 +293,130 @@ pub async fn plan<F: Files>(
     clock: &impl Clock,
 ) -> Result<Plan, Unread> {
     let config = project.config;
-    let source = &config.project.source;
-    let targets: Vec<&Locale> = config
-        .project
-        .locales
-        .iter()
-        .filter(|locale| asked.wants(locale))
-        .collect();
+    let targets = asked.targets(config);
     let mut reader = Reader::new(project.files);
-    let material = reader.material(config, &targets).await?;
+    let material = reader.material(config, &targets, true).await?;
+    let Walk {
+        sources,
+        pairs,
+        notes,
+        starts,
+    } = walk(project, &targets, &mut reader, clock).await;
+    // A key in conflict is said, translated or not: until someone chooses,
+    // nothing of it is written.
+    let notes = notes.into_iter().map(|(note, noted)| match noted {
+        Noted::Conflict => Note {
+            what: format!("{}; it is left as it is until then", note.what),
+            ..note
+        },
+        Noted::Passed | Noted::Unkept => note,
+    });
     let mut plan = Plan {
         jobs: Vec::new(),
         pending: Vec::new(),
         targets: Vec::new(),
         texts: BTreeMap::new(),
-        starts: BTreeMap::new(),
+        starts,
         memories: BTreeMap::new(),
-        notes: Vec::new(),
+        notes: notes.collect(),
     };
-    let catalogs = config.project.catalogs.iter().enumerate();
-    let formats = catalogs.filter_map(|(index, files)| {
-        reef_formats::format(files.format).map(|format| (index, files, format))
-    });
-    for (index, files, format) in formats {
-        let found = places(&config.project, files, project.paths);
-        for place in found.iter().filter(|place| same(&place.locale, source)) {
-            let Some(text) = reader.catalog(&place.path, &mut plan.notes).await else {
-                continue;
-            };
-            let file = File {
-                files,
-                place,
-                source,
-                text: &text,
-            };
-            let read = match format.read(&file) {
-                Ok(read) => read,
-                Err(error) => {
-                    plan.note(&place.path, format!("it cannot be read: {error}"));
-                    continue;
-                }
-            };
-            for catalog in read
-                .iter()
-                .filter(|read| same(&read.locale, source))
-                .take(1)
-            {
-                let sourced = Sourced {
-                    catalog: index,
-                    files,
-                    format,
-                    place,
-                    text: &text,
-                    source: catalog,
-                };
-                for target in &targets {
-                    let context = Context {
-                        project,
-                        asked,
-                        material: material.of(target, project.code),
-                        redactor,
-                        clock,
-                    };
-                    sourced
-                        .plan_into(target, &context, &mut reader, &mut plan)
-                        .await;
-                }
-            }
-        }
+    // A catalog whose sidecar cannot be read is not written: where its
+    // translations stand would be lost.
+    for (read, pair, stood) in pairs.into_iter().filter_map(|pair| {
+        let read = sources.get(pair.source)?;
+        let stood = pair.stood?;
+        Some((read, (pair.locale, pair.opened), stood))
+    }) {
+        let context = Context {
+            project,
+            asked,
+            material: material.of(&pair.0, project.code),
+            redactor,
+        };
+        plan_into(read, pair, stood, &context, &mut plan);
     }
     plan.texts.extend(reader.texts);
     plan.memories = material.memories;
     Ok(plan)
 }
 
-impl Plan {
-    fn note(&mut self, path: &str, what: String) {
-        let note = Note {
-            path: path.to_owned(),
-            what,
+/// What `reef check` holds to the gate in `project`, as `asked` narrows it to
+/// its languages: each catalog of the source language and each catalog it is
+/// translated into, read as [`plan`] reads them, with the keys whose source
+/// changed since, the length each place takes, the glossary and the style
+/// guides. A catalog that is not there yet holds nothing, and one whose
+/// sidecar cannot be read is gathered without what is outdated in it: a
+/// note says why, as one says what was passed over and what is in
+/// conflict.
+///
+/// # Errors
+///
+/// The glossary or a style guide that cannot be read: the gate would hold
+/// the translations to less than the project says.
+pub async fn gather<F: Files>(
+    project: &Project<'_, F>,
+    asked: &Asked,
+    clock: &impl Clock,
+) -> Result<reef_checks::Project, Unread> {
+    let config = project.config;
+    let targets = asked.targets(config);
+    let mut reader = Reader::new(project.files);
+    let material = reader.material(config, &targets, false).await?;
+    let walk = walk(project, &targets, &mut reader, clock).await;
+    let source = &config.project.source;
+    let mut gathered = reef_checks::Project {
+        glossary: material.glossary,
+        styles: material.styles,
+        ..reef_checks::Project::default()
+    };
+    let pairs = walk.pairs.into_iter();
+    for (read, pair) in pairs.filter_map(|pair| Some((walk.sources.get(pair.source)?, pair))) {
+        let opened = pair.opened;
+        let file = File {
+            files: read.files,
+            place: &opened.place,
+            source,
+            text: &opened.text,
         };
-        // A file two catalogs name is passed over once.
-        if !self.notes.contains(&note) {
-            self.notes.push(note);
+        let entries = read.source.entries.iter();
+        let limits = entries.filter_map(|entry| {
+            let limit = read.format.limit(&file, &entry.key)?;
+            Some((entry.key.clone(), limit))
+        });
+        let limits = limits.collect();
+        let mut catalog = opened.translated;
+        if walk.starts.contains_key(&opened.path) {
+            catalog.entries.clear();
+        }
+        gathered.targets.push(reef_checks::Target {
+            source: pair.source,
+            path: opened.path,
+            catalog,
+            outdated: pair.stood.map(|stood| stood.outdated).unwrap_or_default(),
+            limits,
+        });
+    }
+    gathered.sources = walk
+        .sources
+        .into_iter()
+        .map(|read| reef_checks::Source {
+            path: read.place.path,
+            format: read.files.format,
+            catalog: read.source,
+        })
+        .collect();
+    for (note, noted) in walk.notes {
+        let said = reef_checks::Note {
+            path: note.path,
+            what: note.what,
+        };
+        match noted {
+            Noted::Passed => gathered.passed.push(said),
+            Noted::Unkept => gathered.unkept.push(said),
+            Noted::Conflict => gathered.conflicts.push(said),
         }
     }
-
-    /// Nothing, with a note that `path` was passed over, and `what` it is.
-    fn noted<T>(&mut self, path: &str, what: String) -> Option<T> {
-        self.note(path, what);
-        None
-    }
-
-    /// What `result` holds; or nothing, and a note of why on `path`.
-    fn unless<T>(&mut self, path: &str, result: Result<T, String>) -> Option<T> {
-        result.map_err(|what| self.note(path, what)).ok()
-    }
+    Ok(gathered)
 }
 
 /// What is said of an `error`, after `what`.
@@ -389,239 +425,90 @@ fn saying<E: fmt::Display>(what: &'static str) -> impl FnOnce(E) -> String {
 }
 
 /// What every message of a plan is prepared with.
-struct Context<'c, F, C> {
+struct Context<'c, F> {
     project: &'c Project<'c, F>,
     asked: &'c Asked,
     material: Material<'c>,
     redactor: &'c Redactor,
-    clock: &'c C,
 }
 
-/// A catalog in the source language, and where it was read.
-struct Sourced<'f> {
-    catalog: usize,
-    files: &'f CatalogFiles,
-    format: &'static dyn Format,
-    place: &'f Place,
-    text: &'f str,
-    source: &'f Catalog,
-}
-
-/// The catalog of one target language, as a plan found it.
-struct Opened {
-    /// Its file's path.
-    path: String,
-    place: Place,
-    /// Its file's text, or the text it starts from.
-    text: String,
-    /// The keys its file has a source text for, where its format keeps one.
-    sourced: Option<BTreeSet<Key>>,
-    /// Its translations.
-    translated: Catalog,
-}
-
-impl Sourced<'_> {
-    /// Plans the translation of this catalog into `locale`.
-    async fn plan_into<F: Files, C: Clock>(
-        &self,
-        locale: &Locale,
-        context: &Context<'_, F, C>,
-        reader: &mut Reader<'_, F>,
-        plan: &mut Plan,
-    ) {
-        let config = context.project.config;
-        let Some(opened) = self.open(locale, config, reader, plan).await else {
-            return;
-        };
-        let Some((sidecar, kept)) = kept(&opened, config, reader, plan).await else {
-            return;
-        };
-        let flow = Flow::of(config, locale);
-        let map = self.files.states.clone().or_else(|| self.format.states());
-        let reconcile = Reconcile {
-            flow,
-            authority: config.states.authority(self.files.format),
-            table: map.as_ref().map(|map| map as &dyn StateTable),
-        };
-        let fingerprints = fingerprints(self.source);
-        let reconciled = reconcile.run(&opened.translated, &fingerprints, &kept, context.clock);
-        let target = plan.targets.len();
-        plan.targets.push(Target {
-            catalog: self.catalog,
-            format: self.files.format,
-            place: opened.place.clone(),
-            locale: locale.clone(),
-            sidecar,
-            sourced: opened.sourced.clone(),
-        });
-        let changed = &flow.workflow().source_changed;
-        let mut seen = BTreeSet::new();
-        for entry in &self.source.entries {
-            let key = &entry.key;
-            let blank = entry
-                .message
-                .variants
-                .iter()
-                .all(|variant| variant.text.is_empty());
-            if blank || !seen.insert(key) {
-                continue;
-            }
-            // A key in conflict is said, translated or not: until someone
-            // chooses, nothing of it is written.
-            if let Some(conflict) = reconciled.conflicts.iter().find(|one| one.key() == key) {
-                let what = format!("{conflict}; it is left as it is until then");
-                plan.note(&opened.path, what);
-                continue;
-            }
-            let existing = opened.translated.entries.iter().find(|has| has.key == *key);
-            let standing = reconciled.standings.get(key);
-            let outdated = standing.is_some_and(|standing| standing.state == *changed);
-            if existing.is_some() && !(context.asked.outdated && outdated) {
-                continue;
-            }
-            let file = File {
-                files: self.files,
-                place: &opened.place,
-                source: &config.project.source,
-                text: &opened.text,
-            };
-            let limit = self.format.limit(&file, key);
-            let subject = Subject {
-                catalog: self.source,
-                format: self.files.format,
-                entry,
-                target: locale,
-                translations: Some(&opened.translated),
-                max_length: limit.map(|limit| u32::try_from(limit.most).unwrap_or(u32::MAX)),
-            };
-            plan.jobs.push(prepare(
-                &subject,
-                &context.material,
-                config,
-                context.redactor,
-            ));
-            plan.pending.push(Pending {
-                target,
-                entry: entry.clone(),
-                existing: existing.cloned(),
-                from: standing.cloned().unwrap_or_else(Standing::missing),
-                was: kept.of(key).to_vec(),
-                fingerprint: Fingerprint::of(entry),
-                limit,
-            });
-        }
-    }
-
-    /// The catalog of `locale` beside this one, as its file has it, or as a
-    /// new file starts. Nothing, and a note, where it has no place or cannot
-    /// be read, or a plan has it already.
-    async fn open<F: Files>(
-        &self,
-        locale: &Locale,
-        config: &Config,
-        reader: &mut Reader<'_, F>,
-        plan: &mut Plan,
-    ) -> Option<Opened> {
-        let files = self.files;
-        let source = &config.project.source;
-        let Some(path) = self.place.translated(files, locale) else {
-            let what = format!("it has no place for `{locale}` beside it");
-            return plan.noted(&self.place.path, what);
-        };
-        if plan
-            .targets
-            .iter()
-            .any(|target| target.place.path == path && same(&target.locale, locale))
-        {
-            return None;
-        }
-        let place = if path == self.place.path {
-            Some(self.place.clone())
-        } else {
-            places(&config.project, files, std::slice::from_ref(&path))
-                .into_iter()
-                .next()
-        };
-        let unplaced = format!("its path is not one of `{}`", files.path);
-        let place = plan.unless(&path, place.ok_or(unplaced))?;
-        let text = match reader.optional(&path).await {
-            Ok(Some(text)) => text,
-            Ok(None) => {
-                let start = File {
-                    files,
-                    place: self.place,
-                    source,
-                    text: self.text,
-                };
-                let text = self.format.start(&start, locale);
-                plan.starts.insert(path.clone(), text.clone());
-                text
-            }
-            Err(what) => {
-                plan.note(&path, what);
-                return None;
-            }
-        };
-        let file = File {
-            files,
-            place: &place,
-            source,
-            text: &text,
-        };
-        let read = match self.format.read(&file) {
-            Ok(read) => read,
-            Err(error) => {
-                plan.note(&path, format!("it cannot be read: {error}"));
-                return None;
-            }
-        };
-        let sourced = (self.format_keeps_sources() && path != self.place.path).then(|| {
-            let sources = read.iter().filter(|read| same(&read.locale, source));
-            sources
-                .flat_map(|read| read.entries.iter().map(|entry| entry.key.clone()))
-                .collect()
-        });
-        let translated = read
-            .into_iter()
-            .find(|read| same(&read.locale, locale))
-            .unwrap_or_else(|| Catalog {
-                path: path.clone(),
-                locale: locale.clone(),
-                namespace: self.source.namespace.clone(),
-                entries: Vec::new(),
-            });
-        Some(Opened {
-            path,
-            place,
-            text,
-            sourced,
-            translated,
-        })
-    }
-
-    /// Whether a file of this format keeps each source text beside its
-    /// translation, and takes a translation only once its source is there.
-    fn format_keeps_sources(&self) -> bool {
-        self.files.format == FormatId::Xliff
-    }
-}
-
-/// The path of the sidecar of `opened`, and what it keeps. Nothing, and a
-/// note, where it has no place or cannot be read.
-async fn kept<F: Files>(
-    opened: &Opened,
-    config: &Config,
-    reader: &mut Reader<'_, F>,
+/// Plans the translation of `read` into the language of `opened`, its
+/// catalog there, whose translations stand as `stood` says.
+fn plan_into<F>(
+    read: &Read<'_>,
+    (locale, opened): (Locale, walk::Opened),
+    stood: Stood,
+    context: &Context<'_, F>,
     plan: &mut Plan,
-) -> Option<(String, Kept)> {
-    let sheet = Sheet::of(&opened.translated);
-    let path = sheet.sidecar(&config.states.dir).map_err(saying(UNPLACED));
-    let path = plan.unless(&opened.path, path)?.as_str().to_owned();
-    let text = reader.optional(&path).await;
-    let text = plan.unless(&path, text)?.unwrap_or_default();
-    let parsed = Sidecar::parse(&text).map_err(|error| error.to_string());
-    let parsed = plan.unless(&path, parsed)?;
-    Some((path, parsed.kept()))
+) {
+    let config = context.project.config;
+    let Stood {
+        sidecar,
+        kept,
+        reconciled,
+        outdated,
+    } = stood;
+    let target = plan.targets.len();
+    plan.targets.push(Target {
+        catalog: read.catalog,
+        format: read.files.format,
+        place: opened.place.clone(),
+        locale: locale.clone(),
+        sidecar,
+        sourced: opened.sourced.clone(),
+    });
+    let mut seen = BTreeSet::new();
+    for entry in &read.source.entries {
+        let key = &entry.key;
+        let blank = entry
+            .message
+            .variants
+            .iter()
+            .all(|variant| variant.text.is_empty());
+        if blank || !seen.insert(key) {
+            continue;
+        }
+        // A key in conflict was noted as the walk found it: until someone
+        // chooses, nothing of it is written.
+        if reconciled.conflicts.iter().any(|one| one.key() == key) {
+            continue;
+        }
+        let existing = opened.translated.entries.iter().find(|has| has.key == *key);
+        let standing = reconciled.standings.get(key);
+        if existing.is_some() && !(context.asked.outdated && outdated.contains(key)) {
+            continue;
+        }
+        let file = File {
+            files: read.files,
+            place: &opened.place,
+            source: &config.project.source,
+            text: &opened.text,
+        };
+        let limit = read.format.limit(&file, key);
+        let subject = Subject {
+            catalog: &read.source,
+            format: read.files.format,
+            entry,
+            target: &locale,
+            translations: Some(&opened.translated),
+            max_length: limit.map(|limit| u32::try_from(limit.most).unwrap_or(u32::MAX)),
+        };
+        plan.jobs.push(prepare(
+            &subject,
+            &context.material,
+            config,
+            context.redactor,
+        ));
+        plan.pending.push(Pending {
+            target,
+            entry: entry.clone(),
+            existing: existing.cloned(),
+            from: standing.cloned().unwrap_or_else(Standing::missing),
+            was: kept.of(key).to_vec(),
+            fingerprint: Fingerprint::of(entry),
+            limit,
+        });
+    }
 }
 
 /// Why a file whose path no files port takes is passed over.

@@ -14,7 +14,7 @@ branding:
 
 inputs:
   command:
-    description: What to run, check (the gate, as annotations on the run), doctor (the config, and what the layer it names cannot serve) or translate (into a pull request where pull-request says so).
+    description: What to run, check (the gate, as annotations on the run, failing the step where a check set to error fails), doctor (the config, and what the layer it names cannot serve) or translate (into a pull request where pull-request says so).
     default: check
   config:
     description: The config reef reads, from the working directory.
@@ -26,7 +26,7 @@ inputs:
     description: The layer doctor holds the config to, actions, serverless or container; the one the config's layer names where not given. Doctor's alone.
     default: ""
   locales:
-    description: The locales translate translates, separated by spaces or lines; every locale of the config where not given. Translate's alone.
+    description: The locales check checks and translate translates, separated by spaces or lines; every locale of the config where not given. Check's and translate's alone.
     default: ""
   engine:
     description: The engine translate asks, by its id in the config; each locale's route where not given. Translate's alone.

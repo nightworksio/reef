@@ -327,6 +327,7 @@ const EVERY_LAYER: &[&str] = &[
     "checks.<check>.default",
     "checks.<check>.locale",
     "checks.<check>.max_ratio",
+    "checks.<check>.min_source",
     "glossary.file",
 ];
 

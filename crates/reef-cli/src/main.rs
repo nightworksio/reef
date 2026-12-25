@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+mod check;
 mod doctor;
 mod forge;
 mod init;
@@ -37,8 +38,10 @@ fn main() -> ExitCode {
 /// to its standard output and to its standard error.
 fn run(arguments: &[&str]) -> (u8, String, String) {
     let usage = || {
+        let check = check::USAGE.trim_start_matches("usage: ");
         let translate = translate::USAGE.trim_start_matches("usage: ");
-        (2, String::new(), format!("{USAGE}\n       {translate}"))
+        let said = format!("{USAGE}\n       {check}\n       {translate}");
+        (2, String::new(), said)
     };
     match arguments {
         // What is said names what the project holds, which must not drive
@@ -55,6 +58,18 @@ fn run(arguments: &[&str]) -> (u8, String, String) {
         // written whatever it found, so that a CI reads it.
         ["doctor", options @ ..] => doctor::doctor(".".as_ref(), options)
             .map_or_else(usage, |(code, report)| (code, report, String::new())),
+        // The gate's report goes to the standard output, whatever it found,
+        // and each way it is written escapes what it quotes from a catalog
+        // as its reader needs; what stopped it before it checked anything,
+        // to the standard error.
+        ["check", options @ ..] => {
+            let (code, said) = check::check(".".as_ref(), options);
+            if code == 2 {
+                (code, String::new(), said)
+            } else {
+                (code, said, String::new())
+            }
+        }
         // A run's report goes to the standard output, whatever it found;
         // what stopped it before it asked anything, to the standard error.
         ["translate", options @ ..] => {

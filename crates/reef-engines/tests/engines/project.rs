@@ -17,7 +17,7 @@ use crate::chain::{Scripted, proposal};
 
 const NOW: &str = "2026-12-22T10:00:00Z";
 
-fn clock() -> FakeClock {
+pub(crate) fn clock() -> FakeClock {
     FakeClock::at(NOW.parse().unwrap())
 }
 
@@ -26,7 +26,7 @@ fn below(path: &str) -> Below {
 }
 
 /// A project of `files`, each a path and its text.
-fn files(of: &[(&str, &str)]) -> FakeFiles {
+pub(crate) fn files(of: &[(&str, &str)]) -> FakeFiles {
     let files = FakeFiles::new();
     for (path, text) in of {
         put(&files, path, text.as_bytes());
@@ -43,7 +43,7 @@ fn text(files: &FakeFiles, path: &str) -> Option<String> {
     bytes.map(|bytes| String::from_utf8(bytes).unwrap())
 }
 
-fn read(more: &str) -> Config {
+pub(crate) fn read(more: &str) -> Config {
     let text = format!("[project]\nsource = \"en\"\nlocales = [\"de\", \"nl\"]\n{more}");
     reef_config::read("reef.toml", &text).unwrap_or_else(|errors| panic!("{errors}"))
 }
@@ -520,6 +520,60 @@ fn what_cannot_be_read_is_passed_over_and_named() {
         ]
     );
     assert_eq!(plan.notes().len(), 9);
+}
+
+#[test]
+fn a_key_in_conflict_holds_back_only_itself() {
+    let config = read(&format!(
+        "{SCRIPTED}[[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{{locale}}.json\"\n"
+    ));
+    let moved = |state: &str| {
+        let standing = Standing {
+            state: State::new(state),
+            fingerprint: None,
+            by: None,
+            at: None,
+        };
+        reef_workflow::sidecar::encode(&Key::new("Save"), &standing)
+    };
+    let project = files(&[
+        ("lang/en.json", "{\"Save\": \"Save\", \"Open\": \"Open\"}\n"),
+        ("lang/de.json", "{\"Save\": \"Speichern\"}\n"),
+        (
+            ".reef/state/de/lang/de.json.jsonl",
+            &format!("{}\n{}\n", moved("machine"), moved("reviewed")),
+        ),
+    ]);
+    let paths = project.paths();
+    let whole = project::Project {
+        config: &config,
+        files: &project,
+        paths: &paths,
+        code: None,
+    };
+    let asked = Asked {
+        locales: vec![locale("de")],
+        outdated: true,
+        ..Asked::default()
+    };
+    let plan = now(project::plan(&whole, &asked, &redactor(), &clock())).unwrap();
+    let asking: Vec<String> = plan
+        .asking()
+        .map(|asking| format!("{} {} {}", asking.path, asking.locale, asking.key))
+        .collect();
+    assert_eq!(asking, ["lang/de.json de Open"]);
+    let notes: Vec<String> = plan
+        .notes()
+        .iter()
+        .map(|note| format!("{}: {}", note.path, note.what))
+        .collect();
+    assert_eq!(
+        notes,
+        [
+            "lang/de.json: `Save` was moved on two branches, to `machine` and `reviewed`; choose \
+             where it stands; it is left as it is until then"
+        ]
+    );
 }
 
 #[test]

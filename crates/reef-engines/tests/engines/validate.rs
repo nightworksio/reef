@@ -133,7 +133,8 @@ fn no_text_is_no_translation_whatever_the_checks_are_set_to() {
         ),
         [
             "[one] the text is empty (missing)",
-            "[other] there is more than one text for it (missing)",
+            "[other] there is more than one text for it (plurals)",
+            "[other] `:count` is missing (placeholders)",
         ]
     );
     let plain = payload_of(Message::new(Syntax::Plain, "Hello"), "nl", None);
@@ -141,7 +142,7 @@ fn no_text_is_no_translation_whatever_the_checks_are_set_to() {
         found(&plain, &[("device=mac", "Hallo")], &lenient),
         [
             "there is no text for the message (missing)",
-            "[device=mac] no text for `device=mac` is asked for (missing)",
+            "[device=mac] no text for `device=mac` is asked for (syntax)",
         ]
     );
 }
@@ -570,5 +571,54 @@ fn a_form_may_say_the_count_another_form_of_the_source_says() {
     assert_eq!(
         found(&payload, &texts, &checks),
         ["[one] `{{n}}` is no placeholder of the message (placeholders)"]
+    );
+}
+
+#[test]
+fn an_engine_is_held_to_the_counts_it_was_asked_for() {
+    let count = |from: Option<i64>, to: Option<i64>, text: &str| Variant {
+        when: vec![When::Count { from, to }],
+        text: text.to_owned(),
+    };
+    let english = Message {
+        syntax: Syntax::Plain,
+        variants: vec![
+            count(Some(1), Some(1), ":count digit entered"),
+            count(Some(2), None, ":count digits entered"),
+        ],
+    };
+    let payload = payload_in(FormatId::LaravelPhp, english, "pl", None);
+    let polish = [
+        ("=1", "wpisana :count cyfra"),
+        ("2..4", "wpisane :count cyfry"),
+        ("5..*", "wpisanych :count cyfr"),
+    ];
+    // What a translator may write in a catalog is no answer to what the
+    // engine was asked for.
+    let texts: Vec<Said> = polish
+        .iter()
+        .map(|(when, text)| Said::new(when, text))
+        .collect();
+    let problems = validate(&payload, &texts, &checks(""));
+    let said: Vec<(String, bool)> = problems
+        .iter()
+        .map(|problem| (problem.to_string(), problem.blocks()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (
+                "[2..*] there is no text for `2..*` (missing)".to_owned(),
+                true
+            ),
+            (
+                "[2..4] no text for `2..4` is asked for (syntax)".to_owned(),
+                true
+            ),
+            (
+                "[5..*] no text for `5..*` is asked for (syntax)".to_owned(),
+                true
+            ),
+        ]
     );
 }

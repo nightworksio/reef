@@ -128,11 +128,15 @@ those every layer serves.
 |---|---|---|
 | `truth = "store"` or `"hybrid"` in `[project]` | a store that holds the truth | serverless |
 | `auth` in `[editor]` | signing in to the deployed editor | serverless |
+| `backend = "d1"` or `"durable-object"` in `[store]` | a store on Cloudflare | serverless |
+| `backend = "sqlite"` or `"postgres"` in `[store]` | a SQLite or Postgres store | container |
 | `level = 3` in `[context]` or `[context.locale.<tag>]` | screenshots of the running app | container |
+| `backend = "workers-kv"` in `[store]` | Workers KV as a store of truth | none: it is refused |
 
 `reef doctor` checks the layer `[project] layer` names, and `--layer` another.
 Each gap is a failure at the line of its setting, with the first layer that
-serves it and what to set instead. `--format` writes the report as `text`,
+serves it and what to set instead. Workers KV is refused on every layer: it
+cannot compare and set, so it never holds the truth. `--format` writes the report as `text`,
 `json`, `github` (annotations), `markdown` or `sarif`, all by
 `lunarlight-doctor`, and the exit code is 1 when anything failed.
 

@@ -2,14 +2,15 @@
 //! cannot serve.
 //!
 //! Each layer serves everything the one before it does, so a feature is
-//! described by the first layer that serves it alone. Every setting that is
-//! not here is served on every layer.
+//! described by the first layer that serves it alone, or by none where Reef
+//! refuses it on every layer. Every setting that is not here is served on
+//! every layer.
 
 use lunarlight_doctor::{Finding, Location, Report};
 use reef_model::ContextLevel;
 
 use crate::read::place;
-use crate::{Config, Layer, Truth};
+use crate::{Backend, Config, Layer, Truth};
 
 impl Layer {
     /// Every layer, each serving everything the one before it does.
@@ -28,7 +29,7 @@ impl Layer {
     /// Whether it serves `feature`.
     #[must_use]
     pub fn serves(self, feature: Feature) -> bool {
-        self >= feature.first()
+        feature.first().is_some_and(|first| self >= first)
     }
 }
 
@@ -39,20 +40,37 @@ pub enum Feature {
     Store,
     /// Signing in to the deployed editor.
     SignIn,
+    /// A store on Cloudflare, D1 or a Durable Object, which only a Worker
+    /// reaches.
+    Cloudflare,
+    /// A SQLite or Postgres store, which the container reaches.
+    Database,
     /// Screenshots of the running app, the context of level 3.
     Screenshots,
+    /// Workers KV as a store, which no layer serves: it cannot compare and
+    /// set, so it never holds the truth.
+    WorkersKv,
 }
 
 impl Feature {
     /// Every feature, in the order of SPEC §3's table.
-    pub const ALL: [Self; 3] = [Self::Store, Self::SignIn, Self::Screenshots];
+    pub const ALL: [Self; 6] = [
+        Self::Store,
+        Self::SignIn,
+        Self::Cloudflare,
+        Self::Database,
+        Self::Screenshots,
+        Self::WorkersKv,
+    ];
 
     /// The first layer that serves it. Every layer after it serves it too.
+    /// `None` where no layer does, because Reef refuses it.
     #[must_use]
-    pub const fn first(self) -> Layer {
+    pub const fn first(self) -> Option<Layer> {
         match self {
-            Self::Store | Self::SignIn => Layer::Serverless,
-            Self::Screenshots => Layer::Container,
+            Self::Store | Self::SignIn | Self::Cloudflare => Some(Layer::Serverless),
+            Self::Database | Self::Screenshots => Some(Layer::Container),
+            Self::WorkersKv => None,
         }
     }
 
@@ -62,7 +80,10 @@ impl Feature {
         match self {
             Self::Store => "a store that holds the truth",
             Self::SignIn => "signing in to the deployed editor",
+            Self::Cloudflare => "a store on Cloudflare",
+            Self::Database => "a SQLite or Postgres store",
             Self::Screenshots => "screenshots of the running app",
+            Self::WorkersKv => "Workers KV as a store of truth",
         }
     }
 
@@ -72,7 +93,10 @@ impl Feature {
         match self {
             Self::Store => "`truth = \"store\"` or `\"hybrid\"` in `[project]`",
             Self::SignIn => "`auth` in `[editor]`",
+            Self::Cloudflare => "`backend = \"d1\"` or `\"durable-object\"` in `[store]`",
+            Self::Database => "`backend = \"sqlite\"` or `\"postgres\"` in `[store]`",
             Self::Screenshots => "`level = 3` in `[context]` or `[context.locale.<tag>]`",
+            Self::WorkersKv => "`backend = \"workers-kv\"` in `[store]`",
         }
     }
 
@@ -87,8 +111,19 @@ impl Feature {
                 "Only a deployed editor signs people in; `reef edit` on this machine has no \
                  sign-in."
             }
+            Self::Cloudflare => {
+                "D1 and Durable Objects are Cloudflare's, and only a Worker reaches them."
+            }
+            Self::Database => {
+                "A Worker reaches neither a SQLite file nor a Postgres server; the container \
+                 keeps its state in one."
+            }
             Self::Screenshots => {
                 "Screenshots are taken by Playwright, which runs in the container."
+            }
+            Self::WorkersKv => {
+                "Workers KV cannot compare and set, so two people's moves would overwrite each \
+                 other unseen."
             }
         }
     }
@@ -98,7 +133,11 @@ impl Feature {
         match self {
             Self::Store => "set `truth = \"files\"`",
             Self::SignIn => "remove `auth`, which `reef edit` does without",
+            Self::Cloudflare | Self::Database => {
+                "remove `backend` from `[store]`, so that the layer keeps its own store"
+            }
             Self::Screenshots => "set the level to 2",
+            Self::WorkersKv => "set `backend` in `[store]` to `d1` or `durable-object`",
         }
     }
 }
@@ -128,6 +167,16 @@ pub fn asked(config: &Config, text: &str) -> Vec<Asked> {
     // A deployed editor's sign-in has a preset, which asks for nothing until
     // it is written.
     paths.push((Feature::SignIn, "editor/auth".to_owned()));
+    // Without a backend, each layer keeps its own store.
+    let store = match config.store.backend {
+        Some(Backend::D1 | Backend::DurableObject) => Some(Feature::Cloudflare),
+        Some(Backend::Sqlite | Backend::Postgres) => Some(Feature::Database),
+        Some(Backend::WorkersKv) => Some(Feature::WorkersKv),
+        Some(Backend::Files) | None => None,
+    };
+    if let Some(feature) = store {
+        paths.push((feature, "store/backend".to_owned()));
+    }
     let levels = &config.context.levels;
     let defaulted = config
         .project
@@ -173,7 +222,19 @@ pub fn served(file: &str, text: &str, config: &Config, layer: Layer, report: &mu
             continue;
         }
         unserved = unserved.saturating_add(1);
-        let first = feature.first().name();
+        let Some(first) = feature.first().map(Layer::name) else {
+            let finding = Finding::fail(
+                format!(
+                    "`{}` asks for {}, which no layer serves",
+                    asked.setting,
+                    feature.name()
+                ),
+                feature.why(),
+                feature.instead(),
+            );
+            add(finding.at(Location::at_column(file, asked.line, asked.column)));
+            continue;
+        };
         let finding = Finding::fail(
             format!(
                 "`{}` asks for {}, which the {name} layer cannot serve",

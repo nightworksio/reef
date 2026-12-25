@@ -10,7 +10,7 @@ use crate::{LEAST, config};
 
 /// A config that asks for each feature, and the setting that asks, where
 /// `reef doctor` places it.
-const ASKING: [(Feature, &str, &str); 3] = [
+const ASKING: [(Feature, &str, &str); 6] = [
     (
         Feature::Store,
         "[project]\nsource = \"en\"\nlocales = [\"nl\"]\ntruth = \"hybrid\"\n",
@@ -22,9 +22,24 @@ const ASKING: [(Feature, &str, &str); 3] = [
         "reef.toml:4:1 `editor.auth`",
     ),
     (
+        Feature::Cloudflare,
+        "[project]\nsource = \"en\"\n[store]\nbackend = \"durable-object\"\n",
+        "reef.toml:4:1 `store.backend`",
+    ),
+    (
+        Feature::Database,
+        "[project]\nsource = \"en\"\n[store]\n backend = \"postgres\"\n",
+        "reef.toml:4:2 `store.backend`",
+    ),
+    (
         Feature::Screenshots,
         "[project]\nsource = \"en\"\nlocales = [\"nl\", \"uk\"]\n[context.locale.uk]\n  level = 3\n",
         "reef.toml:5:3 `context.locale.uk.level`",
+    ),
+    (
+        Feature::WorkersKv,
+        "[project]\nsource = \"en\"\n[store]\nbackend = \"workers-kv\"\n",
+        "reef.toml:4:1 `store.backend`",
     ),
 ];
 
@@ -63,14 +78,17 @@ fn a_config_that_asks_for_nothing_more_is_served_everywhere() {
 fn a_feature_is_unserved_before_its_first_layer_and_served_from_it_on() {
     for (feature, text, setting) in ASKING {
         for layer in Layer::ALL {
-            let expected = if layer < feature.first() {
-                vec![format!(
+            let expected = match feature.first() {
+                None => vec![format!(
+                    "fail {setting} asks for {}, which no layer serves",
+                    feature.name()
+                )],
+                Some(first) if layer < first => vec![format!(
                     "fail {setting} asks for {}, which the {} layer cannot serve",
                     feature.name(),
                     layer.name()
-                )]
-            } else {
-                everything(layer)
+                )],
+                Some(_) => everything(layer),
             };
             assert_eq!(found(text, layer), expected, "{feature:?} on {layer:?}");
         }
@@ -79,7 +97,7 @@ fn a_feature_is_unserved_before_its_first_layer_and_served_from_it_on() {
 
 #[test]
 fn a_gap_says_why_and_names_the_first_layer_that_serves_it() {
-    let (_, text, _) = ASKING[2];
+    let (_, text, _) = ASKING[4];
     let mut report = Report::new("reef doctor");
     reef_config::served(
         "reef.toml",
@@ -101,6 +119,81 @@ fn a_gap_says_why_and_names_the_first_layer_that_serves_it() {
              \"container\"` in `[project]`, or set the level to 2"
         )
     );
+}
+
+#[test]
+fn a_refused_store_says_why_and_what_to_set_instead() {
+    let (_, text, _) = ASKING[5];
+    for layer in Layer::ALL {
+        let mut report = Report::new("reef doctor");
+        reef_config::served("reef.toml", text, &config(text), layer, &mut report);
+        assert_eq!(report.status(), Status::Fail);
+        assert_eq!(report.checks().len(), 1);
+        let finding = report.checks()[0].finding();
+        assert_eq!(
+            finding.means(),
+            Some(
+                "Workers KV cannot compare and set, so two people's moves would overwrite each \
+                 other unseen."
+            )
+        );
+        assert_eq!(
+            finding.todo(),
+            Some("set `backend` in `[store]` to `d1` or `durable-object`")
+        );
+    }
+}
+
+#[test]
+fn a_store_a_layer_cannot_reach_says_why_and_to_keep_the_layers_own() {
+    let (_, text, _) = ASKING[3];
+    let mut report = Report::new("reef doctor");
+    reef_config::served("reef.toml", text, &config(text), Layer::Serverless, &mut report);
+    let finding = report.checks()[0].finding();
+    assert_eq!(
+        finding.means(),
+        Some(
+            "A Worker reaches neither a SQLite file nor a Postgres server; the container keeps \
+             its state in one."
+        )
+    );
+    assert_eq!(
+        finding.todo(),
+        Some(
+            "run Reef on the container layer, the first that serves it, with `layer = \
+             \"container\"` in `[project]`, or remove `backend` from `[store]`, so that the \
+             layer keeps its own store"
+        )
+    );
+    let (_, text, _) = ASKING[2];
+    let mut report = Report::new("reef doctor");
+    reef_config::served("reef.toml", text, &config(text), Layer::Actions, &mut report);
+    let finding = report.checks()[0].finding();
+    assert_eq!(
+        finding.means(),
+        Some("D1 and Durable Objects are Cloudflare's, and only a Worker reaches them.")
+    );
+}
+
+#[test]
+fn a_store_is_asked_for_by_each_backend_but_the_files() {
+    let asked = |backend: &str| {
+        let text = format!("[project]\nsource = \"en\"\n[store]\nbackend = \"{backend}\"\n");
+        let asked = reef_config::asked(&config(&text), &text);
+        asked
+            .into_iter()
+            .map(|asked| (asked.feature, asked.setting, asked.line))
+            .collect::<Vec<_>>()
+    };
+    let at = |feature| vec![(feature, "store.backend".to_owned(), 4)];
+    assert_eq!(asked("d1"), at(Feature::Cloudflare));
+    assert_eq!(asked("durable-object"), at(Feature::Cloudflare));
+    assert_eq!(asked("sqlite"), at(Feature::Database));
+    assert_eq!(asked("postgres"), at(Feature::Database));
+    assert_eq!(asked("workers-kv"), at(Feature::WorkersKv));
+    assert_eq!(asked("files"), Vec::new());
+    let unset = "[project]\nsource = \"en\"\n[store]\n";
+    assert_eq!(reef_config::asked(&config(unset), unset), Vec::new());
 }
 
 #[test]
@@ -175,10 +268,17 @@ fn each_layer_serves_everything_the_one_before_it_does() {
             assert!(!pair[0].serves(feature) || pair[1].serves(feature));
         }
     }
-    // Some layer serves each feature, and the actions layer not all of them.
+    // Some layer serves each feature but one Reef refuses, and the actions
+    // layer not all of them.
     for feature in Feature::ALL {
-        assert!(Layer::ALL.iter().any(|layer| layer.serves(feature)));
+        let served = Layer::ALL.iter().any(|layer| layer.serves(feature));
+        assert_eq!(served, feature.first().is_some(), "{feature:?}");
     }
+    let refused: Vec<Feature> = Feature::ALL
+        .into_iter()
+        .filter(|feature| feature.first().is_none())
+        .collect();
+    assert_eq!(refused, [Feature::WorkersKv]);
     assert!(
         Feature::ALL
             .iter()
@@ -202,7 +302,7 @@ fn spec_holds_the_table_of_what_each_layer_serves() {
             "| {} | {} | {} |\n",
             feature.settings(),
             feature.name(),
-            feature.first().name()
+            feature.first().map_or("none: it is refused", Layer::name)
         )
     });
     let table = format!(
@@ -216,9 +316,12 @@ fn spec_holds_the_table_of_what_each_layer_serves() {
 }
 
 /// The settings that may ask for a feature, and the feature each asks for.
-const ASKS: [(&str, Feature); 4] = [
+const ASKS: [(&str, Feature); 7] = [
     ("project.truth", Feature::Store),
     ("editor.auth", Feature::SignIn),
+    ("store.backend", Feature::Cloudflare),
+    ("store.backend", Feature::Database),
+    ("store.backend", Feature::WorkersKv),
     ("context.level", Feature::Screenshots),
     ("context.locale.<tag>.level", Feature::Screenshots),
 ];
@@ -237,6 +340,8 @@ const EVERY_LAYER: &[&str] = &[
     "checks",
     "glossary",
     "editor",
+    "store",
+    "publish",
     "project.source",
     "project.locales",
     "project.layer",
@@ -329,6 +434,10 @@ const EVERY_LAYER: &[&str] = &[
     "checks.<check>.max_ratio",
     "checks.<check>.min_source",
     "glossary.file",
+    "publish.into",
+    "publish.branch",
+    "publish.base",
+    "publish.title",
 ];
 
 /// The keys each table of `reef.toml` takes, as the reader names them when
@@ -357,6 +466,8 @@ const TABLES: &[(&str, &str)] = &[
     ("checks.<check>", "[checks.length]\nzzz = 1\n"),
     ("glossary", "[glossary]\nzzz = 1\n"),
     ("editor", "[editor]\nzzz = 1\n"),
+    ("store", "[store]\nzzz = 1\n"),
+    ("publish", "[publish]\nzzz = 1\n"),
 ];
 
 /// Tables whose keys are the project's own, such as a locale or an

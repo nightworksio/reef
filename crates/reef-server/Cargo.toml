@@ -9,5 +9,54 @@ repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[dependencies]
+# Where each response says a request is refused or failed.
+http.workspace = true
+# Now, for a person's edit, and the hook's check of a delivery's time.
+lunarlight-clock.workspace = true
+# The catalogs and records of files truth, read and written through the
+# port the host hands over.
+lunarlight-files.workspace = true
+# Where `reef edit` listens, so that a request naming elsewhere is refused.
+lunarlight-http.workspace = true
+# A push's run, written as the JSON the queue keeps.
+lunarlight-json.workspace = true
+# The application, its routes and its test host.
+lunarlight-moth.workspace = true
+# A state-changing request from another site refused.
+lunarlight-moth-auth.workspace = true
+# The queue a push's run is sent to.
+lunarlight-moth-queue.workspace = true
+# Each error answered as a problem document.
+lunarlight-problem.workspace = true
+# A forge's delivery, as its check proved it.
+lunarlight-webhook.workspace = true
+# The checks of a message, as the gate holds it to them.
+reef-checks.workspace = true
+# The project's settings.
+reef-config.workspace = true
+# A project read, and a person's edits made into its files.
+reef-engines.workspace = true
+# Keys, locales and states.
+reef-model.workspace = true
+# Who asks, and where each translation stands.
+reef-workflow.workspace = true
+# The requests and answers of the API, as JSON.
+serde = { workspace = true, features = ["derive"] }
+# A forge's delivery, read as the JSON it is.
+serde_json.workspace = true
+
+[dev-dependencies]
+# A delivery signed as GitHub signs one, checked by the pure verifier.
+lunarlight-crypto-rustcrypto.workspace = true
+# The server served over a socket by the native host.
+lunarlight-moth-tokio.workspace = true
+# Files, a clock and a future answered at once, without a host.
+lunarlight-testkit = { workspace = true, features = ["clock", "files"] }
+# A secret a test signs its delivery under.
+lunarlight-secret.workspace = true
+# The runtime the native host serves on.
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync"] }
+
 [lints]
 workspace = true

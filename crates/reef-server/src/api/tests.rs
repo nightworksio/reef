@@ -1,0 +1,446 @@
+use std::sync::Arc;
+
+use http::{Method, StatusCode};
+use lunarlight_moth::TestHost;
+
+use crate::testing::{
+    As, DUTCH, ENGLISH, Sent, Unwritable, ask, config, files, host, person, server, text,
+};
+use crate::{Server, local};
+
+const SIDECAR: &str = ".reef/state/nl/lang/nl.json.jsonl";
+
+/// The problem document of the server's code `n`, answered with `status`.
+fn problem(
+    status: u16,
+    n: u8,
+    title: &str,
+    detail: &str,
+    means: &str,
+    todo: &str,
+) -> (StatusCode, String) {
+    let detail = detail.replace('"', "\\\"");
+    (
+        StatusCode::from_u16(status).unwrap(),
+        format!(
+            r#"{{"type":"https://github.com/nightworksio/reef/blob/main/.docs/spec/server.md#reef-server-{n}","title":"{title}","status":{status},"detail":"{detail}","code":"REEF-SERVER-{n}","means":"{means}","todo":"{todo}","severity":"error"}}"#
+        ),
+    )
+}
+
+const UNDONE: &str = "Nothing was done.";
+
+fn unlisted(tag: &str) -> (StatusCode, String) {
+    let detail = format!("`{tag}` is not a language the project is translated into.");
+    problem(
+        404,
+        2,
+        "No such language",
+        &detail,
+        UNDONE,
+        "Name one of the `locales` of reef.toml.",
+    )
+}
+
+fn unknown(path: &str, key: &str) -> (StatusCode, String) {
+    let detail = format!("The project has no message `{key}` in `{path}`.");
+    problem(
+        404,
+        3,
+        "No such message",
+        &detail,
+        UNDONE,
+        "Name a message of a catalog the queue lists.",
+    )
+}
+
+/// `reef edit`'s API over the files `of`, by `reef.toml` with `more`.
+fn edit(of: &[(&str, &str)], more: &str) -> (TestHost<Server>, Arc<lunarlight_testkit::FakeFiles>) {
+    let files = files(of);
+    let server = server(config(more), &files, &Arc::new(Sent::default()));
+    let app = crate::app(server, None).unwrap();
+    (host(local(app, crate::testing::PORT)), files)
+}
+
+fn project() -> (TestHost<Server>, Arc<lunarlight_testkit::FakeFiles>) {
+    edit(&[("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)], "")
+}
+
+fn get(host: &TestHost<Server>, uri: &str) -> (StatusCode, String) {
+    ask(host, Method::GET, uri, "", &[])
+}
+
+fn send(host: &TestHost<Server>, method: Method, uri: &str, body: &str) -> (StatusCode, String) {
+    ask(host, method, uri, body, &[])
+}
+
+/// The fingerprint of the source `text`, as a record holds it.
+fn fingerprint(text: &str) -> String {
+    let entry = reef_model::Entry {
+        key: reef_model::Key::new(text),
+        message: reef_model::Message::new(reef_model::Syntax::Plain, text),
+        description: None,
+        state: None,
+        references: Vec::new(),
+    };
+    reef_model::Fingerprint::of(&entry).to_string()
+}
+
+#[test]
+fn the_project_is_its_languages_and_their_states() {
+    let (host, _) = project();
+    assert_eq!(
+        get(&host, "/api/project"),
+        (
+            StatusCode::OK,
+            r#"{"source":"en","locales":[{"locale":"nl","states":["missing","outdated","machine","reviewed","approved"]}]}"#
+                .to_owned()
+        )
+    );
+}
+
+#[test]
+fn the_queue_of_a_language_is_each_message_where_it_stands() {
+    let (host, _) = project();
+    assert_eq!(
+        get(&host, "/api/queue?locale=nl"),
+        (
+            StatusCode::OK,
+            r#"{"messages":[{"path":"lang/nl.json","key":"Hello","state":"machine"},{"path":"lang/nl.json","key":"Paid on :date","state":"missing"},{"path":"lang/nl.json","key":"Bye","state":"missing"}],"unkept":[],"conflicts":[]}"#
+                .to_owned()
+        )
+    );
+    let (status, body) = get(&host, "/api/queue?locale=NL&state=machine");
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body,
+        r#"{"messages":[{"path":"lang/nl.json","key":"Hello","state":"machine"}],"unkept":[],"conflicts":[]}"#
+    );
+}
+
+#[test]
+fn a_language_the_project_is_not_translated_into_is_not_found() {
+    let (host, _) = project();
+    for (uri, tag) in [
+        ("/api/queue?locale=de", "de"),
+        ("/api/queue?locale=en", "en"),
+        ("/api/conflicts?locale=x-", "x-"),
+        ("/api/message?locale=de&path=lang/de.json&key=Hello", "de"),
+        ("/api/queue", ""),
+    ] {
+        assert_eq!(get(&host, uri), unlisted(tag), "{uri}");
+    }
+}
+
+#[test]
+fn a_message_is_its_source_its_translation_and_what_the_checks_say() {
+    let (host, _) = edit(
+        &[
+            ("lang/en.json", ENGLISH),
+            ("lang/nl.json", "{\n    \"Paid on :date\": \"Betaald\"\n}\n"),
+        ],
+        "",
+    );
+    let (status, body) = get(
+        &host,
+        "/api/message?locale=nl&path=lang/nl.json&key=Paid%20on%20:date",
+    );
+    assert_eq!(status, StatusCode::OK);
+    let key = "Paid on :date";
+    assert_eq!(
+        body,
+        format!(
+            r#"{{"path":"lang/nl.json","key":"{key}","source":[{{"when":"","text":"{key}"}}],"translation":[{{"when":"","text":"Betaald"}}],"state":"machine","version":"{}:machine","problems":[{{"check":"placeholders","severity":"error","when":"","what":"`:date` is missing"}}]}}"#,
+            fingerprint_of_text("Betaald")
+        )
+    );
+    let (status, body) = get(&host, "/api/message?locale=nl&path=lang/nl.json&key=Bye");
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body,
+        r#"{"path":"lang/nl.json","key":"Bye","source":[{"when":"","text":"Bye"}],"translation":null,"state":"missing","version":"-:missing","problems":[]}"#
+    );
+    assert_eq!(
+        get(&host, "/api/message?locale=nl&path=lang/nl.json&key=Nope"),
+        unknown("lang/nl.json", "Nope")
+    );
+    assert_eq!(
+        get(&host, "/api/message?locale=nl&path=lang/xx.json&key=Bye"),
+        unknown("lang/xx.json", "Bye")
+    );
+}
+
+/// The fingerprint of a translation `text` of the key `Paid on :date`, as
+/// the version of a message names it.
+fn fingerprint_of_text(text: &str) -> String {
+    let entry = reef_model::Entry {
+        key: reef_model::Key::new("Paid on :date"),
+        message: reef_model::Message::new(reef_model::Syntax::Plain, text),
+        description: None,
+        state: None,
+        references: Vec::new(),
+    };
+    reef_model::Fingerprint::of(&entry).to_string()
+}
+
+#[test]
+fn a_translation_that_fails_the_checks_is_refused_and_never_written() {
+    let (host, files) = project();
+    let failing = r#"{"locale":"nl","path":"lang/nl.json","key":"Paid on :date","texts":[{"when":"","text":"Betaald"}]}"#;
+    assert_eq!(
+        send(&host, Method::PUT, "/api/message", failing),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            r#"{"outcome":"failed","problems":[{"check":"placeholders","severity":"error","when":"","what":"`:date` is missing"}]}"#
+                .to_owned()
+        )
+    );
+    assert_eq!(text(&files, "lang/nl.json").unwrap(), DUTCH);
+    assert_eq!(text(&files, SIDECAR), None);
+}
+
+#[test]
+fn a_translation_that_passes_is_written_with_its_record() {
+    let (host, files) = project();
+    let saved =
+        r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","texts":[{"when":"","text":"Doei"}]}"#;
+    assert_eq!(
+        send(&host, Method::PUT, "/api/message", saved),
+        (
+            StatusCode::OK,
+            r#"{"outcome":"written","state":"reviewed","warnings":[]}"#.to_owned()
+        )
+    );
+    assert_eq!(
+        text(&files, "lang/nl.json").unwrap(),
+        "{\n    \"Hello\": \"Hallo\",\n    \"Bye\": \"Doei\"\n}\n"
+    );
+    assert_eq!(
+        text(&files, SIDECAR).unwrap(),
+        format!(
+            "{{\"key\":\"Bye\",\"state\":\"reviewed\",\"fingerprint\":\"{}\",\"by\":\"person:local\",\"at\":\"{}\"}}\n",
+            fingerprint("Bye"),
+            crate::testing::NOW
+        )
+    );
+}
+
+#[test]
+fn an_edit_that_is_refused_says_why_and_what_to_do() {
+    let (host, _) = project();
+    let stale = r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","seen":"-:machine","texts":[{"when":"","text":"Doei"}]}"#;
+    assert_eq!(
+        send(&host, Method::PUT, "/api/message", stale),
+        (
+            StatusCode::CONFLICT,
+            r#"{"outcome":"refused","why":"stale","what":"it changed since it was read","todo":"read it again, and make the change to what it is now"}"#
+                .to_owned()
+        )
+    );
+    let untranslated = r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","to":"reviewed"}"#;
+    assert_eq!(
+        send(&host, Method::POST, "/api/message/move", untranslated),
+        (
+            StatusCode::CONFLICT,
+            r#"{"outcome":"refused","why":"untranslated","what":"it has no translation to move","todo":"write one, and move that"}"#
+                .to_owned()
+        )
+    );
+    let unknown = r#"{"locale":"de","path":"lang/de.json","key":"Bye","to":"reviewed"}"#;
+    let (status, body) = send(&host, Method::POST, "/api/message/move", unknown);
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        body,
+        r#"{"outcome":"refused","why":"unknown","what":"`de` is not a language the project is translated into","todo":"add it to `locales` in reef.toml, or name one of them"}"#
+    );
+    let nowhere = r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","to":"missing"}"#;
+    let (status, body) = send(&host, Method::POST, "/api/message/move", nowhere);
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        body,
+        r#"{"outcome":"refused","why":"moved","what":"no transition leads from `machine` to `missing`","todo":"add a `[[workflow.transition]]`, or move it where one leads"}"#
+    );
+    let unlisted = r#"{"locale":"","path":"lang/nl.json","key":"Hello","to":"missing"}"#;
+    assert_eq!(
+        send(&host, Method::POST, "/api/message/move", unlisted),
+        self::unlisted("")
+    );
+}
+
+#[test]
+fn a_record_in_conflict_or_unread_holds_its_messages_back() {
+    let conflicted = format!(
+        "{}\n{}\n",
+        r#"{"key":"Hello","state":"machine"}"#, r#"{"key":"Hello","state":"reviewed"}"#
+    );
+    let (host, _) = edit(
+        &[
+            ("lang/en.json", ENGLISH),
+            ("lang/nl.json", DUTCH),
+            (SIDECAR, &conflicted),
+        ],
+        "",
+    );
+    let (status, body) = get(&host, "/api/queue?locale=nl&state=conflict");
+    assert_eq!(status, StatusCode::OK);
+    let conflict = r#"{"path":"lang/nl.json","what":"`Hello` was moved on two branches, to `machine` and `reviewed`; choose where it stands"}"#;
+    assert_eq!(
+        body,
+        format!(
+            r#"{{"messages":[{{"path":"lang/nl.json","key":"Hello","state":"conflict"}}],"unkept":[],"conflicts":[{conflict}]}}"#
+        )
+    );
+    assert_eq!(
+        get(&host, "/api/conflicts?locale=nl"),
+        (StatusCode::OK, format!("[{conflict}]"))
+    );
+    let saved =
+        r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","texts":[{"when":"","text":"Hoi"}]}"#;
+    let (status, body) = send(&host, Method::PUT, "/api/message", saved);
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(
+        body.starts_with(r#"{"outcome":"refused","why":"unkept","#),
+        "{body}"
+    );
+
+    let (host, _) = edit(
+        &[
+            ("lang/en.json", ENGLISH),
+            ("lang/nl.json", DUTCH),
+            (SIDECAR, "not json\n"),
+        ],
+        "",
+    );
+    let (status, body) = get(&host, "/api/queue?locale=nl");
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body,
+        r#"{"messages":[],"unkept":[{"path":".reef/state/nl/lang/nl.json.jsonl","what":"line 1: this is not a record: expected ident; write the record as Reef does, or remove the line and run Reef again"}],"conflicts":[]}"#
+    );
+}
+
+#[test]
+fn many_messages_are_approved_or_outdated_each_on_its_own() {
+    let (host, files) = project();
+    let moved = r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","to":"reviewed"}"#;
+    let (status, _) = send(&host, Method::POST, "/api/message/move", moved);
+    assert_eq!(status, StatusCode::OK);
+    let approve = r#"{"locale":"nl","action":"approve","messages":[{"path":"lang/nl.json","key":"Hello"},{"path":"lang/nl.json","key":"Bye"}]}"#;
+    assert_eq!(
+        send(&host, Method::POST, "/api/bulk", approve),
+        (
+            StatusCode::OK,
+            r#"{"outcomes":[{"path":"lang/nl.json","key":"Hello","outcome":"written","state":"approved","warnings":[]},{"path":"lang/nl.json","key":"Bye","outcome":"refused","why":"untranslated","what":"it has no translation to move","todo":"write one, and move that"}]}"#
+                .to_owned()
+        )
+    );
+    let outdated =
+        r#"{"locale":"nl","action":"outdated","messages":[{"path":"lang/nl.json","key":"Hello"}]}"#;
+    assert_eq!(
+        send(&host, Method::POST, "/api/bulk", outdated),
+        (
+            StatusCode::OK,
+            r#"{"outcomes":[{"path":"lang/nl.json","key":"Hello","outcome":"written","state":"outdated","warnings":[]}]}"#
+                .to_owned()
+        )
+    );
+    assert!(
+        text(&files, SIDECAR)
+            .unwrap()
+            .contains(r#""state":"outdated""#)
+    );
+    let german = r#"{"locale":"de","action":"approve","messages":[]}"#;
+    assert_eq!(
+        send(&host, Method::POST, "/api/bulk", german),
+        unlisted("de")
+    );
+}
+
+#[test]
+fn a_move_is_held_to_the_roles_of_who_asks() {
+    let files = files(&[("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)]);
+    let server = server(config(""), &files, &Arc::new(Sent::default()));
+    let app = crate::app(server, None).unwrap();
+    let app = app.admitting(As(person("ana", &["translator"])));
+    let host = crate::testing::host(app);
+    let moved = r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","to":"reviewed"}"#;
+    assert_eq!(
+        send(&host, Method::POST, "/api/message/move", moved),
+        (
+            StatusCode::FORBIDDEN,
+            r#"{"outcome":"refused","why":"moved","what":"the move needs the role `reviewer`","todo":"ask someone who holds it in this locale"}"#
+                .to_owned()
+        )
+    );
+}
+
+#[test]
+fn nothing_is_answered_to_a_request_nobody_was_admitted_to() {
+    let files = files(&[("lang/en.json", ENGLISH)]);
+    let server = server(config(""), &files, &Arc::new(Sent::default()));
+    let host = crate::testing::host(crate::app(server, None).unwrap());
+    let nobody = problem(
+        401,
+        1,
+        "Who asks is not known",
+        "The request does not say who sent it.",
+        UNDONE,
+        "Sign in, or open the editor `reef edit` serves on this machine.",
+    );
+    for uri in [
+        "/api/project",
+        "/api/queue?locale=nl",
+        "/api/conflicts?locale=nl",
+    ] {
+        assert_eq!(get(&host, uri), nobody, "{uri}");
+    }
+}
+
+#[test]
+fn a_project_that_does_not_read_or_files_that_do_not_write_are_problems() {
+    let (host, _) = edit(
+        &[
+            ("lang/en.json", ENGLISH),
+            (".reef/glossary.toml", "[[term]\n"),
+        ],
+        "",
+    );
+    let unread = problem(
+        500,
+        4,
+        "The project could not be read",
+        "The project could not be read: .reef/glossary.toml: .reef/glossary.toml:1:8: unclosed \
+         array table, expected `]`; write it as the glossary's example does.",
+        UNDONE,
+        "Put the file right, and ask again.",
+    );
+    assert_eq!(get(&host, "/api/queue?locale=nl"), unread);
+    let saved =
+        r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","texts":[{"when":"","text":"Doei"}]}"#;
+    assert_eq!(send(&host, Method::PUT, "/api/message", saved), unread);
+
+    let fake = files(&[("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)]);
+    let mut server = server(config(""), &fake, &Arc::new(Sent::default()));
+    server.files = Arc::new(Unwritable(Arc::clone(&fake)));
+    let host = crate::testing::host(local(
+        crate::app(server, None).unwrap(),
+        crate::testing::PORT,
+    ));
+    assert_eq!(
+        send(&host, Method::PUT, "/api/message", saved),
+        problem(
+            500,
+            5,
+            "A file could not be written",
+            "These files were not written: .reef/memory/en-nl.jsonl, \
+             .reef/state/nl/lang/nl.json.jsonl, lang/nl.json.",
+            "What was saved is in the files that were written, and not in these.",
+            "Make the files writable, and save again.",
+        )
+    );
+    assert_eq!(text(&fake, "lang/nl.json").unwrap(), DUTCH);
+    let below = lunarlight_files::Below::new("lang/nl.json").unwrap();
+    let unwritable = Unwritable(fake);
+    let removed = lunarlight_files::Files::remove(&unwritable, &below);
+    assert_eq!(lunarlight_testkit::answered(removed).unwrap(), Ok(false));
+}

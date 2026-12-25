@@ -136,13 +136,19 @@ async fn queue(server: Arc<Server>, _: Asker, query: Query) -> Result<Json<Queue
     let project = &survey.project;
     let mut messages = Vec::new();
     let mut unkept = notes(&project.unkept);
-    for (target, standings) in project.targets.iter().zip(&survey.standings) {
-        let Some(standings) = standings else {
-            continue;
-        };
-        let Some(source) = project.sources.get(target.source) else {
-            continue;
-        };
+    // A catalog whose record does not read is left out; it is among `unkept`.
+    let kept = project
+        .targets
+        .iter()
+        .zip(&survey.standings)
+        .filter_map(|(target, standings)| {
+            Some((
+                target,
+                standings.as_ref()?,
+                project.sources.get(target.source)?,
+            ))
+        });
+    for (target, standings, source) in kept {
         for entry in source.catalog.entries.iter().filter(|entry| said(entry)) {
             let translated = target
                 .catalog
@@ -616,7 +622,7 @@ fn found(problems: &[reef_checks::Problem]) -> Vec<Found> {
     problems
         .map(|problem| Found {
             check: problem.check.name().to_owned(),
-            severity: severity(problem.severity).to_owned(),
+            severity: severity(problem.severity),
             when: problem.when.clone(),
             what: problem.what.clone(),
         })
@@ -624,12 +630,8 @@ fn found(problems: &[reef_checks::Problem]) -> Vec<Found> {
 }
 
 /// `severity` as `reef.toml` writes it.
-const fn severity(severity: Severity) -> &'static str {
-    match severity {
-        Severity::Off => "off",
-        Severity::Warn => "warn",
-        Severity::Error => "error",
-    }
+fn severity(severity: Severity) -> String {
+    format!("{severity:?}").to_lowercase()
 }
 
 /// `notes` as the API writes them.

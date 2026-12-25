@@ -412,3 +412,22 @@ fn a_text_written_anew_is_judged_from_where_new_ones_start() {
         Ok(state("approved"))
     );
 }
+
+#[test]
+fn an_engine_proposes_nothing_for_a_translation_behind_its_source() {
+    let config = config("");
+    let flow = Flow::of(&config, &locale("nl"));
+    let reviewed = Standing {
+        state: state("reviewed"),
+        fingerprint: Some(fingerprint("Save")),
+        by: Some(By::Person("ana".to_owned())),
+        author: None,
+        at: Some(at(1)),
+    };
+    assert_eq!(
+        flow.propose(&reviewed, "deepl", &fingerprint("Save all"), at(2)),
+        Err(Refusal::Behind {
+            changed: state("outdated"),
+        })
+    );
+}

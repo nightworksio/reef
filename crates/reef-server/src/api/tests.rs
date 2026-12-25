@@ -444,3 +444,45 @@ fn a_project_that_does_not_read_or_files_that_do_not_write_are_problems() {
     let removed = lunarlight_files::Files::remove(&unwritable, &below);
     assert_eq!(lunarlight_testkit::answered(removed).unwrap(), Ok(false));
 }
+
+#[test]
+fn a_warning_is_said_and_a_listing_its_file_cannot_take_is_refused() {
+    let (host, _) = edit(
+        &[("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)],
+        "[checks]\nplaceholders = \"warn\"\n",
+    );
+    let saved = r#"{"locale":"nl","path":"lang/nl.json","key":"Paid on :date","texts":[{"when":"","text":"Betaald"}]}"#;
+    assert_eq!(
+        send(&host, Method::PUT, "/api/message", saved),
+        (
+            StatusCode::OK,
+            r#"{"outcome":"written","state":"reviewed","warnings":[{"check":"placeholders","severity":"warn","when":"","what":"`:date` is missing"}]}"#
+                .to_owned()
+        )
+    );
+    let files = files(&[("fastlane/metadata/en-US/name.txt", "App\n")]);
+    let text = "[project]\nsource = \"en-US\"\nlocales = [\"de-DE\"]\n\
+                [[catalog]]\nformat = \"fastlane\"\npath = \"fastlane/metadata/{locale}/*.txt\"\n";
+    let config = reef_config::read("reef.toml", text).unwrap();
+    let server = server(config, &files, &Arc::new(Sent::default()));
+    // What the server shows of itself names no file and no secret.
+    let shown = format!("{server:?}");
+    assert!(
+        shown.starts_with("Server { pushes: Queue { name: QueueName(\"pushes\")"),
+        "{shown}"
+    );
+    assert!(shown.ends_with("}, .. }"), "{shown}");
+    let host = crate::testing::host(local(
+        crate::app(server, None).unwrap(),
+        crate::testing::PORT,
+    ));
+    let named = r#"{"locale":"de-DE","path":"fastlane/metadata/de-DE/name.txt","key":"name","texts":[{"when":"","text":"Name\n"}]}"#;
+    let (status, body) = send(&host, Method::PUT, "/api/message", named);
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        body.starts_with(
+            r#"{"outcome":"refused","why":"unwritable","what":"its file cannot take it"#
+        ),
+        "{body}"
+    );
+}

@@ -481,10 +481,10 @@ impl Judging<'_> {
         };
         let by = format!("person:{}", self.person.id);
         let translation = Translation::written(verdict.texts, by, verdict.warnings);
-        let translation = match targets.get(target) {
-            Some(target) => held(self.config, target, &pending, translation),
-            None => Ok(translation),
-        };
+        let placed = targets
+            .get(target)
+            .ok_or_else(|| refused(unknown(&edit.path, key)))?;
+        let translation = held(self.config, placed, &pending, translation);
         let translation = translation.map_err(Edited::Failed)?;
         let now = verdict.now;
         Ok(Checked {
@@ -523,7 +523,10 @@ impl Judging<'_> {
             }
             Wanted::Text { to: None, .. } => return Ok((kept()?, standing.clone(), false)),
             Wanted::Text { to: Some(to), .. } | Wanted::Move(to) => to,
-            Wanted::Outdated => return self.outdated(flow, &actor, standing, kept()?),
+            Wanted::Outdated => {
+                let held = self.person.roles.of(&edit.locale);
+                return self.outdated(flow, (&actor, &held), standing, kept()?);
+            }
         };
         let texts = kept()?;
         if *to == standing.state {
@@ -533,21 +536,18 @@ impl Judging<'_> {
         Ok((texts, now.map_err(Refused::Moved)?, false))
     }
 
-    /// A translation that stands at `standing`, marked outdated by `actor`:
+    /// A translation that stands at `standing`, marked outdated by `actor`,
+    /// who holds `held`:
     /// a reviewer's to do, and its source's fingerprint kept as it was, so
     /// that it says what it translated.
     fn outdated(
         &self,
         flow: Flow<'_>,
-        actor: &Actor,
+        (actor, held): (&Actor, &[Role]),
         standing: &Standing,
         texts: Vec<Said>,
     ) -> Result<(Vec<Said>, Standing, bool), Refused> {
         let reviewer = Role::new(Role::REVIEWER);
-        let held = match actor {
-            Actor::Person { roles, .. } => roles.as_slice(),
-            Actor::Engine(_) => &[],
-        };
         let workflow = flow.workflow();
         if !held.iter().any(|role| workflow.holds(role, &reviewer)) {
             return Err(Refused::Moved(Refusal::Role { needed: reviewer }));

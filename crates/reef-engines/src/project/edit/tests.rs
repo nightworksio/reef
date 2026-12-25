@@ -831,3 +831,24 @@ fn a_file_that_cannot_take_a_translation_refuses_it() {
     assert!(problems[0].what.contains("120 bytes"), "{problems:?}");
     assert_eq!(made.files, []);
 }
+
+#[test]
+fn edits_of_one_catalog_are_written_together() {
+    let config = config("");
+    let files = files(&[("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)]);
+    let edits = [
+        written("Bye", "Doei", None),
+        written("Paid on :date", "Betaald op :date", None),
+    ];
+    let made = edited(&config, &files, &person(&["translator"]), &edits);
+    assert_eq!(made.edits, [written_in("reviewed"), written_in("reviewed")]);
+    assert_eq!(
+        paths(&made),
+        [".reef/memory/en-nl.jsonl", SIDECAR, "lang/nl.json"]
+    );
+    assert_eq!(
+        text(&files, "lang/nl.json").unwrap(),
+        // New keys come after those there, in the order they were written.
+        "{\n    \"Hello\": \"Hallo\",\n    \"Bye\": \"Doei\",\n    \"Paid on :date\": \"Betaald op :date\"\n}\n"
+    );
+}

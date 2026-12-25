@@ -167,7 +167,7 @@ pub struct Project<'p, F> {
     pub paths: &'p [String],
     /// Where its code uses each key, for the context of level 2, where the
     /// project was scanned.
-    pub code: Option<&'p dyn Code>,
+    pub code: Option<&'p (dyn Code + Sync)>,
 }
 
 /// A file a run needs and cannot read, which stops it before anything is
@@ -363,7 +363,7 @@ pub async fn plan<F: Files>(
         let context = Context {
             project,
             asked,
-            material: material.of(&pair.0, project.code),
+            material: material.of(&pair.0, project.code.map(|code| code as &dyn Code)),
             redactor,
         };
         plan_into(read, pair, stood, &context, &mut plan);
@@ -401,9 +401,9 @@ pub struct Survey {
     /// The project, as [`gather`] reads it.
     pub project: reef_checks::Project,
     /// Where each translation stands, by key, for each of the project's
-    /// targets in their order: nothing of a catalog whose sidecar cannot be
+    /// targets in their order: none for a catalog whose sidecar cannot be
     /// read, and nothing of a key in conflict.
-    pub standings: Vec<BTreeMap<Key, Standing>>,
+    pub standings: Vec<Option<BTreeMap<Key, Standing>>>,
 }
 
 /// What [`gather`] reads of `project`, as `asked` narrows it to its
@@ -452,8 +452,7 @@ pub async fn survey<F: Files>(
         standings.push(
             pair.stood
                 .as_ref()
-                .map(|stood| stood.reconciled.standings.clone())
-                .unwrap_or_default(),
+                .map(|stood| stood.reconciled.standings.clone()),
         );
         gathered.targets.push(reef_checks::Target {
             source: pair.source,

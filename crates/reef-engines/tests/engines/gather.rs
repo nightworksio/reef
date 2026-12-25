@@ -284,19 +284,18 @@ fn a_survey_says_where_each_translation_of_each_target_stands() {
         survey.project,
         now(project::gather(&whole, &Asked::default(), &clock())).unwrap()
     );
-    let standings: Vec<Vec<String>> = survey
+    let standings: Vec<Option<Vec<String>>> = survey
         .standings
         .iter()
         .map(|standings| {
-            let standings = standings.iter();
-            standings
-                .map(|(key, standing)| format!("{key}: {}", standing.state))
-                .collect()
+            let standings = standings.as_ref()?.iter();
+            let said = standings.map(|(key, standing)| format!("{key}: {}", standing.state));
+            Some(said.collect())
         })
         .collect();
     // `Save` is in conflict, and the Dutch record does not read.
     assert_eq!(
         standings,
-        [vec!["Invoices: outdated".to_owned()], Vec::new()]
+        [Some(vec!["Invoices: outdated".to_owned()]), None]
     );
 }

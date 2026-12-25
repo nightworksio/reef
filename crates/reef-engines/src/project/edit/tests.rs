@@ -584,6 +584,64 @@ fn an_edit_in_a_language_the_project_is_not_translated_into_is_refused() {
 }
 
 #[test]
+fn a_language_is_held_to_its_own_rules_however_the_edit_spells_it() {
+    let text = "[project]\nsource = \"en\"\nlocales = [\"he\"]\n\n\
+                [[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{locale}.json\"\n\
+                [checks]\nplaceholders = { locale = { he = \"warn\" } }\n\
+                [workflow.locale.he]\npreset = \"strict\"\n";
+    let config = reef_config::read("reef.toml", text).unwrap();
+    let files = files(&[("lang/en.json", ENGLISH)]);
+    // `iw` is how `he` was once written.
+    let in_hebrew = |id: &str| Person {
+        id: id.to_owned(),
+        roles: Roles {
+            locales: [(locale("he"), vec![Role::new("reviewer")])].into(),
+            ..Roles::default()
+        },
+    };
+    let iw = |edit: Edit| Edit {
+        locale: locale("iw"),
+        path: "lang/he.json".to_owned(),
+        ..edit
+    };
+    let made = edited(
+        &config,
+        &files,
+        &in_hebrew("ana"),
+        &[iw(written("Paid on :date", "שולם", None))],
+    );
+    let [Edited::Written { state, warnings }] = made.edits.as_slice() else {
+        panic!("{:?}", made.edits);
+    };
+    assert_eq!(state.as_str(), "reviewed");
+    assert_eq!(warnings.len(), 1);
+    assert_eq!(warnings[0].check, Check::Placeholders);
+    assert_eq!(warnings[0].severity, Severity::Warn);
+    assert_eq!(
+        paths(&made),
+        [
+            ".reef/memory/en-he.jsonl",
+            ".reef/state/he/lang/he.json.jsonl",
+            "lang/he.json"
+        ]
+    );
+    let made = edited(
+        &config,
+        &files,
+        &in_hebrew("bo"),
+        &[iw(moved("Paid on :date", "reviewed-twice"))],
+    );
+    // A move is held to the checks as a text is, as the gate holds it.
+    assert_eq!(
+        made.edits,
+        [Edited::Written {
+            state: State::new("reviewed-twice"),
+            warnings: warnings.clone(),
+        }]
+    );
+}
+
+#[test]
 fn a_judgement_is_of_a_language_the_project_is_translated_into() {
     let config = config("");
     let person = person(&["admin"]);

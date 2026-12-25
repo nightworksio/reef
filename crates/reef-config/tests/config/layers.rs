@@ -148,7 +148,13 @@ fn a_refused_store_says_why_and_what_to_set_instead() {
 fn a_store_a_layer_cannot_reach_says_why_and_to_keep_the_layers_own() {
     let (_, text, _) = ASKING[3];
     let mut report = Report::new("reef doctor");
-    reef_config::served("reef.toml", text, &config(text), Layer::Serverless, &mut report);
+    reef_config::served(
+        "reef.toml",
+        text,
+        &config(text),
+        Layer::Serverless,
+        &mut report,
+    );
     let finding = report.checks()[0].finding();
     assert_eq!(
         finding.means(),
@@ -167,7 +173,13 @@ fn a_store_a_layer_cannot_reach_says_why_and_to_keep_the_layers_own() {
     );
     let (_, text, _) = ASKING[2];
     let mut report = Report::new("reef doctor");
-    reef_config::served("reef.toml", text, &config(text), Layer::Actions, &mut report);
+    reef_config::served(
+        "reef.toml",
+        text,
+        &config(text),
+        Layer::Actions,
+        &mut report,
+    );
     let finding = report.checks()[0].finding();
     assert_eq!(
         finding.means(),

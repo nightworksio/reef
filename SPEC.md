@@ -175,7 +175,8 @@ this list as code:
 | Layer | Crates |
 |---|---|
 | binary | `cli` |
-| surfaces | `store`, `server`, `auth`, `editor`, `mcp` |
+| surfaces | `server`, `auth`, `editor`, `mcp` |
+| keep | `store` |
 | translate | `engines` |
 | work | `scan`, `checks`, `context`, `workflow`, `typed` |
 | files | `config`, `formats`, `memory` |

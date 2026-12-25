@@ -17,9 +17,9 @@ use lunarlight_clock::{Clock, Timestamp};
 use lunarlight_files::Files;
 use reef_checks::{Guides, Original, Said};
 use reef_config::Config;
-use reef_formats::File;
+use reef_formats::{File, Limit};
 use reef_memory::Origin;
-use reef_model::{Entry, Fingerprint, Key, Locale, Role, State};
+use reef_model::{Entry, Fingerprint, FormatId, Key, Locale, Role, State};
 use reef_workflow::{Actor, Change as Moved, Flow, Person, Refusal, Standing};
 
 use super::finish::{Accepted, Files as Made, held, remember};
@@ -129,6 +129,15 @@ pub struct Edits {
     pub edits: Vec<Edited>,
 }
 
+/// Why an edit names a message `key` that the catalog in the source language
+/// at `path` does not have.
+#[must_use]
+pub fn unknown(path: &str, key: &Key) -> Refused {
+    Refused::Unknown(format!(
+        "`{path}` has no message `{key}` in the source language; name one it has"
+    ))
+}
+
 /// What a message is now, for an edit to name as what it saw: the
 /// fingerprint of its translation, `-` where it has none, and its state.
 #[must_use]
@@ -174,7 +183,7 @@ pub async fn edit<F: Files>(
     let mut reader = Reader::new(project.files);
     let mut material = reader.material(config, &locales, true).await?;
     let walked = walk(project, &locales, &mut reader, clock).await;
-    let asking = Asking {
+    let asking = Judging {
         config,
         person,
         at: clock.now(),
@@ -269,14 +278,87 @@ fn outcomes(checked: Vec<Result<Checked, Edited>>, reported: &[Reported]) -> Vec
     .collect()
 }
 
-/// Who asks, by what rules, and when.
-struct Asking<'a> {
-    config: &'a Config,
-    person: &'a Person,
-    at: Timestamp,
+/// Who asks, by what rules, and when: what judges a person's edit of a
+/// message wherever the message is kept, in a catalog file or in a store.
+#[derive(Debug, Clone, Copy)]
+pub struct Judging<'a> {
+    /// The project's configuration: its checks and its workflows.
+    pub config: &'a Config,
+    /// Who asks.
+    pub person: &'a Person,
+    /// When.
+    pub at: Timestamp,
 }
 
-impl Asking<'_> {
+/// A message as an edit of it is judged.
+#[derive(Debug, Clone, Copy)]
+pub struct Judged<'m> {
+    /// Its entry in the source language.
+    pub source: &'m Entry,
+    /// The format of the catalog it is in.
+    pub format: FormatId,
+    /// Its translation, where it has one.
+    pub existing: Option<&'m Entry>,
+    /// Where its translation stands.
+    pub standing: &'m Standing,
+    /// How long its translation may be, where its place says.
+    pub limit: Option<Limit>,
+    /// What the glossary and the style guide of its language ask.
+    pub guides: Guides<'m>,
+}
+
+/// What an edit that passed comes to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Verdict {
+    /// The texts to write.
+    pub texts: Vec<Said>,
+    /// Where the translation then stands.
+    pub now: Standing,
+    /// What the checks warned of.
+    pub warnings: Vec<Problem>,
+    /// Whether the memory learns the texts: a move changes none.
+    pub learns: bool,
+}
+
+impl Judging<'_> {
+    /// `edit` of `message`: refused where the message moved since it was
+    /// seen or the workflow does not let them, failed where it fails the
+    /// checks, and otherwise what to write and where it then stands.
+    ///
+    /// # Errors
+    ///
+    /// What comes of an edit that is not written, as [`Edited`] says.
+    pub fn judge(&self, edit: &Edit, message: &Judged<'_>) -> Result<Verdict, Edited> {
+        let refused = |why: Refused| Edited::Refused(why);
+        if edit
+            .seen
+            .as_ref()
+            .is_some_and(|seen| *seen != version(message.existing, message.standing))
+        {
+            return Err(refused(Refused::Stale));
+        }
+        let fingerprint = Fingerprint::of(message.source);
+        let (texts, now, learns) = self
+            .moved(edit, message.existing, message.standing, &fingerprint)
+            .map_err(refused)?;
+        let problems = if matches!(edit.wanted, Wanted::Outdated) {
+            Vec::new()
+        } else {
+            let source = &message.source.message;
+            let original = Original::of(source, message.format, &edit.locale, message.limit);
+            reef_checks::message(&original, &texts, message.guides, self.config)
+        };
+        if problems.iter().any(Problem::blocks) {
+            return Err(Edited::Failed(problems));
+        }
+        Ok(Verdict {
+            texts,
+            now,
+            warnings: problems,
+            learns,
+        })
+    }
+
     /// `edit` of the message of `pair`, which translates `read`, held to the
     /// checks with `guides` and to the workflow, its catalog added to
     /// `targets` where it is not there yet.
@@ -296,12 +378,7 @@ impl Asking<'_> {
             .find(|entry| {
                 entry.key == *key && entry.message.variants.iter().any(|v| !v.text.is_empty())
             })
-            .ok_or_else(|| {
-                refused(Refused::Unknown(format!(
-                    "`{}` has no message `{key}` in the source language; name one it has",
-                    read.place.path
-                )))
-            })?;
+            .ok_or_else(|| refused(unknown(&read.place.path, key)))?;
         let Some(stood) = &pair.stood else {
             return Err(refused(Refused::Unkept(format!(
                 "where the translations of `{}` stand cannot be read; put its sidecar right first",
@@ -330,17 +407,6 @@ impl Asking<'_> {
             .get(key)
             .cloned()
             .unwrap_or_else(Standing::missing);
-        if edit
-            .seen
-            .as_ref()
-            .is_some_and(|seen| *seen != version(existing, &standing))
-        {
-            return Err(refused(Refused::Stale));
-        }
-        let fingerprint = Fingerprint::of(entry);
-        let (texts, now, learns) = self
-            .moved(edit, existing, &standing, &fingerprint)
-            .map_err(refused)?;
         let file = File {
             files: read.files,
             place: &pair.opened.place,
@@ -348,32 +414,33 @@ impl Asking<'_> {
             text: &pair.opened.text,
         };
         let limit = read.format.limit(&file, key);
-        let problems = if matches!(edit.wanted, Wanted::Outdated) {
-            Vec::new()
-        } else {
-            let original = Original::of(&entry.message, read.files.format, &edit.locale, limit);
-            reef_checks::message(&original, &texts, guides, self.config)
+        let message = Judged {
+            source: entry,
+            format: read.files.format,
+            existing,
+            standing: &standing,
+            limit,
+            guides,
         };
-        if problems.iter().any(Problem::blocks) {
-            return Err(Edited::Failed(problems));
-        }
+        let verdict = self.judge(edit, &message)?;
         let target = target(targets, pair, read, stood);
         let pending = Pending {
             target,
             entry: entry.clone(),
             existing: existing.cloned(),
-            from: standing,
+            from: standing.clone(),
             was: stood.kept.of(key).to_vec(),
-            fingerprint,
+            fingerprint: Fingerprint::of(entry),
             limit,
         };
         let by = format!("person:{}", self.person.id);
-        let translation = Translation::written(texts, by, problems);
+        let translation = Translation::written(verdict.texts, by, verdict.warnings);
         let translation = match targets.get(target) {
             Some(target) => held(self.config, target, &pending, translation),
             None => Ok(translation),
         };
         let translation = translation.map_err(Edited::Failed)?;
+        let now = verdict.now;
         Ok(Checked {
             moved: Moved {
                 key: key.clone(),
@@ -383,7 +450,7 @@ impl Asking<'_> {
             state: now.state,
             pending,
             translation,
-            learns,
+            learns: verdict.learns,
         })
     }
 

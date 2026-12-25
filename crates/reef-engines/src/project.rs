@@ -42,7 +42,9 @@ use reef_model::{ContextLevel, Entry, Fingerprint, FormatId, Key, Locale};
 use reef_workflow::Standing;
 
 pub use apply::apply;
-pub use edit::{Edit, Edited, Edits, Refused, Wanted, edit, version};
+pub use edit::{
+    Edit, Edited, Edits, Judged, Judging, Refused, Verdict, Wanted, edit, unknown, version,
+};
 pub use finish::{Came, Reported, Translated, Written, appended};
 
 use crate::chain::{Job, MEMORY, prepare};

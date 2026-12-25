@@ -123,19 +123,22 @@ impl<'w> Flow<'w> {
     /// source's fingerprint now `source`, in `to` or, without one, where a
     /// new translation of theirs lands first.
     ///
-    /// A text written anew is theirs: each move to where it lands is judged
-    /// as though they made the one before, so that none that needs someone
-    /// else is theirs to make with it, and the moves after it need someone
-    /// other than them. It lands where a transition from where it stands, or
-    /// from where a new translation starts, leads; where it stands already,
-    /// where some transition into that state is theirs; and without a state
-    /// named, in the first state a new translation of theirs may go to that
-    /// is not where an engine's lands, or that one where it is the only one.
-    /// A new translation starts at `missing`, and an outdated one where it is.
+    /// A text written anew is theirs, and starts again: from `missing`, or
+    /// from `source_changed` where the one it replaces is outdated. It lands
+    /// in `to` where that is reached from there by moves each theirs to make
+    /// as its writer, so that none on the way needs someone else; and
+    /// without a state named, in the first state a new translation of
+    /// theirs may go to that is not where an engine's lands, or that one
+    /// where it is the only one. To write anew a translation that is there,
+    /// they hold the translator's role, or the role of a move into the state
+    /// it stands in: a transition open to anyone opens the writing of a new
+    /// one, never the replacing of one someone looked at.
     ///
     /// # Errors
     ///
-    /// Why it may not land there, as [`may`](Self::may) says.
+    /// Why it may not land there: the role it asks, as [`may`](Self::may)
+    /// says of the first move on the way that is not theirs, or that no
+    /// move leads there.
     pub fn write(
         &self,
         standing: &Standing,
@@ -145,49 +148,100 @@ impl<'w> Flow<'w> {
         at: Timestamp,
     ) -> Result<Standing, Refusal> {
         let workflow = self.workflow;
+        let missing = State::new(State::MISSING);
+        if standing.state != missing {
+            self.replaces(standing, actor)?;
+        }
+        let start = if standing.state == workflow.source_changed {
+            &standing.state
+        } else {
+            &missing
+        };
         let theirs = |state: &State| Standing {
             state: state.clone(),
             by: Some(actor.by()),
             author: None,
             ..standing.clone()
         };
-        let missing = State::new(State::MISSING);
-        let start = if standing.state == workflow.source_changed {
-            &standing.state
-        } else {
-            &missing
-        };
         let to = if let Some(to) = to {
             to.clone()
         } else {
             self.lands(&theirs(start), actor)?
         };
-        let froms: Vec<&State> = if to == standing.state {
-            let into = workflow.transitions.iter().filter(|way| way.to == to);
-            into.map(|way| &way.from).collect()
-        } else {
-            vec![&standing.state, start]
+        let reached = self.reached(start, actor, &theirs);
+        if reached.contains(&&to) {
+            return Ok(Standing {
+                state: to,
+                fingerprint: Some(source.clone()),
+                by: Some(actor.by()),
+                author: None,
+                at: Some(at),
+            });
+        }
+        // The first move on a way there that is not theirs says why.
+        let towards = workflow.transitions.iter().filter(|way| {
+            (way.from == *start || reached.contains(&&way.from))
+                && !reached.contains(&&way.to)
+                && (way.to == to || workflow.reachable(&way.to).contains(&to))
+        });
+        let mut why = towards.filter_map(|way| self.may(&theirs(&way.from), &way.to, actor).err());
+        Err(why
+            .find(|why| !matches!(why, Refusal::NoWay { .. }))
+            .unwrap_or_else(|| Refusal::NoWay {
+                from: start.clone(),
+                to,
+            }))
+    }
+
+    /// Whether `actor` may write anew the translation at `standing`, which
+    /// is there: they hold the translator's role, or the role of a move into
+    /// the state it stands in.
+    fn replaces(self, standing: &Standing, actor: &Actor) -> Result<(), Refusal> {
+        let workflow = self.workflow;
+        let translator = Role::new(Role::TRANSLATOR);
+        let held: &[Role] = match actor {
+            Actor::Person { roles, .. } => roles,
+            Actor::Engine(_) => &[],
         };
-        let mut why = None;
-        for from in froms {
-            match self.may(&theirs(from), &to, actor) {
-                Ok(_) => {
-                    return Ok(Standing {
-                        state: to,
-                        fingerprint: Some(source.clone()),
-                        by: Some(actor.by()),
-                        author: None,
-                        at: Some(at),
-                    });
+        let into = workflow
+            .transitions
+            .iter()
+            .filter(|way| way.to == standing.state);
+        let mut needed = into
+            .filter_map(|way| way.role.as_ref())
+            .chain([&translator]);
+        if needed.any(|needed| held.iter().any(|role| workflow.holds(role, needed))) {
+            return Ok(());
+        }
+        Err(Refusal::Role {
+            needed: translator.clone(),
+        })
+    }
+
+    /// The states a text `actor` wrote reaches from `start`, by moves each
+    /// theirs to make as its writer, in the order they are reached.
+    fn reached(
+        self,
+        start: &State,
+        actor: &Actor,
+        theirs: &dyn Fn(&State) -> Standing,
+    ) -> Vec<&'w State> {
+        let mut reached: Vec<&'w State> = Vec::new();
+        let mut next: Vec<State> = vec![start.clone()];
+        while let Some(from) = next.pop() {
+            for way in self
+                .workflow
+                .transitions
+                .iter()
+                .filter(|way| way.from == from)
+            {
+                if !reached.contains(&&way.to) && self.may(&theirs(&from), &way.to, actor).is_ok() {
+                    reached.push(&way.to);
+                    next.push(way.to.clone());
                 }
-                Err(Refusal::NoWay { .. }) => {}
-                Err(refused) => why = why.or(Some(refused)),
             }
         }
-        Err(why.unwrap_or(Refusal::NoWay {
-            from: standing.state.clone(),
-            to,
-        }))
+        reached
     }
 
     /// Where a new translation of `actor`'s that stands at `standing` lands

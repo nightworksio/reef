@@ -25,12 +25,15 @@ waits for `lunarlight-forge`.
   lines that changed, and a sidecar read and written unchanged is the same
   bytes. Nothing else is in it: a person is the id the editor's sign-in knows
   them by.
-- A text written anew is its writer's: each move to where it lands is judged
-  as though they made the one before, so none that needs someone else is
-  theirs, and without a state named it lands where a new translation of
-  theirs starts (from `missing`, or from `source_changed` where it is
-  outdated). A move keeps the text and its `author`; an engine's proposal
-  and a person's text have none but who wrote it.
+- A text written anew is its writer's, and starts again: from `missing`, or
+  from `source_changed` where the one it replaces is outdated. It lands where
+  moves each its writer's to make reach from there, so a step that needs
+  someone else on the way stops it; without a state named, in the first
+  state a new translation of theirs may go to that is not `machine`.
+  Replacing a translation that is there takes the translator's role, or the
+  role of a move into the state it stands in. A move keeps the text and its
+  `author`; an engine's proposal and a person's text have none but who
+  wrote it.
 - Git merges two branches that moved different keys, because a blank line
   keeps their lines apart. With `.reef/state/** merge=union` in
   `.gitattributes`, which `reef init` suggests and never writes, a key both

@@ -280,7 +280,7 @@ fn a_text_written_anew_is_its_writers_and_lands_where_theirs_start() {
     assert_eq!(
         into("missing", &bo),
         Err(Refusal::NoWay {
-            from: state("reviewed-twice"),
+            from: state("missing"),
             to: state("missing"),
         })
     );
@@ -327,5 +327,88 @@ fn a_text_with_nowhere_to_land_says_why() {
             from: state("missing"),
             to: state("missing"),
         })
+    );
+}
+
+#[test]
+fn who_holds_no_role_replaces_no_translation_that_is_there() {
+    let config = config(
+        "[workflow]\npreset = \"standard\"\n[[workflow.role]]\nid = \"legal\"\n[[workflow.state]]\nid = \"signed\"\n\
+         [[workflow.transition]]\nfrom = \"approved\"\nto = \"signed\"\nrole = \"legal\"\n",
+    );
+    let flow = Flow::of(&config, &locale("nl"));
+    let source = fingerprint("Save");
+    let standing = |at: &str| Standing {
+        state: state(at),
+        fingerprint: Some(source.clone()),
+        by: Some(By::Person("ana".to_owned())),
+        author: None,
+        at: Some(self::at(1)),
+    };
+    let translator = Err(Refusal::Role {
+        needed: Role::new(Role::TRANSLATOR),
+    });
+    let machine = state("machine");
+    for nobody in [person("cy", &[]), engine("deepl")] {
+        for at in ["reviewed", "approved", "signed"] {
+            for to in [None, Some(&machine)] {
+                let written = flow.write(&standing(at), to, &nobody, &source, self::at(2));
+                assert_eq!(written, translator, "{at} {to:?}");
+            }
+        }
+    }
+    // A role of a move into where it stands is one that replaces it, and a
+    // new translation of theirs starts where one of anyone's does.
+    let legal = person("di", &["legal"]);
+    let written = flow.write(&standing("signed"), None, &legal, &source, self::at(2));
+    assert_eq!(written.map(|written| written.state), Ok(machine.clone()));
+    let written = flow.write(&standing("approved"), None, &legal, &source, self::at(2));
+    assert_eq!(written, translator);
+}
+
+#[test]
+fn a_text_written_anew_is_judged_from_where_new_ones_start() {
+    // The last step needs no one else, and the one before it does.
+    let config = config(
+        "[[workflow.state]]\nid = \"draft\"\n[[workflow.state]]\nid = \"checked\"\n\
+         [[workflow.state]]\nid = \"approved\"\n\
+         [[workflow.transition]]\nfrom = \"missing\"\nto = \"draft\"\nrole = \"translator\"\n\
+         [[workflow.transition]]\nfrom = \"outdated\"\nto = \"draft\"\nrole = \"translator\"\n\
+         [[workflow.transition]]\nfrom = \"draft\"\nto = \"checked\"\nrole = \"reviewer\"\n\
+         someone_else = true\n\
+         [[workflow.transition]]\nfrom = \"checked\"\nto = \"approved\"\nrole = \"reviewer\"\n",
+    );
+    let flow = Flow::of(&config, &locale("nl"));
+    let source = fingerprint("Save");
+    let (ana, bo) = (
+        person("ana", &[Role::REVIEWER]),
+        person("bo", &[Role::REVIEWER]),
+    );
+    let draft = flow
+        .write(&Standing::missing(), None, &ana, &source, at(1))
+        .unwrap();
+    let checked = flow
+        .advance(&draft, &state("checked"), &bo, &source, at(2))
+        .unwrap();
+    // From where it stands, `approved` is one step that needs no one else;
+    // a text of ana's own gets there only through bo's check.
+    let into = |to: &str, actor| flow.write(&checked, Some(&state(to)), actor, &source, at(3));
+    assert_eq!(into("approved", &ana), Err(Refusal::SomeoneElse));
+    assert_eq!(into("checked", &ana), Err(Refusal::SomeoneElse));
+    assert_eq!(into("approved", &bo), Err(Refusal::SomeoneElse));
+    assert_eq!(
+        into("draft", &ana).map(|written| written.state),
+        Ok(state("draft"))
+    );
+    // A move of the text as it is, by someone other than its writer, may.
+    let approved = flow.advance(&checked, &state("approved"), &bo, &source, at(3));
+    assert_eq!(
+        approved.map(|approved| approved.state),
+        Ok(state("approved"))
+    );
+    assert_eq!(
+        flow.advance(&checked, &state("approved"), &ana, &source, at(3))
+            .map(|approved| approved.state),
+        Ok(state("approved"))
     );
 }

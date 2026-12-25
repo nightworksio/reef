@@ -354,11 +354,25 @@ fn a_text_written_anew_lands_where_a_new_translation_of_theirs_starts() {
                 needed: Role::new("reviewer"),
             })),
             Edited::Refused(Refused::Moved(Refusal::NoWay {
-                from: State::new("reviewed"),
+                from: State::new("missing"),
                 to: State::new("missing"),
             })),
         ]
     );
+    // Who holds no role may write a missing translation where an engine's
+    // lands, and replaces none that is there.
+    let nobody = named("cy", &[]);
+    let made = edited(&config, &files, &nobody, &[written("Bye", "Doei", None)]);
+    assert_eq!(made.edits, [written_in("machine")]);
+    let replaced = [
+        written("Hello", "Hoi!", None),
+        written("Hello", "Hoi!", Some("machine")),
+    ];
+    let made = edited(&config, &files, &nobody, &replaced);
+    let role = Edited::Refused(Refused::Moved(Refusal::Role {
+        needed: Role::new("translator"),
+    }));
+    assert_eq!(made.edits, [role.clone(), role]);
 }
 
 /// The edit of `key` to `text`, in `to`.

@@ -64,8 +64,9 @@ impl Flow<'_> {
     ///   state. One of another text says nothing of this one, which then
     ///   stands where a new translation does, moved by `settler`.
     /// - The state its file says is a move `settler` makes from where its
-    ///   record stands, held to [`may`](Self::may). Back to an earlier state,
-    ///   `missing` or `source_changed` needs no transition. A text its
+    ///   record stands, held to [`may`](Self::may). Back to `missing`, to
+    ///   `source_changed`, or to a state the record's came by, where
+    ///   `settler` might have moved it, needs no transition. A text its
     ///   record does not know is by someone Reef cannot name, as where the
     ///   record follows its file by itself.
     ///
@@ -141,7 +142,14 @@ impl Flow<'_> {
                 ..kept.clone()
             }
         };
-        if !self.is_back(&kept.state, file) {
+        let stands = Standing {
+            state: file.clone(),
+            ..before.clone()
+        };
+        if self.is_back(&kept.state, file) {
+            let theirs = before.writer() == Some(&settler.by());
+            self.entered(&stands, theirs, settler)?;
+        } else {
             self.may(&before, file, settler)?;
         }
         // Whoever moved on one that was not said to be outdated may have had
@@ -149,20 +157,16 @@ impl Flow<'_> {
         // translates, and that outdates it.
         let untold = !self.is_start(&kept.state) && source.is_some_and(|now| kept.is_behind(now));
         let by = settler.by();
-        let moved = Standing {
-            state: file.clone(),
-            ..before
-        };
         Ok(Standing {
             fingerprint: if untold {
-                moved.fingerprint.clone()
+                kept.fingerprint.clone()
             } else {
                 source.cloned()
             },
-            author: moved.kept_author(Some(&by)),
+            author: stands.kept_author(Some(&by)),
             by: Some(by),
             at: Some(at),
-            ..moved
+            ..stands
         })
     }
 
@@ -217,11 +221,12 @@ impl Flow<'_> {
         state.as_str() == State::MISSING || *state == self.workflow().source_changed
     }
 
-    /// Whether `to` is back from `from`: a start, or an earlier state of the
-    /// workflow.
+    /// Whether `to` is back from `from`: a start, or a state whose moves
+    /// lead to `from` and to which no move of `from` leads. The order the
+    /// states are declared in says nothing of it, and nothing is back from a
+    /// start.
     fn is_back(self, from: &State, to: &State) -> bool {
-        let states = &self.workflow().states;
-        let place = |state: &State| states.iter().position(|one| one == state);
-        self.is_start(to) || matches!((place(from), place(to)), (Some(from), Some(to)) if to < from)
+        let leads = |from: &State, to: &State| self.workflow().reachable(from).contains(to);
+        self.is_start(to) || (!self.is_start(from) && leads(to, from) && !leads(from, to))
     }
 }

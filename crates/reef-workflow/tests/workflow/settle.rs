@@ -273,6 +273,24 @@ fn a_state_its_file_says_is_a_move_whoever_settles_makes() {
     for back in ["machine", "outdated", "missing"] {
         assert_eq!(settle(&kept, back, "bo", now), Ok(moved(back)), "{back}");
     }
+    // Back to a step that needs someone else is no way to take it alone.
+    let approved = record("approved", "cy", Some("ana"));
+    assert_eq!(
+        settle(&approved, "reviewed-twice", "bo", now),
+        Ok(moved("reviewed-twice"))
+    );
+    assert_eq!(
+        settle(&approved, "reviewed-twice", "ana", now),
+        Err(Refusal::SomeoneElse)
+    );
+    let rewritten = Standing {
+        text: Some(fingerprint("Opslaan")),
+        ..approved
+    };
+    assert_eq!(
+        settle(&rewritten, "reviewed-twice", "bo", now),
+        Err(Refusal::Unattributed)
+    );
     // A record in a state the workflow has not is not known to be further.
     let foreign = record("signed-off", "ana", None);
     assert!(settle(&foreign, "machine", "bo", now).is_err());
@@ -311,4 +329,37 @@ fn a_move_its_file_says_may_be_older_than_its_new_source() {
     assert_eq!(settle("reviewed"), Ok(Some(old)));
     // Said to be outdated, whoever moved it on had the new one before them.
     assert_eq!(settle("outdated"), Ok(Some(new.clone())));
+}
+
+#[test]
+fn nothing_is_back_from_where_a_translation_starts_again() {
+    // `stale` is declared last, after every state it leads to.
+    let own = "[workflow]\nsource_changed = \"stale\"\n\
+               [[workflow.state]]\nid = \"draft\"\n[[workflow.state]]\nid = \"done\"\n\
+               [[workflow.state]]\nid = \"stale\"\n\
+               [[workflow.transition]]\nfrom = \"missing\"\nto = \"draft\"\n\
+               [[workflow.transition]]\nfrom = \"outdated\"\nto = \"draft\"\n\
+               [[workflow.transition]]\nfrom = \"stale\"\nto = \"draft\"\n\
+               [[workflow.transition]]\nfrom = \"draft\"\nto = \"done\"\n";
+    let (source, words) = (fingerprint("Save"), text());
+    let settle = |file: &str| {
+        let conflict = disagree(&record("stale", "ana", None), file);
+        let bo = person("bo", &[Role::ADMIN]);
+        settled(
+            &config(own),
+            &conflict,
+            0,
+            &bo,
+            (Some(&source), Some(&words)),
+        )
+        .map(|now| now.state)
+    };
+    assert_eq!(
+        settle("done"),
+        Err(Refusal::NoWay {
+            from: state("stale"),
+            to: state("done")
+        })
+    );
+    assert_eq!(settle("draft"), Ok(state("draft")));
 }

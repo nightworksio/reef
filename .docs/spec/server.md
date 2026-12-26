@@ -106,10 +106,11 @@ files truth (403 otherwise). Settling is no way around the workflow
   the text stands where an engine's lands (`machine`), or where a new
   translation starts, moved by the settler.
 - The state of a file is a move the settler makes from where the record
-  stands. One back, to an earlier state, `missing` or `source_changed`, needs
-  no transition. Its writer is kept, or not known where the record does not
-  know the text. The record's own state goes back into the file by a move in
-  Reef once the two agree.
+  stands. One back, to `missing`, to `source_changed` or to a state the
+  record's came by, needs no transition, but only a state the settler might
+  have moved it into; nothing is back from `source_changed`. Its writer is
+  kept, or not known where the record does not know the text. The record's own
+  state goes back into the file by a move in Reef once the two agree.
 
 The project is read and the record written under the lock edits are written
 under, and conditionally on what was read: a record that moved since writes

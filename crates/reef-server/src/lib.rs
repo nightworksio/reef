@@ -15,6 +15,10 @@
 //!   names anything but the loopback port it listens on is refused, against
 //!   a page that rebinds a name of its own to it, and every handler that
 //!   changes anything refuses a request from another site.
+//! - [`assist`] is what helps a person beside a message: the glossary's
+//!   terms in it, the memory's matches and where the code uses it, an
+//!   engine's suggestion held to the checks and written nowhere, and many
+//!   messages translated again by a job the request queues.
 //! - [`hook`] takes a forge's push, checked before its handler runs, and
 //!   sends the run it asks for to a queue, so that no request runs it.
 //!
@@ -25,6 +29,7 @@
 #![forbid(unsafe_code)]
 
 pub mod api;
+pub mod assist;
 pub mod hook;
 mod person;
 pub mod problem;

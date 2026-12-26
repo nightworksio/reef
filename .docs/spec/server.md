@@ -12,6 +12,9 @@ written against ports, that each host serves. SPEC §4.11 says what it is for.
 | `GET /api/message?locale=&path=&key=` | a message: its source and translation by condition, where it stands, its version, and what the checks say |
 | `PUT /api/message` | a person's translation, held to the checks before anything is written |
 | `POST /api/message/move` | a translation moved, as the workflow lets them |
+| `GET /api/message/context?locale=&path=&key=` | what a person is shown beside a message: the glossary's terms in it, the memory's matches and where the code uses it |
+| `POST /api/message/suggest` | an engine's translation of a message, held to the checks and written nowhere |
+| `POST /api/translate` | messages translated again by the engines, by a job the request queues (202) |
 | `POST /api/bulk` | many messages approved (moved to the workflow's last state), each at the version the queue listed, or marked outdated, each on its own |
 | `GET /api/conflicts?locale=` | the keys two branches moved apart |
 | `POST /hooks/github` | a push, checked as GitHub signs it, its run sent to a queue |
@@ -33,6 +36,30 @@ What came of an edit is the answer: `written` (200), `failed` with
 the checks' problems (422, and nothing is written), or `refused` with why
 and what to do (`stale` and `unkept` 409, `moved` 403, `unknown` 404,
 `untranslated` 409, `unwritable` 422).
+
+## Suggestions and translations again
+
+What a person is shown beside a message is assembled as a person the
+route asks is told it, at the level of the code whatever level the
+language's engines are given, every text through the server's redactor:
+the glossary's terms, the memory's matches, best first, and the places the
+code uses it, where the host scanned the code (the Worker has none to
+scan). A suggestion asks the language's route, or the one engine named,
+through the egress its host built it with, after the same redactor. It is
+`proposed` where it passed the checks, with their warnings, and `failed`
+with the checks' problems and the last proposal to start from where none
+did: `unasked` where the route asks a person alone, `stopped` where the
+budget was spent. Nothing of it is written: a person saves it, and it is
+held to the checks again then.
+
+A translator of the language, or a role that includes one, has the
+messages they name translated again: the request queues a job and answers
+its id, and no request waits for an engine. The job translates them as
+`reef translate` does, each held to the checks and landing only where the
+workflow lets an engine's, and writes its files all or none under the lock
+edits are written under, once the engines answered. A file that changed in
+the meantime, or one that could not be written, has the job tried again
+later; a job whose language the project no longer has is set aside.
 
 ## Who asks
 
@@ -86,8 +113,23 @@ A file could not be written, and so none was: every file is as it was
 
 ### REEF-SERVER-6
 
-The run could not be queued: the queue did not take a push's run (503).
+The run could not be queued: the queue did not take a push's run, or a
+translation again (503).
 
 ### REEF-SERVER-7
 
 The push does not read: it names no repository, reference or commit (400).
+
+### REEF-SERVER-8
+
+No such engine: the request names an engine `reef.toml` does not have,
+`tm-exact` or `human` (400).
+
+### REEF-SERVER-9
+
+Not a translator of the language: messages are translated again for a
+translator of their language, or a role that includes one (403).
+
+### REEF-SERVER-10
+
+No message named: a translation again names each message it is of (400).

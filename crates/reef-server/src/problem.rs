@@ -40,6 +40,21 @@ lunarlight_problem::codes! {
         title: "The run could not be queued",
         docs: "A push's run is sent to a queue, which did not take it."
     },
+    UNROUTED = "REEF-SERVER-8" {
+        status: 400,
+        title: "No such engine",
+        docs: "A request names an engine `reef.toml` has, `tm-exact` or `human`, or none."
+    },
+    UNPERMITTED = "REEF-SERVER-9" {
+        status: 403,
+        title: "Not a translator of the language",
+        docs: "Messages are translated again for a translator of their language, or a role that includes one."
+    },
+    UNNAMED = "REEF-SERVER-10" {
+        status: 400,
+        title: "No message named",
+        docs: "A translation again names each message it is of."
+    },
 }
 
 /// Nothing is done.
@@ -112,5 +127,45 @@ pub(crate) fn unqueued() -> Problem {
         "The queue did not take the run of a push.",
         "The push is not translated.",
         "Deliver the push again from the forge's settings of the hook.",
+    )
+}
+
+/// That the queue did not take a job.
+pub(crate) fn unjobbed() -> Problem {
+    Problem::new(
+        UNQUEUED,
+        "The queue did not take the job.",
+        "Nothing is translated.",
+        "Ask again.",
+    )
+}
+
+/// That the engine a request names is not one, as `why` says.
+pub(crate) fn unrouted(why: impl std::fmt::Display) -> Problem {
+    Problem::new(
+        UNROUTED,
+        why.to_string(),
+        UNDONE,
+        "Name an engine `reef.toml` has, or none.",
+    )
+}
+
+/// That who asks holds no translator's role in `locale`.
+pub(crate) fn unpermitted(locale: &str) -> Problem {
+    Problem::new(
+        UNPERMITTED,
+        format!("Messages of `{locale}` are translated again for a translator of it."),
+        UNDONE,
+        "Ask an admin of the language for a translator's role in it.",
+    )
+}
+
+/// That a translation again names no message.
+pub(crate) fn unnamed() -> Problem {
+    Problem::new(
+        UNNAMED,
+        "The request names no message to translate again.",
+        UNDONE,
+        "Name each message by the path of its catalog and its key.",
     )
 }

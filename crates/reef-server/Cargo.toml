@@ -25,8 +25,13 @@ lunarlight-json.workspace = true
 lunarlight-moth.workspace = true
 # A state-changing request from another site refused.
 lunarlight-moth-auth.workspace = true
-# The queue a push's run is sent to.
+# The queue a push's run and a translation again are sent to, and the
+# consumer of the latter.
 lunarlight-moth-queue.workspace = true
+# A job's id, drawn at random, and the waits its consumer chooses.
+lunarlight-rand.workspace = true
+# Everything an engine is sent passes it first.
+lunarlight-redact.workspace = true
 # Each error answered as a problem document.
 lunarlight-problem.workspace = true
 # A forge's delivery, as its check proved it.
@@ -35,6 +40,9 @@ lunarlight-webhook.workspace = true
 reef-checks.workspace = true
 # The project's settings.
 reef-config.workspace = true
+# What a person is shown beside a message, and the code's usages a host
+# hands over.
+reef-context.workspace = true
 # A project read, and a person's edits made into its files.
 reef-engines.workspace = true
 # Keys, locales and states.
@@ -54,7 +62,7 @@ lunarlight-crypto-rustcrypto.workspace = true
 # The server served over a socket by the native host.
 lunarlight-moth-tokio.workspace = true
 # Files, a clock and a future answered at once, without a host.
-lunarlight-testkit = { workspace = true, features = ["clock", "files"] }
+lunarlight-testkit = { workspace = true, features = ["clock", "files", "rand"] }
 # A secret a test signs its delivery under.
 lunarlight-secret.workspace = true
 # The runtime the native host serves on.

@@ -1,6 +1,7 @@
 //! What the handlers read: the project's settings and the ports a host
 //! hands over.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
@@ -9,8 +10,13 @@ use lunarlight_files::DynFiles;
 use lunarlight_moth::Holds;
 use lunarlight_moth_auth::Csrf;
 use lunarlight_moth_queue::{DynSender, Queue};
+use lunarlight_rand::Random;
+use lunarlight_redact::Redactor;
 use reef_config::Config;
+use reef_context::Code;
+use reef_engines::DynEngine;
 
+use crate::assist::Retranslate;
 use crate::hook::Pushed;
 
 /// The path of every file of the project, from its root, as its host lists
@@ -31,8 +37,22 @@ pub struct Server {
     pub csrf: Csrf,
     /// The queue each push's run is sent to.
     pub pushes: Queue<Pushed>,
-    /// What sends to it.
+    /// The queue each translation again is sent to, which the application
+    /// consumes.
+    pub retranslations: Queue<Retranslate>,
+    /// What sends to them.
     pub sender: Arc<dyn DynSender + Send>,
+    /// Where a job's id and its consumer's waits are drawn from.
+    pub random: Arc<dyn Random + Send>,
+    /// The engines the host built, by their ids: each reached through the
+    /// egress the host built it with.
+    pub engines: BTreeMap<String, Box<dyn DynEngine + Send>>,
+    /// What everything sent to an engine passes first: the rules that ship,
+    /// and every key the host holds.
+    pub redactor: Redactor,
+    /// Where the code uses each key, where the host scanned it: none where
+    /// it has no code to scan, as a Worker has none.
+    pub code: Option<Arc<dyn Code + Send + Sync>>,
     /// Held from an edit's read of the files to its write, so that two
     /// edits at once are made one after the other.
     pub writing: Writing,

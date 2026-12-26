@@ -1,0 +1,419 @@
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::{Arc, Mutex};
+
+use http::{Method, StatusCode};
+use lunarlight_moth::{App, TestHost};
+use lunarlight_moth_queue::{AppQueues, Delivery, MessageId, QueueName, Verdict};
+use lunarlight_testkit::{FakeFiles, answered};
+use reef_context::Scanned;
+use reef_engines::{Ask, Engine, EngineError, Kind, Proposal, Proposed, Said};
+use reef_model::{Key, Usage};
+use reef_workflow::Person;
+
+use crate::Server;
+use crate::testing::{
+    As, DUTCH, ENGLISH, Meddled, Sent, UNDONE, Unwritable, ask, config, files, files as files_of,
+    host, person, problem, server, text,
+};
+
+/// An engine that answers each ask with the next of its answers, and with
+/// an error once there are none.
+struct Scripted(Mutex<VecDeque<&'static str>>);
+
+impl Engine for Scripted {
+    fn id(&self) -> &'static str {
+        "scripted"
+    }
+
+    fn kind(&self) -> Kind {
+        Kind::Llm
+    }
+
+    fn version(&self) -> String {
+        "1".to_owned()
+    }
+
+    fn propose(&self, asks: &[Ask<'_>]) -> impl Future<Output = Proposed> + Send {
+        let mut answers = self.0.lock().unwrap();
+        let mut answer = || match answers.pop_front() {
+            Some(text) => Ok(Proposal {
+                engine: "scripted".to_owned(),
+                texts: vec![Said::new("", text)],
+                confidence: None,
+                note: None,
+            }),
+            None => Err(EngineError::Refused("no more".to_owned())),
+        };
+        let answers = asks.iter().map(|_| answer()).collect();
+        std::future::ready(Proposed { answers, spent: 1 })
+    }
+}
+
+const SCRIPTED: &str = "[[engine]]\nid = \"scripted\"\nkind = \"llm\"\nprovider = \"anthropic\"\nmodel = \"claude-sonnet-5-5\"\nsecret = \"ANTHROPIC_KEY\"\n[route]\ndefault = \"scripted\"\n";
+
+const CONTEXT: &str = r#"{"glossary":[{"source":"Bye","use":"Doei"}],"memory":[{"score":100,"source":[{"text":"Bye"}],"translation":[{"text":"Dag"}]}],"usages":[{"file":"app/Bye.php","line":3,"call":"__","snippet":{"from":1,"code":"<?php\n\n__('Bye');"}}]}"#;
+
+/// What a suggestion that lost its placeholder comes to.
+const FAILED: &str = r#"{"outcome":"failed","texts":[{"when":"","text":"Betaald"}],"problems":[{"check":"placeholders","severity":"error","when":"","what":"`:date` is missing"}]}"#;
+
+/// That no engine `nope` is.
+fn unrouted() -> (StatusCode, String) {
+    problem(
+        400,
+        8,
+        "No such engine",
+        "reef.toml has no engine `nope`; name the `id` of one of its `[[engine]]`s, `tm-exact` or `human`",
+        UNDONE,
+        "Name an engine `reef.toml` has, or none.",
+    )
+}
+
+const GLOSSARY: &str = "[[term]]\nsource = \"Bye\"\nlocale.nl = { use = \"Doei\" }\n";
+
+const MEMORY: &str = "{\"source\":\"Bye\",\"target\":\"Dag\",\"key\":\"farewell\",\"origin\":\"human\",\"state\":\"approved\",\"at\":\"2026-12-01T00:00:00Z\"}\n";
+
+/// The project, its glossary and its memory.
+fn project() -> Arc<FakeFiles> {
+    files(&[
+        ("lang/en.json", ENGLISH),
+        ("lang/nl.json", DUTCH),
+        (".reef/glossary.toml", GLOSSARY),
+        (".reef/memory/en-nl.jsonl", MEMORY),
+    ])
+}
+
+/// The server over `files`, by `reef.toml` with `more`, its one engine
+/// answering `answers`, sending to `sent`.
+fn served(
+    files: &Arc<FakeFiles>,
+    more: &str,
+    answers: &[&'static str],
+    sent: &Arc<Sent>,
+) -> Server {
+    let mut server = server(config(&format!("{SCRIPTED}{more}")), files, sent);
+    let scripted = Scripted(Mutex::new(answers.iter().copied().collect()));
+    server.engines = BTreeMap::from([("scripted".to_owned(), Box::new(scripted) as _)]);
+    server
+}
+
+/// `server` on the test host, asked by `who`.
+fn hosted(server: Server, who: Person) -> TestHost<Server> {
+    host(crate::app(server, None).unwrap().admitting(As(who)))
+}
+
+fn post(host: &TestHost<Server>, uri: &str, body: &str) -> (StatusCode, String) {
+    ask(host, Method::POST, uri, body, &[])
+}
+
+#[test]
+fn an_engine_is_asked_through_the_port_a_host_chose() {
+    let scripted = Scripted(Mutex::new(VecDeque::new()));
+    assert_eq!(
+        (scripted.id(), scripted.kind(), scripted.version()),
+        ("scripted", Kind::Llm, "1".to_owned())
+    );
+}
+
+#[test]
+fn beside_a_message_a_person_sees_its_terms_its_memory_and_where_the_code_uses_it() {
+    let files = project();
+    let mut server = served(&files, "", &[], &Arc::new(Sent::default()));
+    server.code = Some(Arc::new(Scanned {
+        usages: vec![Usage {
+            key: Key::new("Bye"),
+            file: "app/Bye.php".to_owned(),
+            line: 3,
+            call: "__".to_owned(),
+            component: None,
+            variables: Vec::new(),
+        }],
+        files: BTreeMap::from([("app/Bye.php".to_owned(), "<?php\n\n__('Bye');\n".to_owned())]),
+    }));
+    let host = hosted(server, person("ana", &[]));
+    let uri = "/api/message/context?locale=nl&path=lang/nl.json&key=Bye";
+    let (status, body) = ask(&host, Method::GET, uri, "", &[]);
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, CONTEXT);
+    // Without a scan, nothing says where the code uses it.
+    let host = hosted(
+        served(&files, "", &[], &Arc::new(Sent::default())),
+        person("ana", &[]),
+    );
+    let (_, body) = ask(&host, Method::GET, uri, "", &[]);
+    assert!(body.ends_with(r#""usages":[]}"#), "{body}");
+    let (status, body) = ask(
+        &host,
+        Method::GET,
+        "/api/message/context?locale=nl&path=lang/nl.json&key=Nope",
+        "",
+        &[],
+    );
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(body.contains("REEF-SERVER-3"), "{body}");
+    let (status, _) = ask(
+        &host,
+        Method::GET,
+        "/api/message/context?locale=fr&path=lang/nl.json&key=Bye",
+        "",
+        &[],
+    );
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // Nothing was written.
+    assert_eq!(text(&files, "lang/nl.json").unwrap(), DUTCH);
+    // A glossary that does not read is not passed over.
+    let broken = files_of(&[
+        ("lang/en.json", ENGLISH),
+        (".reef/glossary.toml", "[[term]]\nsource = 1\n"),
+    ]);
+    let host = hosted(
+        served(&broken, "", &[], &Arc::new(Sent::default())),
+        person("ana", &[]),
+    );
+    let (status, body) = ask(&host, Method::GET, uri, "", &[]);
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+    assert!(body.contains("REEF-SERVER-4"), "{body}");
+}
+
+#[test]
+fn a_suggestion_is_held_to_the_checks_and_written_nowhere() {
+    let suggested = |more: &str, answers: &[&'static str], body: &str| {
+        let files = project();
+        let host = hosted(
+            served(&files, more, answers, &Arc::new(Sent::default())),
+            person("ana", &[]),
+        );
+        let answered = post(&host, "/api/message/suggest", body);
+        assert_eq!(text(&files, "lang/nl.json").unwrap(), DUTCH);
+        assert_eq!(files.paths().len(), 4, "{:?}", files.paths());
+        answered
+    };
+    let bye = r#"{"locale":"nl","path":"lang/nl.json","key":"Bye"}"#;
+    let paid = r#"{"locale":"nl","path":"lang/nl.json","key":"Paid on :date"}"#;
+    assert_eq!(
+        suggested("", &["Doei"], bye),
+        (StatusCode::OK, r#"{"outcome":"proposed","engine":"scripted","texts":[{"when":"","text":"Doei"}],"warnings":[]}"#.to_owned())
+    );
+    // One that lost its placeholder fails, and is there to start from.
+    assert_eq!(
+        suggested("", &["Betaald"], paid),
+        (StatusCode::OK, FAILED.to_owned())
+    );
+    // A person asked after it, the same.
+    let human = "nl = [\"scripted\", \"human\"]\n";
+    assert_eq!(
+        suggested(human, &["Betaald"], paid),
+        (StatusCode::OK, FAILED.to_owned())
+    );
+    // An engine with nothing to say leaves nothing to start from.
+    assert_eq!(
+        suggested("", &[], bye),
+        (
+            StatusCode::OK,
+            r#"{"outcome":"failed","texts":null,"problems":[]}"#.to_owned()
+        )
+    );
+    let person_alone = r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","engine":"human"}"#;
+    assert_eq!(
+        suggested("", &[], person_alone),
+        (StatusCode::OK, r#"{"outcome":"unasked"}"#.to_owned())
+    );
+    let spent = "[context.budget]\ntokens = 1\n";
+    assert_eq!(
+        suggested(spent, &["Doei"], bye),
+        (StatusCode::OK, r#"{"outcome":"stopped"}"#.to_owned())
+    );
+    let nope = r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","engine":"nope"}"#;
+    assert_eq!(suggested("", &[], nope), unrouted());
+    let (status, _) = suggested(
+        "",
+        &[],
+        r#"{"locale":"nl","path":"lang/nl.json","key":"Nope"}"#,
+    );
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = suggested(
+        "",
+        &[],
+        r#"{"locale":"fr","path":"lang/nl.json","key":"Bye"}"#,
+    );
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[test]
+fn many_messages_are_translated_again_by_a_job_the_request_queues() {
+    let files = project();
+    let sent = Arc::new(Sent::default());
+    let host = hosted(
+        served(&files, "", &[], &sent),
+        person("ana", &["translator"]),
+    );
+    let again = r#"{"locale":"NL","messages":[{"path":"lang/nl.json","key":"Hello"},{"path":"lang/nl.json","key":"Bye"}]}"#;
+    let (status, body) = post(&host, "/api/translate", again);
+    assert_eq!(
+        (status, body.as_str()),
+        (
+            StatusCode::ACCEPTED,
+            r#"{"job":"d70d3259-e4e1-4b63-9c66-3cf4d73c4c04"}"#
+        )
+    );
+    assert_eq!(
+        *sent.sent.lock().unwrap(),
+        [(
+            "retranslations".to_owned(),
+            "d70d3259-e4e1-4b63-9c66-3cf4d73c4c04".to_owned(),
+            r#"{"locale":"nl","messages":[{"path":"lang/nl.json","key":"Hello"},{"path":"lang/nl.json","key":"Bye"}],"engine":null}"#.to_owned()
+        )]
+    );
+    // Nothing is translated while the request waits.
+    assert_eq!(text(&files, "lang/nl.json").unwrap(), DUTCH);
+}
+
+#[test]
+fn a_translation_again_is_asked_by_a_translator_of_named_messages() {
+    let asked = |who: Person, body: &str, sent: Sent| {
+        let files = project();
+        let host = hosted(served(&files, "", &[], &Arc::new(sent)), who);
+        post(&host, "/api/translate", body)
+    };
+    let hello = r#"{"locale":"nl","messages":[{"path":"lang/nl.json","key":"Hello"}]}"#;
+    assert_eq!(
+        asked(person("bo", &[]), hello, Sent::default()),
+        problem(
+            403,
+            9,
+            "Not a translator of the language",
+            "Messages of `nl` are translated again for a translator of it.",
+            UNDONE,
+            "Ask an admin of the language for a translator's role in it."
+        )
+    );
+    assert_eq!(
+        asked(
+            person("bo", &["reviewer"]),
+            r#"{"locale":"nl","messages":[]}"#,
+            Sent::default()
+        ),
+        problem(
+            400,
+            10,
+            "No message named",
+            "The request names no message to translate again.",
+            UNDONE,
+            "Name each message by the path of its catalog and its key."
+        )
+    );
+    let nope =
+        r#"{"locale":"nl","messages":[{"path":"lang/nl.json","key":"Hello"}],"engine":"nope"}"#;
+    assert_eq!(
+        asked(person("bo", &["admin"]), nope, Sent::default()),
+        unrouted()
+    );
+    let refused = Sent {
+        refused: true,
+        ..Sent::default()
+    };
+    let unjobbed = problem(
+        503,
+        6,
+        "The run could not be queued",
+        "The queue did not take the job.",
+        "Nothing is translated.",
+        "Ask again.",
+    );
+    assert_eq!(
+        asked(person("bo", &["translator"]), hello, refused),
+        unjobbed
+    );
+    let (status, _) = asked(
+        person("bo", &["translator"]),
+        r#"{"locale":"fr","messages":[]}"#,
+        Sent::default(),
+    );
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[test]
+fn a_job_without_a_random_id_is_not_queued() {
+    let files = project();
+    let mut server = served(&files, "", &[], &Arc::new(Sent::default()));
+    server.random = Arc::new(lunarlight_testkit::FakeRandom::of(Vec::new()));
+    let host = hosted(server, person("bo", &["translator"]));
+    let hello = r#"{"locale":"nl","messages":[{"path":"lang/nl.json","key":"Hello"}]}"#;
+    let (status, _) = post(&host, "/api/translate", hello);
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+}
+
+/// What `app`'s consumer of its translations again comes to with `json`.
+fn delivered(app: &App<Server>, json: &str) -> Verdict {
+    let queues = app.queues().unwrap();
+    let name = QueueName::new("retranslations").unwrap();
+    let delivery = Delivery::new(MessageId::new("job-1").unwrap(), json, 1);
+    answered(queues.deliver(&name, delivery)).unwrap().unwrap()
+}
+
+const JOB: &str = r#"{"locale":"nl","messages":[{"path":"lang/nl.json","key":"Hello"},{"path":"lang/nl.json","key":"Bye"}],"engine":null}"#;
+
+#[test]
+fn a_job_writes_what_passed_the_checks_as_reef_translate_writes_it() {
+    let files = project();
+    let app = crate::app(
+        served(&files, "", &["Hoi", "Doei"], &Arc::new(Sent::default())),
+        None,
+    )
+    .unwrap();
+    assert_eq!(delivered(&app, JOB), Verdict::Done);
+    assert_eq!(
+        text(&files, "lang/nl.json").unwrap(),
+        "{\n    \"Hello\": \"Hoi\",\n    \"Bye\": \"Doei\"\n}\n"
+    );
+    assert_eq!(
+        text(&files, ".reef/state/nl/lang/nl.json.jsonl").unwrap(),
+        // A blank line between two records, so that git merges a change to
+        // each on its own.
+        concat!(
+            r#"{"key":"Bye","state":"machine","fingerprint":"aa352e2547215cf545151ce601c30056","by":"engine:scripted","text":"12dd53793a591f88deb36933b2c4ad24","at":"2026-12-24T10:00:00Z"}"#,
+            "\n\n",
+            r#"{"key":"Hello","state":"machine","fingerprint":"87f093923b17e8e746d700bd09ec1f68","by":"engine:scripted","text":"055556295f35c78f0d8231242570f97f","at":"2026-12-24T10:00:00Z"}"#,
+            "\n"
+        )
+    );
+}
+
+#[test]
+fn a_job_that_cannot_be_done_now_is_tried_again_and_one_that_never_can_is_set_aside() {
+    let name = |verdict: Verdict| match verdict {
+        Verdict::Aside(aside) => format!("aside: {}", aside.reason()),
+        other => other.name().to_owned(),
+    };
+    let job = |files: Arc<dyn lunarlight_files::DynFiles + Send>, json: &str| {
+        let fake = project();
+        let mut server = served(&fake, "", &["Hoi", "Doei"], &Arc::new(Sent::default()));
+        server.files = files;
+        name(delivered(&crate::app(server, None).unwrap(), json))
+    };
+    let fake = project();
+    assert_eq!(
+        job(Arc::new(Meddled(Arc::clone(&fake), "lang/nl.json")), JOB),
+        "again"
+    );
+    assert_eq!(
+        job(Arc::new(Unwritable(project(), "lang/nl.json")), JOB),
+        "again"
+    );
+    let unrouted = JOB.replace("null", "\"nope\"");
+    assert_eq!(job(project(), &unrouted), "again");
+    let elsewhere = JOB.replace("\"nl\"", "\"fr\"");
+    assert_eq!(job(project(), &elsewhere), "aside: no such language");
+    for (unfit, why) in [
+        (r#"{"locale":"nl"}"#, "it has no messages"),
+        (r#"{"messages":[]}"#, "it has no locale"),
+        (
+            r#"{"locale":"nl","messages":[{"key":"Hello"}]}"#,
+            "it has no path",
+        ),
+    ] {
+        assert_eq!(
+            job(project(), unfit),
+            format!("aside: the value is not a message its queue takes: {why}")
+        );
+    }
+}

@@ -56,6 +56,8 @@ lunarlight-markdown = { path = "../lunarlight/crates/lunarlight-markdown" }
 lunarlight-messageformat = { path = "../lunarlight/crates/lunarlight-messageformat" }
 # What an outside engine is sent passes it first (AGENTS.md, rule 2).
 lunarlight-redact = { path = "../lunarlight/crates/lunarlight-redact" }
+# A job's id drawn at random, and the waits of a queue's consumer.
+lunarlight-rand = { path = "../lunarlight/crates/lunarlight-rand" }
 # The server's application, its routes, extractors and refusals, and the
 # test host it is answered on without a network.
 lunarlight-moth = { path = "../lunarlight/crates/lunarlight-moth", default-features = false, features = ["problem", "webhook"] }

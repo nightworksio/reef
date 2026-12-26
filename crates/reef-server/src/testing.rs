@@ -90,7 +90,12 @@ pub(crate) fn server(config: Config, files: &Arc<FakeFiles>, sent: &Arc<Sent>) -
         clock: Arc::new(FakeClock::at(NOW.parse().unwrap())),
         csrf: crate::loopback(PORT).unwrap(),
         pushes: Queue::new(QueueName::new("pushes").unwrap()),
+        retranslations: Queue::new(QueueName::new("retranslations").unwrap()),
         sender: Arc::clone(sent) as _,
+        random: Arc::new(lunarlight_testkit::FakeRandom::seeded(7)),
+        engines: std::collections::BTreeMap::new(),
+        redactor: lunarlight_redact::Redactor::builder().build().unwrap(),
+        code: None,
         writing: crate::Writing::default(),
     }
 }
@@ -229,3 +234,23 @@ pub(crate) fn person(id: &str, roles: &[&str]) -> reef_workflow::Person {
         },
     }
 }
+
+/// The problem document of the server's code `n`, answered with `status`.
+pub(crate) fn problem(
+    status: u16,
+    n: u8,
+    title: &str,
+    detail: &str,
+    means: &str,
+    todo: &str,
+) -> (StatusCode, String) {
+    let detail = detail.replace('"', "\\\"");
+    (
+        StatusCode::from_u16(status).unwrap(),
+        format!(
+            r#"{{"type":"https://github.com/nightworksio/reef/blob/main/.docs/spec/server.md#reef-server-{n}","title":"{title}","status":{status},"detail":"{detail}","code":"REEF-SERVER-{n}","means":"{means}","todo":"{todo}","severity":"error"}}"#
+        ),
+    )
+}
+
+pub(crate) const UNDONE: &str = "Nothing was done.";

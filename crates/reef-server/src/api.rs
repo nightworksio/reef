@@ -7,6 +7,9 @@
 //! | `GET /api/message?locale=&path=&key=` | a message: its source, its translation, where it stands, its version and what the checks say |
 //! | `PUT /api/message` | a person's translation, held to the checks before it is written |
 //! | `POST /api/message/move` | a translation moved, as the workflow lets them |
+//! | `GET /api/message/context?locale=&path=&key=` | the glossary's terms in a message, the memory's matches and where the code uses it ([`assist`]) |
+//! | `POST /api/message/suggest` | an engine's translation, held to the checks and written nowhere ([`assist`]) |
+//! | `POST /api/translate` | messages translated again, by a job ([`assist`]) |
 //! | `POST /api/bulk` | many messages approved, or marked outdated |
 //! | `GET /api/conflicts?locale=` | the records two branches moved apart |
 //! | `POST /hooks/github` | a push, its run queued |
@@ -15,11 +18,13 @@
 //! refused. Every route that changes anything takes `SameOrigin`: one sent
 //! from a page of another site is refused.
 
+use std::error::Error;
 use std::sync::Arc;
 
 use http::StatusCode;
 use lunarlight_moth::{App, Json, Query, Webhook};
 use lunarlight_moth_auth::SameOrigin;
+use lunarlight_moth_queue::{AppQueues, Consumer};
 use lunarlight_problem::Problem;
 use reef_checks::{Guides, Original, Said};
 use reef_config::Severity;
@@ -30,29 +35,34 @@ use reef_model::{Key, Locale, State};
 use reef_workflow::{Person, Standing};
 use serde::{Deserialize, Serialize};
 
-use crate::{Asker, Server, hook, problem};
+use crate::{Asker, Server, assist, hook, problem};
 
 /// The application: every route of the API over `server`, and GitHub's
 /// push at `/hooks/github` where `hook` checks its deliveries.
 ///
 /// # Errors
 ///
-/// None a route of the API meets: a route Moth refuses, as
-/// [`App::route`] says.
-pub fn app(
-    server: Server,
-    hook: Option<Webhook>,
-) -> Result<App<Server>, lunarlight_moth::RouteError> {
+/// None the API meets: a route Moth refuses, as [`App::route`] says, or a
+/// queue consumed twice.
+pub fn app(server: Server, hook: Option<Webhook>) -> Result<App<Server>, Box<dyn Error>> {
     let app = App::new(server)
         .get("/api/project", described)?
         .get("/api/queue", queue)?
         .get("/api/message", message)?
         .put("/api/message", save)?
         .post("/api/message/move", moved)?
+        .get("/api/message/context", assist::context)?
+        .post("/api/message/suggest", assist::suggest)?
+        .post("/api/translate", assist::again)?
         .post("/api/bulk", bulk)?
         .get("/api/conflicts", conflicts)?;
+    let shared = Arc::clone(app.context());
+    let random = Arc::clone(&shared.random);
+    let queue = shared.retranslations.clone();
+    let work = move |received| assist::retranslated(Arc::clone(&shared), received);
+    let app = app.queue(Consumer::new(queue, work, random))?;
     match hook {
-        Some(hook) => app.webhook("/hooks/github", hook, hook::github),
+        Some(hook) => Ok(app.webhook("/hooks/github", hook, hook::github)?),
         None => Ok(app),
     }
 }
@@ -501,7 +511,7 @@ async fn conflicts(
 }
 
 /// The language of the project `tag` names, as `reef.toml` spells it.
-fn language(server: &Server, tag: &str) -> Result<Locale, Problem> {
+pub(crate) fn language(server: &Server, tag: &str) -> Result<Locale, Problem> {
     let asked: Locale = tag.parse().map_err(|_| problem::unlisted(tag))?;
     let canonical = asked.canonical();
     let locales = server.config.project.locales.iter();
@@ -642,7 +652,7 @@ fn said(entry: &reef_model::Entry) -> bool {
 }
 
 /// `said` as the API writes it.
-fn texts(said: &[Said]) -> Vec<Text> {
+pub(crate) fn texts(said: &[Said]) -> Vec<Text> {
     let said = said.iter();
     said.map(|said| Text {
         when: said.when.clone(),
@@ -652,7 +662,7 @@ fn texts(said: &[Said]) -> Vec<Text> {
 }
 
 /// `problems` as the API writes them.
-fn found(problems: &[reef_checks::Problem]) -> Vec<Found> {
+pub(crate) fn found(problems: &[reef_checks::Problem]) -> Vec<Found> {
     let problems = problems.iter();
     problems
         .map(|problem| Found {

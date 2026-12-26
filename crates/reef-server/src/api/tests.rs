@@ -4,31 +4,12 @@ use http::{Method, StatusCode};
 use lunarlight_moth::TestHost;
 
 use crate::testing::{
-    As, DUTCH, ENGLISH, Sent, Unwritable, ask, config, files, host, person, server, text,
+    As, DUTCH, ENGLISH, Sent, UNDONE, Unwritable, ask, config, files, host, person, problem,
+    server, text,
 };
 use crate::{Server, local};
 
 const SIDECAR: &str = ".reef/state/nl/lang/nl.json.jsonl";
-
-/// The problem document of the server's code `n`, answered with `status`.
-fn problem(
-    status: u16,
-    n: u8,
-    title: &str,
-    detail: &str,
-    means: &str,
-    todo: &str,
-) -> (StatusCode, String) {
-    let detail = detail.replace('"', "\\\"");
-    (
-        StatusCode::from_u16(status).unwrap(),
-        format!(
-            r#"{{"type":"https://github.com/nightworksio/reef/blob/main/.docs/spec/server.md#reef-server-{n}","title":"{title}","status":{status},"detail":"{detail}","code":"REEF-SERVER-{n}","means":"{means}","todo":"{todo}","severity":"error"}}"#
-        ),
-    )
-}
-
-const UNDONE: &str = "Nothing was done.";
 
 fn unlisted(tag: &str) -> (StatusCode, String) {
     let detail = format!("`{tag}` is not a language the project is translated into.");

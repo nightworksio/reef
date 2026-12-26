@@ -4,7 +4,13 @@
 
 #![forbid(unsafe_code)]
 
-fn main() {}
+#[cfg(target_arch = "wasm32")]
+mod page;
+
+fn main() {
+    #[cfg(target_arch = "wasm32")]
+    page::start();
+}
 
 #[cfg(test)]
 mod tests {

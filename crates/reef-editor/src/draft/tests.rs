@@ -48,6 +48,8 @@ fn a_draft_has_each_text_the_language_needs_and_each_there_is() {
     ];
     assert_eq!(shown, expected);
     assert!(!draft.changed());
+    let waits = ["one", "other", "none"].map(|when| draft.waits(when));
+    assert_eq!(waits, [true, false, false]);
     // A text nobody wrote is left out, and what is there is sent as it is.
     assert_eq!(
         draft.texts(),
@@ -57,6 +59,7 @@ fn a_draft_has_each_text_the_language_needs_and_each_there_is() {
     draft.write("many", String::new());
     draft.write("none", "nowhere".to_owned());
     assert!(draft.changed());
+    assert!(!draft.waits("one") && !draft.waits("many"));
     assert_eq!(
         draft.texts(),
         [text("one", "ding"), text("other", "dingen")]
@@ -94,15 +97,8 @@ fn what_was_typed_stands_over_a_message_that_moved() {
 }
 
 #[test]
-fn each_text_is_beside_the_source_it_translates_and_what_is_said_of_it() {
+fn each_text_is_beside_what_is_said_of_it() {
     let now = message("1", &["one", "few", "other"], None);
-    let of = |when: &str| source_of(&now.source, when).map(|text| text.text.as_str());
-    assert_eq!(of("one"), Some("One item"));
-    assert_eq!(of("few"), Some(":n items"));
-    let counted = [text("=1", "One"), text("2..*", "Some")];
-    assert_eq!(source_of(&counted, "5..*"), Some(&counted[0]));
-    assert_eq!(source_of(&[], ""), None);
-
     let problems = [found("one"), found("two"), found("one")];
     assert_eq!(about(&problems, "one").len(), 2);
     assert_eq!(besides(&problems, &Draft::of(&now)), [found("two")]);

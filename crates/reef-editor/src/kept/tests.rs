@@ -33,6 +33,7 @@ fn a_draft_is_kept_while_it_says_what_is_not_saved_and_holds_nothing_else() {
     let stored = shelf.stored(NAME).unwrap();
     assert_eq!(stored, r#"{"seen":"1","texts":[{"when":"","text":"Hoi"}]}"#);
     assert_eq!(shelf.names(), BTreeSet::from([NAME]));
+    assert_eq!(shelf.typed(), [NAME]);
     // Typed back to what is there, it is no draft any more.
     shelf.put(NAME, &typed("Hallo", "Hallo"));
     assert_eq!(shelf.stored(NAME), None);
@@ -112,6 +113,7 @@ fn the_drafts_of_a_person_are_theirs_alone() {
     let names = [NAME.to_owned(), other.clone(), "theme".to_owned()];
     let shelf = Shelf::of("ada", names.clone());
     assert_eq!(shelf.names(), BTreeSet::from([NAME]));
+    assert_eq!(shelf.typed(), Vec::<String>::new());
     assert_eq!(
         Shelf::of("ada-2", names).names(),
         BTreeSet::from([other.as_str()])

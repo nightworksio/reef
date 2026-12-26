@@ -1,0 +1,149 @@
+//! What the page asks of its browser: its address, its storage, what has the
+//! focus and what a language is called.
+
+use std::panic::Location;
+
+use js_sys::{Array, Function, Object, Reflect};
+use leptos::prelude::{document, request_animation_frame, window};
+use reef_editor::route::Route;
+use wasm_bindgen::{JsCast as _, JsValue};
+use web_sys::{HtmlDialogElement, HtmlElement, HtmlSelectElement, Storage};
+
+/// The page the address bar names.
+pub fn here() -> Route {
+    let location = window().location();
+    let path = location.pathname().unwrap_or_default();
+    let query = location.search().unwrap_or_default();
+    Route::read(&path, &query, &location.hash().unwrap_or_default())
+}
+
+/// The address bar at `href`, a step after where it was.
+pub fn push(href: &str) {
+    if let Ok(history) = window().history() {
+        let _ = history.push_state_with_url(&JsValue::NULL, "", Some(href));
+    }
+}
+
+/// The address bar at `href`, in the place of where it was.
+pub fn replace(href: &str) {
+    if let Ok(history) = window().history() {
+        let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(href));
+    }
+}
+
+/// The whole page read again at `href`, with nothing of this one left.
+pub fn leave(href: &str) {
+    let _ = window().location().replace(href);
+}
+
+/// The page's name, as its tab says it.
+pub fn title(title: &str) {
+    document().set_title(&format!("{title} · Reef"));
+}
+
+/// What says the page is loading, gone.
+pub fn started() {
+    if let Some(loading) = document().get_element_by_id("loading") {
+        loading.remove();
+    }
+}
+
+/// What says the page stopped, shown: something in it is wrong, and what was
+/// typed is still there to copy. The console is told where, and not what: that
+/// may hold what somebody typed.
+pub fn stopped(place: Option<&Location<'_>>) {
+    let place = place.map(ToString::to_string).unwrap_or_default();
+    web_sys::console::error_1(&format!("the editor stopped at {place}").into());
+    if let Some(stopped) = document().get_element_by_id("stopped") {
+        let _ = stopped.remove_attribute("hidden");
+    }
+}
+
+/// The browser's storage, where it lets the page have one.
+fn storage() -> Option<Storage> {
+    window().local_storage().ok().flatten()
+}
+
+/// The name of everything the storage holds.
+pub fn names() -> Vec<String> {
+    let Some(storage) = storage() else {
+        return Vec::new();
+    };
+    let count = storage.length().unwrap_or_default();
+    let names = (0..count).filter_map(|at| storage.key(at).ok().flatten());
+    names.collect()
+}
+
+/// What is kept under `name`.
+pub fn kept(name: &str) -> Option<String> {
+    storage()?.get_item(name).ok().flatten()
+}
+
+/// Whether the browser keeps `value` under `name` now.
+pub fn keep(name: &str, value: &str) -> bool {
+    storage().is_some_and(|storage| storage.set_item(name, value).is_ok())
+}
+
+/// What is kept under `name`, gone.
+pub fn forget(name: &str) {
+    if let Some(storage) = storage() {
+        let _ = storage.remove_item(name);
+    }
+}
+
+/// The focus on the element `id`, once what was just drawn is there.
+pub fn focus(id: String) {
+    request_animation_frame(move || focus_now(&id));
+}
+
+/// The focus on the element `id`, which is there: before another key is
+/// pressed, as a key held down walks a list faster than it is drawn.
+pub fn focus_now(id: &str) {
+    let found = document().get_element_by_id(id);
+    if let Some(found) = found.and_then(|found| found.dyn_into::<HtmlElement>().ok()) {
+        let _ = found.focus();
+    }
+}
+
+/// The id of what has the focus.
+pub fn focused() -> Option<String> {
+    document().active_element().map(|element| element.id())
+}
+
+/// Whether a shortcut is left alone: a list to choose from has the focus,
+/// which opens by the same keys, or a question is asked over the page.
+pub fn asking() -> bool {
+    let active = document().active_element();
+    let choosing = active.is_some_and(|active| active.has_type::<HtmlSelectElement>());
+    choosing || matches!(document().query_selector("dialog[open]"), Ok(Some(_)))
+}
+
+/// The question `id`, asked over the page, or no more.
+pub fn question(id: &str, asked: bool) {
+    let found = document().get_element_by_id(id);
+    let found = found.and_then(|found| found.dyn_into::<HtmlDialogElement>().ok());
+    if let Some(dialog) = found {
+        if asked {
+            let _ = dialog.show_modal();
+        } else {
+            dialog.close();
+        }
+    }
+}
+
+/// What the language `tag` is called, or its tag where the browser knows no
+/// name for it.
+pub fn tongue(tag: &str) -> String {
+    called(tag).ok().flatten().unwrap_or_else(|| tag.to_owned())
+}
+
+fn called(tag: &str) -> Result<Option<String>, JsValue> {
+    let intl = Reflect::get(&js_sys::global(), &"Intl".into())?;
+    let names: Function = Reflect::get(&intl, &"DisplayNames".into())?.dyn_into()?;
+    let kind = Object::new();
+    Reflect::set(&kind, &"type".into(), &"language".into())?;
+    let names = Reflect::construct(&names, &Array::of2(&"en".into(), &kind))?;
+    let of: Function = Reflect::get(&names, &"of".into())?.dyn_into()?;
+    let called = of.call1(&names, &tag.into())?;
+    Ok(called.as_string())
+}

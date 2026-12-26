@@ -143,6 +143,13 @@ impl Shelf {
         names.map(String::as_str).collect()
     }
 
+    /// The names of those typed in this page, which the storage may not have
+    /// yet.
+    #[must_use]
+    pub fn typed(&self) -> Vec<String> {
+        self.typed.keys().cloned().collect()
+    }
+
     /// What `message` is opened with, whose draft has the name `name` and is
     /// `stored` in the browser's storage, where it has one. A message nobody
     /// may write now is opened as it is, and its draft stays kept.

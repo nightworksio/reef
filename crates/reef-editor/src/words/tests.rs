@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use super::*;
 use crate::api::Language;
-use crate::draft::tests::text;
+use crate::draft::tests::{message, text};
 
 fn found(severity: &str) -> Found {
     Found {
@@ -41,6 +41,8 @@ fn a_condition_is_said_in_words() {
 #[test]
 fn what_the_checks_found_is_summed_up() {
     let (error, warn) = (found("error"), found("warn"));
+    let there = Some(vec![text("", "Hallo")]);
+    let written = Draft::of(&message("1", &[""], there));
     for (problems, said) in [
         (vec![], "The checks find nothing wrong."),
         (vec![error.clone()], "1 problem to put right."),
@@ -50,8 +52,22 @@ fn what_the_checks_found_is_summed_up() {
             "2 problems to put right, 1 warning.",
         ),
     ] {
-        assert_eq!(summed(&problems), said);
+        assert_eq!(summed(&problems, &written), said);
     }
+    // A text nobody came to yet is no mistake.
+    let begun = Draft::of(&message("1", &["", "few", "many"], None));
+    let of = |when: &str| Found {
+        when: when.to_owned(),
+        ..found("error")
+    };
+    let mut typed = begun.clone();
+    typed.write("", "Hoi".to_owned());
+    let problems = [of(""), of("few"), of("many")];
+    assert_eq!(
+        summed(&problems, &typed),
+        "1 problem to put right, 2 texts still to write."
+    );
+    assert_eq!(summed(&problems[1..2], &typed), "1 text still to write.");
 }
 
 #[test]
@@ -71,7 +87,7 @@ fn the_roles_of_somebody_are_said_where_they_hold_them() {
 }
 
 #[test]
-fn a_day_a_direction_and_the_first_text_are_said_as_they_are() {
+fn a_day_a_direction_and_a_language_are_said_as_a_page_writes_them() {
     assert_eq!(day("2026-12-26T10:00:00Z"), "2026-12-26");
     assert_eq!(day("soon"), "soon");
     let project = Project {
@@ -86,6 +102,5 @@ fn a_day_a_direction_and_the_first_text_are_said_as_they_are() {
     assert_eq!(direction(Some(&project), "ar"), "rtl");
     assert_eq!(direction(Some(&project), "nl"), "ltr");
     assert_eq!(direction(None, "ar"), "ltr");
-    assert_eq!(first(&[text("one", ""), text("other", "b")]), Some("b"));
-    assert_eq!(first(&[]), None);
+    assert_eq!(tag("pt_BR"), "pt-BR");
 }

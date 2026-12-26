@@ -100,12 +100,12 @@ fn what_was_asked_for_is_read_or_why_it_did_not_come_is_said() {
         status: Some(500),
         what: "It is not so.".to_owned(),
         todo: "Ask again.".to_owned(),
+        signed_out: false,
     };
     assert_eq!(trouble, expected);
-    assert!(!trouble.signed_out());
     // One that does not say what to do still says what is wrong.
     let trouble = answer(401, r#"{"detail":"Nobody."}"#).done().unwrap_err();
-    assert!(trouble.signed_out());
+    assert!(!trouble.signed_out);
     assert_eq!(
         (trouble.what.as_str(), trouble.todo.as_str()),
         ("Nobody.", "")
@@ -120,7 +120,7 @@ fn what_was_asked_for_is_read_or_why_it_did_not_come_is_said() {
     assert_eq!(answer(199, "").done().unwrap_err().status, Some(199));
     assert!(answer(300, "").done().is_err());
     let unanswered = Trouble::unanswered();
-    assert_eq!((unanswered.status, unanswered.signed_out()), (None, false));
+    assert_eq!((unanswered.status, unanswered.signed_out), (None, false));
 }
 
 #[test]
@@ -140,8 +140,31 @@ fn what_came_of_an_edit_is_read_whatever_its_status() {
         let refused = format!(r#"{{"outcome":"refused","why":"{why}","what":"a","todo":"b"}}"#);
         assert_eq!(answer(409, &refused).edited().unwrap().stale(), stale);
     }
-    let trouble = answer(401, r#"{"detail":"Nobody."}"#).edited().unwrap_err();
-    assert!(trouble.signed_out());
+    // A problem document is none, on the status a stale save is answered with
+    // too.
+    let trouble = answer(409, r#"{"detail":"It moved."}"#).edited();
+    assert_eq!(trouble.unwrap_err().what, "It moved.");
+}
+
+#[test]
+fn a_session_that_ended_is_told_from_every_other_refusal() {
+    let signed_out = |status, said: &str| {
+        let body = format!(r#"{{"detail":"No.",{said}}}"#);
+        answer(status, &body).done().unwrap_err().signed_out
+    };
+    for said in [
+        r#""code":"REEF-SERVER-1""#,
+        r#""code":"REEF-AUTH-1""#,
+        r#""kind":"no_session""#,
+        r#""kind":"session_idle""#,
+        r#""kind":"session_expired""#,
+    ] {
+        assert!(signed_out(401, said), "{said}");
+        assert!(!signed_out(403, said), "{said}");
+    }
+    // Other credentials that do not hold, and a proxy's own refusal.
+    assert!(!signed_out(401, r#""kind":"credentials""#));
+    assert!(!answer(401, "<html>").done().unwrap_err().signed_out);
 }
 
 #[test]
@@ -150,8 +173,9 @@ fn who_uses_the_editor_is_whoever_signed_in_or_whoever_is_here() {
     assert_eq!(answer(404, "").who().unwrap().id(), "local");
     let ada = r#"{"id":"ada","roles":["admin"],"locales":{"nl":["reviewer"]}}"#;
     assert_eq!(answer(200, ada).who().unwrap().id(), "ada");
-    assert!(answer(401, "").who().unwrap_err().signed_out());
-    assert!(!answer(503, "").who().unwrap_err().signed_out());
+    let nobody = r#"{"detail":"Nobody.","code":"REEF-AUTH-1"}"#;
+    assert!(answer(401, nobody).who().unwrap_err().signed_out);
+    assert!(!answer(503, "").who().unwrap_err().signed_out);
     let eve = r#"{"name":"Eve","roles":[],"locales":{},"until":"2026-12-28T00:00:00Z"}"#;
     let eve: Somebody = answer(200, eve).read().unwrap();
     assert_eq!((eve.id.as_str(), eve.until.is_some()), ("Eve", true));

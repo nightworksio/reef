@@ -1,0 +1,4 @@
+# What `just editor` builds, which the binary embeds where it is here. The
+# directory is kept, so that a build of the binary knows when it changed.
+*
+!.gitignore

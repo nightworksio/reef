@@ -1,7 +1,8 @@
 //! How a state, a condition, a role and what the checks found are said to
 //! somebody who is no developer.
 
-use crate::api::{Found, Project, Somebody, Text};
+use crate::api::{Found, Project, Somebody};
+use crate::draft::Draft;
 use crate::queue::CONFLICT;
 
 /// `state` as a page writes it: `source_changed` as `source changed`.
@@ -71,9 +72,12 @@ pub fn label(when: &str) -> String {
 }
 
 /// What the checks say in one sentence, for whoever does not see where each
-/// is said.
+/// is said. What they find in a text of `draft` nobody came to yet is that it
+/// is still to write, and no mistake somebody made.
 #[must_use]
-pub fn summed(problems: &[Found]) -> String {
+pub fn summed(problems: &[Found], draft: &Draft) -> String {
+    let (waiting, problems): (Vec<_>, Vec<_>) =
+        problems.iter().partition(|found| draft.waits(&found.when));
     let blocking = problems.iter().filter(|found| found.blocks()).count();
     let warned = problems.len().saturating_sub(blocking);
     let counted = |count: usize, one: &str, more: &str| match count {
@@ -83,7 +87,9 @@ pub fn summed(problems: &[Found]) -> String {
     };
     let blocking = counted(blocking, "problem to put right", "problems to put right");
     let warned = counted(warned, "warning", "warnings");
-    let said: Vec<String> = blocking.into_iter().chain(warned).collect();
+    let waiting = counted(waiting.len(), "text still to write", "texts still to write");
+    let said = blocking.into_iter().chain(warned).chain(waiting);
+    let said: Vec<String> = said.collect();
     if said.is_empty() {
         "The checks find nothing wrong.".to_owned()
     } else {
@@ -112,19 +118,18 @@ pub fn day(time: &str) -> &str {
     time.split_once('T').map_or(time, |(day, _)| day)
 }
 
+/// `locale` as a page names a language in `lang`: `pt_BR` as `pt-BR`.
+#[must_use]
+pub fn tag(locale: &str) -> String {
+    locale.replace('_', "-")
+}
+
 /// The way `locale` is written: `rtl`, or `ltr` where the project does not
 /// say.
 #[must_use]
 pub fn direction(project: Option<&Project>, locale: &str) -> String {
     let language = project.and_then(|project| project.language(locale));
     language.map_or_else(|| "ltr".to_owned(), |language| language.direction.clone())
-}
-
-/// `texts` as one, for a list: the first that says anything.
-#[must_use]
-pub fn first(texts: &[Text]) -> Option<&str> {
-    let mut texts = texts.iter().map(|text| text.text.as_str());
-    texts.find(|text| !text.is_empty())
 }
 
 #[cfg(test)]

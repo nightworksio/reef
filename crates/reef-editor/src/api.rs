@@ -55,7 +55,7 @@ pub struct Queue {
 }
 
 /// A message of the queue.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
 pub struct Listed {
     /// The path of its catalog in the language.
     pub path: String,
@@ -408,7 +408,25 @@ struct Document {
     detail: String,
     #[serde(default)]
     todo: String,
+    /// The code of a problem of Reef's own.
+    #[serde(default)]
+    code: String,
+    /// The kind of a refusal of Lunarlight's.
+    #[serde(default)]
+    kind: String,
 }
+
+/// The codes and the kinds that say nobody is signed in: that the API knows
+/// nobody, that the sign-in knows nobody, and that there is no session, or it
+/// was left unused or is too old. A 401 that says none of them is another's,
+/// as a proxy's, and signing in again mends none of it.
+const SIGNED_OUT: [&str; 5] = [
+    "REEF-SERVER-1",
+    "REEF-AUTH-1",
+    "no_session",
+    "session_idle",
+    "session_expired",
+];
 
 /// Why something asked for did not come: in words, with what to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -419,6 +437,8 @@ pub struct Trouble {
     pub what: String,
     /// What to do.
     pub todo: String,
+    /// Whether it is that nobody is signed in.
+    pub signed_out: bool,
 }
 
 impl Trouble {
@@ -429,13 +449,8 @@ impl Trouble {
             status: None,
             what: "Reef does not answer.".to_owned(),
             todo: "See that it is running and that you are online, and try again.".to_owned(),
+            signed_out: false,
         }
-    }
-
-    /// Whether nobody is signed in.
-    #[must_use]
-    pub const fn signed_out(&self) -> bool {
-        matches!(self.status, Some(401))
     }
 }
 
@@ -449,6 +464,11 @@ impl Answer {
     /// editor can read.
     fn trouble(&self) -> Trouble {
         let said = serde_json::from_str::<Document>(&self.body).ok();
+        let nobody = |said: &Document| {
+            let named = [said.code.as_str(), said.kind.as_str()];
+            named.iter().any(|name| SIGNED_OUT.contains(name))
+        };
+        let signed_out = self.status == 401 && said.as_ref().is_some_and(nobody);
         let (what, todo) = said.map_or_else(
             || {
                 (
@@ -462,6 +482,7 @@ impl Answer {
             status: Some(self.status),
             what,
             todo,
+            signed_out,
         }
     }
 

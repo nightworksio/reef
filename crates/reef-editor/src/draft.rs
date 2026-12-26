@@ -89,6 +89,14 @@ impl Draft {
         !self.fields.iter().all(there)
     }
 
+    /// Whether the text for `when` is one nobody came to yet: it is empty,
+    /// and there was none.
+    #[must_use]
+    pub fn waits(&self, when: &str) -> bool {
+        let field = self.fields.iter().find(|field| field.when == when);
+        field.is_some_and(|field| field.text.is_empty() && field.was.is_none())
+    }
+
     /// Its texts, as they are checked and saved. A text nobody wrote is left
     /// out, so that the checks say it is not there; one the language does not
     /// need is taken out by emptying it.
@@ -103,14 +111,6 @@ impl Draft {
             });
         written.collect()
     }
-}
-
-/// The text of `source` the one for `when` translates: the one for the same
-/// condition, or else the one for `other`, or else the first.
-#[must_use]
-pub fn source_of<'s>(source: &'s [Text], when: &str) -> Option<&'s Text> {
-    let of = |when: &str| source.iter().find(|text| text.when == when);
-    of(when).or_else(|| of("other")).or(source.first())
 }
 
 /// Those of `problems` that are about the text for `when`.

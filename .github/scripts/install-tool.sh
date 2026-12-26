@@ -4,7 +4,7 @@
 # one it lists; where it lists none, the one first downloaded.
 set -euo pipefail
 
-tool="${1:?usage: install-tool.sh <cargo-nextest|cargo-llvm-cov|cargo-deny|cargo-audit|cargo-mutants|gitleaks|actionlint|zizmor>}"
+tool="${1:?usage: install-tool.sh <cargo-nextest|cargo-llvm-cov|cargo-deny|cargo-audit|cargo-mutants|gitleaks|actionlint|zizmor|wasm-bindgen>}"
 
 case "$tool" in
   cargo-nextest)
@@ -54,6 +54,14 @@ case "$tool" in
     url="https://github.com/zizmorcore/zizmor/releases/download/v${version}/zizmor-x86_64-unknown-linux-gnu.tar.gz"
     sha256="3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43"
     member="zizmor"
+    ;;
+  # The version Cargo.toml pins the crate at: the two move together, and
+  # editor.sh refuses any other.
+  wasm-bindgen)
+    version="0.2.130"
+    url="https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${version}/wasm-bindgen-${version}-x86_64-unknown-linux-musl.tar.gz"
+    sha256="9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f"
+    member="wasm-bindgen-${version}-x86_64-unknown-linux-musl/wasm-bindgen"
     ;;
   *)
     echo "no pin for ${tool}" >&2

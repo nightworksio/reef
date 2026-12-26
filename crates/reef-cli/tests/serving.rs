@@ -145,11 +145,17 @@ impl Drop for Running {
 
 #[test]
 fn edit_serves_the_project_to_this_machine_until_it_is_stopped() {
-    let engine = "[[engine]]\nid = \"claude\"\nkind = \"llm\"\nprovider = \"anthropic\"\n\
-                  model = \"m\"\nsecret = \"NO_SUCH_KEY\"\n";
-    let directory = project("edit", engine);
+    let engine = |id: &str, secret: &str| {
+        format!(
+            "[[engine]]\nid = \"{id}\"\nkind = \"llm\"\nprovider = \"anthropic\"\n\
+             model = \"m\"\nsecret = \"{secret}\"\n"
+        )
+    };
+    let engines = engine("claude", "NO_SUCH_KEY") + &engine("ready", "A_KEY");
+    let directory = project("edit", &engines);
     let port = free();
-    let command = reef(&directory, &["edit", "--port", &port.to_string()], &[]);
+    let key = [("A_KEY", "a-key-of-the-tests")];
+    let command = reef(&directory, &["edit", "--port", &port.to_string()], &key);
     let running = Running::start(command, port);
     let here = format!("host: localhost:{port}");
     let (status, _, body) = running.asked("GET /api/queue?locale=nl", &[&here], "");
@@ -397,6 +403,9 @@ fn serve_and_invite_say_what_stops_them() {
         err,
         "reef invite: REEF-AUTH-4: An invite gives a role wherever it opens.\n"
     );
+    let (code, _, err) = ran(&directory, &["invite", "--nick", "Eve"], &borrowed(&with));
+    let wrong = "reef invite: `--nick` is not an option of it\nusage: reef invite ";
+    assert!(code == Some(2) && err.starts_with(wrong), "{err}");
     let empty = ran(&directory, &["invite", "--list"], &borrowed(&with));
     assert_eq!(
         empty,

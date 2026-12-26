@@ -149,9 +149,7 @@ pub(crate) fn blocking<T>(work: impl Future<Output = Result<T, Stopped>>) -> Res
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build();
-    runtime
-        .map_err(|error| refused(format!("no runtime: {error}")))?
-        .block_on(work)
+    runtime.map_err(refused)?.block_on(work)
 }
 
 /// The secrets of `reef serve` itself that `environment` holds: the database's

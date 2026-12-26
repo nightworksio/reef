@@ -38,12 +38,14 @@ fn a_truth_the_api_does_not_serve_is_refused_and_so_is_a_mistake() {
     );
     assert!(read("[project]\nsource = \"en\"\ntruth = \"hybrid\"\n").is_err());
     let mistake = read("[project]\n").unwrap_err();
+    let none = configured(&root, None).unwrap_err().to_string();
     fs::remove_dir_all(&root).unwrap();
     assert_eq!(mistake.code(), 1);
     assert_eq!(
         mistake.to_string(),
         "other.toml:1:1: `source` is missing; add `source`"
     );
+    assert!(none.starts_with("reef.toml cannot be read: "), "{none}");
 }
 
 fn environment(of: &[(&str, &str)]) -> Environment {

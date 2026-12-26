@@ -36,7 +36,9 @@ fn exported(
         source: &config.project.source,
         text,
     };
-    let catalog = format.read(&file).unwrap().remove(0);
+    let mut catalogs = format.read(&file).unwrap().into_iter();
+    let dutch = catalogs.find(|catalog| catalog.locale == locale("nl"));
+    let catalog = dutch.expect("the file's Dutch");
     let stored = stored(Stored::of(&catalog));
     let out = export(format, &file, &locale("nl"), &stored);
     (catalog, out)
@@ -85,6 +87,40 @@ fn a_message_keeps_the_state_and_the_references_its_file_gives_it() {
     let out = out.unwrap();
     assert!(out.contains("#: src/a.c:3\n#, fuzzy\n"), "{out}");
     assert!(out.contains("msgstr \"Hoi\""), "{out}");
+}
+
+#[test]
+fn a_description_the_store_holds_otherwise_is_written() {
+    let project = project(
+        "xcstrings",
+        "App/Localizable.xcstrings",
+        "App/Localizable.xcstrings",
+    );
+    let strings = r#"{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Open" : {
+      "comment" : "A button",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Openen"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
+"#;
+    let (_, out) = exported(&project, strings, |mut stored| {
+        for held in stored.messages.values_mut() {
+            held.description = Some("A menu".to_owned());
+        }
+        stored
+    });
+    assert_eq!(out.unwrap(), strings.replace("A button", "A menu"));
 }
 
 #[test]

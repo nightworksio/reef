@@ -14,9 +14,10 @@ mod workflow;
 
 pub use call::Callee;
 pub use config::{
-    Authority, Budget, Call, Check, Checks, Config, Context, ContextPreset, Engine, EngineContext,
-    Framework, GlossaryUse, Hardcoded, IgnorePreset, Layer, Limits, PerLocale, PerRequest,
-    Proposer, Provider, Scan, Service, Settings, Severity, SignIn, States, Truth,
+    Authority, Backend, Budget, Call, Check, Checks, Config, Context, ContextPreset, Engine,
+    EngineContext, Framework, GlossaryUse, Hardcoded, IgnorePreset, Layer, Limits, Onto, PerLocale,
+    PerRequest, Proposer, Provider, Publish, Scan, Service, Settings, Severity, SignIn, States,
+    Store, Truth,
 };
 pub use doctor::check;
 pub use init::{Init, init};

@@ -17,9 +17,9 @@ use crate::port::{Ask, Engine, Kind, Proposed};
 #[derive(Debug)]
 pub enum Any<C> {
     /// A language model.
-    Llm(Llm<C>),
+    Llm(Box<Llm<C>>),
     /// A translation API.
-    Mt(Mt<C>),
+    Mt(Box<Mt<C>>),
 }
 
 impl<C: Http> Engine for Any<C> {
@@ -140,10 +140,9 @@ where
         };
         let settings = &engine.settings;
         let made = match &engine.service {
-            Service::Llm { provider, model } => {
-                Llm::new(id, provider, model, settings, key, http).map(Any::Llm)
-            }
-            service => Mt::new(id, service, settings, key, http).map(Any::Mt),
+            Service::Llm { provider, model } => Llm::new(id, provider, model, settings, key, http)
+                .map(|llm| Any::Llm(Box::new(llm))),
+            service => Mt::new(id, service, settings, key, http).map(|mt| Any::Mt(Box::new(mt))),
         };
         match made {
             Ok(made) => {

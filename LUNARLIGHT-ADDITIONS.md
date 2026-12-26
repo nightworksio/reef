@@ -53,6 +53,17 @@ the findings. Nothing of R2.2 is built until these land.
 | new, working name `prose` | Whether a text is prose, or a URL, path, identifier, CSS classes, number or the like | R2.2 waits |
 | new or in `facts` | A directive in a comment that suppresses a rule for a line, an element or a file | R2.2 waits |
 
+For R4.3, a store kept in sync with the files. Reef keeps the store's records
+and the conflict queue, the truth modes, what a message is to the merge, and
+how commits and pull requests are batched.
+
+| Component | What | Until then |
+|---|---|---|
+| new, `merge` | A three-way merge by key, with its conflicts and its laws | hybrid sync waits; `reef doctor` refuses `hybrid` |
+| `forge` or new | Files on a branch as plain bytes, many committed at once, each on its revision, past `MOST_CHANGED` and only where their bytes change | landed as `Repository::write_files`, which `reef publish` writes with, and as `lunarlight-files-forge`, which files truth on Workers is served from once Reef's Worker is there (R5.4) |
+| `forge` | A pull request edited, closed or kept one per branch; a branch deleted or reset | landed as `Repository::keep_pull`, `edit_pull`, `delete_branch` and `move_branch`; `reef publish` keeps its pull request with the first |
+| `store` | `Kv::list` page by page | landed as `Kv::page`; the conflict queue is still read whole, as it is listed in an order of its own |
+
 ## Asked for on 2026-12-04
 
 **All four have landed.** This is what was asked for; what each does now is in

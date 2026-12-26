@@ -16,6 +16,10 @@ pub struct Config {
     pub truth: Truth,
     /// What Reef runs as.
     pub layer: Layer,
+    /// What the state is kept in.
+    pub store: Store,
+    /// How `reef publish` commits.
+    pub publish: Publish,
     /// What the code uses to show text.
     pub frameworks: Vec<Framework>,
     /// How text in the code itself is looked for.
@@ -86,6 +90,82 @@ pub enum Layer {
     Serverless,
     /// The container image.
     Container,
+}
+
+/// `[store]`: what the serverless and container layers keep their state in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Store {
+    /// The backend. Without one, the layer's preset ([`Store::backend`]).
+    pub backend: Option<Backend>,
+}
+
+impl Store {
+    /// The backend on `layer`: the one written, or the layer's own. That is
+    /// no store at all on `actions`, D1 on `serverless` and SQLite on
+    /// `container`.
+    #[must_use]
+    pub fn backend(&self, layer: Layer) -> Backend {
+        self.backend.unwrap_or(match layer {
+            Layer::Actions => Backend::Files,
+            Layer::Serverless => Backend::D1,
+            Layer::Container => Backend::Sqlite,
+        })
+    }
+}
+
+/// What keeps the state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Backend {
+    /// No store: the files in git, and nothing beside them.
+    Files,
+    /// A SQLite file, on the container's volume.
+    Sqlite,
+    /// A Postgres server.
+    Postgres,
+    /// Cloudflare D1.
+    D1,
+    /// A Cloudflare Durable Object.
+    DurableObject,
+    /// Workers KV, which cannot compare and set, so `reef doctor` refuses it.
+    WorkersKv,
+}
+
+/// `[publish]`: how `reef publish` puts what it exports into the repository.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Publish {
+    /// Onto a branch with a pull request, or straight onto the base.
+    pub into: Onto,
+    /// The branch a pull request is made from.
+    pub branch: String,
+    /// The branch it goes into. Without one, the repository's default.
+    pub base: Option<String>,
+    /// The commit's message, and the pull request's title.
+    pub title: String,
+}
+
+impl Default for Publish {
+    /// A pull request, which someone reviews before it lands.
+    fn default() -> Self {
+        Self {
+            into: Onto::Pull,
+            branch: "reef/translations".to_owned(),
+            base: None,
+            title: "Update the translations".to_owned(),
+        }
+    }
+}
+
+/// Where `reef publish` commits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Onto {
+    /// Onto [`Publish::branch`], with a pull request into the base.
+    Pull,
+    /// Straight onto the base.
+    Commit,
 }
 
 /// What code uses to show text.

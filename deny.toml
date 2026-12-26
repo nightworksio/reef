@@ -17,6 +17,10 @@ allow-wildcard-paths = true
 skip = [
   { crate = "syn@2.0.119", reason = "phf_macros, beneath oxc in lunarlight-facts, requires 2 and the rest of the graph requires 3" },
   { crate = "windows-sys@0.52.0", reason = "rustix and rustls-platform-verifier, beneath the binary's files and client, require 0.52 on Windows only, and tokio requires 0.61" },
+  { crate = "phf@0.13.1", reason = "tokio-postgres, beneath reef-store's Postgres tests, requires 0.13 and oxc, beneath lunarlight-facts, requires 0.14; it goes when tokio-postgres takes 0.14" },
+  { crate = "phf_shared@0.13.1", reason = "the hashing of phf 0.13, which the line above names, and goes with it" },
+  { crate = "wasi@0.14.7", reason = "whoami, beneath tokio-postgres, requires 0.14 on a WASI target only, where that client is never built, and mio requires 0.11" },
+  { crate = "windows-link@0.2.1", reason = "parking_lot_core and windows-sys, beneath tokio-postgres and mio, require 0.2 on Windows only, and tokio requires 0.101" },
 ]
 deny = [
   { crate = "amplitude", reason = "reports on the person running it" },

@@ -33,6 +33,25 @@ jobs:
     defaults: &in-reef
       run:
         working-directory: reef
+    # The store's suite runs on a real Postgres too, behind reef-store's
+    # `postgres` feature, which `--all-features` turns on. The server lives
+    # for this job and holds nothing.
+    services: &postgres
+      postgres:
+        image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+        env:
+          POSTGRES_USER: reef
+          POSTGRES_DB: reef
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U reef"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env: &postgres-env
+      REEF_TEST_POSTGRES: postgres://reef@localhost:5432/reef?sslmode=disable
     steps:
       - &reef
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,6 +78,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults: *in-reef
+    services: *postgres
+    env: *postgres-env
     steps:
       - *reef
       - *lunarlight
@@ -235,10 +256,13 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.mutant-shards.outputs.shards) }}
     defaults: *in-reef
+    # The suite each mutant is held to runs on Postgres too.
+    services: *postgres
     # cargo-mutants copies the workspace into the temporary directory and
     # builds the copy there. Its `../lunarlight` has to be the checkout beside
     # Reef, so the copy is made beside it.
     env:
+      REEF_TEST_POSTGRES: postgres://reef@localhost:5432/reef?sslmode=disable
       TMPDIR: ${{ github.workspace }}
     steps:
       - *history

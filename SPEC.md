@@ -111,7 +111,7 @@ that does not want a translation SaaS.
 | Layer | Runs as | Store | Adds |
 |---|---|---|---|
 | **CLI / Action** | the binary, locally or in GitHub Actions | git files | scan, check, translate, pseudo-locale, typed keys, import/export, `reef edit` (local editor, no auth), MCP over stdio |
-| **Serverless** | Cloudflare Workers (Rust → wasm, as Herald does) | D1 / KV (+ git via the forge API) | the deployed editor, auth, review workflow, drafts, push webhooks that trigger a check/translate run |
+| **Serverless** | Cloudflare Workers (Rust → wasm, as Herald does) | D1 or a Durable Object (+ git via the forge API) | the deployed editor, auth, review workflow, drafts, push webhooks that trigger a check/translate run |
 | **Container** | a signed image, Compose/Kubernetes | SQLite on a volume or Postgres | everything above, plus screenshots (Playwright), long translate runs, MCP over HTTP |
 
 Each layer serves everything the one before it does. `reef doctor --layer
@@ -128,11 +128,15 @@ those every layer serves.
 |---|---|---|
 | `truth = "store"` or `"hybrid"` in `[project]` | a store that holds the truth | serverless |
 | `auth` in `[editor]` | signing in to the deployed editor | serverless |
+| `backend = "d1"` or `"durable-object"` in `[store]` | a store on Cloudflare | serverless |
+| `backend = "sqlite"` or `"postgres"` in `[store]` | a SQLite or Postgres store | container |
 | `level = 3` in `[context]` or `[context.locale.<tag>]` | screenshots of the running app | container |
+| `backend = "workers-kv"` in `[store]` | Workers KV as a store of truth | none: it is refused |
 
 `reef doctor` checks the layer `[project] layer` names, and `--layer` another.
 Each gap is a failure at the line of its setting, with the first layer that
-serves it and what to set instead. `--format` writes the report as `text`,
+serves it and what to set instead. Workers KV is refused on every layer: it
+cannot compare and set, so it never holds the truth. `--format` writes the report as `text`,
 `json`, `github` (annotations), `markdown` or `sarif`, all by
 `lunarlight-doctor`, and the exit code is 1 when anything failed.
 
@@ -177,7 +181,7 @@ this list as code:
 | files | `config`, `formats`, `memory` |
 | model | `model` |
 
-`model`, `formats`, `memory`, `checks`, `context`, `workflow` and `engines` are **core** crates: they
+`model`, `formats`, `memory`, `checks`, `context`, `workflow`, `engines` and `store` are **core** crates: they
 reach no async runtime and build for wasm32, because the Worker runs them. What two
 crates of a layer share, such as a port and its types, moves into a lower one,
 and `cli` and the Worker put the pieces together.
@@ -185,11 +189,11 @@ and `cli` and the Worker put the pieces together.
 Lunarlight components used: `cassette`, `clock`, `crypto` (the digests of a
 fingerprint and of a kept answer), `doctor`, `egress`, `egress-reqwest` (the
 binary's client), `facts`, `files`, `files-std` (the binary's files), `forge`
-(the branch and pull request of `reef translate`), `glob` (where catalogs
-are, and what is scanned), `http`, `lines` (where a mistake is), `llm`,
-`locale`, `markdown`, `messageformat`, `redact`, `secret`, `shown`, `testkit`
-and `xml`. Those to come are `store` (R4.3), `moth` (R5.1), `webhook`
-(forge push hooks) and `codegen` (R6.1).
+(the branch and pull request of `reef translate`, and what a store publishes),
+`glob` (where catalogs are, and what is scanned), `http`, `lines` (where a
+mistake is), `llm`, `locale`, `markdown`, `messageformat`, `redact`, `secret`,
+`shown`, `store`, `testkit` and `xml`. Those to come are `merge` (R4.3), `moth`
+(R5.1), `webhook` (forge push hooks) and `codegen` (R6.1).
 
 ### 4.2 `reef.toml`
 
@@ -771,9 +775,31 @@ What each check reads and says:
   through the forge API.
 - **store**: the database is the truth. Files are exported on `reef publish`
   or on a schedule, into a PR or a direct commit.
-- **hybrid**: both are written. Sync is a per-key three-way merge on
-  (base fingerprint, file value, store value). A real conflict goes to the
-  editor's conflict queue and is never overwritten silently.
+- **hybrid**: both are written. Sync is a per-key three-way merge, by
+  `lunarlight-merge`, of the base, the file's value and the store's value. A
+  message merges whole, plural forms and all, and is compared by its
+  fingerprint. The store keeps the base itself and not only its fingerprint,
+  so a conflict shows all three sides. A real conflict goes to the editor's
+  conflict queue and is never overwritten silently.
+
+On Workers the store is D1, or a Durable Object where it must be strongly
+consistent. Workers KV cannot compare and set, so it never holds the truth:
+`reef doctor` refuses it.
+
+`[store] backend` is the layer's own unless it is set: none on `actions`, D1
+on `serverless`, SQLite on `container`. How a store keeps its records, and how
+`reef publish` commits, is in [the truth and its records](.docs/spec/truth.md).
+
+```toml
+[store]
+backend = "d1"             # files | sqlite | postgres | d1 | durable-object
+
+[publish]
+into = "pull"              # pull | commit
+branch = "reef/translations"
+base = "main"              # the repository's default branch unless set
+title = "Update the translations"
+```
 
 Where each translation stands (its state, the fingerprint of the source it
 translates, who moved it and when) is recorded in the store, or, in `files`
@@ -781,39 +807,9 @@ mode, in a **state sidecar** per catalog and locale:
 `.reef/state/<locale>/<catalog path>.jsonl` (`[state] dir`), so that a
 `CODEOWNERS` line can give a locale's records to its reviewers.
 
-- A sidecar holds a line per key, a JSON object of `key`, `state`,
-  `fingerprint`, `by` (`person:<id>`, `engine:<id>` or `reef`) and `at`,
-  with a blank line between two, in key order. A write rewrites only the
-  lines that changed, and a sidecar read and written unchanged is the same
-  bytes. Nothing else is in it: a person is the id the editor's sign-in knows
-  them by.
-- Git merges two branches that moved different keys, because a blank line
-  keeps their lines apart. With `.reef/state/** merge=union` in
-  `.gitattributes`, which `reef init` suggests and never writes, a key both
-  branches moved is kept twice, and Reef shows it as a conflict. Without it,
-  git's markers stop Reef until the merge is resolved.
-- Reconciling a catalog puts the record, the catalog and its source's
-  fingerprints together. A translation without a record is recorded as its
-  file says, where the file is believed, or else as `[workflow] untracked`.
-  One whose source changed moves to `source_changed`. One recorded before its
-  source was there takes the source's fingerprint once it is. The record of a
-  key the catalog no longer has is pruned, and that is reported.
-- PO and XLIFF write states of their own, mapped both ways by a table per
-  format, which a catalog may replace (`states`). The record keeps the finer
-  workflow state while the file says what that state is written as: PO says
-  `reviewed` and `approved` both as not fuzzy. Where the file says something
-  else, `[state.authority]` decides per format: `file` (the record follows the
-  file, and says so; a move that may be older than a new source nobody was told
-  of is then outdated), `sidecar` (the file is put right when the message is
-  next written) or `both` (a conflict, for the queue). `both` is the preset
-  for PO and XLIFF; a format that writes no state is held by the sidecar.
-  `reef doctor` warns where `file` records a move made in the file as a
-  coarser state, and where a file is read as a state its workflow lacks.
-- The record is reached through a port, so that the store keeps the same
-  data. A write names what it saw for each key, every record of one kept twice,
-  and is refused whole when someone moved one since. A sidecar Reef cannot read
-  is named with its line and left as it is, and no path climbs out of the
-  project.
+How a sidecar is written, merged by git and reconciled with its catalog, how
+PO and XLIFF states map to it, and how a write is held to what it saw, is in
+[the truth and its records](.docs/spec/truth.md).
 
 ```toml
 [state]
@@ -965,8 +961,11 @@ architecture tests, nextest, deny, typos. In addition:
   licences. A private project's catalogs are run with `just corpus
   <directory>`, from where they are.
 - Fuzz every format reader and the Blade/Vue template scanners.
-- Property tests for the three-way merge (merge(a, a, a) = a; it never loses
-  a non-conflicting change).
+- Property tests for the three-way merge: `lunarlight-merge` holds the laws
+  for any value (merge(a, a, a) = a; it never loses a non-conflicting
+  change), and Reef those of a catalog (a catalog merged with itself is the
+  same bytes; a change to one key, in the file or in the store, survives a
+  sync).
 - Engine tests replay recorded cassettes; no live API in CI.
 - The editor is tested end to end with Playwright against `reef edit`.
 
@@ -996,5 +995,5 @@ four have landed:
   XLIFF, mobile (Android, xcstrings, ARB).
 - All four check families. Extras: typed keys, store metadata, content
   files, MCP.
-- Stores: git files, SQLite, Postgres, D1/KV.
+- Stores: git files, SQLite, Postgres, D1 or a Durable Object.
 - Editor UI in Leptos.

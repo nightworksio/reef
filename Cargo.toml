@@ -23,6 +23,7 @@ reef-formats = { path = "crates/reef-formats" }
 reef-memory = { path = "crates/reef-memory" }
 reef-model = { path = "crates/reef-model" }
 reef-scan = { path = "crates/reef-scan" }
+reef-store = { path = "crates/reef-store" }
 reef-workflow = { path = "crates/reef-workflow" }
 # Engine tests replay what each API was recorded answering. Never a live API.
 lunarlight-arch = { path = "../lunarlight/crates/lunarlight-arch" }
@@ -58,6 +59,11 @@ lunarlight-redact = { path = "../lunarlight/crates/lunarlight-redact" }
 # The known values a redactor removes are handed to it as secrets.
 lunarlight-secret = { path = "../lunarlight/crates/lunarlight-secret" }
 lunarlight-shown = { path = "../lunarlight/crates/lunarlight-shown" }
+# The key-value port the serverless and container layers keep their state
+# behind, and its backends, which the store's tests run on.
+lunarlight-store = { path = "../lunarlight/crates/lunarlight-store" }
+lunarlight-store-postgres = { path = "../lunarlight/crates/lunarlight-store-postgres" }
+lunarlight-store-sqlite = { path = "../lunarlight/crates/lunarlight-store-sqlite" }
 # The fakes of Lunarlight's ports, for tests. Each crate turns on the fakes it
 # uses.
 lunarlight-testkit = { path = "../lunarlight/crates/lunarlight-testkit", default-features = false }
@@ -77,7 +83,9 @@ proptest = { version = "1", default-features = false, features = ["std"] }
 toml = "1"
 # YAML front matter, with where each value is written.
 saphyr-parser = "0.4.1"
-# The binary's runtime, on one thread: what it asks of engines and the forge.
+# The binary's runtime, on one thread: what it asks of engines and the forge,
+# and the runtime the tests of a store over SQLite or Postgres run on. No core
+# crate names it but as a test's.
 tokio = { version = "1", default-features = false }
 # The dependency graph as cargo resolves it, for the architecture rules.
 # The compiler's own token rules, so the architecture rules read a source the

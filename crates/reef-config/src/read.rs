@@ -128,6 +128,8 @@ impl Reader<'_> {
             project,
             truth: file.project.truth,
             layer: file.project.layer,
+            store: file.store,
+            publish: file.publish,
             frameworks: file.scan.frameworks,
             hardcoded: file.scan.hardcoded,
             scan,

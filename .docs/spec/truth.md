@@ -1,0 +1,57 @@
+# The truth and its records
+
+The detail of SPEC §4.9: how the store keeps its records, how `reef publish`
+commits, and how a state sidecar is written, merged and reconciled.
+
+## The store
+
+A sheet's record of where its translations stand is its sidecar's text, one
+record for each sheet, so a write is one conditional write; a store that holds
+only small values, as a Durable Object does, keeps it in pieces
+(`lunarlight_store::Pieced`).
+
+`reef publish` reads each file on the branch and commits only those whose
+bytes change, each at the revision it was read at. For a pull request it first
+asks whether the base would change at all: where it would not, as once the
+last one was merged, nothing is done. Otherwise it makes `[publish] branch`
+from the base where it is not there, commits onto it, and keeps one pull
+request from it: the one its own account opened before, found by a marker in
+its text, is brought up to date, and one is opened where there is none, also
+where an earlier run committed and could not open it. Another's pull request
+from that branch is never edited, and stops it.
+
+## State sidecars
+
+- A sidecar holds a line per key, a JSON object of `key`, `state`,
+  `fingerprint`, `by` (`person:<id>`, `engine:<id>` or `reef`) and `at`,
+  with a blank line between two, in key order. A write rewrites only the
+  lines that changed, and a sidecar read and written unchanged is the same
+  bytes. Nothing else is in it: a person is the id the editor's sign-in knows
+  them by.
+- Git merges two branches that moved different keys, because a blank line
+  keeps their lines apart. With `.reef/state/** merge=union` in
+  `.gitattributes`, which `reef init` suggests and never writes, a key both
+  branches moved is kept twice, and Reef shows it as a conflict. Without it,
+  git's markers stop Reef until the merge is resolved.
+- Reconciling a catalog puts the record, the catalog and its source's
+  fingerprints together. A translation without a record is recorded as its
+  file says, where the file is believed, or else as `[workflow] untracked`.
+  One whose source changed moves to `source_changed`. One recorded before its
+  source was there takes the source's fingerprint once it is. The record of a
+  key the catalog no longer has is pruned, and that is reported.
+- PO and XLIFF write states of their own, mapped both ways by a table per
+  format, which a catalog may replace (`states`). The record keeps the finer
+  workflow state while the file says what that state is written as: PO says
+  `reviewed` and `approved` both as not fuzzy. Where the file says something
+  else, `[state.authority]` decides per format: `file` (the record follows the
+  file, and says so; a move that may be older than a new source nobody was told
+  of is then outdated), `sidecar` (the file is put right when the message is
+  next written) or `both` (a conflict, for the queue). `both` is the preset
+  for PO and XLIFF; a format that writes no state is held by the sidecar.
+  `reef doctor` warns where `file` records a move made in the file as a
+  coarser state, and where a file is read as a state its workflow lacks.
+- The record is reached through a port, so that the store keeps the same
+  data. A write names what it saw for each key, every record of one kept twice,
+  and is refused whole when someone moved one since. A sidecar Reef cannot read
+  is named with its line and left as it is, and no path climbs out of the
+  project.

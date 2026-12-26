@@ -84,8 +84,17 @@ something, change it there first. Don't write a private copy.
       presets; `outdated` on source change; ship rules in the gate.
 - [x] **R4.2** State sidecars (`.reef/state/`) and the XLIFF/PO state mapping.
 - [ ] **R4.3** `reef-store` on `lunarlight-store`: git files
-      (`lunarlight-store-forge` keeps a branch), SQLite, Postgres, D1/KV; truth modes files/store/hybrid; three-way merge with
-      property tests; the conflict queue; commits and PRs via `lunarlight-forge`.
+      (`lunarlight-store-forge` keeps a branch), SQLite, Postgres, D1 or a
+      Durable Object; truth modes files/store/hybrid; the three-way merge of
+      messages on `lunarlight-merge`, with property tests; the conflict queue;
+      commits and PRs via `lunarlight-forge`.
+      Built: the store ledger (passing the sidecars' suite on memory,
+      pieces, SQLite and, in CI, Postgres), the sheets of `store` truth, the
+      conflict queue, the truth modes `files` and `store`, the export, `reef
+      publish` as a commit or one pull request kept up to date, and the
+      doctor's checks. Waits on `lunarlight-merge` for hybrid sync and its
+      property tests, on Reef's Worker (R5.4) for `files` truth there, and on
+      an egress client in `reef-cli` for the CLI's `reef publish`.
 
 ## R5 — Server, auth, editor (agents: `reef-server`, `reef-editor`)
 

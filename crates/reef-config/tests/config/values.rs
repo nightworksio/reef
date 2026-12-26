@@ -656,3 +656,35 @@ fn context_is_set_for_every_engine_and_for_one() {
     );
     assert_eq!(ContextPreset::default(), ContextPreset::Standard);
 }
+
+#[test]
+fn the_store_and_publishing_have_presets_and_take_what_is_written() {
+    use reef_config::{Backend, Onto, Publish, Store};
+
+    let config = config(LEAST);
+    assert_eq!(config.store, Store::default());
+    let presets = [Layer::Actions, Layer::Serverless, Layer::Container]
+        .map(|layer| config.store.backend(layer));
+    assert_eq!(presets, [Backend::Files, Backend::D1, Backend::Sqlite]);
+    assert_eq!(config.publish, Publish::default());
+    assert_eq!(config.publish.into, Onto::Pull);
+    assert_eq!(config.publish.branch, "reef/translations");
+
+    let config = super::config(&format!(
+        "{LEAST}[store]\nbackend = \"durable-object\"\n\
+         [publish]\ninto = \"commit\"\nbase = \"develop\"\ntitle = \"i18n\"\n"
+    ));
+    assert_eq!(
+        config.store.backend(Layer::Container),
+        Backend::DurableObject
+    );
+    assert_eq!(
+        config.publish,
+        Publish {
+            into: Onto::Commit,
+            branch: "reef/translations".to_owned(),
+            base: Some("develop".to_owned()),
+            title: "i18n".to_owned(),
+        }
+    );
+}

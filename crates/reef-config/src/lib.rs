@@ -24,4 +24,4 @@ pub use init::{Init, init};
 pub use layers::{Asked, Feature, asked, served};
 pub use read::{is_reserved, read};
 pub use reef_model::{Errors, Mistake};
-pub use workflow::{Transition, Workflow};
+pub use workflow::{Transition, UnknownAuthor, Workflow};

@@ -9,7 +9,7 @@ use lunarlight_shown::Shown;
 use reef_config::Authority;
 use reef_model::{Catalog, Entry, Fingerprint, Key, State};
 
-use crate::{Change, Flow, Kept, Standing, StateTable};
+use crate::{By, Change, Flow, Kept, Standing, StateTable};
 
 /// What reconciling one catalog in one locale is held to.
 #[derive(Clone, Copy)]
@@ -102,6 +102,12 @@ pub enum Found {
         /// The state the record holds.
         kept: State,
     },
+    /// The text is not the one its record knows: it was changed outside
+    /// Reef, and who wrote it is not known.
+    Rewritten {
+        /// Its key.
+        key: Key,
+    },
     /// The file says a state the workflow does not have, which is passed
     /// over.
     Foreign {
@@ -123,6 +129,7 @@ impl Found {
             | Self::Pruned { key, .. }
             | Self::Followed { key, .. }
             | Self::Behind { key, .. }
+            | Self::Rewritten { key }
             | Self::Foreign { key, .. } => key,
         }
     }
@@ -164,6 +171,10 @@ impl fmt::Display for Found {
                  which is written to the file with the message",
                 shown(file),
                 shown(kept)
+            ),
+            Self::Rewritten { .. } => write!(
+                f,
+                "the text of `{key}` changed outside Reef, so who wrote it is not known"
             ),
             Self::Foreign { state, .. } => write!(
                 f,
@@ -371,12 +382,26 @@ impl Reconcile<'_> {
             });
         }
         let believed = self.authority != Authority::Sidecar;
+        let text = kept_text(entry);
         let fresh = |state: &State| Standing {
             state: state.clone(),
             fingerprint: source.cloned(),
             by: None,
+            author: None,
+            text: text.clone(),
             at: Some(now),
         };
+        // A text that is not the one its record knows was changed outside
+        // Reef: who wrote it is not known.
+        let rewritten = was.is_some_and(|record| {
+            record
+                .text
+                .as_ref()
+                .is_some_and(|known| Some(known) != text.as_ref())
+        });
+        if rewritten {
+            reconciled.found.push(Found::Rewritten { key: key.clone() });
+        }
         let standing = match (was, &file) {
             (None, Some(file)) if believed => {
                 reconciled.found.push(Found::Read {
@@ -416,8 +441,23 @@ impl Reconcile<'_> {
                 if untold {
                     followed.fingerprint.clone_from(&record.fingerprint);
                 }
+                // Who moved it in the file is not known, and who wrote its
+                // text is as it was: a move in a file keeps the text, as one
+                // in Reef does, unless the text changed too, or the record
+                // keeps no text to tell.
+                followed.author = match record.writer() {
+                    Some(writer) if !rewritten && record.text.is_some() => Some(writer.clone()),
+                    _ => followed.translated().then_some(By::Unknown),
+                };
                 followed
             }
+            (Some(record), _) if rewritten => Standing {
+                by: None,
+                author: Some(By::Unknown),
+                text,
+                at: Some(now),
+                ..record.clone()
+            },
             (Some(record), _) => record.clone(),
         };
         if !believed
@@ -444,4 +484,17 @@ impl Reconcile<'_> {
         self.table
             .map_or(kept == file, |table| table.agrees(kept, file))
     }
+}
+
+/// What a record keeps of the text of `entry`
+/// ([`Fingerprint::of_message`]): nothing where it is empty, as no text is a
+/// translation, whatever state its format says it is in.
+#[must_use]
+pub fn kept_text(entry: &Entry) -> Option<Fingerprint> {
+    let said = entry
+        .message
+        .variants
+        .iter()
+        .any(|variant| !variant.text.is_empty());
+    said.then(|| Fingerprint::of_message(&entry.message))
 }

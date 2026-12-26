@@ -244,28 +244,56 @@ fn held(of: &Source, target: &Target, guides: Guides<'_>, config: &Config, found
         let Some(translation) = translated.get(&entry.key) else {
             continue;
         };
-        let limit = target.limits.get(&entry.key).copied();
-        let original = Original::of(&entry.message, of.format, locale, limit);
-        let said: Vec<Said> = translation
-            .message
-            .variants
-            .iter()
-            .map(|variant| Said::new(&crate::written(&variant.when), &variant.text))
-            .collect();
-        let mut problems = validate_written(&original, &said, checks);
-        problems.extend(guided(&original, &said, guides, checks));
-        for mut problem in problems {
-            // A catalog's absent or empty text is a translation it does not
-            // have yet, as `missing` says of its keys. A text that is there
-            // and wrong is not lowered with it.
-            if problem.check == Check::Missing {
-                problem.severity = checks.severity(Check::Missing, locale);
-            }
-            if problem.severity != Severity::Off {
-                texts(found, path, locale, &entry.key, problem);
-            }
+        let original = Original::of(
+            &entry.message,
+            of.format,
+            locale,
+            target.limits.get(&entry.key).copied(),
+        );
+        for problem in message(&original, &said(translation), guides, config) {
+            texts(found, path, locale, &entry.key, problem);
         }
     }
+}
+
+/// The texts of `entry`, each by its condition, as the checks read them.
+#[must_use]
+pub fn said(entry: &Entry) -> Vec<Said> {
+    let variants = entry.message.variants.iter();
+    variants
+        .map(|variant| Said::new(&crate::written(&variant.when), &variant.text))
+        .collect()
+}
+
+/// What the gate finds wrong with `texts` as a person's translation of
+/// `original`, in a catalog: each rule of [`validate_written`] and of
+/// [`guided`], as serious as `config` makes it in the language, those it
+/// turns off left out. An absent or empty text is as serious as `missing`
+/// is there, as it is a translation the catalog does not have yet; a text
+/// that is there and wrong is not lowered with it.
+///
+/// It is what [`check`] holds each translation of a catalog to, and what the
+/// editor shows of one and holds one to before it is written.
+#[must_use]
+pub fn message(
+    original: &Original,
+    texts: &[Said],
+    guides: Guides<'_>,
+    config: &Config,
+) -> Vec<Problem> {
+    let checks = &config.checks;
+    let mut problems = validate_written(original, texts, checks);
+    problems.extend(guided(original, texts, guides, checks));
+    problems
+        .into_iter()
+        .map(|mut problem| {
+            if problem.check == Check::Missing {
+                problem.severity = checks.severity(Check::Missing, &original.into);
+            }
+            problem
+        })
+        .filter(|problem| problem.severity != Severity::Off)
+        .collect()
 }
 
 #[cfg(test)]

@@ -77,6 +77,18 @@ impl Translation {
         &self.warnings
     }
 
+    /// `texts`, which `by` wrote and the checks passed, warning of
+    /// `warnings`: a person's translation, held to the checks a catalog is.
+    pub(crate) const fn written(texts: Vec<Said>, by: String, warnings: Vec<Problem>) -> Self {
+        Self {
+            texts,
+            engine: by,
+            confidence: None,
+            note: None,
+            warnings,
+        }
+    }
+
     /// The same translation, warned of `more` as well: what a check outside
     /// these found, without failing it.
     #[must_use]

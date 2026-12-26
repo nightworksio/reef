@@ -503,6 +503,23 @@ fn a_check_is_set_for_every_locale_or_for_one() {
 }
 
 #[test]
+fn a_locale_has_its_own_settings_however_it_is_spelled() {
+    let least = LEAST.replace("[\"nl\", \"de\"]", "[\"nl\", \"he\", \"pt-BR\"]");
+    let config = config(&format!(
+        "{least}[checks]\nplurals = {{ locale = {{ he = \"warn\", pt-BR = \"off\" }} }}\n\
+         [workflow.locale.he]\npreset = \"strict\"\n"
+    ));
+    let severity = |tag| config.checks.severity(Check::Plurals, &locale(tag));
+    // `iw` is `he` as it was once written, and case is not a difference.
+    assert_eq!(severity("he"), Severity::Warn);
+    assert_eq!(severity("iw"), Severity::Warn);
+    assert_eq!(severity("PT-br"), Severity::Off);
+    assert_eq!(severity("pt"), Severity::Error);
+    let states = |tag| config.workflow.get(&locale(tag)).states.len();
+    assert_eq!((states("iw"), states("he"), states("nl")), (6, 6, 5));
+}
+
+#[test]
 fn every_check_has_the_name_it_is_set_by() {
     let names = [
         "missing",

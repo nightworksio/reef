@@ -1,7 +1,7 @@
 //! Where the record of each translation's state is kept, and who is believed
 //! about it.
 
-use reef_config::Authority;
+use reef_config::{Authority, UnknownAuthor};
 use reef_model::{FormatId, State};
 
 use crate::errors::refused;
@@ -122,5 +122,29 @@ fn a_state_has_a_name() {
     refused(
         "[workflow]\npreset = \"standard\"\n[[workflow.state]]\nid = \"\"\n",
         "reef.toml:10:1: the state has no name; give it one",
+    );
+}
+
+#[test]
+fn an_author_reef_cannot_name_is_nobody_unless_the_workflow_is_strict() {
+    let workflow = |more: &str| config(&format!("{LEAST}{more}")).workflow;
+    assert_eq!(workflow("").default.unknown_author, UnknownAuthor::Nobody);
+    let simple = workflow("[workflow]\npreset = \"simple\"\n");
+    assert_eq!(simple.default.unknown_author, UnknownAuthor::Nobody);
+    let strict = workflow("[workflow]\npreset = \"strict\"\n");
+    assert_eq!(strict.default.unknown_author, UnknownAuthor::Anyone);
+    let set = workflow(
+        "[workflow]\nunknown_author = \"anyone\"\n\
+         [workflow.locale.nl]\nunknown_author = \"nobody\"\n\
+         [workflow.locale.de]\npreset = \"standard\"\n",
+    );
+    assert_eq!(set.default.unknown_author, UnknownAuthor::Anyone);
+    assert_eq!(set.get(&locale("nl")).unknown_author, UnknownAuthor::Nobody);
+    // A locale that names a preset starts from it.
+    assert_eq!(set.get(&locale("de")).unknown_author, UnknownAuthor::Nobody);
+    assert_eq!(set.get(&locale("fr")).unknown_author, UnknownAuthor::Anyone);
+    refused(
+        "[workflow]\nunknown_author = \"someone\"\n",
+        "reef.toml:8:18: unknown variant `someone`; write `nobody` or `anyone`",
     );
 }

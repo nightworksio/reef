@@ -101,6 +101,15 @@ something, change it there first. Don't write a private copy.
 - [ ] **R5.1** `reef-server` API against ports; axum + workers-rs builds
       on `lunarlight-moth`, `-moth-tokio` and `-moth-workers`, which have
       the split Herald made by hand.
+      Built: the API over files truth (queue, message with its checks, save
+      held to the checks, move held to the roles, bulk approve and outdated,
+      conflicts settled as the workflow lets their settler, context,
+      suggestions, translations again by a job, comments and history),
+      `reef edit`'s guard and one local person, GitHub's push queued, tested
+      on Moth's test host and its native host. `store` and `hybrid` truth are
+      refused with why. Waits on: the store as the API's truth; the Worker
+      build, over a branch's files (`lunarlight-files-forge`); Lunarlight's
+      listing of every file below a directory, its lock and its check runs.
 - [ ] **R5.2** `reef-auth`: magic link, invite links, GitHub/GitLab/Forgejo,
       OIDC; roles per locale; configurable list. See first what
       `lunarlight-moth-auth`, `-oauth` and `-session` have of it.

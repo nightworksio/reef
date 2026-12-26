@@ -12,6 +12,8 @@
 //!   each sheet, each message [`Held`] whole.
 //! - [`Queue`], the conflict queue: what only someone can decide, kept until
 //!   they do, and settled once what they chose is written.
+//! - [`Notes`], what people said of each message and what was done to it:
+//!   its comments and its history, in every truth mode.
 //! - [`Mode`], what each truth mode reads and writes, and [`Truthful`], the
 //!   ledger it keeps.
 //! - [`export()`], the store's messages written into a catalog's file, and
@@ -36,6 +38,7 @@ mod doctor;
 mod export;
 mod ledger;
 pub mod merge;
+pub mod notes;
 mod publish;
 mod queue;
 mod sheet;
@@ -45,6 +48,7 @@ mod truth;
 pub use doctor::{ID, check};
 pub use export::export;
 pub use ledger::StoreLedger;
+pub use notes::{Comment, Event, Notes};
 pub use publish::{PublishError, Published, publish};
 pub use queue::{Choice, Conflict, Listing, Mismatch, Queue, Queued, Resolution, Settled};
 pub use sheet::{Edit, Held, SheetError, Sheets, Stored};

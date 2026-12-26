@@ -10,6 +10,10 @@ record for each sheet, so a write is one conditional write; a store that holds
 only small values, as a Durable Object does, keeps it in pieces
 (`lunarlight_store::Pieced`).
 
+A message's comments and its history are a record each, in every truth
+mode, beside its conflict: a list a comment or an event is appended to by
+a conditional write ([server](server.md)).
+
 `reef publish` reads each file on the branch and commits only those whose
 bytes change, each at the revision it was read at. For a pull request it first
 asks whether the base would change at all: where it would not, as once the
@@ -23,11 +27,48 @@ from that branch is never edited, and stops it.
 ## State sidecars
 
 - A sidecar holds a line per key, a JSON object of `key`, `state`,
-  `fingerprint`, `by` (`person:<id>`, `engine:<id>` or `reef`) and `at`,
+  `fingerprint`, `by` (`person:<id>`, `engine:<id>` or `reef`), `author`
+  (who wrote the text, where that is not `by`, written as `by` is, or
+  `unknown`), `text` (the fingerprint of the text as its catalog reads back,
+  written only when a person or an engine saves the text in Reef) and `at`,
   with a blank line between two, in key order. A write rewrites only the
   lines that changed, and a sidecar read and written unchanged is the same
   bytes. Nothing else is in it: a person is the id the editor's sign-in knows
   them by.
+- A text written anew is its writer's, and starts again: from `missing`, or
+  from `source_changed` where the one it replaces is outdated. It lands where
+  moves each its writer's to make reach from there, so a step that needs
+  someone else on the way stops it; without a state named, in the first
+  state a new translation of theirs may go to that is not `machine`.
+  Replacing a translation that is there takes the translator's role, or the
+  role of a move into the state it stands in. A move keeps the text and its
+  `author`; an engine's proposal and a person's text have none but who
+  wrote it.
+- A move made in a file and followed keeps who wrote the text, and who made
+  it is not known (`by` is left out). A text changed in a catalog outside
+  Reef is told by its `text`: it stands where it stood, its `by` is left
+  out, and its `author` is `unknown`. A translation found without a record
+  lands in `untracked`, which nobody is known to have looked at, its writer
+  not known either. Every move keeps an `unknown` author, and gives one to a
+  translation whose writer Reef does not know, so a move that needs nobody
+  else never makes such a writer known; only a save in Reef does. A record
+  an older Reef wrote keeps no `text`: it tells no such change, its writer
+  is not known to have written the text there, and a move followed from a
+  file onto it makes its author `unknown`.
+- There is a translation where its record keeps a text, which it does of a
+  text that is not empty alone, whatever state its format reads it in
+  (xcstrings reads `new` as `missing`), or, in a record an older Reef wrote,
+  where it stands anywhere but `missing`.
+- `[workflow] unknown_author` says who such a writer may be. `"nobody"`,
+  the default and the `simple` and `standard` presets', lets anyone take a
+  step that needs someone else, that writer too, in any workflow, one of a
+  project's own with such a step as well: a review gate that refused every
+  text from git would stop a files project, and that change is git's to
+  review, with the sidecars of a locale in one directory for `CODEOWNERS`.
+  `"anyone"`, the `strict` preset's, takes the writer to be possibly the one
+  who moves it, and refuses that step while the author is `unknown` or the
+  record keeps no `text`, until a person saves the text in Reef, which makes
+  it theirs, the same text too, and starts it again as their own.
 - Git merges two branches that moved different keys, because a blank line
   keeps their lines apart. With `.reef/state/** merge=union` in
   `.gitattributes`, which `reef init` suggests and never writes, a key both

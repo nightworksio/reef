@@ -3,6 +3,23 @@
 What belongs in Lunarlight is never built in Reef (AGENTS.md, rule 7). This is
 what is asked for, and what Reef does itself until it lands.
 
+## Asked for on 2026-12-26
+
+For R5.1, the server: the user wants Lunarlight's own lock.
+
+| Component | What | Until then |
+|---|---|---|
+| new, runtime-free | A fair, cancel-safe async mutex that needs no runtime and builds for wasm32, and a lock keyed per name (one per project) | `tokio::sync::Mutex` with the `sync` feature alone, in `reef_server::Writing` |
+
+## Asked for on 2026-12-25
+
+For R5.1, the server. Neither is built in Reef; the user sent both.
+
+| Component | What | Until then |
+|---|---|---|
+| `files` | Every path below a directory, however deep, listed through the port: `Files::list` lists one directory | the host hands the server its listing as a function (`reef_server::Listing`) |
+| `forge` | A check run on a commit opened, updated and completed: GitHub's checks, and GitLab's and Forgejo's commit statuses | a push's run is queued and opens no check run |
+
 ## Asked for on 2026-12-24
 
 For R2.3, the checks. The user decided all six are Lunarlight's. The last four

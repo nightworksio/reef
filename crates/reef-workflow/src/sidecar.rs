@@ -28,8 +28,8 @@
 //! the merge is resolved.
 //!
 //! What a line holds is the key and its [`Standing`], and nothing else: the
-//! person who moved it by the id the editor's sign-in knows them by, never a
-//! token or an address.
+//! person who moved it, and who wrote it where that is someone else, by the
+//! id the editor's sign-in knows them by, never a token or an address.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -283,6 +283,8 @@ struct Line {
     state: String,
     fingerprint: Option<String>,
     by: Option<String>,
+    author: Option<String>,
+    text: Option<String>,
     at: Option<String>,
 }
 
@@ -320,16 +322,27 @@ fn record(line: &str) -> Result<(Key, Standing), (String, String)> {
         .map(|text| text.parse::<Fingerprint>())
         .transpose()
         .map_err(|error| wrong(error.to_string()))?;
-    let by = line
-        .by
-        .map(|text| {
+    let who = |field: &str, text: Option<String>| {
+        text.map(|text| {
             by(&text).ok_or_else(|| {
                 wrong(format!(
-                    "`by` is `{text}`, and not `reef`, `person:<id>` or `engine:<id>`"
+                    "`{field}` is `{text}`, and not `reef`, `person:<id>` or `engine:<id>`"
                 ))
             })
         })
-        .transpose()?;
+        .transpose()
+    };
+    let by = who("by", line.by)?;
+    // Only who wrote a text may be someone Reef cannot name.
+    let author = match line.author.as_deref() {
+        Some("unknown") => Some(By::Unknown),
+        _ => who("author", line.author)?,
+    };
+    let text = line
+        .text
+        .map(|text| text.parse::<Fingerprint>())
+        .transpose()
+        .map_err(|error| wrong(format!("`text` is not a fingerprint: {error}")))?;
     let at = line
         .at
         .map(|text| text.parse::<Timestamp>())
@@ -341,6 +354,8 @@ fn record(line: &str) -> Result<(Key, Standing), (String, String)> {
             state: State::new(line.state),
             fingerprint,
             by,
+            author,
+            text,
             at,
         },
     ))
@@ -374,6 +389,8 @@ pub fn encode(key: &Key, standing: &Standing) -> String {
             standing.fingerprint.as_ref().map(ToString::to_string),
         ),
         ("by", standing.by.as_ref().map(ToString::to_string)),
+        ("author", standing.author.as_ref().map(ToString::to_string)),
+        ("text", standing.text.as_ref().map(ToString::to_string)),
         ("at", standing.at.as_ref().map(ToString::to_string)),
     ];
     fields.extend(

@@ -59,10 +59,14 @@ pub struct PerLocale<T> {
 }
 
 impl<T> PerLocale<T> {
-    /// The value for `locale`.
+    /// The value for `locale`, however it is spelled: `iw` has the value
+    /// of `he`, as the two are one language.
     #[must_use]
     pub fn get(&self, locale: &Locale) -> &T {
-        self.locales.get(locale).unwrap_or(&self.default)
+        let canonical = locale.canonical();
+        let mut theirs = self.locales.iter();
+        let found = theirs.find(|(own, _)| **own == *locale || own.canonical() == canonical);
+        found.map_or(&self.default, |(_, value)| value)
     }
 }
 

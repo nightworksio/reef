@@ -7,6 +7,7 @@ mod flow;
 mod ledger;
 mod properties;
 mod reconcile;
+mod settle;
 mod settled;
 mod ship;
 mod sidecar;
@@ -31,6 +32,12 @@ fn locale(tag: &str) -> Locale {
 }
 
 /// The fingerprint of a source message written `text`.
+/// The text an engine or a person writes in these tests, as a record keeps
+/// it.
+fn text() -> Fingerprint {
+    fingerprint("Bewaar")
+}
+
 fn fingerprint(text: &str) -> Fingerprint {
     Fingerprint::of(&Entry {
         key: Key::new("a"),

@@ -175,7 +175,8 @@ this list as code:
 | Layer | Crates |
 |---|---|
 | binary | `cli` |
-| surfaces | `store`, `server`, `auth`, `editor`, `mcp` |
+| surfaces | `server`, `auth`, `editor`, `mcp` |
+| keep | `store` |
 | translate | `engines` |
 | work | `scan`, `checks`, `context`, `workflow`, `typed` |
 | files | `config`, `formats`, `memory` |
@@ -830,8 +831,8 @@ dir = ".reef/state"
   a transition replaces the preset's between the same two states. A project
   that names states and no preset has only its own.
 - `missing` and `outdated` are in every workflow. A transition without a `role`
-  is open to anyone, and to an engine. `someone_else = true` on a transition
-  asks for a second pair of eyes.
+  is open to anyone, and to an engine. `someone_else = true` asks for someone
+  other than who moved it last and who wrote its text (its `author`).
 - Roles: `translator`, `reviewer` (includes translator) and `admin` (includes
   reviewer) are in every project; `[[workflow.role]] id = "legal" includes =
   ["reviewer"]` adds one. Who holds which role in which locale is `reef-auth`'s.
@@ -840,11 +841,11 @@ dir = ".reef/state"
   without a role, and is never moved further by the engine.
 - A source change moves every translation of that key to `source_changed`
   (`outdated` unless set), which keeps its old text as a suggestion.
-- A translation found in its catalog without a record, written before Reef
-  kept records or by hand, is recorded in `untracked` (`machine` unless set,
-  or the last state of a workflow without one): nobody is known to have
-  looked at it. A project that trusts what it had sets `untracked =
-  "approved"`.
+- A translation without a record is recorded in `untracked` (`machine`, or
+  else the last state; `"approved"` trusts what was there). By default
+  (`unknown_author = "nobody"`) anyone may take a step that needs someone
+  else on a text whose writer Reef cannot name (changed in git, or never
+  saved in Reef), that writer too; `"anyone"` (`strict`'s) waits for a save.
 - `[workflow.locale.<tag>]` takes the same settings but roles: without a
   `preset` it adds to the project's workflow, with one it starts from that
   preset.
@@ -860,10 +861,10 @@ dir = ".reef/state"
 
 ### 4.11 Server, editor, auth
 
-- **reef-server**: one HTTP API with handlers written against ports, served
-  by axum (CLI `reef edit`/`reef serve`, container) and by workers-rs (Workers).
-  Lunarlight has the split Herald made by hand: `lunarlight-moth` and its
-  `tokio` and `workers` adapters.
+- **reef-server**: one HTTP API with handlers written against ports, on
+  `lunarlight-moth`: served over hyper by its native host, `-moth-tokio`
+  (`reef edit`/`reef serve`, container), and by `-moth-workers` (Workers).
+  Routes, guards and errors: [server](.docs/spec/server.md).
 - **reef-editor**: Leptos, compiled client-side to wasm, embedded in the
   binary and the Worker. Views: a queue per locale and state; a string view
   with source, variants (a plural editor by CLDR category), live checks,

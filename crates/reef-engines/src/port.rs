@@ -1,7 +1,5 @@
 //! The port every engine is behind.
 
-use std::future::Future;
-
 use reef_config::PerRequest;
 use reef_context::{Payload, tokens};
 
@@ -70,22 +68,27 @@ pub struct Proposed {
     pub spent: u64,
 }
 
-/// Something that proposes translations.
-///
-/// A plain trait whose method returns a `Send` future and names no runtime,
-/// so one implementation serves the binary and a Worker alike.
-pub trait Engine: Sync {
-    /// Its id in `reef.toml`.
-    fn id(&self) -> &str;
+lunarlight_port::port! {
+    /// Something that proposes translations.
+    ///
+    /// A plain trait whose method returns a `Send` future and names no
+    /// runtime, so one implementation serves the binary and a Worker alike.
+    pub trait Engine: Sync {
+        /// Its id in `reef.toml`.
+        fn id(&self) -> &str => id_erased;
 
-    /// What kind it is.
-    fn kind(&self) -> Kind;
+        /// What kind it is.
+        fn kind(&self) -> Kind => kind_erased;
 
-    /// What makes its answers differ from those of the same engine set up
-    /// otherwise: the model, the API's version, the settings that change a
-    /// translation. Part of the cache's key.
-    fn version(&self) -> String;
+        /// What makes its answers differ from those of the same engine set up
+        /// otherwise: the model, the API's version, the settings that change a
+        /// translation. Part of the cache's key.
+        fn version(&self) -> String => version_erased;
 
-    /// A proposal for each of `asks`, in their order.
-    fn propose(&self, asks: &[Ask<'_>]) -> impl Future<Output = Proposed> + Send;
+        /// A proposal for each of `asks`, in their order.
+        fn propose(&self, asks: &[Ask<'_>]) -> impl Future<Output = Proposed> + Send => propose_boxed;
+    }
+    /// [`Engine`] as a trait object, for a host that chooses its engines
+    /// as it runs: every `Engine` is one.
+    pub trait DynEngine;
 }

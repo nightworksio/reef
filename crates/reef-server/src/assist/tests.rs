@@ -440,6 +440,36 @@ fn a_job_writes_what_passed_the_checks_as_reef_translate_writes_it() {
 }
 
 #[test]
+fn a_job_keeps_no_history_of_what_it_did_not_write_nor_without_a_store() {
+    // Both answers lack `:date`, so neither is written.
+    let paid = r#"{"locale":"nl","messages":[{"path":"lang/nl.json","key":"Paid on :date"}],"engine":null}"#;
+    let files = project();
+    let mut server = served(
+        &files,
+        "",
+        &["Betaald", "Betaald"],
+        &Arc::new(Sent::default()),
+    );
+    let kv = Arc::new(lunarlight_testkit::FakeKv::default());
+    let notes = reef_store::Notes::new(kv as crate::Store, reef_store::Space::new("app"));
+    server.notes = Some(notes.clone());
+    let app = crate::app(server, None).unwrap();
+    assert_eq!(delivered(&app, paid), Verdict::Done);
+    let sheet = reef_workflow::Sheet {
+        path: "lang/nl.json".to_owned(),
+        locale: "nl".parse().unwrap(),
+    };
+    let history = answered(notes.history(&sheet, &Key::new("Paid on :date")));
+    assert_eq!(history.unwrap().unwrap(), []);
+    assert_eq!(text(&files, "lang/nl.json").unwrap(), DUTCH);
+    // Without a store, what passes is written all the same.
+    let server = served(&files, "", &["Hoi", "Doei"], &Arc::new(Sent::default()));
+    let app = crate::app(server, None).unwrap();
+    assert_eq!(delivered(&app, JOB), Verdict::Done);
+    assert!(text(&files, "lang/nl.json").unwrap().contains("Doei"));
+}
+
+#[test]
 fn a_job_that_cannot_be_done_now_is_tried_again_and_one_that_never_can_is_set_aside() {
     let name = |verdict: Verdict| match verdict {
         Verdict::Aside(aside) => format!("aside: {}", aside.reason()),

@@ -233,6 +233,17 @@ fn a_move_is_held_to_the_roles_and_writes_only_the_record() {
     );
     assert_eq!(paths(&made), [SIDECAR]);
     assert_eq!(text(&files, "lang/nl.json").unwrap(), DUTCH);
+    // Moved to where it stands, nothing changes.
+    let made = edited(&config, &files, &person(&["reviewer"]), &[to("reviewed")]);
+    assert_eq!(
+        made.edits,
+        [Edited::Written {
+            state: State::new("reviewed"),
+            warnings: Vec::new(),
+            changed: false,
+            wrote: false,
+        }]
+    );
     let made = edited(&config, &files, &person(&["reviewer"]), &[to("missing")]);
     assert_eq!(
         made.edits,

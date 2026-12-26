@@ -65,8 +65,9 @@ impl Flow<'_> {
     ///   stands where a new translation does, moved by `settler`.
     /// - The state its file says is a move `settler` makes from where its
     ///   record stands, held to [`may`](Self::may). Back to `missing`, to
-    ///   `source_changed`, or to a state the record's came by, where
-    ///   `settler` might have moved it, needs no transition. A text its
+    ///   `source_changed`, to where a text nobody looked at stands, or to a
+    ///   state every way to the record's goes through, needs no transition,
+    ///   where `settler` might have moved it there. A text its
     ///   record does not know is by someone Reef cannot name, as where the
     ///   record follows its file by itself.
     ///
@@ -221,12 +222,32 @@ impl Flow<'_> {
         state.as_str() == State::MISSING || *state == self.workflow().source_changed
     }
 
-    /// Whether `to` is back from `from`: a start, or a state whose moves
-    /// lead to `from` and to which no move of `from` leads. The order the
-    /// states are declared in says nothing of it, and nothing is back from a
-    /// start.
+    /// Whether `to` is back from `from`: a start, where a text nobody looked
+    /// at stands, or a state every way from a start to `from` goes through.
+    /// Nothing but a start is back from a start. That `to` merely leads to
+    /// `from` says nothing: the translation may have come by another way.
     fn is_back(self, from: &State, to: &State) -> bool {
-        let leads = |from: &State, to: &State| self.workflow().reachable(from).contains(to);
-        self.is_start(to) || (!self.is_start(from) && leads(to, from) && !leads(from, to))
+        if self.is_start(to) || self.is_start(from) {
+            return self.is_start(to);
+        }
+        *to == self.unreviewed()
+            || (self.reached_past(None, from) && !self.reached_past(Some(to), from))
+    }
+
+    /// Whether any way leads from a start to `state`, past none that goes
+    /// through `without`.
+    fn reached_past(self, without: Option<&State>, state: &State) -> bool {
+        let workflow = self.workflow();
+        let mut next = vec![State::new(State::MISSING), workflow.source_changed.clone()];
+        let mut reached = next.clone();
+        while let Some(from) = next.pop() {
+            for way in workflow.transitions.iter().filter(|way| way.from == from) {
+                if Some(&way.to) != without && !reached.contains(&way.to) {
+                    reached.push(way.to.clone());
+                    next.push(way.to.clone());
+                }
+            }
+        }
+        reached.contains(state)
     }
 }

@@ -363,3 +363,45 @@ fn nothing_is_back_from_where_a_translation_starts_again() {
     );
     assert_eq!(settle("draft"), Ok(state("draft")));
 }
+
+#[test]
+fn a_state_on_another_way_to_the_record_s_is_not_back() {
+    // `approved` is come to by `edited` or by `legal`.
+    let ways = [
+        ("missing", "edited"),
+        ("outdated", "edited"),
+        ("missing", "legal"),
+        ("edited", "checked"),
+        ("checked", "approved"),
+        ("legal", "approved"),
+    ];
+    let mut own = "[workflow]\n".to_owned();
+    for state in ["edited", "checked", "legal", "approved"] {
+        own.push_str(&format!("[[workflow.state]]\nid = \"{state}\"\n"));
+    }
+    for (from, to) in ways {
+        own.push_str(&format!(
+            "[[workflow.transition]]\nfrom = \"{from}\"\nto = \"{to}\"\n"
+        ));
+    }
+    let (source, words) = (fingerprint("Save"), text());
+    let settle = |from: &str, file: &str| {
+        let conflict = disagree(&record(from, "ana", None), file);
+        let bo = person("bo", &[Role::ADMIN]);
+        let now = (Some(&source), Some(&words));
+        settled(&config(&own), &conflict, 0, &bo, now).map(|now| now.state)
+    };
+    let refused = |from: &str, to: &str| {
+        Err(Refusal::NoWay {
+            from: state(from),
+            to: state(to),
+        })
+    };
+    assert_eq!(settle("approved", "legal"), refused("approved", "legal"));
+    assert_eq!(
+        settle("approved", "checked"),
+        refused("approved", "checked")
+    );
+    // Where a new text stands approves nothing.
+    assert_eq!(settle("approved", "edited"), Ok(state("edited")));
+}

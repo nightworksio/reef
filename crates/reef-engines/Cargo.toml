@@ -20,6 +20,8 @@ lunarlight-files.workspace = true
 lunarlight-http.workspace = true
 lunarlight-llm.workspace = true
 lunarlight-messageformat.workspace = true
+# The engine port, with its twin for an engine chosen as a host runs.
+lunarlight-port.workspace = true
 lunarlight-redact.workspace = true
 lunarlight-secret.workspace = true
 lunarlight-xml.workspace = true

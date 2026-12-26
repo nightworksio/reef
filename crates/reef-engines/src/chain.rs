@@ -82,6 +82,19 @@ impl Job {
     pub fn message(&self) -> &Payload {
         &self.base
     }
+
+    /// What a person is shown of the message: the context assembled for
+    /// the person its route asks, at the level of its language, as the
+    /// editor shows it beside the message. Nothing where its route asks no
+    /// person; [`Asked`](crate::project::Asked)'s engine `human` makes one
+    /// that does.
+    #[must_use]
+    pub fn shown(&self) -> Option<&Payload> {
+        self.steps.iter().find_map(|step| match step {
+            Step::Human { payload } => Some(payload),
+            Step::Engine { .. } => None,
+        })
+    }
 }
 
 impl Step {

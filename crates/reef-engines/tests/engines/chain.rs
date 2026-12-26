@@ -242,6 +242,12 @@ fn a_person_is_asked_with_the_last_proposal_to_start_from() {
     assert_eq!(wanted.len(), 1);
     assert_eq!(wanted[0].draft.as_ref(), Some(attempt));
     assert_eq!(human.wanted(), []);
+    // What the person is asked with is what a person is shown, and a route
+    // that asks nobody shows nothing.
+    let prepared = jobs(&config, &["invoices.pay"], None);
+    assert_eq!(prepared[0].shown(), Some(&wanted[0].payload));
+    let alone = routed("\"deepl\"");
+    assert_eq!(jobs(&alone, &["invoices.pay"], None)[0].shown(), None);
 }
 
 #[test]
@@ -710,4 +716,23 @@ fn a_run_asks_up_to_exactly_its_budget() {
     let (asked, last) = outcome(again);
     assert_eq!(asked, 2);
     assert!(matches!(last, Outcome::Translated(_)), "{last:?}");
+}
+
+#[test]
+fn an_engine_chosen_as_a_host_runs_is_asked_as_any_other() {
+    let config = routed("\"deepl\"");
+    let deepl = Scripted::new(Kind::Mt, vec![Ok(proposal("deepl", PAY_OK))]);
+    let chosen: Box<dyn reef_engines::DynEngine + Send> = Box::new(deepl);
+    assert_eq!(
+        (chosen.id(), chosen.kind(), chosen.version()),
+        ("scripted", Kind::Mt, "1".to_owned())
+    );
+    let engines = BTreeMap::from([("deepl".to_owned(), chosen)]);
+    let (human, cache) = (Human::default(), InMemory::default());
+    let jobs = jobs(&config, &["invoices.pay"], None);
+    let done = now(Run::new(&engines, &human, &cache, &config).translate(&jobs));
+    let Outcome::Translated(translation) = &done[0].outcome else {
+        panic!("{done:?}");
+    };
+    assert_eq!(translation.engine(), "deepl");
 }

@@ -2753,6 +2753,7 @@ dependencies = [
  "lunarlight-http",
  "lunarlight-llm",
  "lunarlight-messageformat",
+ "lunarlight-port",
  "lunarlight-redact",
  "lunarlight-secret",
  "lunarlight-testkit",

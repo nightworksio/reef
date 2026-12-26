@@ -71,6 +71,9 @@ lunarlight-moth-tokio = { path = "../lunarlight/crates/lunarlight-moth-tokio" }
 lunarlight-webhook = { path = "../lunarlight/crates/lunarlight-webhook" }
 # The server's errors, each a problem document with its code.
 lunarlight-problem = { path = "../lunarlight/crates/lunarlight-problem" }
+# A port declared once, with its twin as a trait object: an engine chosen
+# as a host runs.
+lunarlight-port = { path = "../lunarlight/crates/lunarlight-port" }
 # The message a queue keeps, written as JSON and read back.
 lunarlight-json = { path = "../lunarlight/crates/lunarlight-json" }
 # The pure verifier of a delivery's signature, in the tests of the hook.

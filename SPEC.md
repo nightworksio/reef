@@ -842,10 +842,10 @@ dir = ".reef/state"
 - A source change moves every translation of that key to `source_changed`
   (`outdated` unless set), which keeps its old text as a suggestion.
 - A translation without a record is recorded in `untracked` (`machine`, or
-  else the last state; `"approved"` trusts what was there). A text whose
-  writer Reef cannot name, as one changed in git, blocks no step that needs
-  someone else with `unknown_author = "nobody"`; `"anyone"` (`strict`'s)
-  refuses it until a person saves it in Reef ([truth](.docs/spec/truth.md)).
+  else the last state; `"approved"` trusts what was there). By default
+  (`unknown_author = "nobody"`) anyone may take a step that needs someone
+  else on a text whose writer Reef cannot name (changed in git, or never
+  saved in Reef), that writer too; `"anyone"` (`strict`'s) waits for a save.
 - `[workflow.locale.<tag>]` takes the same settings but roles: without a
   `preset` it adds to the project's workflow, with one it starts from that
   preset.

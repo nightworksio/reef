@@ -413,8 +413,8 @@ fn an_engine_is_never_given_the_forges_token() {
         (code, said.as_str()),
         (
             2,
-            "reef translate: the engine `libre` is given the forge's token, in `LIBRE_KEY`, \
-             which no engine is sent; give it a key of its own"
+            "reef translate: the engine `libre` is given the forge's token or the server's own \
+             secret, in `LIBRE_KEY`, which no engine is sent; give it a key of its own"
         )
     );
     assert!(!directory.join("lang/de").exists());
@@ -476,7 +476,7 @@ fn a_token_under_any_name_a_forge_gives_it_is_never_an_engines_key() {
         let (code, said) = translate(&directory, &[], &vars);
         assert_eq!(code, 2, "{name}: {said}");
         assert!(
-            said.contains("is given the forge's token, in `LIBRE_KEY`"),
+            said.contains("is given the forge's token or the server's own secret, in `LIBRE_KEY`"),
             "{said}"
         );
     }
@@ -545,8 +545,8 @@ fn no_engine_names_a_variable_the_runner_keeps() {
     let refused = engine_secrets(&config, &vars, &[]).unwrap_err();
     assert_eq!(
         refused,
-        "the engine `libre` names `ACTIONS_RUNTIME_URL` as its key, which the CI runner or \
-         GitHub keeps for itself; give it a key of its own"
+        "the engine `libre` names `ACTIONS_RUNTIME_URL` as its key, which the CI runner, \
+         GitHub or `reef serve` keeps for itself; give it a key of its own"
     );
 }
 

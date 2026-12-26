@@ -7,6 +7,7 @@ use std::path::Path;
 
 use lunarlight_moth_tokio::{Backend, Config as Process, Host};
 use lunarlight_shown::Shown;
+use reef_store::Space;
 
 use crate::server::{self, Stopped, refused};
 use crate::translate::Environment;
@@ -42,8 +43,9 @@ pub(crate) fn edit(
         let mut process = Process::new(Backend::Memory);
         process.listen = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
         let host = Host::open(process).await.map_err(refused)?;
+        let space = Space::new("local");
         let csrf = reef_server::loopback(port).map_err(refused)?;
-        let made = server::over(root, config, environment, &host, csrf, None);
+        let made = server::over((root, &space), config, environment, &host, csrf, None);
         let (server, unbuilt) = made.await?;
         let app = reef_server::app(server, None).map_err(refused)?;
         let mut out = std::io::stdout();

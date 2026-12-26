@@ -8,19 +8,35 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use lunarlight_moth_auth::Csrf;
-use lunarlight_moth_queue::{Queue, QueueName};
+use lunarlight_moth_queue::{Message, Queue, QueueName};
 use lunarlight_moth_tokio::Host;
 use lunarlight_shown::Shown;
+use lunarlight_token::Hash;
 use reef_config::Config;
 use reef_engines::DynEngine;
 use reef_server::{Server, Store, Writing};
-use reef_store::{Mode, Notes};
+use reef_store::{Mode, Notes, Space};
 
 use crate::translate::{self, Environment, mistakes};
 use crate::walk;
 
 /// The configuration, from the project's root, unless `--config` says.
 const CONFIG: &str = "reef.toml";
+
+/// The variables of `reef serve` that hold a secret of its own, each value of
+/// which is no engine's under any name, and is withheld from everything sent.
+const OWN: &[&str] = &[
+    "DATABASE_URL",
+    "REEF_KEY",
+    "REEF_MAIL_KEY",
+    "REEF_SMTP_PASSWORD",
+];
+
+/// The variable that holds several, with commas between them.
+const OWN_SEVERAL: &str = "REEF_OLD_KEYS";
+
+/// The hex digits of a project's hash in the names of its queues.
+const DIGITS: usize = 16;
 
 /// The queue of the pushes' runs, which nothing sends to yet: no hook is
 /// mounted until something consumes it.
@@ -131,9 +147,26 @@ pub(crate) fn blocking<T>(work: impl Future<Output = Result<T, Stopped>>) -> Res
         .block_on(work)
 }
 
-/// The server over the project at `root`, on what `host` hands out: a
-/// change is taken from a page `csrf` knows, and what people said and did is
-/// kept in `notes`, where there is a store.
+/// The secrets of `reef serve` itself that `environment` holds.
+fn own(environment: &Environment) -> impl Iterator<Item = String> {
+    let several = environment.get(OWN_SEVERAL).unwrap_or_default().split(',');
+    let several = several.map(str::trim).filter(|key| !key.is_empty());
+    let single = OWN.iter().filter_map(|name| environment.get(name));
+    single.chain(several).map(str::to_owned)
+}
+
+/// The queue `name` of the project `space`. A database may serve several, and
+/// a job of one is done by no server of another.
+fn queue<T: Message>(name: &str, space: &Space) -> Result<Queue<T>, Stopped> {
+    let hash = Hash::of(space.project()).hex();
+    let project: String = hash.chars().take(DIGITS).collect();
+    let name = QueueName::new(&format!("{name}-{project}"));
+    name.map(Queue::new).map_err(refused)
+}
+
+/// The server over the project at `root`, which its store knows as `space`,
+/// on what `host` hands out: a change is taken from a page `csrf` knows, and
+/// what people said and did is kept in `notes`, where there is a store.
 ///
 /// It serves without the engines it could not set up, and answers why for
 /// each.
@@ -143,14 +176,15 @@ pub(crate) fn blocking<T>(work: impl Future<Output = Result<T, Stopped>>) -> Res
 /// An engine given a key that is not its own, as `reef translate` refuses
 /// one, and rules of redaction that do not build.
 pub(crate) async fn over(
-    root: &Path,
+    (root, space): (&Path, &Space),
     config: Config,
     environment: &Environment,
     host: &Host,
     csrf: Csrf,
     notes: Option<Notes<Store>>,
 ) -> Result<(Server, Vec<String>), Stopped> {
-    let tokens = translate::tokens(None, environment);
+    let mut tokens = translate::tokens(None, environment);
+    tokens.extend(own(environment));
     let secrets = translate::engine_secrets(&config, environment, &tokens).map_err(refused)?;
     let redactor = translate::redactor(&config, &secrets, tokens);
     let redactor = redactor.await.map_err(refused)?;
@@ -168,8 +202,8 @@ pub(crate) async fn over(
         listing: Arc::new(move || walk::files(&listed)),
         clock: Arc::new(host.clock()),
         csrf,
-        pushes: Queue::new(QueueName::new(PUSHES).map_err(refused)?),
-        retranslations: Queue::new(QueueName::new(RETRANSLATIONS).map_err(refused)?),
+        pushes: queue(PUSHES, space)?,
+        retranslations: queue(RETRANSLATIONS, space)?,
         sender: host.queue(),
         random: Arc::new(host.random()),
         engines,

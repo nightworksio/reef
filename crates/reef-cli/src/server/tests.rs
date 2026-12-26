@@ -45,3 +45,57 @@ fn a_truth_the_api_does_not_serve_is_refused_and_so_is_a_mistake() {
         "other.toml:1:1: `source` is missing; add `source`"
     );
 }
+
+fn environment(of: &[(&str, &str)]) -> Environment {
+    let pairs = of.iter();
+    let vars = pairs.map(|(name, value)| ((*name).to_owned(), (*value).to_owned()));
+    Environment {
+        vars: vars.collect(),
+    }
+}
+
+#[test]
+fn the_server_s_own_secrets_are_no_engine_s_under_any_name() {
+    let secrets = [
+        ("DATABASE_URL", "postgres://reef:pw@db/reef"),
+        ("REEF_KEY", "key-1"),
+        ("REEF_OLD_KEYS", "key-2, key-3,"),
+        ("REEF_MAIL_KEY", "mail"),
+        ("REEF_SMTP_PASSWORD", "smtp"),
+        ("REEF_URL", "https://translate.example"),
+    ];
+    let found: Vec<String> = own(&environment(&secrets)).collect();
+    let database = "postgres://reef:pw@db/reef";
+    assert_eq!(found, [database, "key-1", "mail", "smtp", "key-2", "key-3"]);
+
+    let engine = |variable: &str| {
+        format!(
+            "[project]\nsource = \"en\"\n[[engine]]\nid = \"x\"\nkind = \"llm\"\n\
+             provider = \"anthropic\"\nmodel = \"m\"\nsecret = \"{variable}\"\n"
+        )
+    };
+    for name in ["DATABASE_URL", "REEF_KEY", "REEF_ANYTHING"] {
+        assert!(
+            reef_config::read("reef.toml", &engine(name)).is_err(),
+            "{name}"
+        );
+    }
+    let config = reef_config::read("reef.toml", &engine("COPIED")).unwrap();
+    let tokens: Vec<String> = own(&environment(&secrets)).collect();
+    for (value, given) in [("key-3", false), (database, false), ("its-own", true)] {
+        let copied = environment(&[("COPIED", value)]);
+        let secrets = translate::engine_secrets(&config, &copied, &tokens);
+        assert_eq!(secrets.is_ok(), given, "{value}");
+    }
+}
+
+#[test]
+fn a_project_s_queue_is_no_other_project_s() {
+    let named = |project: &str| {
+        let queue: Queue<reef_server::hook::Pushed> = queue(PUSHES, &Space::new(project)).unwrap();
+        queue.name().as_str().to_owned()
+    };
+    assert_eq!(named("App one/é"), named("App one/é"));
+    assert_ne!(named("a"), named("b"));
+    assert!(named("a").starts_with("pushes-"));
+}

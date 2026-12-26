@@ -508,11 +508,11 @@ impl Reader<'_> {
                 "write the name the key is kept under, such as `DEEPL_KEY`, and never the key",
             );
         } else if let Some(name) = engine.secret.as_deref().filter(|name| is_reserved(name)) {
-            // The runner's own or a GitHub token, such as the repository's,
-            // which no outside engine is ever sent.
+            // The runner's own, a GitHub token, such as the repository's, or a
+            // secret of the server's, which no outside engine is ever sent.
             self.wrong(
                 &format!("{path}/secret"),
-                format!("`{name}` is kept for GitHub's runner and tokens, and no engine's key"),
+                format!("`{name}` is kept for GitHub's runner and tokens and `reef serve`, and no engine's key"),
                 "keep the engine's key under a name of its own, such as `DEEPL_KEY`",
             );
         }
@@ -788,12 +788,12 @@ fn is_variable(name: &str) -> bool {
 
 /// Whether `name` is one a CI runner sets for itself, or a token of
 /// GitHub's: everything GitHub Actions names its own, and the `gh` CLI's
-/// `GH_TOKEN` and its kin. No engine's secret may be one.
+/// `GH_TOKEN` and its kin; or one `reef serve` is run with, whose store and
+/// whose links' key are no engine's. No engine's secret may be one.
 #[must_use]
 pub fn is_reserved(name: &str) -> bool {
-    ["ACTIONS_", "GITHUB_", "RUNNER_", "GH_"]
-        .iter()
-        .any(|prefix| name.starts_with(prefix))
+    let kept = ["ACTIONS_", "GITHUB_", "RUNNER_", "GH_", "REEF_"];
+    name == "DATABASE_URL" || kept.iter().any(|prefix| name.starts_with(prefix))
 }
 
 /// Where the translations of the documents `path` leads to are, by `layout`.

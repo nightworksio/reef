@@ -56,8 +56,17 @@ pub(crate) fn serve(
     let config = server::configured(root, options.last().map(|(_, file)| *file))?;
     server::blocking(async {
         let (host, gate) = opened(&config, environment).await?;
-        let notes = Notes::new(store(&host).await?, space(environment));
-        let made = server::over(root, config, environment, &host, gate.csrf(), Some(notes));
+        let space = space(environment);
+        let notes = Notes::new(store(&host).await?, space.clone());
+        let project = (root, &space);
+        let made = server::over(
+            project,
+            config,
+            environment,
+            &host,
+            gate.csrf(),
+            Some(notes),
+        );
         let (server, unbuilt) = made.await?;
         for why in unbuilt {
             log(&why);

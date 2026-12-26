@@ -45,6 +45,9 @@ Where `[editor] auth` offers `magic-link`:
 | `REEF_SMTP_USER` | who signs in to it, with `REEF_SMTP_PASSWORD` |
 
 What is missing or cannot be read stops it, and is named without its value.
+None of it is an engine's: a `reef.toml` whose engine names `DATABASE_URL` or a
+`REEF_…` variable as its `secret` is refused, and so is one that is handed the
+value of one under another name.
 
 - It speaks plain HTTP. TLS is the proxy's in front of it, and people reach it
   over `https` alone: the session's cookie is sent no other way.

@@ -407,16 +407,16 @@ pub(crate) fn engine_secrets(
         if reef_config::is_reserved(variable) {
             let (id, variable) = (Shown(id), Shown(variable));
             return Err(format!(
-                "the engine `{id}` names `{variable}` as its key, which the CI runner or GitHub \
-                 keeps for itself; give it a key of its own"
+                "the engine `{id}` names `{variable}` as its key, which the CI runner, GitHub or \
+                 `reef serve` keeps for itself; give it a key of its own"
             ));
         }
         if let Some(value) = environment.get(variable) {
             if tokens.iter().any(|token| token == value) {
                 let (id, variable) = (Shown(id), Shown(variable));
                 return Err(format!(
-                    "the engine `{id}` is given the forge's token, in `{variable}`, which no \
-                     engine is sent; give it a key of its own"
+                    "the engine `{id}` is given the forge's token or the server's own secret, in \
+                     `{variable}`, which no engine is sent; give it a key of its own"
                 ));
             }
             named.insert(variable.to_owned(), value.to_owned());

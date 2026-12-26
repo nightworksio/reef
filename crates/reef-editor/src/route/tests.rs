@@ -21,6 +21,8 @@ fn each_address_is_read_as_it_is_written() {
     ] {
         assert_eq!(at(address).href(), address);
     }
+    // Which an address of no page is written as, too.
+    assert!(matches!(at("/"), Route::Home));
     let Route::Message { place, narrowed } =
         at("/message/n%6C?path=lang/nl.json&key=a+b&state=missing&find=x")
     else {

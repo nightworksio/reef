@@ -16,21 +16,28 @@ pub(crate) fn pages() -> Pages {
 mod tests {
     use super::*;
 
+    /// Which parts of an editor `files` have.
+    fn parts(files: &[(&str, &[u8])]) -> [bool; 6] {
+        [
+            ("index", ".html"),
+            ("start-", ".js"),
+            ("editor-", ".js"),
+            ("editor-", ".css"),
+            ("editor-", ".wasm"),
+            ("mark-", ".svg"),
+        ]
+        .map(|(start, end)| {
+            let mut names = files.iter().map(|(name, _)| name);
+            names.any(|name| name.starts_with(start) && name.ends_with(end))
+        })
+    }
+
     #[test]
     fn what_is_embedded_is_a_whole_editor_or_nothing() {
-        let has = |start: &str, end: &str| {
-            let mut names = FILES.iter().map(|(name, _)| name);
-            names.any(|name| name.starts_with(start) && name.ends_with(end))
-        };
-        let parts = [
-            has("index", ".html"),
-            has("start-", ".js"),
-            has("editor-", ".js"),
-            has("editor-", ".css"),
-            has("editor-", ".wasm"),
-            has("mark-", ".svg"),
-        ];
-        assert_eq!(parts, [!FILES.is_empty(); 6]);
+        assert_eq!(parts(FILES), [!FILES.is_empty(); 6]);
+        // As this binary may be built with none, one that has a part.
+        let part: [(&str, &[u8]); 1] = [("editor-1.css", b"")];
+        assert_eq!(parts(&part), [false, false, false, true, false, false]);
         assert!(format!("{:?}", pages()).starts_with("Pages"));
     }
 }

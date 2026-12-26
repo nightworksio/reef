@@ -46,15 +46,16 @@ web=crates/reef-editor/web
 mkdir "$made/dist"
 
 digest() {
-  if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -c 1-16
+  local file="$1"
+  if command -v sha256sum >/dev/null; then sha256sum "$file"; else shasum -a 256 "$file"; fi | cut -c 1-16
 }
 
 # hashed <file> <name> <kind>: puts the file into dist by the hash of its
 # content, and says the name it has there.
 hashed() {
-  local name
-  name="$2-$(digest "$1").$3"
-  cp "$1" "$made/dist/$name"
+  local file="$1" stem="$2" kind="$3" name
+  name="${stem}-$(digest "$file").${kind}"
+  cp "$file" "$made/dist/$name"
   echo "$name"
 }
 

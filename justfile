@@ -44,7 +44,8 @@ editor:
     .github/scripts/editor.sh
 
 # The editor in a browser, against the binary built with it. Needs node, and
-# the browser `npx playwright install --only-shell chromium` puts there.
+# the browser `node_modules/.bin/playwright install --only-shell chromium` puts
+# there.
 editor-test: editor
     cargo clippy -p reef-editor --target wasm32-unknown-unknown --locked -- -D warnings
     cargo build --locked -p reef-cli

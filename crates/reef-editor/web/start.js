@@ -3,7 +3,9 @@
 // what the page may run says (`reef_server::pages::POLICY`).
 import start from "./editor.js";
 
-start({ module_or_path: new URL("./editor.wasm", import.meta.url) }).catch(() => {
+try {
+  await start({ module_or_path: new URL("./editor.wasm", import.meta.url) });
+} catch {
   document.getElementById("loading")?.remove();
   document.getElementById("stopped")?.removeAttribute("hidden");
-});
+}

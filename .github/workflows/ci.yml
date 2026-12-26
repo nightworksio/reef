@@ -117,7 +117,7 @@ jobs:
       # Its scripts are not run: the one package there is asks for none.
       - run: npm ci --ignore-scripts
         working-directory: reef/crates/reef-editor/e2e
-      - run: npx playwright install --with-deps --only-shell chromium
+      - run: node_modules/.bin/playwright install --with-deps --only-shell chromium
         working-directory: reef/crates/reef-editor/e2e
       - run: npm test
         working-directory: reef/crates/reef-editor/e2e

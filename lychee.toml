@@ -2,7 +2,9 @@
 
 # Hidden files are read, so the decision records under `.docs` are checked.
 hidden = true
-exclude_path = [".git", "target", "crates/reef-formats/tests/corpus"]
+# The editor's page is no document: what it asks for is a path of the server
+# that answers it.
+exclude_path = [".git", "target", "crates/reef-formats/tests/corpus", "crates/reef-editor/web"]
 exclude_loopback = true
 # This repository is private, so its own pages answer 404 to anyone who is not
 # signed in.

@@ -89,11 +89,12 @@ function environment(more) {
 }
 
 class Running {
+  said = "";
+
   constructor(project, port, command, env) {
     this.project = project;
     this.url = `http://localhost:${port}`;
     this.env = env;
-    this.said = "";
     this.child = spawn(reef, command, { cwd: project.directory, env });
     this.gone = new Promise((resolve) => {
       this.child.once("exit", resolve);

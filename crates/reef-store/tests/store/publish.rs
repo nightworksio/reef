@@ -204,7 +204,7 @@ fn opened(http: ScriptedHttp, status: u16, body: &str) -> ScriptedHttp {
 }
 
 /// A base whose `a.json` would change, and the branch made from it.
-fn made() -> ScriptedHttp {
+fn branched() -> ScriptedHttp {
     let http = file(
         ScriptedHttp::default(),
         "main",
@@ -243,13 +243,13 @@ fn pulled(commits: &[&str], opened: bool) -> Published {
     }
 }
 
-/// `new` and `same`, as GitLab writes the bytes of a file.
+/// `new` and `old`, as GitLab writes the bytes of a file.
 const NEW: &str = "bmV3";
 const OLD: &str = "b2xk";
 
 #[test]
 fn a_pull_request_is_opened_from_a_branch_made_for_it() {
-    let http = pulls(committed(made(), "c7"), 200, "[]");
+    let http = pulls(committed(branched(), "c7"), 200, "[]");
     let http = opened(http, 201, &pull(TEXT));
     assert_eq!(pulling(&http).unwrap(), pulled(&["c7"], true));
     let asked: serde_json::Value =
@@ -286,7 +286,7 @@ fn a_pull_request_an_earlier_run_could_not_open_is_opened() {
 #[test]
 fn a_pull_request_that_is_not_kept_is_said_with_what_was_committed() {
     let refused = r#"{"message": "403 Forbidden"}"#;
-    let http = opened(pulls(committed(made(), "c7"), 200, "[]"), 403, refused);
+    let http = opened(pulls(committed(branched(), "c7"), 200, "[]"), 403, refused);
     let error = pulling(&http).unwrap_err();
     assert!(
         matches!(&error, PublishError::NoPull { commits, error: Some(error), .. }
@@ -297,7 +297,7 @@ fn a_pull_request_that_is_not_kept_is_said_with_what_was_committed() {
     let start = "`reef/translations` is committed, but its pull request is not kept: ";
     assert!(said.starts_with(start), "{said}");
     let http = pulls(
-        committed(made(), "c7"),
+        committed(branched(), "c7"),
         404,
         r#"{"message": "404 Not Found"}"#,
     );

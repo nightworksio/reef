@@ -41,7 +41,7 @@ use reef_workflow::Person;
 use serde::{Deserialize, Serialize};
 
 use crate::gate::{self, Gate};
-use crate::invite::{Invite, MOST_DAYS, is_invited, named};
+use crate::invite::{Invite, Kept, MOST_DAYS, named};
 use crate::problem::{self, Refused};
 
 /// The most characters of an invite's name.
@@ -235,16 +235,30 @@ async fn out_everywhere(
     Ok(ended(&gate.leave(&session, true).await?))
 }
 
+/// An invite an admin may see.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Listed {
+    /// The invite.
+    #[serde(flatten)]
+    pub invite: Invite,
+    /// Whether it lets its person in now.
+    pub stands: bool,
+}
+
 /// The invites whoever asks may see: an admin those that give a role in the
 /// languages they run.
 async fn invites(
     Passed(gate): Passed,
     Signed(person): Signed,
-) -> Result<Json<Vec<Invite>>, Refused> {
+) -> Result<Json<Vec<Listed>>, Refused> {
     let person = person.ok_or_else(problem::nobody)?;
     let mut invites = gate.invites().all().await?;
-    invites.retain(|invite| governs(&gate, &person, &invite.person()));
-    Ok(Json(invites))
+    invites.retain(|kept| gate.governs(&person, &kept.invite.person()));
+    let listed = |kept: Kept| Listed {
+        stands: gate.stands(&kept),
+        invite: kept.invite,
+    };
+    Ok(Json(invites.into_iter().map(listed).collect()))
 }
 
 /// The invite somebody asks for.
@@ -293,14 +307,14 @@ async fn invite(
         revoked: None,
     };
     let given = invite.person();
-    if !governs(&gate, &person, &given) || !gives(&gate, &person, &given) {
-        return Err(problem::ungoverned().into());
-    }
+    let maker = gate.maker(&person, &given);
+    let maker = maker.ok_or_else(problem::ungoverned)?;
     let link = gate.link(&invite, lasts).await?;
-    if !gate.invites().add(&invite).await? {
+    let kept = Kept { maker, invite };
+    if !gate.invites().add(&kept).await? {
         return Err(AuthRefusal::Unrandom.into());
     }
-    let link = link.expose().clone();
+    let (invite, link) = (kept.invite, link.expose().clone());
     Ok((StatusCode::CREATED, Json(Made { invite, link })))
 }
 
@@ -322,10 +336,10 @@ async fn revoke(
 ) -> Result<Json<Invite>, Refused> {
     let person = person.ok_or_else(problem::nobody)?;
     let held = gate.invites().get(&named.id).await?;
-    let seen = held.filter(|invite| governs(&gate, &person, &invite.person()));
-    let invite = seen.ok_or_else(problem::unknown)?;
-    let revoked = gate.invites().revoke(&invite.id, gate.now()).await?;
-    Ok(Json(revoked.ok_or_else(problem::unknown)?))
+    let seen = held.filter(|kept| gate.governs(&person, &kept.invite.person()));
+    seen.ok_or_else(problem::unknown)?;
+    let revoked = gate.invites().revoke(&named.id, gate.now()).await?;
+    Ok(Json(revoked.ok_or_else(problem::unknown)?.invite))
 }
 
 /// That the project offers `way`.
@@ -335,31 +349,6 @@ fn offered(gate: &Gate, way: SignIn) -> Result<(), Problem> {
     } else {
         Err(problem::unoffered(way.name()))
     }
-}
-
-/// Whether `person` runs every language `given` holds a role in: an admin
-/// whom `reef.toml` names. Nobody who was invited runs an invite, or one who
-/// was let in for a day would let in others for a year.
-fn governs(gate: &Gate, person: &Person, given: &Person) -> bool {
-    let admin = Role::new(Role::ADMIN);
-    let everywhere = gate.holds(&person.roles.everywhere, &admin);
-    let somewhere = given.roles.everywhere.is_empty() && !given.roles.locales.is_empty();
-    let mut locales = given.roles.locales.keys();
-    let theirs = somewhere && locales.all(|locale| gate.holds(&person.roles.of(locale), &admin));
-    !is_invited(&person.id) && (everywhere || theirs)
-}
-
-/// Whether `person` holds every role `given` does, where it does: an admin
-/// gives no role they do not have, which a workflow may keep from them.
-fn gives(gate: &Gate, person: &Person, given: &Person) -> bool {
-    let everywhere = &given.roles.everywhere;
-    let all = |held: &[Role], roles: &[Role]| roles.iter().all(|role| gate.holds(held, role));
-    all(&person.roles.everywhere, everywhere)
-        && given
-            .roles
-            .locales
-            .iter()
-            .all(|(locale, roles)| all(&person.roles.of(locale), roles))
 }
 
 /// What `wanted` names its person, and how long it stands, where it is an

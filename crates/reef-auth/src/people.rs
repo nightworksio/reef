@@ -39,6 +39,14 @@ impl People {
         people
     }
 
+    /// The subject of the sessions of the person `id`, where `reef.toml` names
+    /// one.
+    pub(crate) fn subject_of(&self, id: &str) -> Option<&str> {
+        let mut subjects = self.subjects.iter();
+        let found = subjects.find(|(_, person)| person.id == id);
+        found.map(|(subject, _)| subject.as_str())
+    }
+
     /// Whoever `subject` is, where `reef.toml` still names them.
     pub(crate) fn signed_in(&self, subject: &str) -> Option<&Person> {
         self.subjects.get(subject)

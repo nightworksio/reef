@@ -24,7 +24,7 @@ use reef_model::{Locale, Role};
 use reef_store::Space;
 use reef_workflow::Person;
 
-use crate::invite::{INVITE_PURPOSE, Invite, Invites, is_invited};
+use crate::invite::{INVITE_PURPOSE, Invite, Invites, Kept, is_invited};
 use crate::people::People;
 use crate::routes;
 
@@ -216,6 +216,50 @@ impl Gate {
         held.iter().any(|held| self.workflow.holds(held, role))
     }
 
+    /// Whether `person` runs every language `given` holds a role in: an admin
+    /// whom `reef.toml` names. Nobody who was invited runs an invite, or one who
+    /// was let in for a day would let in others for a year.
+    pub(crate) fn governs(&self, person: &Person, given: &Person) -> bool {
+        let admin = Role::new(Role::ADMIN);
+        let everywhere = self.holds(&person.roles.everywhere, &admin);
+        let somewhere = given.roles.everywhere.is_empty() && !given.roles.locales.is_empty();
+        let mut locales = given.roles.locales.keys();
+        let theirs =
+            somewhere && locales.all(|locale| self.holds(&person.roles.of(locale), &admin));
+        !is_invited(&person.id) && (everywhere || theirs)
+    }
+
+    /// Whether `person` holds every role `given` does, where it does: an admin
+    /// gives no role they do not have, which a workflow may keep from them.
+    fn gives(&self, person: &Person, given: &Person) -> bool {
+        let everywhere = &given.roles.everywhere;
+        let all = |held: &[Role], roles: &[Role]| roles.iter().all(|role| self.holds(held, role));
+        all(&person.roles.everywhere, everywhere)
+            && given
+                .roles
+                .locales
+                .iter()
+                .all(|(locale, roles)| all(&person.roles.of(locale), roles))
+    }
+
+    /// The subject of `person`, where they may make an invite that lets in
+    /// `given`.
+    pub(crate) fn maker(&self, person: &Person, given: &Person) -> Option<String> {
+        let subject = self.people.subject_of(&person.id)?;
+        let may = self.governs(person, given) && self.gives(person, given);
+        may.then(|| subject.to_owned())
+    }
+
+    /// Whether an invite lets its person in now: in its time, not revoked,
+    /// and one its maker could still make. So whoever loses a role, or their
+    /// place in `reef.toml`, keeps neither by an invite they made before.
+    pub(crate) fn stands(&self, kept: &Kept) -> bool {
+        let given = kept.invite.person();
+        let maker = self.people.signed_in(&kept.maker);
+        kept.invite.stands(self.now())
+            && maker.is_some_and(|maker| self.maker(maker, &given).is_some())
+    }
+
     /// Whether the project is translated into `locale`, spelled as
     /// `reef.toml` spells it.
     pub(crate) fn translates(&self, locale: &Locale) -> bool {
@@ -237,9 +281,9 @@ impl Gate {
         if !self.offers(SignIn::Invite) {
             return Ok(None);
         }
-        let invite = self.invites.get(subject).await?;
-        let stands = invite.filter(|invite| invite.stands(self.now()));
-        Ok(stands.as_ref().map(Invite::person))
+        let kept = self.invites.get(subject).await?;
+        let stands = kept.filter(|kept| self.stands(kept));
+        Ok(stands.map(|kept| kept.invite.person()))
     }
 
     /// A sign-in link sent to `address` where somebody signs in by it, and
@@ -326,10 +370,10 @@ impl Gate {
             .read(verifier, clock, token.expose(), &expect);
         let claims = read.await.map_err(|error| unread(error.reason()))?;
         let nobody = || unusable(Unusable::Nobody);
-        let invite = self.invites.get(claims.subject().ok_or_else(nobody)?);
-        let invite = invite.await?.ok_or_else(nobody)?;
-        if invite.stands(self.now()) {
-            Ok(invite)
+        let kept = self.invites.get(claims.subject().ok_or_else(nobody)?);
+        let kept = kept.await?.ok_or_else(nobody)?;
+        if self.stands(&kept) {
+            Ok(kept.invite)
         } else {
             Err(unusable(Unusable::Ended).into())
         }

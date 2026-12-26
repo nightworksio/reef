@@ -123,9 +123,6 @@ fn a_way_no_longer_offered_lets_in_nobody_it_let_in() {
         (links.who(&eve), links.who(&ada).as_deref()),
         (None, Some("ada"))
     );
-    let invites = ground.host("");
-    assert_eq!(invites.who(&ada), None);
-    assert!(invites.who(&eve).is_some());
 }
 
 #[test]
@@ -237,4 +234,39 @@ fn an_invite_gone_since_it_was_seen_is_revoked_as_none() {
     let revoked = answered(gate.invites().revoke("invite-1", gate.now())).unwrap();
     assert_eq!(revoked.unwrap(), None);
     assert_eq!(answered(gate.invites().all()).unwrap().unwrap(), []);
+}
+
+#[test]
+fn an_invite_stands_only_while_its_maker_could_make_it() {
+    let ground = Ground::new();
+    let host = ground.host(PEOPLE);
+    let [ada, bo] = ["ada", "bo"].map(|id| host.sign_in(&ground, &format!("{id}@example.test")));
+    let wanted = json!({"name": "Eve", "locales": {"nl": ["reviewer"]}});
+    let (id, token) = host.invite(wanted, &bo);
+    let enter = |host: &crate::testing::Host| {
+        host.ask("/auth/invite/open", Some(json!({ "token": token })), "")
+    };
+    let eve = enter(&host).cookie.unwrap();
+    let stands = |host: &crate::testing::Host| {
+        host.ask("/api/invites", None, &ada).body[0]["stands"].clone()
+    };
+    assert_eq!(
+        (host.who(&eve), stands(&host)),
+        (Some(id.clone()), json!(true))
+    );
+
+    let bo_s = "[editor.people.bo]\nemail = \"bo@example.test\"\nlocales = { nl = [\"admin\"] }\n";
+    for change in [
+        PEOPLE.replace(bo_s, ""),
+        PEOPLE.replace("nl = [\"admin\"]", "nl = [\"reviewer\"]"),
+        PEOPLE.replace("nl = [\"admin\"]", "de = [\"admin\"]"),
+        PEOPLE.replace("bo@example.test", "new@example.test"),
+    ] {
+        assert_ne!(change, PEOPLE);
+        let later = ground.host(&change);
+        assert_eq!((later.who(&eve), stands(&later)), (None, json!(false)));
+        let entered = enter(&later);
+        assert_eq!((entered.status.as_u16(), entered.cookie), (400, None));
+    }
+    assert_eq!(ground.host(PEOPLE).who(&eve), Some(id));
 }

@@ -79,7 +79,17 @@ pub(crate) fn is_invited(id: &str) -> bool {
     id.starts_with(Member::INVITED)
 }
 
-impl Record for Invite {
+/// An invite as the store keeps it, with who made it as their sessions name
+/// them: an id given to somebody else is not who made it. The subject is of
+/// their address, so no answer shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Kept {
+    pub(crate) maker: String,
+    pub(crate) invite: Invite,
+}
+
+impl Record for Kept {
     fn to_bytes(&self) -> Result<Vec<u8>, Unfit> {
         serde_json::to_vec(self).map_err(Unfit::new)
     }
@@ -110,20 +120,21 @@ impl<K: Kv> Invites<K> {
         at
     }
 
-    /// Keeps `invite`, whose id was just drawn; whether it was the first.
-    pub(crate) async fn add(&self, invite: &Invite) -> Result<bool, RecordError> {
-        self.records.add(&self.at(&invite.id), invite).await
+    /// Keeps `kept`, whose id was just drawn; whether it was the first.
+    pub(crate) async fn add(&self, kept: &Kept) -> Result<bool, RecordError> {
+        self.records.add(&self.at(&kept.invite.id), kept).await
     }
 
-    pub(crate) async fn get(&self, id: &str) -> Result<Option<Invite>, RecordError> {
+    pub(crate) async fn get(&self, id: &str) -> Result<Option<Kept>, RecordError> {
         self.records.get(&self.at(id)).await
     }
 
     /// Every invite that reads, the latest first.
-    pub(crate) async fn all(&self) -> Result<Vec<Invite>, RecordError> {
+    pub(crate) async fn all(&self) -> Result<Vec<Kept>, RecordError> {
         let listed = self.records.all(&self.space.all(Kind::Invite)).await?;
-        let mut invites: Vec<Invite> = listed.records.into_iter().map(|(_, one)| one).collect();
-        invites.sort_by(|one, other| (other.at, &other.id).cmp(&(one.at, &one.id)));
+        let mut invites: Vec<Kept> = listed.records.into_iter().map(|(_, one)| one).collect();
+        let latest = |kept: &Kept| std::cmp::Reverse((kept.invite.at, kept.invite.id.clone()));
+        invites.sort_by_key(latest);
         Ok(invites)
     }
 
@@ -133,18 +144,18 @@ impl<K: Kv> Invites<K> {
         &self,
         id: &str,
         now: Timestamp,
-    ) -> Result<Option<Invite>, RecordError> {
+    ) -> Result<Option<Kept>, RecordError> {
         let mut then = None;
-        let step = |held: Option<Invite>| {
-            let Some(mut invite) = held else {
+        let step = |held: Option<Kept>| {
+            let Some(mut kept) = held else {
                 then = None;
                 return Change::Leave;
             };
-            let first = invite.revoked.is_none();
-            invite.revoked.get_or_insert(now);
-            then = Some(invite.clone());
+            let first = kept.invite.revoked.is_none();
+            kept.invite.revoked.get_or_insert(now);
+            then = Some(kept.clone());
             if first {
-                Change::Keep(invite)
+                Change::Keep(kept)
             } else {
                 Change::Leave
             }

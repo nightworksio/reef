@@ -132,7 +132,7 @@ fn an_invite_stands_thirty_days_unless_its_maker_says() {
         listed.body,
         json!([{
             "id": id, "name": "Eve", "roles": ["translator"], "locales": {}, "by": "ada",
-            "at": NOW, "until": "2027-01-25T10:00:00Z", "revoked": null,
+            "at": NOW, "until": "2027-01-25T10:00:00Z", "revoked": null, "stands": true,
         }])
     );
 }
@@ -381,7 +381,7 @@ fn an_invite_of_a_language_the_project_dropped_opens_the_rest() {
     let mut at = Space::new("app").all(Kind::Invite);
     at.push(id);
     let held = answered(ground.kv.get(&at)).unwrap().unwrap().unwrap();
-    let mut invite: Invite = serde_json::from_slice(&held.value).unwrap();
+    let mut invite = serde_json::from_slice::<Kept>(&held.value).unwrap().invite;
     invite.locales = [("e_n".to_owned(), vec!["admin".to_owned()])].into();
     assert_eq!(invite.person().roles.locales, [].into());
     assert_eq!(invite.person().roles.everywhere, [Role::new("translator")]);

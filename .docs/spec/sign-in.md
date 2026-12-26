@@ -68,7 +68,19 @@ serves several.
   and `translator`, and no role of the project's own that `admin` does not
   include.
 
-An admin sees and revokes the invites they could have made. The link is shown
+An invite stands only while its maker could still make it. Once `reef.toml`
+names them no more, or takes a role from them the invite needs, whoever they
+invited is let in no more, or whoever is removed would stay by an invite of
+their own. Another admin invites them again.
+
+A move that needs someone else (`someone_else`) tells people apart by their
+id, and an invited person has their own. So an admin who invites themselves
+may approve what they wrote as the other. An admin decides who takes part, and
+is trusted with that: every invite names who made it. A project that does not
+trust its admins so offers no `invite`.
+
+An admin sees and revokes the invites they could have made, each with whether
+it `stands`. The link is shown
 once, as the invite is made; the store holds no link.
 
 ## Routes

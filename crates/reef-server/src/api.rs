@@ -36,6 +36,7 @@ use reef_engines::project::{
     self, Asked, Edit, Edited, Project, Refused, Survey, Uncommitted, Wanted,
 };
 use reef_model::{Key, Locale, State};
+use reef_store::Mode;
 use reef_workflow::{Person, Standing};
 use serde::{Deserialize, Serialize};
 
@@ -543,8 +544,23 @@ fn asking(
     })
 }
 
+/// That the project's truth is its files, which the API reads and writes:
+/// in `store` truth an edit writes a sheet and its record, two records, and
+/// the API serves that yet as it serves none of it, and `hybrid` truth
+/// waits for its merge.
+pub(crate) fn truthful(server: &Server) -> Result<(), Problem> {
+    match Mode::of(server.config.truth) {
+        Ok(Mode::Files) => Ok(()),
+        Ok(Mode::Store) => Err(problem::untruthful(
+            "`store` truth is not served by the API yet: an edit there writes a sheet and its record, two records of the store",
+        )),
+        Err(waits) => Err(problem::untruthful(&waits.to_string())),
+    }
+}
+
 /// The project read for `locale`, with where each translation stands.
 pub(crate) async fn surveyed(server: &Server, locale: &Locale) -> Result<Survey, Problem> {
+    truthful(server)?;
     let paths = (server.listing)();
     let project = Project {
         config: &server.config,
@@ -571,6 +587,7 @@ async fn edited(
     person: &Person,
     edits: Vec<Edit>,
 ) -> Result<Vec<Edited>, Problem> {
+    truthful(server)?;
     let paths = (server.listing)();
     let project = Project {
         config: &server.config,

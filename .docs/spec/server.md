@@ -41,6 +41,15 @@ the checks' problems (422, and nothing is written), or `refused` with why
 and what to do (`stale` and `unkept` 409, `moved` 403, `unknown` 404,
 `untranslated` 409, `unwritable` 422).
 
+## The truth it serves
+
+The API reads and writes a project whose truth is its files. In `store`
+truth an edit writes a sheet's messages and its record of where they stand,
+two records of the store, which `lunarlight-store`'s `Kv` writes one at a
+time, each conditionally: the API does not serve it yet, and every route
+that reads or writes the project answers so (501). `hybrid` truth waits for
+`lunarlight-merge`, and is answered the same.
+
 ## Suggestions and translations again
 
 What a person is shown beside a message is assembled as a person the
@@ -220,3 +229,9 @@ and a record that disagrees with its file follows the file (400).
 
 It moved since: the record of the key changed since its conflict was read,
 and nothing is written over (409).
+
+### REEF-SERVER-19
+
+Not served in this truth: the API reads and writes a project whose truth
+is its files; `store` truth is not served yet, and `hybrid` truth waits for
+its merge (501).

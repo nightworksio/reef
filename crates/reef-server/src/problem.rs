@@ -85,6 +85,11 @@ lunarlight_problem::codes! {
         title: "It moved since",
         docs: "The record of the key changed since the conflict was read, and nothing is written over."
     },
+    UNTRUTHFUL = "REEF-SERVER-19" {
+        status: 501,
+        title: "Not served in this truth",
+        docs: "The API reads and writes a project whose truth is its files; `store` and `hybrid` truth are not served yet."
+    },
     UNSTORED = "REEF-SERVER-14" {
         status: 503,
         title: "The store failed",
@@ -303,5 +308,15 @@ pub(crate) fn unrecorded(path: &str) -> Problem {
         format!("The record of `{path}` could not be read or written."),
         "Nothing was written: the record is as it was.",
         "Make the record readable and writable, and settle it again.",
+    )
+}
+
+/// That the API does not serve the project's truth, as `why` says.
+pub(crate) fn untruthful(why: &str) -> Problem {
+    Problem::new(
+        UNTRUTHFUL,
+        format!("{why}."),
+        UNDONE,
+        "Serve the project with `truth = \"files\"` until the API serves its truth.",
     )
 }

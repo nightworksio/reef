@@ -773,3 +773,52 @@ fn a_move_records_no_text_nobody_saved_and_a_save_does() {
             .contains(&format!("\"text\":\"{}\"", fingerprint("Hallo")))
     );
 }
+
+#[test]
+fn a_project_whose_truth_is_not_its_files_is_not_served_as_if_it_were() {
+    for (truth, why) in [
+        (
+            "store",
+            "`store` truth is not served by the API yet: an edit there writes a sheet and its record, two records of the store",
+        ),
+        (
+            "hybrid",
+            "`hybrid` truth waits for lunarlight-merge, the three-way merge its sync is made of",
+        ),
+    ] {
+        let toml = format!(
+            "[project]\nsource = \"en\"\nlocales = [\"nl\"]\ntruth = \"{truth}\"\n\n\
+             [[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{{locale}}.json\"\n"
+        );
+        let config = reef_config::read("reef.toml", &toml).unwrap();
+        let files = files(&[("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)]);
+        let server = server(config, &files, &Arc::new(Sent::default()));
+        let host = crate::testing::host(
+            crate::app(server, None)
+                .unwrap()
+                .admitting(As(person("ana", &["admin"]))),
+        );
+        let untruthful = problem(
+            501,
+            19,
+            "Not served in this truth",
+            &format!("{why}."),
+            UNDONE,
+            "Serve the project with `truth = \\\"files\\\"` until the API serves its truth.",
+        );
+        assert_eq!(get(&host, "/api/queue?locale=nl"), untruthful, "{truth}");
+        let saved = r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","texts":[{"when":"","text":"Hoi"}]}"#;
+        assert_eq!(
+            send(&host, Method::PUT, "/api/message", saved),
+            untruthful,
+            "{truth}"
+        );
+        let suggest = r#"{"locale":"nl","path":"lang/nl.json","key":"Hello"}"#;
+        assert_eq!(
+            send(&host, Method::POST, "/api/message/suggest", suggest),
+            untruthful,
+            "{truth}"
+        );
+        assert_eq!(text(&files, "lang/nl.json").unwrap(), DUTCH);
+    }
+}

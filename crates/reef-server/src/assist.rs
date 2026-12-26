@@ -341,6 +341,7 @@ fn unwritten(uncommitted: &Uncommitted) -> String {
 /// planned by.
 async fn planned(server: &Server, asked: &Asked) -> Result<(Config, Plan), Problem> {
     let config = asked.narrow(&server.config).map_err(problem::unrouted)?;
+    crate::api::truthful(server)?;
     let paths = (server.listing)();
     let code: Option<&(dyn Code + Sync)> = match &server.code {
         Some(code) => Some(code.as_ref()),

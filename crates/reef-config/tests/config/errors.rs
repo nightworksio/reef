@@ -295,6 +295,8 @@ fn a_name_the_runner_keeps_for_itself_is_no_engines_key() {
         "GH_ENTERPRISE_TOKEN",
         "DATABASE_URL",
         "REEF_KEY",
+        "PGPASSWORD",
+        "POSTGRES_PASSWORD",
     ] {
         refused(
             &format!("[[engine]]\nid = \"a\"\nkind = \"deepl\"\nsecret = \"{name}\"\n"),

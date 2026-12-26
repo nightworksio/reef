@@ -57,16 +57,27 @@ fn environment(of: &[(&str, &str)]) -> Environment {
 #[test]
 fn the_server_s_own_secrets_are_no_engine_s_under_any_name() {
     let secrets = [
-        ("DATABASE_URL", "postgres://reef:pw@db/reef"),
+        ("DATABASE_URL", "postgres://reef:s3cret-of-the-db@db/reef"),
         ("REEF_KEY", "key-1"),
-        ("REEF_OLD_KEYS", "key-2, key-3,"),
+        ("REEF_OLD_KEYS", "key-2, key-3,a-long-key"),
         ("REEF_MAIL_KEY", "mail"),
         ("REEF_SMTP_PASSWORD", "smtp"),
         ("REEF_URL", "https://translate.example"),
     ];
     let found: Vec<String> = own(&environment(&secrets)).collect();
-    let database = "postgres://reef:pw@db/reef";
-    assert_eq!(found, [database, "key-1", "mail", "smtp", "key-2", "key-3"]);
+    let database = "postgres://reef:s3cret-of-the-db@db/reef";
+    assert_eq!(
+        found,
+        [
+            database,
+            "key-1",
+            "mail",
+            "smtp",
+            "key-2",
+            "key-3",
+            "a-long-key"
+        ]
+    );
 
     let engine = |variable: &str| {
         format!(
@@ -82,7 +93,16 @@ fn the_server_s_own_secrets_are_no_engine_s_under_any_name() {
     }
     let config = reef_config::read("reef.toml", &engine("COPIED")).unwrap();
     let tokens: Vec<String> = own(&environment(&secrets)).collect();
-    for (value, given) in [("key-3", false), (database, false), ("its-own", true)] {
+    for (value, given) in [
+        ("key-3", false),
+        (" key-3 ", false),
+        (database, false),
+        ("a-long-key,another", false),
+        ("s3cret-of-the-db", false),
+        ("its-own-and-long", true),
+        // Too short to be more than chance.
+        ("reef", true),
+    ] {
         let copied = environment(&[("COPIED", value)]);
         let secrets = translate::engine_secrets(&config, &copied, &tokens);
         assert_eq!(secrets.is_ok(), given, "{value}");

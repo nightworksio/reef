@@ -387,8 +387,8 @@ pub(crate) fn tokens(forge: Option<&Upstream>, environment: &Environment) -> Vec
 /// Two things are checked. The variable's name: none that
 /// [`reef_config::is_reserved`] says a CI runner or GitHub keeps for
 /// itself, which `reef-config` refuses as it reads `reef.toml` and this
-/// refuses again. And the value: none that equals one of `tokens`, whatever
-/// its variable is called. What is not checked is where a key goes: an
+/// refuses again. And the value: none that is one of `tokens`, holds one or
+/// is a part of one ([`overlaps`]), whatever its variable is called. What is not checked is where a key goes: an
 /// engine sends it to the `url` its `reef.toml` gives, and binding a key to
 /// its hosts waits on Lunarlight.
 ///
@@ -412,7 +412,7 @@ pub(crate) fn engine_secrets(
             ));
         }
         if let Some(value) = environment.get(variable) {
-            if tokens.iter().any(|token| token == value) {
+            if tokens.iter().any(|token| overlaps(token, value)) {
                 let (id, variable) = (Shown(id), Shown(variable));
                 return Err(format!(
                     "the engine `{id}` is given the forge's token or the server's own secret, in \
@@ -423,6 +423,23 @@ pub(crate) fn engine_secrets(
         }
     }
     Ok(EnvSecrets::from_vars(named))
+}
+
+/// The fewest bytes of a secret that is looked for within another: a shorter
+/// one is found in others by chance.
+const WITHIN: usize = 8;
+
+/// Whether `one` and `other` are the same secret, or either is a part of the
+/// other: a database's password is a part of its address, and a key of a list
+/// of them. Nothing at their ends tells two apart.
+fn overlaps(one: &str, other: &str) -> bool {
+    let (one, other) = (one.trim(), other.trim());
+    let (short, long) = if one.len() <= other.len() {
+        (one, other)
+    } else {
+        (other, one)
+    };
+    short == long || (short.len() >= WITHIN && long.contains(short))
 }
 
 /// Whether any language asked for is given the code's usages.

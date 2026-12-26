@@ -1,5 +1,7 @@
 //! A conflict settled, which is no way around the workflow.
 
+use std::fmt::Write as _;
+
 use reef_config::Config;
 use reef_model::{Fingerprint, Key, Role, State};
 use reef_workflow::{Actor, By, Choice, Conflict, Flow, Refusal, Standing};
@@ -387,10 +389,14 @@ fn a_state_on_another_way_to_the_record_s_is_not_back() {
     ];
     let mut own = "[workflow]\n".to_owned();
     for state in ["edited", "checked", "legal", "approved"] {
-        own += &format!("[[workflow.state]]\nid = \"{state}\"\n");
+        write!(own, "[[workflow.state]]\nid = \"{state}\"\n").unwrap();
     }
     for (from, to) in ways {
-        own += &format!("[[workflow.transition]]\nfrom = \"{from}\"\nto = \"{to}\"\n");
+        write!(
+            own,
+            "[[workflow.transition]]\nfrom = \"{from}\"\nto = \"{to}\"\n"
+        )
+        .unwrap();
     }
     let (source, words) = (fingerprint("Save"), text());
     let settle = |from: &str, file: &str| {
@@ -425,10 +431,14 @@ fn a_state_the_record_s_leads_round_to_is_ahead_and_not_back() {
     ];
     let mut own = "[workflow]\n".to_owned();
     for state in ["draft", "approved", "rejected"] {
-        own += &format!("[[workflow.state]]\nid = \"{state}\"\n");
+        write!(own, "[[workflow.state]]\nid = \"{state}\"\n").unwrap();
     }
     for (from, to, role) in ways {
-        own += &format!("[[workflow.transition]]\nfrom = \"{from}\"\nto = \"{to}\"\n{role}");
+        write!(
+            own,
+            "[[workflow.transition]]\nfrom = \"{from}\"\nto = \"{to}\"\n{role}"
+        )
+        .unwrap();
     }
     let (source, words) = (fingerprint("Save"), text());
     let settle = |from: &str, file: &str, config: &Config| {

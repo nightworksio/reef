@@ -340,7 +340,7 @@ async fn cached(files: &Directory) -> Result<Option<Vec<u8>>, String> {
 /// What everything sent to an engine or the forge passes: the rules that
 /// ship, and every key this run holds, so that none is sent anywhere it
 /// was not meant for.
-async fn redactor(
+pub(crate) async fn redactor(
     config: &Config,
     secrets: &EnvSecrets,
     tokens: Vec<String>,
@@ -374,7 +374,7 @@ const TOKENS: &[&str] = &[
 
 /// The forge tokens of this run: the one a branch is made with, where
 /// there is one, and the value of each of [`TOKENS`] that is set.
-fn tokens(forge: Option<&Upstream>, environment: &Environment) -> Vec<String> {
+pub(crate) fn tokens(forge: Option<&Upstream>, environment: &Environment) -> Vec<String> {
     let handed = forge.map(|forge| forge.token().expose().clone());
     let found = TOKENS.iter().filter_map(|name| environment.get(name));
     handed.into_iter().chain(found.map(str::to_owned)).collect()
@@ -395,7 +395,7 @@ fn tokens(forge: Option<&Upstream>, environment: &Environment) -> Vec<String> {
 /// # Errors
 ///
 /// An engine whose variable is reserved, or holds one of `tokens`.
-fn engine_secrets(
+pub(crate) fn engine_secrets(
     config: &Config,
     environment: &Environment,
     tokens: &[String],
@@ -436,7 +436,7 @@ fn wants_code(config: &Config, asked: &Asked) -> bool {
 
 /// Where the code of the project at `root` uses each key, and the text of
 /// each file that uses one.
-fn scan(root: &Path, config: &Config, paths: &[String]) -> Scanned {
+pub(crate) fn scan(root: &Path, config: &Config, paths: &[String]) -> Scanned {
     let (index, texts) = index(root, config, paths);
     let usages = index.usages().iter().filter_map(reef_scan::Usage::context);
     Scanned {

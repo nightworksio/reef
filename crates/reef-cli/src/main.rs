@@ -4,9 +4,13 @@
 
 mod check;
 mod doctor;
+mod edit;
 mod forge;
 mod init;
+mod invite;
 mod report;
+mod serve;
+mod server;
 mod translate;
 mod typed;
 mod walk;
@@ -42,7 +46,11 @@ fn run(arguments: &[&str]) -> (u8, String, String) {
         let check = check::USAGE.trim_start_matches("usage: ");
         let translate = translate::USAGE.trim_start_matches("usage: ");
         let typed = typed::USAGE;
-        let said = format!("{USAGE}\n       {check}\n       {translate}\n       {typed}");
+        let (edit, serve, invite) = (edit::USAGE, serve::USAGE, invite::USAGE);
+        let said = format!(
+            "{USAGE}\n       {check}\n       {translate}\n       {typed}\n       {edit}\n       \
+             {serve}\n       {invite}"
+        );
         (2, String::new(), said)
     };
     match arguments {
@@ -75,10 +83,7 @@ fn run(arguments: &[&str]) -> (u8, String, String) {
         // A run's report goes to the standard output, whatever it found;
         // what stopped it before it asked anything, to the standard error.
         ["translate", options @ ..] => {
-            let environment = translate::Environment {
-                vars: std::env::vars().collect(),
-            };
-            let (code, said) = translate::translate(".".as_ref(), options, &environment);
+            let (code, said) = translate::translate(".".as_ref(), options, &variables());
             let said = ShownLines(&said).to_string();
             if code == 2 {
                 (code, String::new(), said)
@@ -99,11 +104,41 @@ fn run(arguments: &[&str]) -> (u8, String, String) {
                 (code, String::new(), ShownLines(&said).to_string())
             }
         },
+        // A server says what it does on the standard error as it runs, and
+        // what stopped it there too.
+        ["edit", options @ ..] => ended("edit", edit::edit(".".as_ref(), options, &variables())),
+        ["serve", options @ ..] => {
+            ended("serve", serve::serve(".".as_ref(), options, &variables()))
+        }
+        // An invite's link is written to the standard output, this once.
+        ["invite", options @ ..] => ended(
+            "invite",
+            invite::invite(".".as_ref(), options, &variables()),
+        ),
         ["--version"] => (
             0,
             format!("reef {}", env!("CARGO_PKG_VERSION")),
             String::new(),
         ),
         _ => usage(),
+    }
+}
+
+/// The variables the process was started with.
+fn variables() -> translate::Environment {
+    translate::Environment {
+        vars: std::env::vars().collect(),
+    }
+}
+
+/// How `command` ended: what it said, or what stopped it. Either may name
+/// what the project holds, which must not drive the terminal.
+fn ended(command: &str, outcome: Result<String, server::Stopped>) -> (u8, String, String) {
+    match outcome {
+        Ok(said) => (0, ShownLines(&said).to_string(), String::new()),
+        Err(stopped) => {
+            let said = format!("reef {command}: {stopped}");
+            (stopped.code(), String::new(), ShownLines(&said).to_string())
+        }
     }
 }

@@ -1,0 +1,393 @@
+//! `reef edit`, `reef serve` and `reef invite`, as they are started: the
+//! binary asked over its socket, and stopped as an orchestrator stops it.
+
+#![cfg(test)]
+
+use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+use std::time::Duration;
+
+const PROJECT: &str = "[project]\nsource = \"en\"\nlocales = [\"nl\"]\n\n\
+                       [[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{locale}.json\"\n\n";
+
+const URL: &str = "https://translate.example";
+
+/// A project in an empty directory of one test, with `more` in its
+/// `reef.toml`.
+fn project(test: &str, more: &str) -> PathBuf {
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(test);
+    let _ = fs::remove_dir_all(&directory);
+    fs::create_dir_all(directory.join("lang")).unwrap();
+    fs::write(directory.join("reef.toml"), format!("{PROJECT}{more}")).unwrap();
+    fs::write(directory.join("lang/en.json"), "{\"Save\": \"Save\"}\n").unwrap();
+    fs::write(directory.join("lang/nl.json"), "{}\n").unwrap();
+    directory
+}
+
+/// A port nothing listens on.
+fn free() -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.local_addr().unwrap().port()
+}
+
+/// `reef` in `directory` with `arguments`, and of the environment `with`
+/// alone.
+fn reef(directory: &Path, arguments: &[&str], with: &[(&str, &str)]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_reef"));
+    command.args(arguments).current_dir(directory);
+    for name in ["DATABASE_URL", "LISTEN", "PORT"] {
+        command.env_remove(name);
+    }
+    command.envs(with.iter().copied());
+    command
+}
+
+fn ran(
+    directory: &Path,
+    arguments: &[&str],
+    with: &[(&str, &str)],
+) -> (Option<i32>, String, String) {
+    let Output {
+        status,
+        stdout,
+        stderr,
+    } = reef(directory, arguments, with).output().unwrap();
+    let text = |bytes| String::from_utf8(bytes).unwrap();
+    (status.code(), text(stdout), text(stderr))
+}
+
+/// A server that runs, and is stopped as it is dropped where the test did
+/// not stop it.
+struct Running {
+    child: Child,
+    port: u16,
+}
+
+impl Running {
+    /// `command`, once it listens on `port`.
+    fn start(mut command: Command, port: u16) -> Self {
+        let child = command
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut running = Self { child, port };
+        for _ in 0..600 {
+            if TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                return running;
+            }
+            assert_eq!(running.child.try_wait().unwrap(), None, "it stopped");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        panic!("nothing listens on {port}");
+    }
+
+    /// The status, the headers and the body `request` is answered with: its
+    /// method and path, each header on a line, and its body.
+    fn asked(&self, line: &str, headers: &[&str], body: &str) -> (u16, String, String) {
+        let mut stream = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
+        let length = body.len();
+        let mut request = format!("{line} HTTP/1.1\r\nconnection: close\r\n");
+        for header in headers {
+            request.push_str(header);
+            request.push_str("\r\n");
+        }
+        if length > 0 {
+            request.push_str("content-type: application/json\r\n");
+        }
+        write!(stream, "{request}content-length: {length}\r\n\r\n{body}").unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap();
+        let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+        let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+        (status, head.to_owned(), body.to_owned())
+    }
+
+    /// Stops it as an orchestrator does; its exit code, and what it said on
+    /// its standard output.
+    fn stop(mut self) -> (Option<i32>, String) {
+        let id = self.child.id().to_string();
+        let told = Command::new("kill").args(["-TERM", &id]).status().unwrap();
+        assert!(told.success());
+        let status = self.child.wait().unwrap();
+        let mut said = String::new();
+        let out = self.child.stdout.as_mut().unwrap();
+        out.read_to_string(&mut said).unwrap();
+        (status.code(), said)
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[test]
+fn edit_serves_the_project_to_this_machine_until_it_is_stopped() {
+    let engine = "[[engine]]\nid = \"claude\"\nkind = \"llm\"\nprovider = \"anthropic\"\n\
+                  model = \"m\"\nsecret = \"NO_SUCH_KEY\"\n";
+    let directory = project("edit", engine);
+    let port = free();
+    let command = reef(&directory, &["edit", "--port", &port.to_string()], &[]);
+    let running = Running::start(command, port);
+    let here = format!("host: localhost:{port}");
+    let (status, _, body) = running.asked("GET /api/queue?locale=nl", &[&here], "");
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains("\"key\":\"Save\""), "{body}");
+
+    let edit = r#"{"locale":"nl","path":"lang/nl.json","key":"Save","seen":"SEEN","texts":[{"when":"","text":"Opslaan"}]}"#;
+    let message = "GET /api/message?locale=nl&path=lang/nl.json&key=Save";
+    let (_, _, shown) = running.asked(message, &[&here], "");
+    let seen = shown.split("\"version\":\"").nth(1);
+    let seen = seen.map_or("-", |rest| rest.split('"').next().unwrap());
+    let edit = edit.replace("SEEN", seen);
+    let origin = format!("origin: http://localhost:{port}");
+    let (status, _, body) = running.asked("PUT /api/message", &[&here, &origin], &edit);
+    assert_eq!(status, 200, "{body}");
+    let written = fs::read_to_string(directory.join("lang/nl.json")).unwrap();
+    assert!(written.contains("\"Save\": \"Opslaan\""), "{written}");
+
+    let (rebound, _, _) = running.asked("GET /api/project", &["host: attacker.example"], "");
+    assert_eq!(rebound, 421);
+    let (code, said) = running.stop();
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(code, Some(0));
+    assert!(lines[0].contains("NO_SUCH_KEY"), "{said}");
+    let serves = format!(
+        "http://localhost:{port} serves this project to this machine alone; ctrl-c stops it."
+    );
+    assert_eq!(lines[1..], [serves]);
+}
+
+#[test]
+fn edit_says_what_stops_it() {
+    let directory = project("edit-stopped", "");
+    let taken = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = taken.local_addr().unwrap().port().to_string();
+    let (code, _, err) = ran(&directory, &["edit", "--port", &port], &[]);
+    assert_eq!(code, Some(1));
+    assert!(
+        err.starts_with(&format!("reef edit: port {port}: ")),
+        "{err}"
+    );
+    let usage = "usage: reef edit [--config <file>] [--port <number>]\n";
+    for (arguments, why) in [
+        (["edit", "--port=0"], "`0` is no port"),
+        (["edit", "--port"], "`--port` needs a value"),
+        (["edit", "--open"], "`--open` is not an option of it"),
+    ] {
+        let expected = (Some(2), String::new(), format!("reef edit: {why}\n{usage}"));
+        assert_eq!(ran(&directory, &arguments, &[]), expected);
+    }
+    let none = ran(&directory, &["edit", "--config", "none.toml"], &[]);
+    assert_eq!(none.0, Some(1));
+    assert!(
+        none.2.starts_with("reef edit: none.toml cannot be read: "),
+        "{}",
+        none.2
+    );
+}
+
+/// What `reef serve` is run with, beside its port.
+fn environment(directory: &Path) -> Vec<(&'static str, String)> {
+    let database = directory.join("reef.db");
+    vec![
+        ("DATABASE_URL", format!("sqlite:{}", database.display())),
+        ("REEF_URL", URL.to_owned()),
+        (
+            "REEF_KEY",
+            "a-key-of-the-tests-and-of-nothing-else".to_owned(),
+        ),
+    ]
+}
+
+fn borrowed<'v>(of: &'v [(&'static str, String)]) -> Vec<(&'v str, &'v str)> {
+    of.iter()
+        .map(|(name, value)| (*name, value.as_str()))
+        .collect()
+}
+
+/// `reef serve` over `directory`, once it listens.
+fn serving(directory: &Path, with: &[(&'static str, String)]) -> Running {
+    let port = free();
+    let mut with = with.to_vec();
+    with.push(("LISTEN", format!("127.0.0.1:{port}")));
+    Running::start(reef(directory, &["serve"], &borrowed(&with)), port)
+}
+
+/// The session's cookie `head` sets, as a browser sends it back.
+fn cookie(head: &str) -> String {
+    let set = head
+        .lines()
+        .find_map(|line| line.strip_prefix("set-cookie: "));
+    let pair = set.unwrap().split(';').next().unwrap();
+    format!("cookie: {pair}")
+}
+
+#[test]
+fn serve_lets_in_whom_the_command_line_invites_until_it_revokes_them() {
+    let directory = project("serve", "");
+    let with = environment(&directory);
+    let env = borrowed(&with);
+    let running = serving(&directory, &with);
+    let origin = format!("origin: {URL}");
+    let here = ["host: translate.example", origin.as_str()];
+    assert_eq!(running.asked("GET /health", &here, "").2, "ok");
+    assert_eq!(running.asked("GET /api/project", &here, "").0, 401);
+
+    let arguments = [
+        "invite",
+        "--name",
+        "Eve",
+        "--role=reviewer",
+        "--locale",
+        "nl=admin",
+        "--days=2",
+    ];
+    let (code, said, err) = ran(&directory, &arguments, &env);
+    assert_eq!((code, err.as_str()), (Some(0), ""));
+    let link = said.lines().next().unwrap();
+    let token = link
+        .strip_prefix("https://translate.example/invite#")
+        .unwrap();
+    let body = format!("{{\"token\":\"{token}\"}}");
+    let (status, head, _) = running.asked("POST /auth/invite/open", &here, &body);
+    assert_eq!(status, 204);
+    let eve = cookie(&head);
+    let signed = [here[0], here[1], eve.as_str()];
+    assert_eq!(running.asked("GET /api/project", &signed, "").0, 200);
+
+    let (_, listed, _) = ran(&directory, &["invite", "--list"], &env);
+    let id = listed.split(' ').next().unwrap().to_owned();
+    assert!(listed.contains("  stands until "), "{listed}");
+    assert!(
+        listed.ends_with("  reviewer nl=admin  Eve, by host\n"),
+        "{listed}"
+    );
+    let revoked = ran(&directory, &["invite", "--revoke", &id], &env);
+    assert_eq!(
+        revoked,
+        (
+            Some(0),
+            format!("Eve ({id}) is let in no more.\n"),
+            String::new()
+        )
+    );
+    assert_eq!(running.asked("GET /api/project", &signed, "").0, 401);
+    let (_, listed, _) = ran(&directory, &["invite", "--list"], &env);
+    assert!(listed.contains("  ended until "), "{listed}");
+    let again = ran(&directory, &["invite", "--revoke", "invite-1"], &env);
+    let none = "reef invite: REEF-AUTH-5: The project has no such invite.\n";
+    assert_eq!(again, (Some(1), String::new(), none.to_owned()));
+    assert_eq!(running.stop(), (Some(0), String::new()));
+}
+
+/// A mail server of one mail: what it was sent as the mail's data.
+fn mailbox() -> (u16, std::thread::JoinHandle<String>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let taken = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        let mut out = stream.try_clone().unwrap();
+        let mut lines = BufReader::new(stream).lines();
+        let mut mail = String::new();
+        write!(out, "220 mail.example ready\r\n").unwrap();
+        while let Some(Ok(line)) = lines.next() {
+            let answer = match line.split(' ').next().unwrap() {
+                "DATA" => {
+                    write!(out, "354 go on\r\n").unwrap();
+                    for line in lines.by_ref().map(Result::unwrap) {
+                        if line == "." {
+                            break;
+                        }
+                        mail.push_str(&line);
+                        mail.push('\n');
+                    }
+                    "250 taken"
+                }
+                "QUIT" => "221 bye",
+                _ => "250 mail.example",
+            };
+            write!(out, "{answer}\r\n").unwrap();
+            if answer.starts_with("221") {
+                break;
+            }
+        }
+        mail
+    });
+    (port, taken)
+}
+
+#[test]
+fn serve_mails_a_link_that_signs_in_whom_reef_toml_names() {
+    let people = "[editor]\nauth = [\"magic-link\"]\n[editor.people.ada]\n\
+                  email = \"ada@example.test\"\nroles = [\"admin\"]\n";
+    let directory = project("serve-mail", people);
+    let (port, mailed) = mailbox();
+    let mut with = environment(&directory);
+    with.extend([
+        ("REEF_MAIL_FROM", "Reef <reef@example.test>".to_owned()),
+        ("REEF_SMTP_HOST", "127.0.0.1".to_owned()),
+        ("REEF_SMTP_PORT", port.to_string()),
+        ("REEF_SMTP_TLS", "plain".to_owned()),
+    ]);
+    let running = serving(&directory, &with);
+    let origin = format!("origin: {URL}");
+    let here = ["host: translate.example", origin.as_str()];
+    let asked = running.asked("POST /auth/link", &here, r#"{"email":"ada@example.test"}"#);
+    assert_eq!(asked.0, 202);
+    // The link as its reader sees it, whatever the mail's encoding broke.
+    let mail = mailed
+        .join()
+        .unwrap()
+        .replace("=\n", "")
+        .replace("=3D", "=");
+    assert!(mail.contains("ada@example.test"), "{mail}");
+    let link = mail
+        .split("https://translate.example/sign-in?token=")
+        .nth(1);
+    let token = link.unwrap().split_whitespace().next().unwrap();
+    let body = format!("{{\"token\":\"{token}\"}}");
+    let (status, head, _) = running.asked("POST /auth/link/open", &here, &body);
+    assert_eq!(status, 204);
+    let ada = cookie(&head);
+    let me = running.asked("GET /auth/me", &[here[0], here[1], &ada], "");
+    assert_eq!(me.2, r#"{"id":"ada","roles":["admin"],"locales":{}}"#);
+    assert_eq!(running.stop().0, Some(0));
+}
+
+#[test]
+fn serve_and_invite_say_what_stops_them() {
+    let directory = project("serve-stopped", "");
+    let with = environment(&directory);
+    let usage =
+        "reef serve: `--port` is not an option of it\nusage: reef serve [--config <file>]\n";
+    let stopped = ran(&directory, &["serve", "--port", "1"], &borrowed(&with));
+    assert_eq!(stopped, (Some(2), String::new(), usage.to_owned()));
+    let (code, _, err) = ran(&directory, &["serve"], &borrowed(&with[1..]));
+    assert_eq!(code, Some(1));
+    assert!(
+        err.starts_with("reef serve: DATABASE_URL is not set; "),
+        "{err}"
+    );
+    let (code, _, err) = ran(&directory, &["invite", "--name", "Eve"], &borrowed(&with));
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        err,
+        "reef invite: REEF-AUTH-4: An invite gives a role wherever it opens.\n"
+    );
+    let empty = ran(&directory, &["invite", "--list"], &borrowed(&with));
+    assert_eq!(
+        empty,
+        (
+            Some(0),
+            "The project has no invites.\n".to_owned(),
+            String::new()
+        )
+    );
+}

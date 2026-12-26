@@ -900,11 +900,11 @@ dir = ".reef/state"
 ### 4.13 CLI
 
 `reef init`, `reef doctor [--layer]`, `reef scan`, `reef check`,
-`reef translate [--locale] [--engine] [--level]`, `reef status`,
-`reef pseudo`, `reef screenshots`, `reef edit`, `reef serve`, `reef sync`,
-`reef publish`, `reef export|import --format xliff|po|tmx`,
-`reef typed [--lang ts|php|rust] [--check]`, `reef mcp`. Plus a GitHub Action (composite, like Herald's) running `check`
-and, optionally, `translate` into a PR.
+`reef translate [--locale] [--engine] [--level]`, `reef status`, `reef pseudo`,
+`reef screenshots`, `reef edit`, `reef serve`, `reef invite`
+([serve](.docs/spec/serve.md)), `reef sync`, `reef publish`,
+`reef export|import --format xliff|po|tmx`, `reef typed`, `reef mcp`. Plus a
+composite GitHub Action running `check` and, optionally, `translate` into a PR.
 
 `reef translate` asks each message that has no translation (and, with
 `--outdated`, each whose source changed since) of its route, validates

@@ -60,9 +60,9 @@ how commits and pull requests are batched.
 | Component | What | Until then |
 |---|---|---|
 | new, `merge` | A three-way merge by key, with its conflicts and its laws | hybrid sync waits; `reef doctor` refuses `hybrid` |
-| `forge` or new | Files on a branch as plain bytes, many committed at once, each on its revision, past `MOST_CHANGED` and only where their bytes change | files truth on Workers waits; `reef publish` reads and commits through `reef-store/src/publish.rs` |
-| `forge` | A pull request edited, closed or kept one per branch; a branch deleted or reset | `reef publish` opens a pull request only with the branch it makes, and commits onto one that is there |
-| `store` | `Kv::list` page by page | the conflict queue is read whole |
+| `forge` or new | Files on a branch as plain bytes, many committed at once, each on its revision, past `MOST_CHANGED` and only where their bytes change | landed as `Repository::write_files`, which `reef publish` writes with, and as `lunarlight-files-forge`, which files truth on Workers is served from once Reef's Worker is there (R5.4) |
+| `forge` | A pull request edited, closed or kept one per branch; a branch deleted or reset | landed as `Repository::keep_pull`, `edit_pull`, `delete_branch` and `move_branch`; `reef publish` keeps its pull request with the first |
+| `store` | `Kv::list` page by page | landed as `Kv::page`; the conflict queue is still read whole, as it is listed in an order of its own |
 
 ## Asked for on 2026-12-04
 

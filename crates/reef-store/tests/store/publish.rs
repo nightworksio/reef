@@ -4,7 +4,7 @@ use lunarlight_forge::{Api, Forge, Repository};
 use lunarlight_http::{Headers, Method, Response};
 use lunarlight_testkit::{ScriptedHttp, answered};
 use reef_config::{Onto, Publish};
-use reef_store::{PublishError, Published, publish};
+use reef_store::{PublishError, Published};
 
 const API: &str = "https://gitlab.com/api/v4/projects/acme%2Fapp";
 const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -80,6 +80,26 @@ fn make() -> impl FnMut(&str, Option<&[u8]>) -> Result<Option<Vec<u8>>, &'static
     }
 }
 
+/// What makes a file's bytes in these tests.
+type Make<'m> = dyn FnMut(&str, Option<&[u8]>) -> Result<Option<Vec<u8>>, &'static str> + Send + 'm;
+
+type Done<'e> = Result<Published, PublishError<&'e str>>;
+
+/// What publishing `paths` as `settings` say comes to, as the account
+/// `reef`, each file made by `make`, where `http` answers.
+fn publish(
+    http: &ScriptedHttp,
+    settings: &Publish,
+    paths: &[String],
+    make: &mut Make<'_>,
+) -> Done<'static> {
+    let repository = repository();
+    let done = reef_store::publish(http, &repository, "reef", settings, paths, make);
+    let done = answered(done).unwrap();
+    http.finish().unwrap();
+    done
+}
+
 fn paths(paths: &[&str]) -> Vec<String> {
     paths.iter().copied().map(str::to_owned).collect()
 }
@@ -98,15 +118,14 @@ fn files_that_change_are_committed_straight_onto_the_base() {
     };
     let all = paths(&["lang/a.json", "lang/b.json", "lang/c.json", "lang/d.json"]);
     let settings = settings(Onto::Commit, Some("main"));
-    let done = answered(publish(&http, &repository(), &settings, &all, &mut leave)).unwrap();
+    let done = publish(&http, &settings, &all, &mut leave).unwrap();
     assert_eq!(
         done,
-        Ok(Published::Committed {
+        Published::Committed {
             branch: "main".to_owned(),
             commits: vec!["c6".to_owned()],
-        })
+        }
     );
-    http.finish().unwrap();
     let commit = http.sent().pop().unwrap();
     let body: serde_json::Value = serde_json::from_slice(&commit.body).unwrap();
     assert_eq!(body["commit_message"], "Update the translations");
@@ -139,127 +158,177 @@ fn the_default_branch_is_the_base_where_none_is_named() {
     let http = ScriptedHttp::default().answering(Method::Get, API, answer(200, details));
     let http = file(http, "trunk", "a.json", Some(("c2FtZQ==", "r1")));
     let settings = settings(Onto::Commit, None);
-    let done = answered(publish(
-        &http,
-        &repository(),
-        &settings,
-        &paths(&["a.json"]),
-        &mut make(),
-    ));
-    assert_eq!(done.unwrap(), Ok(Published::Unchanged));
-    http.finish().unwrap();
+    let done = publish(&http, &settings, &paths(&["a.json"]), &mut make());
+    assert_eq!(done.unwrap(), Published::Unchanged);
 
     // A repository that is not there names no branch.
     let http = ScriptedHttp::default().answering(Method::Get, API, answer(404, "{}"));
-    let done = answered(publish(&http, &repository(), &settings, &[], &mut make())).unwrap();
-    let error = done.unwrap_err();
-    assert_eq!(error, PublishError::NoBase(None));
+    let error = publish(&http, &settings, &[], &mut make()).unwrap_err();
+    assert!(matches!(error, PublishError::NoBase(None)), "{error:?}");
     assert_eq!(
         error.to_string(),
         "the repository names no default branch to publish into; set `[publish] base`"
     );
-    http.finish().unwrap();
 }
+
+const HEAD: &str = "reef/translations";
+const URL: &str = "https://gitlab.com/acme/app/-/merge_requests/4";
+const TEXT: &str = "The translations Reef keeps, exported into their files.\n\nA later `reef publish` brings `reef/translations` and this pull request up to date.\n\n<!-- reef-publish -->";
+
+/// The pull request `reef` opened, holding `text`.
+fn pull(text: &str) -> String {
+    serde_json::json!({
+        "id": 1000, "iid": 4, "title": "Update the translations", "description": text,
+        "state": "opened", "web_url": URL, "author": {"username": "reef"}, "draft": false,
+        "merged_at": null, "closed_at": null, "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z", "source_branch": HEAD, "target_branch": "main",
+        "sha": "ccc", "labels": []
+    })
+    .to_string()
+}
+
+/// What GitLab lists of the open pull requests from the branch.
+fn pulls(http: ScriptedHttp, status: u16, listed: &str) -> ScriptedHttp {
+    let url = format!(
+        "{API}/merge_requests?state=opened&source_branch=reef%2Ftranslations&order_by=updated_at&sort=desc&per_page=100"
+    );
+    http.answering(Method::Get, url, answer(status, listed))
+}
+
+fn opened(http: ScriptedHttp, status: u16, body: &str) -> ScriptedHttp {
+    http.answering(
+        Method::Post,
+        format!("{API}/merge_requests"),
+        answer(status, body),
+    )
+}
+
+/// A base whose `a.json` would change, and the branch made from it.
+fn made() -> ScriptedHttp {
+    let http = file(
+        ScriptedHttp::default(),
+        "main",
+        "a.json",
+        Some(("b2xk", "r1")),
+    );
+    let http = branch(branch(http, HEAD, false), "main", true);
+    let made = format!("{API}/repository/branches?branch=reef%2Ftranslations&ref={SHA}");
+    let there = format!(r#"{{"name": "{HEAD}", "commit": {{"id": "{SHA}"}}}}"#);
+    let http = http.answering(Method::Post, made, answer(201, &there));
+    file(http, HEAD, "a.json", Some(("b2xk", "r1")))
+}
+
+/// The same base, the branch there and holding `held` of `a.json`.
+fn there(held: &str) -> ScriptedHttp {
+    let http = file(
+        ScriptedHttp::default(),
+        "main",
+        "a.json",
+        Some(("b2xk", "r1")),
+    );
+    file(branch(http, HEAD, true), HEAD, "a.json", Some((held, "r2")))
+}
+
+fn pulling(http: &ScriptedHttp) -> Done<'static> {
+    let settings = settings(Onto::Pull, Some("main"));
+    publish(http, &settings, &paths(&["a.json"]), &mut make())
+}
+
+fn pulled(commits: &[&str], opened: bool) -> Published {
+    Published::Pulled {
+        branch: HEAD.to_owned(),
+        commits: paths(commits),
+        url: URL.to_owned(),
+        opened,
+    }
+}
+
+/// `new` and `same`, as GitLab writes the bytes of a file.
+const NEW: &str = "bmV3";
+const OLD: &str = "b2xk";
 
 #[test]
 fn a_pull_request_is_opened_from_a_branch_made_for_it() {
-    let http = branch(ScriptedHttp::default(), "reef/translations", false);
-    let http = file(http, "main", "a.json", Some(("b2xk", "r1")));
-    let http = branch(http, "main", true);
-    let made = format!("{API}/repository/branches?branch=reef%2Ftranslations&ref={SHA}");
-    let http = http.answering(
-        Method::Post,
-        made,
-        answer(
-            201,
-            &format!(r#"{{"name": "reef/translations", "commit": {{"id": "{SHA}"}}}}"#),
-        ),
-    );
-    let http = committed(http, "c7");
-    let opened = r#"{"id": 1000, "iid": 4, "title": "Update the translations", "description": null, "state": "opened", "web_url": "https://gitlab.com/acme/app/-/merge_requests/4", "author": {"username": "reef"}, "draft": false, "merged_at": null, "closed_at": null, "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z", "source_branch": "reef/translations", "target_branch": "main", "sha": "ccc", "labels": []}"#;
-    let http = http.answering(
-        Method::Post,
-        format!("{API}/merge_requests"),
-        answer(201, opened),
-    );
-    let settings = settings(Onto::Pull, Some("main"));
-    let done = answered(publish(
-        &http,
-        &repository(),
-        &settings,
-        &paths(&["a.json"]),
-        &mut make(),
-    ));
-    assert_eq!(
-        done.unwrap(),
-        Ok(Published::Opened {
-            branch: "reef/translations".to_owned(),
-            commits: vec!["c7".to_owned()],
-            url: "https://gitlab.com/acme/app/-/merge_requests/4".to_owned(),
-        })
-    );
-    http.finish().unwrap();
+    let http = pulls(committed(made(), "c7"), 200, "[]");
+    let http = opened(http, 201, &pull(TEXT));
+    assert_eq!(pulling(&http).unwrap(), pulled(&["c7"], true));
+    let asked: serde_json::Value =
+        serde_json::from_slice(&http.sent().pop().unwrap().body).unwrap();
+    assert_eq!(asked["description"], TEXT);
+    assert_eq!(asked["target_branch"], "main");
 }
 
 #[test]
-fn a_branch_that_is_there_is_committed_onto_without_another_pull_request() {
-    let http = branch(ScriptedHttp::default(), "reef/translations", true);
-    let http = file(http, "reef/translations", "a.json", Some(("b2xk", "r1")));
-    let http = committed(http, "c8");
-    let settings = settings(Onto::Pull, Some("main"));
-    let done = answered(publish(
-        &http,
-        &repository(),
-        &settings,
-        &paths(&["a.json"]),
-        &mut make(),
-    ));
-    assert_eq!(
-        done.unwrap(),
-        Ok(Published::Onto {
-            branch: "reef/translations".to_owned(),
-            commits: vec!["c8".to_owned()],
-        })
+fn a_later_run_brings_its_branch_and_its_pull_request_up_to_date() {
+    // The pull request says what it said before: only the branch moves on.
+    let listed = format!("[{}]", pull(TEXT));
+    let http = pulls(committed(there(OLD), "c8"), 200, &listed);
+    assert_eq!(pulling(&http).unwrap(), pulled(&["c8"], false));
+    // One whose text is another run's is edited, and the branch let be.
+    let older = format!("[{}]", pull("Older.\n\n<!-- reef-publish -->"));
+    let http = pulls(there(NEW), 200, &older).answering(
+        Method::Put,
+        format!("{API}/merge_requests/4"),
+        answer(200, &pull(TEXT)),
     );
-    http.finish().unwrap();
+    assert_eq!(pulling(&http).unwrap(), pulled(&[], false));
+    // Both as they should be, nothing is done.
+    let http = pulls(there(NEW), 200, &listed);
+    assert_eq!(pulling(&http).unwrap(), Published::Unchanged);
 }
 
 #[test]
-fn nothing_to_publish_makes_no_branch() {
-    let http = branch(ScriptedHttp::default(), "reef/translations", false);
-    let http = file(http, "main", "a.json", Some(("c2FtZQ==", "r1")));
-    let settings = settings(Onto::Pull, Some("main"));
-    let done = answered(publish(
-        &http,
-        &repository(),
-        &settings,
-        &paths(&["a.json"]),
-        &mut make(),
-    ));
-    assert_eq!(done.unwrap(), Ok(Published::Unchanged));
-    http.finish().unwrap();
+fn a_pull_request_an_earlier_run_could_not_open_is_opened() {
+    let http = opened(pulls(there(NEW), 200, "[]"), 201, &pull(TEXT));
+    assert_eq!(pulling(&http).unwrap(), pulled(&[], true));
+}
+
+#[test]
+fn a_pull_request_that_is_not_kept_is_said_with_what_was_committed() {
+    let refused = r#"{"message": "403 Forbidden"}"#;
+    let http = opened(pulls(committed(made(), "c7"), 200, "[]"), 403, refused);
+    let error = pulling(&http).unwrap_err();
+    assert!(
+        matches!(&error, PublishError::NoPull { commits, error: Some(error), .. }
+            if *commits == ["c7"] && error.kind() == "forbidden"),
+        "{error:?}"
+    );
+    let said = error.to_string();
+    let start = "`reef/translations` is committed, but its pull request is not kept: ";
+    assert!(said.starts_with(start), "{said}");
+    let http = pulls(
+        committed(made(), "c7"),
+        404,
+        r#"{"message": "404 Not Found"}"#,
+    );
+    let said = pulling(&http).unwrap_err().to_string();
+    assert_eq!(
+        said,
+        format!("{start}the forge shows none; let the token read and write them")
+    );
+}
+
+#[test]
+fn a_base_that_holds_it_all_gets_no_branch_and_no_pull_request() {
+    let http = file(
+        ScriptedHttp::default(),
+        "main",
+        "a.json",
+        Some(("c2FtZQ==", "r1")),
+    );
+    assert_eq!(pulling(&http).unwrap(), Published::Unchanged);
 }
 
 #[test]
 fn a_base_that_is_not_there_is_named() {
-    let http = branch(ScriptedHttp::default(), "reef/translations", false);
-    let http = file(http, "develop", "a.json", None);
-    let http = branch(http, "develop", false);
+    let http = file(ScriptedHttp::default(), "develop", "a.json", None);
+    let http = branch(branch(http, HEAD, false), "develop", false);
     let settings = settings(Onto::Pull, Some("develop"));
-    let done = answered(publish(
-        &http,
-        &repository(),
-        &settings,
-        &paths(&["a.json"]),
-        &mut make(),
-    ));
-    let error = done.unwrap().unwrap_err();
-    assert_eq!(error, PublishError::NoBase(Some("develop".to_owned())));
+    let error = publish(&http, &settings, &paths(&["a.json"]), &mut make()).unwrap_err();
     assert_eq!(
         error.to_string(),
         "there is no branch `develop` to publish into; set `[publish] base`"
     );
-    http.finish().unwrap();
 }
 
 #[test]
@@ -267,48 +336,35 @@ fn a_file_that_cannot_be_exported_or_a_forge_that_refuses_stops_it() {
     let http = file(ScriptedHttp::default(), "main", "a.json", None);
     let settings = settings(Onto::Commit, Some("main"));
     let mut refuse = |_: &str, _: Option<&[u8]>| Err::<Option<Vec<u8>>, _>("not JSON");
-    let done = answered(publish(
-        &http,
-        &repository(),
-        &settings,
-        &paths(&["a.json"]),
-        &mut refuse,
-    ));
-    let error = done.unwrap().unwrap_err();
+    let error = publish(&http, &settings, &paths(&["a.json"]), &mut refuse).unwrap_err();
     assert_eq!(
-        error,
-        PublishError::Unexported {
-            path: "a.json".to_owned(),
-            error: "not JSON",
-        }
+        error.to_string(),
+        "not everything was published: what `a.json` should hold was not told: not JSON"
     );
-    assert_eq!(error.to_string(), "a.json: not JSON");
     let error: &dyn std::error::Error = &error;
     assert!(error.source().is_none());
-    http.finish().unwrap();
 
     let http = file(ScriptedHttp::default(), "main", "a.json", None).answering(
         Method::Post,
         format!("{API}/repository/commits"),
         answer(403, r#"{"message": "403 Forbidden"}"#),
     );
-    let done = answered(publish(
-        &http,
-        &repository(),
-        &settings,
-        &paths(&["a.json"]),
-        &mut make(),
-    ));
-    let error = done.unwrap().unwrap_err();
+    let error = publish(&http, &settings, &paths(&["a.json"]), &mut make()).unwrap_err();
     assert!(
-        matches!(&error, PublishError::Forge(error) if error.kind() == "forbidden"),
+        matches!(&error, PublishError::Unwritten { error, commits }
+            if error.kind() == "forbidden" && commits.is_empty()),
         "{error:?}"
     );
+
+    // The base itself, where it is asked for and refused.
+    let settings = self::settings(Onto::Commit, None);
+    let refused = answer(403, r#"{"message": "403 Forbidden"}"#);
+    let http = ScriptedHttp::default().answering(Method::Get, API, refused);
+    let error = publish(&http, &settings, &[], &mut make()).unwrap_err();
     assert!(
         error.to_string().starts_with("the forge did not take it: "),
         "{error}"
     );
-    http.finish().unwrap();
 }
 
 #[test]
@@ -322,13 +378,12 @@ fn many_files_are_committed_a_hundred_at_a_time() {
     }
     let http = committed(committed(http, "c1"), "c2");
     let settings = settings(Onto::Commit, Some("main"));
-    let done = answered(publish(&http, &repository(), &settings, &all, &mut make()));
+    let done = publish(&http, &settings, &all, &mut make());
     assert_eq!(
         done.unwrap(),
-        Ok(Published::Committed {
+        Published::Committed {
             branch: "main".to_owned(),
             commits: vec!["c1".to_owned(), "c2".to_owned()],
-        })
+        }
     );
-    http.finish().unwrap();
 }

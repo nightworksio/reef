@@ -20,8 +20,8 @@ const TITLE: &str = "Where the truth is kept";
 ///   and container layers keep drafts, reviews and the conflict queue in a
 ///   store, so they need one whatever the truth.
 /// - `store` truth needs a store, which `actions` has none of.
-/// - `files` truth on `serverless` waits for `lunarlight-forge` to read and
-///   commit a branch's files as a file port: a Worker has no checkout.
+/// - `files` truth on `serverless` waits for Reef's Worker to keep a branch's
+///   files through `lunarlight-files-forge`: a Worker has no checkout.
 pub fn check(file: &str, config: &Config, report: &mut Report) {
     let (truth, layer) = (config.truth, config.layer);
     let backend = config.store.backend(layer);
@@ -72,8 +72,8 @@ pub fn check(file: &str, config: &Config, report: &mut Report) {
     }
     if truth == Truth::Files && layer == Layer::Serverless {
         fail(
-            "`files` truth on Workers waits for lunarlight-forge to read and commit a branch's \
-             files"
+            "`files` truth on Workers waits for Reef's Worker to keep a branch's files through \
+             the forge"
                 .to_owned(),
             "A Worker has no checkout, so the deployed editor cannot read the catalogs or commit \
              what is accepted.",

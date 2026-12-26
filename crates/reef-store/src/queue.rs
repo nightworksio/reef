@@ -161,8 +161,8 @@ pub enum Settled {
 /// then the conflict is taken out ([`Queue::settle`]), only where it is
 /// still what they saw.
 ///
-/// The queue is read whole: `Kv::list` reads every record under a prefix
-/// at once, until `lunarlight-store` lists them a page at a time.
+/// The queue is read whole, as it is listed by sheet and key: a store's
+/// pages follow an order of its own.
 #[derive(Debug, Clone)]
 pub struct Queue<K> {
     records: Records<K>,

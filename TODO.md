@@ -91,11 +91,10 @@ something, change it there first. Don't write a private copy.
       Built: the store ledger (passing the sidecars' suite on memory,
       pieces, SQLite and, in CI, Postgres), the sheets of `store` truth, the
       conflict queue, the truth modes `files` and `store`, the export, `reef
-      publish` as a commit or a first pull request, and the doctor's checks.
-      Waits on Lunarlight: `merge` (hybrid sync and its property tests), files
-      on a branch (`files` truth on Workers), pull request upkeep, and
-      `Kv::list` paging. The CLI's `reef publish` waits for an egress client in
-      `reef-cli`.
+      publish` as a commit or one pull request kept up to date, and the
+      doctor's checks. Waits on `lunarlight-merge` for hybrid sync and its
+      property tests, on Reef's Worker (R5.4) for `files` truth there, and on
+      an egress client in `reef-cli` for the CLI's `reef publish`.
 
 ## R5 — Server, auth, editor (agents: `reef-server`, `reef-editor`)
 

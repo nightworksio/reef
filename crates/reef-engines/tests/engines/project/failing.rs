@@ -54,6 +54,15 @@ macro_rules! other_calls_of {
         ) -> impl Future<Output = Result<Option<std::time::SystemTime>, FilesError>> + Send {
             self.$inner.modified(path)
         }
+
+        fn walk(
+            &self,
+            directory: Place<'_>,
+            walk: lunarlight_files::Walk,
+            after: &lunarlight_files::Cursor,
+        ) -> impl Future<Output = Result<Option<lunarlight_files::Walked>, FilesError>> + Send {
+            self.$inner.walk(directory, walk, after)
+        }
     };
 }
 
@@ -98,5 +107,8 @@ fn files_that_refuse_a_write_answer_every_other_call_as_their_fake_does() {
     assert_eq!(now(files.make_directory(&lang, Kept::SHARED)), Ok(false));
     let listed = now(files.list(Place::from(&lang), 9)).unwrap().unwrap();
     assert_eq!(listed.len(), 1);
+    let start = lunarlight_files::Cursor::start();
+    let walked = now(files.walk(Place::from(&lang), lunarlight_files::Walk::deep(), &start));
+    assert_eq!(walked.unwrap().unwrap().found().len(), 1);
     assert!(now(files.modified(&nl)).unwrap().is_some());
 }

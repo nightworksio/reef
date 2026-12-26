@@ -251,6 +251,15 @@ macro_rules! other_calls_of {
         ) -> impl Future<Output = Result<Option<std::time::SystemTime>, FilesError>> + Send {
             self.$inner.modified(path)
         }
+
+        fn walk(
+            &self,
+            directory: Place<'_>,
+            walk: lunarlight_files::Walk,
+            after: &lunarlight_files::Cursor,
+        ) -> impl Future<Output = Result<Option<lunarlight_files::Walked>, FilesError>> + Send {
+            self.$inner.walk(directory, walk, after)
+        }
     };
 }
 
@@ -387,6 +396,9 @@ fn a_double_answers_every_other_call_as_its_files_do() {
     assert_eq!(made.unwrap(), Ok(false));
     let listed = answered(double.list(Place::from(&lang), 9)).unwrap();
     assert_eq!(listed.unwrap().unwrap().len(), 1);
+    let start = lunarlight_files::Cursor::start();
+    let walked = answered(double.walk(Place::from(&lang), lunarlight_files::Walk::deep(), &start));
+    assert_eq!(walked.unwrap().unwrap().unwrap().found().len(), 1);
     let modified = answered(double.modified(&nl)).unwrap();
     assert!(modified.unwrap().is_some());
 }

@@ -1371,6 +1371,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-directive"
+version = "0.0.0"
+
+[[package]]
 name = "lunarlight-doctor"
 version = "0.0.0"
 dependencies = [
@@ -1448,6 +1452,7 @@ dependencies = [
 name = "lunarlight-facts"
 version = "0.0.0"
 dependencies = [
+ "lunarlight-directive",
  "lunarlight-lines",
  "oxc_allocator",
  "oxc_ast",
@@ -1466,6 +1471,7 @@ dependencies = [
 name = "lunarlight-files"
 version = "0.0.0"
 dependencies = [
+ "lunarlight-encoding",
  "lunarlight-glob",
  "lunarlight-port",
  "lunarlight-secret",
@@ -1582,6 +1588,10 @@ dependencies = [
 
 [[package]]
 name = "lunarlight-locale"
+version = "0.0.0"
+
+[[package]]
+name = "lunarlight-lock"
 version = "0.0.0"
 
 [[package]]
@@ -1742,6 +1752,7 @@ dependencies = [
  "lunarlight-http",
  "lunarlight-json",
  "lunarlight-lines",
+ "lunarlight-lock",
  "lunarlight-port",
  "lunarlight-rand",
  "lunarlight-secret",
@@ -2763,6 +2774,28 @@ dependencies = [
 [[package]]
 name = "reef-auth"
 version = "0.0.0"
+dependencies = [
+ "http",
+ "jiff",
+ "lunarlight-clock",
+ "lunarlight-crypto",
+ "lunarlight-crypto-rustcrypto",
+ "lunarlight-http",
+ "lunarlight-moth",
+ "lunarlight-moth-auth",
+ "lunarlight-problem",
+ "lunarlight-rand",
+ "lunarlight-secret",
+ "lunarlight-store",
+ "lunarlight-testkit",
+ "lunarlight-token",
+ "reef-config",
+ "reef-model",
+ "reef-store",
+ "reef-workflow",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "reef-checks"

@@ -8,12 +8,16 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::time::Duration;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 const PROJECT: &str = "[project]\nsource = \"en\"\nlocales = [\"nl\"]\n\n\
                        [[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{locale}.json\"\n\n";
 
 const URL: &str = "https://translate.example";
+
+/// How long a command is waited for that is to end, or to say something.
+const PATIENCE: Duration = Duration::from_secs(10);
 
 /// A project in an empty directory of one test, with `more` in its
 /// `reef.toml`.
@@ -45,16 +49,28 @@ fn reef(directory: &Path, arguments: &[&str], with: &[(&str, &str)]) -> Command 
     command
 }
 
+/// The exit code, and what was written to each stream, of a command that is
+/// to end by itself: one that serves instead is stopped, and ends with none.
 fn ran(
     directory: &Path,
     arguments: &[&str],
     with: &[(&str, &str)],
 ) -> (Option<i32>, String, String) {
+    let mut command = reef(directory, arguments, with);
+    let command = command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = command.spawn().unwrap();
+    let started = Instant::now();
+    while child.try_wait().unwrap().is_none() {
+        if started.elapsed() > PATIENCE {
+            child.kill().unwrap();
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
     let Output {
         status,
         stdout,
         stderr,
-    } = reef(directory, arguments, with).output().unwrap();
+    } = child.wait_with_output().unwrap();
     let text = |bytes| String::from_utf8(bytes).unwrap();
     (status.code(), text(stdout), text(stderr))
 }
@@ -408,10 +424,17 @@ fn serve_says_what_it_does_without_and_names_no_address() {
         ("REEF_SMTP_TLS", "plain".to_owned()),
     ]);
     let mut running = serving(&directory, &with);
-    let mut said = BufReader::new(running.child.stderr.take().unwrap()).lines();
-    let mut next = |what: &str| {
-        let mut lines = said.by_ref().map(Result::unwrap);
-        lines.find(|line| line.contains(what)).unwrap()
+    let said = BufReader::new(running.child.stderr.take().unwrap()).lines();
+    let (tell, told) = mpsc::channel();
+    std::thread::spawn(move || {
+        said.map_while(Result::ok)
+            .try_for_each(|line| tell.send(line))
+    });
+    let next = |what: &str| loop {
+        let line = told.recv_timeout(PATIENCE).unwrap();
+        if line.contains(what) {
+            break line;
+        }
     };
     let engine = next("NO_SUCH_KEY");
     assert!(engine.starts_with("reef serve: "), "{engine}");

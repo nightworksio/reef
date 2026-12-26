@@ -87,15 +87,13 @@ impl<E: fmt::Display> fmt::Display for PublishError<E> {
                 write!(f, "not everything was published: {error}")
             }
             Self::NoPull { branch, error, .. } => {
-                let branch = Shown(branch);
+                let shown = "the forge shows none; let the token read and write them";
+                let why = error.as_ref().map_or(shown.to_owned(), ToString::to_string);
                 write!(
                     f,
-                    "`{branch}` is committed, but its pull request is not kept: "
-                )?;
-                match error {
-                    Some(error) => write!(f, "{error}"),
-                    None => f.write_str("the forge shows none; let the token read and write them"),
-                }
+                    "`{}` is committed, but its pull request is not kept: {why}",
+                    Shown(branch)
+                )
             }
         }
     }

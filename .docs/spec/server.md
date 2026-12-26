@@ -108,7 +108,8 @@ files truth (403 otherwise). Settling is no way around the workflow
 - The state of a file is a move the settler makes from where the record
   stands. One back needs no transition, but only a state the settler might
   have moved it into: `missing`, `source_changed`, where a text nobody looked
-  at stands, or a state every way to the record's goes through. Its writer is
+  at stands, by a move of theirs from a start, or a state every way to the
+  record's goes through and the record's does not lead to again. Its writer is
   kept, or not known where the record does not know the text. The record's own
   state goes back into the file by a move in Reef once the two agree.
 

@@ -104,7 +104,7 @@ impl Flow<'_> {
         // Any record that says the settler wrote the text makes it theirs.
         let theirs = of_text().any(|one| one.writer() == Some(&by));
         if given.text.as_ref() == Some(text) {
-            self.entered(given, theirs, settler)?;
+            self.entered(given, theirs, settler, &|_| true)?;
             return Ok(given.clone());
         }
         let known = of_text().next();
@@ -120,7 +120,7 @@ impl Flow<'_> {
             text: Some(text.clone()),
             at: Some(at),
         };
-        self.entered(&anew, theirs, settler)?;
+        self.entered(&anew, theirs, settler, &|_| true)?;
         Ok(anew)
     }
 
@@ -147,11 +147,16 @@ impl Flow<'_> {
             state: file.clone(),
             ..before.clone()
         };
-        if self.is_back(&kept.state, file) {
+        if let Err(why) = self.may(&before, file, settler) {
+            // No move of theirs leads there: back, or back to a start and on
+            // from there, by one they might have made.
+            let back = self.is_back(&kept.state, file);
+            if !back && (*file != self.unreviewed() || self.is_start(&kept.state)) {
+                return Err(why);
+            }
             let theirs = before.writer() == Some(&settler.by());
-            self.entered(&stands, theirs, settler)?;
-        } else {
-            self.may(&before, file, settler)?;
+            let out_of = |from: &State| back || self.is_start(from);
+            self.entered(&stands, theirs, settler, &out_of)?;
         }
         // Whoever moved on one that was not said to be outdated may have had
         // its old source in front of them: the record keeps the one it
@@ -172,9 +177,15 @@ impl Flow<'_> {
     }
 
     /// That `actor` might have moved the translation at `standing` into its
-    /// state, by any transition that leads there, its text by `actor` where
-    /// it is `theirs`.
-    fn entered(self, standing: &Standing, theirs: bool, actor: &Actor) -> Result<(), Refusal> {
+    /// state, by any transition that leads there from a state `out_of` takes,
+    /// its text by `actor` where it is `theirs`.
+    fn entered(
+        self,
+        standing: &Standing,
+        theirs: bool,
+        actor: &Actor,
+        out_of: &dyn Fn(&State) -> bool,
+    ) -> Result<(), Refusal> {
         if self.is_start(&standing.state) {
             return Ok(());
         }
@@ -185,7 +196,7 @@ impl Flow<'_> {
         };
         let ways = self.workflow().transitions.iter();
         let mut refused = None;
-        for way in ways.filter(|way| way.to == standing.state) {
+        for way in ways.filter(|way| way.to == standing.state && out_of(&way.from)) {
             let before = Standing {
                 state: way.from.clone(),
                 by: None,
@@ -222,16 +233,18 @@ impl Flow<'_> {
         state.as_str() == State::MISSING || *state == self.workflow().source_changed
     }
 
-    /// Whether `to` is back from `from`: a start, where a text nobody looked
-    /// at stands, or a state every way from a start to `from` goes through.
-    /// Nothing but a start is back from a start. That `to` merely leads to
-    /// `from` says nothing: the translation may have come by another way.
+    /// Whether `to` is back from `from`: a start, or a state every way from a
+    /// start to `from` goes through and no way of `from` leads to again.
+    /// That `to` merely leads to `from` says nothing, as the translation may
+    /// have come by another way; and where `from` leads to it, as from
+    /// `rejected` round to `approved`, it is ahead too, and `may` says.
+    /// Nothing but a start is back from a start.
     fn is_back(self, from: &State, to: &State) -> bool {
         if self.is_start(to) || self.is_start(from) {
             return self.is_start(to);
         }
-        *to == self.unreviewed()
-            || (self.reached_past(None, from) && !self.reached_past(Some(to), from))
+        let ahead = self.workflow().reachable(from).contains(to);
+        !ahead && self.reached_past(None, from) && !self.reached_past(Some(to), from)
     }
 
     /// Whether any way leads from a start to `state`, past none that goes

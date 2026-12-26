@@ -291,9 +291,19 @@ fn a_state_its_file_says_is_a_move_whoever_settles_makes() {
         settle(&rewritten, "reviewed-twice", "bo", now),
         Err(Refusal::Unattributed)
     );
-    // A record in a state the workflow has not is not known to be further.
+    // A record in a state the workflow has not leads nowhere, and its text
+    // may only be looked at again.
     let foreign = record("signed-off", "ana", None);
-    assert!(settle(&foreign, "machine", "bo", now).is_err());
+    for ahead in ["reviewed", "reviewed-twice", "approved"] {
+        assert_eq!(
+            settle(&foreign, ahead, "bo", now),
+            Err(Refusal::NoWay {
+                from: state("signed-off"),
+                to: state(ahead)
+            })
+        );
+    }
+    assert_eq!(settle(&foreign, "machine", "bo", now), Ok(moved("machine")));
     // A text the record does not know is nobody known's.
     for text in [None, Some(fingerprint("Opslaan"))] {
         let rewritten = Standing {
@@ -404,4 +414,45 @@ fn a_state_on_another_way_to_the_record_s_is_not_back() {
     );
     // Where a new text stands approves nothing.
     assert_eq!(settle("approved", "edited"), Ok(state("edited")));
+}
+
+#[test]
+fn a_state_the_record_s_leads_round_to_is_ahead_and_not_back() {
+    let ways = [
+        ("missing", "draft", ""),
+        ("outdated", "draft", ""),
+        ("draft", "approved", "role = \"reviewer\"\n"),
+        ("approved", "rejected", "role = \"reviewer\"\n"),
+        ("rejected", "draft", ""),
+    ];
+    let mut own = "[workflow]\n".to_owned();
+    for state in ["draft", "approved", "rejected"] {
+        own.push_str(&format!("[[workflow.state]]\nid = \"{state}\"\n"));
+    }
+    for (from, to, role) in ways {
+        own.push_str(&format!(
+            "[[workflow.transition]]\nfrom = \"{from}\"\nto = \"{to}\"\n{role}"
+        ));
+    }
+    let (source, words) = (fingerprint("Save"), text());
+    let settle = |from: &str, file: &str, config: &Config| {
+        let conflict = disagree(&record(from, "ana", None), file);
+        let bo = person("bo", &[Role::REVIEWER]);
+        let now = (Some(&source), Some(&words));
+        settled(config, &conflict, 0, &bo, now).map(|now| now.state)
+    };
+    let config = config(&own);
+    // Every way to `rejected` goes through `approved`, which it leads to.
+    assert_eq!(
+        settle("rejected", "approved", &config),
+        Err(Refusal::NoWay {
+            from: state("rejected"),
+            to: state("approved")
+        })
+    );
+    assert_eq!(settle("approved", "draft", &config), Ok(state("draft")));
+    // Where a new text stands is only theirs to go to by a move from a start.
+    let held = own.replacen("to = \"draft\"\n", "to = \"draft\"\nrole = \"admin\"\n", 2);
+    let refused = settle("approved", "draft", &self::config(&held));
+    assert!(matches!(refused, Err(Refusal::Role { .. })), "{refused:?}");
 }

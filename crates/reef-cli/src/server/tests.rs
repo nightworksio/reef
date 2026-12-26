@@ -124,3 +124,11 @@ fn a_project_s_queue_is_no_other_project_s() {
     assert_ne!(named("a"), named("b"));
     assert!(named("a").starts_with("pushes-"));
 }
+
+#[test]
+fn a_password_that_is_escaped_badly_is_withheld_all_the_same() {
+    let address = "postgres://reef:100%-s3cret%2Fpass@db/reef";
+    let found: Vec<String> = own(&environment(&[("DATABASE_URL", address)])).collect();
+    let read = "postgres://reef:100%-s3cret/pass@db/reef";
+    assert_eq!(found, [address, read]);
+}

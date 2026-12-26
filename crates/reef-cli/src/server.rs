@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use lunarlight_http::percent::decode_text;
+use lunarlight_http::percent::decode;
 use lunarlight_moth_auth::Csrf;
 use lunarlight_moth_queue::{Message, Queue, QueueName};
 use lunarlight_moth_tokio::Host;
@@ -161,8 +161,10 @@ fn own(environment: &Environment) -> impl Iterator<Item = String> {
     let several = environment.get(OWN_SEVERAL).unwrap_or_default().split(',');
     let several = several.map(str::trim).filter(|key| !key.is_empty());
     let single = OWN.iter().filter_map(|name| environment.get(name));
-    let address = environment.get(ADDRESS).map(decode_text);
-    let read = address.and_then(Result::ok);
+    // Read as leniently as a database's client may: a `%` that escapes
+    // nothing stands for itself, and hides none of the rest.
+    let address = environment.get(ADDRESS);
+    let read = address.map(|text| String::from_utf8_lossy(&decode(text)).into_owned());
     single.chain(several).map(str::to_owned).chain(read)
 }
 

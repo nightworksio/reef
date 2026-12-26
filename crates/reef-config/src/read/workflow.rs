@@ -329,7 +329,7 @@ impl Reader<'_> {
         }
     }
 
-    fn role(&mut self, path: &str, role: &Role, roles: &Roles) {
+    pub(super) fn role(&mut self, path: &str, role: &Role, roles: &Roles) {
         if !roles.contains_key(role) {
             self.wrong(
                 path,

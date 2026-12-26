@@ -73,6 +73,11 @@ pub struct Asked {
     /// Without it, only what is missing is, and an outdated translation waits
     /// for a person, who may need no more than its old text.
     pub outdated: bool,
+    /// The only messages asked, by the path of their catalog in the language
+    /// and their key: each is translated, again where it is translated
+    /// already, as the editor asks for a suggestion or a bulk re-translation.
+    /// Without any, every message that wants a translation is.
+    pub messages: BTreeSet<(String, Key)>,
 }
 
 impl Asked {
@@ -538,7 +543,12 @@ fn plan_into<F>(
         }
         let existing = opened.translated.entries.iter().find(|has| has.key == *key);
         let standing = reconciled.standings.get(key);
-        if existing.is_some() && !(context.asked.outdated && outdated.contains(key)) {
+        let messages = &context.asked.messages;
+        let named = messages.contains(&(opened.path.clone(), key.clone()));
+        if !messages.is_empty() && !named {
+            continue;
+        }
+        if existing.is_some() && !named && !(context.asked.outdated && outdated.contains(key)) {
             continue;
         }
         let file = File {

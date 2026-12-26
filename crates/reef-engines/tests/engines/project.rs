@@ -3,6 +3,8 @@
 //! its route, and what came of it written back into its catalog, its sidecar
 //! and the memory, touching nothing else.
 
+use std::collections::BTreeSet;
+
 use jiff::Timestamp;
 use lunarlight_files::{Below, Files, FilesError, FilesErrorKind, Kept};
 use lunarlight_testkit::{FakeClock, FakeFiles};
@@ -371,6 +373,7 @@ fn a_run_is_narrowed_to_the_languages_the_engine_and_the_level_asked_for() {
         engine: Some("scripted".to_owned()),
         level: Some(ContextLevel::Code),
         outdated: false,
+        messages: BTreeSet::new(),
     }
     .narrow(&config)
     .unwrap();
@@ -976,5 +979,34 @@ fn a_run_stops_asking_where_its_budget_is_spent() {
             "lang/de.json de Open: stopped",
             "lang/nl.json nl Open: stopped"
         ]
+    );
+}
+
+#[test]
+fn a_run_asked_for_messages_translates_those_alone_again() {
+    let config = read(&format!(
+        "{SCRIPTED}[[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{{locale}}.json\"\n"
+    ));
+    // Neither has a record: each waits as an engine's would.
+    let project = files(&[
+        (
+            "lang/en.json",
+            "{\"Invoices\": \"Invoices\", \"Paid\": \"Paid\"}\n",
+        ),
+        ("lang/de.json", "{\"Invoices\": \"Rechnungen\"}\n"),
+    ]);
+    let asked = Asked {
+        locales: vec![locale("de")],
+        messages: BTreeSet::from([("lang/de.json".to_owned(), Key::new("Invoices"))]),
+        ..Asked::default()
+    };
+    let (_, translated) = translate(&config, &project, &scripted(&["Belege"]), &asked);
+    assert_eq!(
+        came(&translated),
+        ["lang/de.json de Invoices: machine by scripted, 0 warned"]
+    );
+    assert_eq!(
+        after(&translated, "lang/de.json"),
+        "{\"Invoices\": \"Belege\"}\n"
     );
 }

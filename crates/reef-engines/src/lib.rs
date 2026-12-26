@@ -20,6 +20,10 @@
 //!   fallback on errors, the [`Cache`] and the run's budget.
 //! - [`build`]: the engines of `reef.toml`, with keys from
 //!   `lunarlight-secret` and every request through `lunarlight-egress`.
+//! - [`project`]: a whole project translated, as `reef translate` does it:
+//!   its catalogs read, the messages to translate prepared, and what came of
+//!   them written back into each catalog, sidecar and memory, touching
+//!   nothing else.
 //!
 //! An engine is generic over the client it sends through, and is only made
 //! with an [`Egress`](lunarlight_egress::Egress), so every request has
@@ -37,6 +41,7 @@ mod human;
 mod llm;
 mod mt;
 mod port;
+pub mod project;
 mod proposal;
 mod protect;
 mod validate;
@@ -44,12 +49,12 @@ mod wire;
 
 pub use build::{Any, Unbuilt, build, policy};
 pub use cache::{Cache, CacheError, InMemory, Jsonl, key};
-pub use chain::{Done, Job, MEMORY, Outcome, Run, prepare};
+pub use chain::{Done, Job, MEMORY, Outcome, Run, Spent, prepare};
 pub use doctor::keys;
 pub use error::EngineError;
 pub use human::{Human, Wanted};
 pub use llm::{INSTRUCTIONS, Llm, schema};
 pub use mt::Mt;
-pub use port::{Ask, Engine, Kind, Proposed};
+pub use port::{Ask, DynEngine, Engine, Kind, Proposed};
 pub use proposal::{Attempt, Proposal, Said};
 pub use validate::{Problem, Translation, accept, validate};

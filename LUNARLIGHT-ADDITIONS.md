@@ -3,6 +3,46 @@
 What belongs in Lunarlight is never built in Reef (AGENTS.md, rule 7). This is
 what is asked for, and what Reef does itself until it lands.
 
+## Asked for on 2026-12-26, for R5.2
+
+For the sign-in. Neither is built in Reef.
+
+| Component | What | Until then |
+|---|---|---|
+| `forge` or `oauth` | Where GitHub, GitLab and Forgejo are asked: the authorization and token endpoints, of the public hosts and of an instance of one's own | `reef-auth` refuses `github`, `gitlab` and `forgejo` as it starts |
+| `moth-auth` | An OpenID provider's key set fetched through an `Http`, kept for a time, and asked again, a bounded number of times, for a key it does not hold | `reef-auth` refuses `oidc` as it starts |
+
+## Asked for on 2026-12-26
+
+For R5.1, the server: the user wants Lunarlight's own lock.
+
+| Component | What | Until then |
+|---|---|---|
+| new, runtime-free | A fair, cancel-safe async mutex that needs no runtime and builds for wasm32, and a lock keyed per name (one per project) | `tokio::sync::Mutex` with the `sync` feature alone, in `reef_server::Writing` |
+
+## Asked for on 2026-12-25
+
+For R5.1, the server. Neither is built in Reef; the user sent both.
+
+| Component | What | Until then |
+|---|---|---|
+| `files` | Every path below a directory, however deep, listed through the port: `Files::list` lists one directory | the host hands the server its listing as a function (`reef_server::Listing`) |
+| `forge` | A check run on a commit opened, updated and completed: GitHub's checks, and GitLab's and Forgejo's commit statuses | a push's run is queued and opens no check run |
+
+## Asked for on 2026-12-24
+
+For R2.3, the checks. The user decided all six are Lunarlight's. The last four
+come from a run of the checks on real catalogs.
+
+| Component | What | Until then |
+|---|---|---|
+| `markdown` | The links of a message (`[text](url)`, with what each points to), read as `lunarlight-markdown` reads them, so that `markup` holds a translation to its source's links | `markup` compares tags alone |
+| new or in `named` | The length of a text in what a reader sees as one character, Unicode's extended grapheme clusters (UAX #29) | `length` counts Rust's `char`s |
+| `messageformat` | Laravel's placeholders followed by letters, compared by prefix: `:nmin` is `:n` followed by `min` | such a placeholder is a placeholder failure |
+| `messageformat` | Explicit counts in a plain Laravel text (`{1}`, `[2,4]`, `[5,*]`) credited to the plural categories they cover, fully or in part | a category such counts cover is still asked for |
+| `messageformat` | Laravel's own plural forms per locale (`MessageSelector::getPluralIndex`), beside the gettext mapping | `reef-formats/src/laravel.rs`, which goes once it lands |
+| `locale` | The words of formal and informal address per language | `reef-memory/src/style/markers.rs`, which goes once it lands |
+
 ## Asked for on 2026-12-21
 
 | Component | What | Until then |
@@ -18,6 +58,12 @@ what is asked for, and what Reef does itself until it lands.
 | `messageformat` | i18next's placeholders between delimiters a project sets | the general scan in `reef-context/src/keep.rs` |
 | `arch` | A bool, a count or a measure is no credential | landed in `b19a2621a` |
 | `translate`, new | Machine translation services as requests and answers | `reef-engines/src/{mt,protect,wire}.rs` |
+
+## Asked for on 2026-12-23
+
+| Component | What | Until then |
+|---|---|---|
+| `secret`, `egress` | A secret bound to the hosts it may go to, refused by egress anywhere else, redirects included | built-in engines send keys only to their own url, and a custom url is reef.toml's |
 
 ## Asked for on 2026-12-22
 
@@ -46,6 +92,17 @@ every generator of more than a schema's types needs:
 | `codegen` | A TypeScript property's name, bare where it is an identifier and a literal where not, as `generate/typescript.rs`'s `key` does privately | every name in the `.d.ts` is quoted |
 | `codegen` | A string literal type in a doc comment (PHPStan's `'a'\|'b'`) that says exactly its text there: `Writer::doc` writes `*/` as `*\/`, which PHPStan then reads as part of the key | a key with `*/` in the stub's `trans_choice` is not the key |
 | `codegen` | Lines laid out as rustfmt and Prettier lay them out: a signature, a call's arguments and a list broken where they pass the width | a project's formatter changes the files, and `reef typed --check` says so; leave them out of it |
+
+For R4.3, a store kept in sync with the files. Reef keeps the store's records
+and the conflict queue, the truth modes, what a message is to the merge, and
+how commits and pull requests are batched.
+
+| Component | What | Until then |
+|---|---|---|
+| new, `merge` | A three-way merge by key, with its conflicts and its laws | hybrid sync waits; `reef doctor` refuses `hybrid` |
+| `forge` or new | Files on a branch as plain bytes, many committed at once, each on its revision, past `MOST_CHANGED` and only where their bytes change | landed as `Repository::write_files`, which `reef publish` writes with, and as `lunarlight-files-forge`, which files truth on Workers is served from once Reef's Worker is there (R5.4) |
+| `forge` | A pull request edited, closed or kept one per branch; a branch deleted or reset | landed as `Repository::keep_pull`, `edit_pull`, `delete_branch` and `move_branch`; `reef publish` keeps its pull request with the first |
+| `store` | `Kv::list` page by page | landed as `Kv::page`; the conflict queue is still read whole, as it is listed in an order of its own |
 
 ## Asked for on 2026-12-04
 

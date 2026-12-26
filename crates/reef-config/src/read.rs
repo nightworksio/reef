@@ -14,6 +14,7 @@ use crate::config::{
 };
 use crate::file::{self, File, Kind, Language, Layout, Or, RouteKey, Rule};
 
+mod people;
 mod typed;
 mod workflow;
 
@@ -107,28 +108,7 @@ impl Reader<'_> {
     /// `/` between them. Where a key is absent, the table it belongs in is
     /// the place.
     fn wrong(&mut self, path: &str, what: impl Into<String>, fix: impl Into<String>) {
-        let mut offset = 0;
-        let mut steps = path.split('/');
-        let found = steps
-            .next()
-            .and_then(|step| entry(self.root.get_ref(), step));
-        let mut value = found.map(|(start, value)| {
-            offset = start;
-            value
-        });
-        for step in steps {
-            let next = value.and_then(|value| match value.get_ref() {
-                DeValue::Table(table) => entry(table, step),
-                DeValue::Array(items) => items
-                    .get(step.parse::<usize>().ok()?)
-                    .map(|item| (item.span().start, item)),
-                _ => None,
-            });
-            if let Some((start, _)) = next {
-                offset = start;
-            }
-            value = next.map(|(_, value)| value);
-        }
+        let (offset, _) = offset(self.root.get_ref(), path);
         self.errors
             .push(Mistake::at(self.text, offset, what.into(), fix.into()));
     }
@@ -146,11 +126,16 @@ impl Reader<'_> {
             per_run: budget.tokens,
         });
         let context = self.context(file.context, &engines);
+        let workflow = self.workflow(file.workflow);
+        let session = self.session(file.editor.idle_days, file.editor.session_days);
+        let people = self.people(file.editor.people, &file.editor.auth, &workflow);
         let typed = self.typed(file.typed, &project.catalogs);
         Config {
             project,
             truth: file.project.truth,
             layer: file.project.layer,
+            store: file.store,
+            publish: file.publish,
             frameworks: file.scan.frameworks,
             hardcoded: file.scan.hardcoded,
             scan,
@@ -158,11 +143,13 @@ impl Reader<'_> {
             budget,
             route: self.route(file.route, first, &engines),
             engines,
-            workflow: self.workflow(file.workflow),
+            workflow,
             states: self.states(file.record),
             checks: self.checks(file.checks),
             glossary: file.glossary.file,
             auth: file.editor.auth,
+            people,
+            session,
             typed,
         }
     }
@@ -449,7 +436,17 @@ impl Reader<'_> {
         for (index, engine) in written.into_iter().enumerate() {
             let path = format!("engine/{index}");
             let id = engine.id.clone();
-            if id == HUMAN || id == MEMORY || engines.contains_key(&id) {
+            // An id is said in reports and logs, so it holds nothing that
+            // could break a line or act on a terminal.
+            let named =
+                |character: char| character.is_ascii_alphanumeric() || "-_".contains(character);
+            if id.is_empty() || !id.chars().all(named) {
+                self.wrong(
+                    &format!("{path}/id"),
+                    format!("`{}` is not an engine id", id.escape_default()),
+                    "write one of letters, digits, `-` and `_`, such as `deepl` or `llm-fast`",
+                );
+            } else if id == HUMAN || id == MEMORY || engines.contains_key(&id) {
                 self.wrong(
                     &format!("{path}/id"),
                     format!("there is already a `{id}`"),
@@ -509,6 +506,14 @@ impl Reader<'_> {
                 &format!("{path}/secret"),
                 "`secret` is not the name of an environment variable",
                 "write the name the key is kept under, such as `DEEPL_KEY`, and never the key",
+            );
+        } else if let Some(name) = engine.secret.as_deref().filter(|name| is_reserved(name)) {
+            // The runner's own or a GitHub token, such as the repository's,
+            // which no outside engine is ever sent.
+            self.wrong(
+                &format!("{path}/secret"),
+                format!("`{name}` is kept for GitHub's runner and tokens, and no engine's key"),
+                "keep the engine's key under a name of its own, such as `DEEPL_KEY`",
             );
         }
         let url = engine.url.clone().unwrap_or_default();
@@ -672,9 +677,23 @@ impl Reader<'_> {
 
     fn checks(&mut self, written: BTreeMap<Check, Or<Rule>>) -> Checks {
         let mut max_ratio = 1.4;
+        // Text under fifty characters often grows by more than half in
+        // another language, and says no more.
+        let mut min_source = 50;
         let mut set = BTreeMap::new();
         for (check, Or(rule)) in written {
             let name = check.name();
+            if let Some(least) = rule.min_source {
+                if check == Check::Length {
+                    min_source = least;
+                } else {
+                    self.wrong(
+                        &format!("checks/{name}/min_source"),
+                        format!("`{name}` has no `min_source`"),
+                        "set it on `length`",
+                    );
+                }
+            }
             if let Some(ratio) = rule.max_ratio {
                 let path = format!("checks/{name}/max_ratio");
                 if check != Check::Length {
@@ -698,8 +717,49 @@ impl Reader<'_> {
             };
             set.insert(check, severities);
         }
-        Checks { set, max_ratio }
+        Checks {
+            set,
+            max_ratio,
+            min_source,
+        }
     }
+}
+
+/// The line and the column, from one, of the setting at `path` in `text`,
+/// where it is written. `path` is the keys and indexes that lead to it, with
+/// `/` between them.
+pub(crate) fn place(text: &str, path: &str) -> Option<(u32, u32)> {
+    let root = DeTable::parse(text).ok()?;
+    let (offset, whole) = offset(root.get_ref(), path);
+    let mistake = Mistake::at(text, offset, "", "");
+    whole.then_some((mistake.line, mistake.column))
+}
+
+/// The offset in the text of `path` in `root`, and whether every step of it
+/// is there. Where one is not, the offset is that of the last step that is,
+/// or of the start where none is.
+fn offset(root: &DeTable<'_>, path: &str) -> (usize, bool) {
+    let mut offset = 0;
+    let mut steps = path.split('/');
+    let found = steps.next().and_then(|step| entry(root, step));
+    let mut value = found.map(|(start, value)| {
+        offset = start;
+        value
+    });
+    for step in steps {
+        let next = value.and_then(|value| match value.get_ref() {
+            DeValue::Table(table) => entry(table, step),
+            DeValue::Array(items) => items
+                .get(step.parse::<usize>().ok()?)
+                .map(|item| (item.span().start, item)),
+            _ => None,
+        });
+        if let Some((start, _)) = next {
+            offset = start;
+        }
+        value = next.map(|(_, value)| value);
+    }
+    (offset, value.is_some())
 }
 
 /// The value under `key`, with where the key is written.
@@ -724,6 +784,16 @@ fn is_variable(name: &str) -> bool {
         && name
             .chars()
             .all(|character| matches!(character, 'A'..='Z' | '0'..='9' | '_'))
+}
+
+/// Whether `name` is one a CI runner sets for itself, or a token of
+/// GitHub's: everything GitHub Actions names its own, and the `gh` CLI's
+/// `GH_TOKEN` and its kin. No engine's secret may be one.
+#[must_use]
+pub fn is_reserved(name: &str) -> bool {
+    ["ACTIONS_", "GITHUB_", "RUNNER_", "GH_"]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
 }
 
 /// Where the translations of the documents `path` leads to are, by `layout`.

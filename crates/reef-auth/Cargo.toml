@@ -4,10 +4,56 @@ description = "Signs translators in, and gives them a role per locale"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license-file.workspace = true
+license.workspace = true
 repository.workspace = true
 authors.workspace = true
 publish.workspace = true
+
+[dependencies]
+# Where a request says who sent it, and where an answer says it is refused.
+http.workspace = true
+# When an invite was made, and until when it stands, as the store keeps it.
+jiff = { workspace = true, features = ["serde"] }
+# Now, for an invite's time.
+lunarlight-clock.workspace = true
+# The ports a link is signed and checked through.
+lunarlight-crypto.workspace = true
+# A cookie taken from the browser as somebody signs out.
+lunarlight-http.workspace = true
+# The routes, and the admission that puts who asks beside each request.
+lunarlight-moth.workspace = true
+# Sessions, sign-in links, and a request from another site refused.
+lunarlight-moth-auth.workspace = true
+# Each error answered as a problem document.
+lunarlight-problem.workspace = true
+# Where an invite's id and a session's are drawn from.
+lunarlight-rand.workspace = true
+# A link, held so that nothing prints it.
+lunarlight-secret.workspace = true
+# Where invites and sessions are kept.
+lunarlight-store.workspace = true
+# An invite's link, signed for that purpose alone.
+lunarlight-token.workspace = true
+# Who may sign in, and how.
+reef-config.workspace = true
+# Languages and roles.
+reef-model.workspace = true
+# Where a project's records are in a store.
+reef-store.workspace = true
+# Who asks, as the server reads them.
+reef-workflow.workspace = true
+# The requests and answers, as JSON.
+serde = { workspace = true, features = ["derive"] }
+# An invite, as the store keeps it.
+serde_json.workspace = true
+
+[dev-dependencies]
+# Links signed and checked in the tests.
+lunarlight-crypto-rustcrypto.workspace = true
+# A session begun for a test.
+lunarlight-moth-auth = { workspace = true, features = ["testing"] }
+# A store, a clock and random bytes, without a host.
+lunarlight-testkit = { workspace = true, features = ["clock", "rand", "store"] }
 
 [lints]
 workspace = true

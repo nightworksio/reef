@@ -89,6 +89,14 @@ fn text_that_only_looks_like_a_placeholder_stays_text() {
         assert_eq!(placeholders, Vec::new(), "{text}");
     }
     assert_eq!(slots("MP3 and 3rd and x2", Syntax::Plain), Vec::new());
+    // A tag that meets another `<` before its `>` is no tag; the next one is.
+    assert_eq!(
+        slots("a <b <i>c</i>", Syntax::Plain),
+        [
+            (SlotKind::Open, "<i>".to_owned()),
+            (SlotKind::Close, "</i>".to_owned()),
+        ]
+    );
     assert_eq!(slots("At 10:30", Syntax::Plain).len(), 2);
     let numbers = |text: &str| -> Vec<String> {
         let found = slots(text, Syntax::Plain).into_iter();

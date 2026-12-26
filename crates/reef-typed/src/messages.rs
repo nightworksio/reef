@@ -181,7 +181,7 @@ fn arguments(
         }
         return Ok(Some(found));
     }
-    let Some(style) = reef_formats::placeholders(format, syntax) else {
+    let Some(style) = reef_formats::placeholders::style(format, syntax) else {
         return Ok(None);
     };
     for variant in variants {

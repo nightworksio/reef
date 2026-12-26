@@ -88,7 +88,7 @@ fn a_setting_written_short_or_in_full() {
     );
     refused(
         "[checks]\nplurals = { min = 5 }\n",
-        "reef.toml:8:13: unknown field `min`; write one of `default`, `locale`, `max_ratio`",
+        "reef.toml:8:13: unknown field `min`; write one of `default`, `locale`, `max_ratio`, `min_source`",
     );
     refused(
         "[route]\nnl = 5\n",
@@ -253,12 +253,59 @@ fn an_engine_that_cannot_be_asked() {
 }
 
 #[test]
+fn an_engine_id_is_letters_digits_dashes_and_underscores() {
+    let fix = "write one of letters, digits, `-` and `_`, such as `deepl` or `llm-fast`";
+    for (id, shown) in [
+        ("a\\n::error::x", "a\\n::error::x"),
+        ("de epl", "de epl"),
+        ("", ""),
+        ("ü", "\\u{fc}"),
+    ] {
+        refused(
+            &format!("[[engine]]\nid = \"{id}\"\nkind = \"deepl\"\nsecret = \"KEY\"\n"),
+            &format!("reef.toml:8:1: `{shown}` is not an engine id; {fix}"),
+        );
+    }
+    let config = reef_config::read(
+        "reef.toml",
+        "[project]\nsource = \"en\"\nlocales = [\"de\"]\n[[engine]]\nid = \"llm-Fast_2\"\n\
+         kind = \"deepl\"\nsecret = \"KEY\"\n",
+    );
+    assert!(config.is_ok(), "{config:?}");
+}
+
+#[test]
 fn a_key_where_its_name_belongs_is_not_repeated() {
     for key in ["sk-ant-1", "0A", "ABCdef", "A-B", ""] {
         refused(
             &format!("[[engine]]\nid = \"a\"\nkind = \"deepl\"\nsecret = \"{key}\"\n"),
             "reef.toml:10:1: `secret` is not the name of an environment variable; write the name the key is kept under, such as `DEEPL_KEY`, and never the key",
         );
+    }
+}
+
+#[test]
+fn a_name_the_runner_keeps_for_itself_is_no_engines_key() {
+    for name in [
+        "GITHUB_TOKEN",
+        "GITHUB_PAT",
+        "ACTIONS_RUNTIME_TOKEN",
+        "RUNNER_TEMP",
+        "GH_TOKEN",
+        "GH_ENTERPRISE_TOKEN",
+    ] {
+        refused(
+            &format!("[[engine]]\nid = \"a\"\nkind = \"deepl\"\nsecret = \"{name}\"\n"),
+            &format!(
+                "reef.toml:10:1: `{name}` is kept for GitHub's runner and tokens, and no engine's \
+                 key; keep the engine's key under a name of its own, such as `DEEPL_KEY`"
+            ),
+        );
+    }
+    for name in ["MY_GITHUB_TOKEN", "GITHUB", "RUNNER", "GHOST_KEY", "GH"] {
+        let text =
+            format!("{LEAST}[[engine]]\nid = \"a\"\nkind = \"deepl\"\nsecret = \"{name}\"\n");
+        crate::config(&text);
     }
 }
 
@@ -297,6 +344,10 @@ fn a_length_that_means_nothing() {
     refused(
         "[checks]\nplurals = { max_ratio = 2.0 }\n",
         "reef.toml:8:13: `plurals` has no `max_ratio`; set it on `length`",
+    );
+    refused(
+        "[checks]\nglossary = { min_source = 5 }\n",
+        "reef.toml:8:14: `glossary` has no `min_source`; set it on `length`",
     );
     for ratio in ["0.0", "-1.0", "inf", "nan"] {
         refused(

@@ -22,6 +22,9 @@ pub enum Layer {
     /// What proposes translations, from the context and the checks of the
     /// work below.
     Translate,
+    /// What keeps the state between runs: the store, and the sync of the
+    /// files with it, which the surfaces above serve from.
+    Keep,
     /// What people and programs reach it through.
     Surfaces,
     /// The binary that puts the rest together.
@@ -54,7 +57,10 @@ const CRATES: &[Row<Layer>] = &[
     // they sit above it. The Worker translates on a push, so they build for
     // wasm32 too: every request goes through a `lunarlight-http` port.
     Row::new("reef-engines", Layer::Translate, Role::Core),
-    Row::new("reef-store", Layer::Surfaces, Role::Host),
+    // The Worker keeps its state in D1 or a Durable Object through the same
+    // store, so it builds for wasm32 too: a store is a `lunarlight-store` port.
+    // It sits below the surfaces, as the server serves from it.
+    Row::new("reef-store", Layer::Keep, Role::Core),
     Row::new("reef-server", Layer::Surfaces, Role::Host),
     Row::new("reef-auth", Layer::Surfaces, Role::Host),
     Row::new("reef-editor", Layer::Surfaces, Role::Host),
@@ -168,7 +174,8 @@ mod tests {
         assert!(Layer::Model < Layer::Files);
         assert!(Layer::Files < Layer::Work);
         assert!(Layer::Work < Layer::Translate);
-        assert!(Layer::Translate < Layer::Surfaces);
+        assert!(Layer::Translate < Layer::Keep);
+        assert!(Layer::Keep < Layer::Surfaces);
         assert!(Layer::Surfaces < Layer::Binary);
     }
 
@@ -184,7 +191,8 @@ mod tests {
                 "reef-checks",
                 "reef-context",
                 "reef-workflow",
-                "reef-engines"
+                "reef-engines",
+                "reef-store"
             ]
         );
     }

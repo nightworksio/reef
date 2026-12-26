@@ -2,36 +2,108 @@
 
 #![forbid(unsafe_code)]
 
+mod check;
+mod doctor;
+mod forge;
 mod init;
+mod report;
+mod translate;
 mod typed;
+mod walk;
 
 use std::io::Write;
 use std::process::ExitCode;
 
 use lunarlight_shown::ShownLines;
 
+/// How `reef` is used.
+const USAGE: &str = "usage: reef init\n       \
+                     reef doctor [--config <file>] [--layer actions|serverless|container] \
+                     [--format text|json|github|markdown|sarif]";
+
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let (code, said) = match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["init"] => match init::init(".".as_ref()) {
-            Ok(said) => (0, said),
-            Err(error) => (1, format!("reef init: {error}")),
-        },
-        ["typed", ref rest @ ..] => match typed::typed(".".as_ref(), rest) {
-            Ok(said) => (0, said),
-            Err(error) if error.is::<typed::Usage>() => (2, error.to_string()),
-            Err(error) => (1, format!("reef typed: {error}")),
-        },
-        _ => (2, format!("usage: reef init | {}", typed::USAGE)),
-    };
-    // What is said names what the project holds, which must not drive the
-    // terminal.
-    let said = ShownLines(&said);
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    let (code, out, err) = run(&arguments);
     // Nobody is left to tell when this cannot be written.
-    let _ = if code == 0 {
-        writeln!(std::io::stdout(), "{said}")
-    } else {
-        writeln!(std::io::stderr(), "{said}")
-    };
+    if !out.is_empty() {
+        let _ = writeln!(std::io::stdout(), "{}", out.trim_end_matches('\n'));
+    }
+    if !err.is_empty() {
+        let _ = writeln!(std::io::stderr(), "{}", err.trim_end_matches('\n'));
+    }
     ExitCode::from(code)
+}
+
+/// What `reef` answers `arguments` with: its exit code, and what it writes
+/// to its standard output and to its standard error.
+fn run(arguments: &[&str]) -> (u8, String, String) {
+    let usage = || {
+        let check = check::USAGE.trim_start_matches("usage: ");
+        let translate = translate::USAGE.trim_start_matches("usage: ");
+        let typed = typed::USAGE;
+        let said = format!("{USAGE}\n       {check}\n       {translate}\n       {typed}");
+        (2, String::new(), said)
+    };
+    match arguments {
+        // What is said names what the project holds, which must not drive
+        // the terminal.
+        ["init"] => match init::init(".".as_ref()) {
+            Ok(said) => (0, ShownLines(&said).to_string(), String::new()),
+            Err(error) => {
+                let said = format!("reef init: {error}");
+                (1, String::new(), ShownLines(&said).to_string())
+            }
+        },
+        // Each way the report is written keeps what it quotes from driving
+        // the terminal or the run's log, as its reader needs. The report is
+        // written whatever it found, so that a CI reads it.
+        ["doctor", options @ ..] => doctor::doctor(".".as_ref(), options)
+            .map_or_else(usage, |(code, report)| (code, report, String::new())),
+        // The gate's report goes to the standard output, whatever it found,
+        // and each way it is written escapes what it quotes from a catalog
+        // as its reader needs; what stopped it before it checked anything,
+        // to the standard error.
+        ["check", options @ ..] => {
+            let (code, said) = check::check(".".as_ref(), options);
+            if code == 2 {
+                (code, String::new(), said)
+            } else {
+                (code, said, String::new())
+            }
+        }
+        // A run's report goes to the standard output, whatever it found;
+        // what stopped it before it asked anything, to the standard error.
+        ["translate", options @ ..] => {
+            let environment = translate::Environment {
+                vars: std::env::vars().collect(),
+            };
+            let (code, said) = translate::translate(".".as_ref(), options, &environment);
+            let said = ShownLines(&said).to_string();
+            if code == 2 {
+                (code, String::new(), said)
+            } else {
+                (code, said, String::new())
+            }
+        }
+        // The types go to files; what was written, or what `--check` finds
+        // stale, is named with what the project calls it.
+        ["typed", options @ ..] => match typed::typed(".".as_ref(), options) {
+            Ok(said) => (0, ShownLines(&said).to_string(), String::new()),
+            Err(error) => {
+                let (code, said) = if error.is::<typed::Usage>() {
+                    (2, error.to_string())
+                } else {
+                    (1, format!("reef typed: {error}"))
+                };
+                (code, String::new(), ShownLines(&said).to_string())
+            }
+        },
+        ["--version"] => (
+            0,
+            format!("reef {}", env!("CARGO_PKG_VERSION")),
+            String::new(),
+        ),
+        _ => usage(),
+    }
 }

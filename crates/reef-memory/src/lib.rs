@@ -4,6 +4,8 @@
 //!   kept as an append-only JSONL file, with fuzzy [`lookup`](Memory::lookup)
 //!   that abstracts placeholders, markup and numbers before it compares (see
 //!   [`Abstracted`]) and explains every [`Score`].
+//! - [`kept`]: what of a text a translation keeps as it is written, its
+//!   placeholders and its tags, as the context and the checks read them.
 //! - [`tmx`]: the memory in and out of TMX 1.4b, for other tools.
 //! - [`Glossary`]: terms, their required and forbidden translations per
 //!   locale, and the ones that are not translated.
@@ -19,6 +21,7 @@
 mod find;
 mod glossary;
 mod index;
+mod kept;
 mod line;
 mod lookup;
 mod memory;
@@ -34,6 +37,7 @@ mod testing;
 
 pub use find::Case;
 pub use glossary::{Forbidden, Glossary, Hit, Term, Translation};
+pub use kept::kept;
 pub use lookup::{Lookup, Note, Suggestion};
 pub use memory::Memory;
 pub use reef_model::{Errors, Mistake};

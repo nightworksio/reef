@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use reef_model::{ContextLevel, FormatId, Locale, Project};
+use reef_model::{ContextLevel, FormatId, Locale, Project, Role};
 use serde::{Deserialize, Serialize};
 
 use crate::{Callee, Workflow};
@@ -16,6 +16,10 @@ pub struct Config {
     pub truth: Truth,
     /// What Reef runs as.
     pub layer: Layer,
+    /// What the state is kept in.
+    pub store: Store,
+    /// How `reef publish` commits.
+    pub publish: Publish,
     /// What the code uses to show text.
     pub frameworks: Vec<Framework>,
     /// How text in the code itself is looked for.
@@ -45,6 +49,47 @@ pub struct Config {
     pub auth: Vec<SignIn>,
     /// What `reef typed` writes.
     pub typed: crate::Typed,
+    /// Who may sign in to it without an invite, by the id each is known by.
+    pub people: BTreeMap<String, Member>,
+    /// How long whoever signed in stays signed in.
+    pub session: SessionDays,
+}
+
+/// How long a session of a deployed editor lasts, in days.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionDays {
+    /// While it is not used.
+    pub idle: u16,
+    /// From the sign-in, however much it is used.
+    pub most: u16,
+}
+
+/// A week unused, so that who translates now and then stays signed in, and
+/// a month in all. What somebody may do is looked up at each request, so a
+/// role taken away does not wait for either.
+impl Default for SessionDays {
+    fn default() -> Self {
+        Self { idle: 7, most: 30 }
+    }
+}
+
+/// A person who may sign in to a deployed editor, and the roles they hold.
+///
+/// A person who holds none reads and comments, and changes nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Member {
+    /// The address they are sent a sign-in link at, in lower case.
+    pub email: String,
+    /// The roles they hold in every language.
+    pub roles: Vec<Role>,
+    /// The roles they hold in one language besides.
+    pub locales: BTreeMap<Locale, Vec<Role>>,
+}
+
+impl Member {
+    /// What the id of whoever was invited starts with, and the id of nobody
+    /// `reef.toml` names.
+    pub const INVITED: &str = "invite-";
 }
 
 /// A setting that a locale may have its own value of.
@@ -57,10 +102,14 @@ pub struct PerLocale<T> {
 }
 
 impl<T> PerLocale<T> {
-    /// The value for `locale`.
+    /// The value for `locale`, however it is spelled: `iw` has the value
+    /// of `he`, as the two are one language.
     #[must_use]
     pub fn get(&self, locale: &Locale) -> &T {
-        self.locales.get(locale).unwrap_or(&self.default)
+        let canonical = locale.canonical();
+        let mut theirs = self.locales.iter();
+        let found = theirs.find(|(own, _)| **own == *locale || own.canonical() == canonical);
+        found.map_or(&self.default, |(_, value)| value)
     }
 }
 
@@ -88,6 +137,82 @@ pub enum Layer {
     Serverless,
     /// The container image.
     Container,
+}
+
+/// `[store]`: what the serverless and container layers keep their state in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Store {
+    /// The backend. Without one, the layer's preset ([`Store::backend`]).
+    pub backend: Option<Backend>,
+}
+
+impl Store {
+    /// The backend on `layer`: the one written, or the layer's own. That is
+    /// no store at all on `actions`, D1 on `serverless` and SQLite on
+    /// `container`.
+    #[must_use]
+    pub fn backend(&self, layer: Layer) -> Backend {
+        self.backend.unwrap_or(match layer {
+            Layer::Actions => Backend::Files,
+            Layer::Serverless => Backend::D1,
+            Layer::Container => Backend::Sqlite,
+        })
+    }
+}
+
+/// What keeps the state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Backend {
+    /// No store: the files in git, and nothing beside them.
+    Files,
+    /// A SQLite file, on the container's volume.
+    Sqlite,
+    /// A Postgres server.
+    Postgres,
+    /// Cloudflare D1.
+    D1,
+    /// A Cloudflare Durable Object.
+    DurableObject,
+    /// Workers KV, which cannot compare and set, so `reef doctor` refuses it.
+    WorkersKv,
+}
+
+/// `[publish]`: how `reef publish` puts what it exports into the repository.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Publish {
+    /// Onto a branch with a pull request, or straight onto the base.
+    pub into: Onto,
+    /// The branch a pull request is made from.
+    pub branch: String,
+    /// The branch it goes into. Without one, the repository's default.
+    pub base: Option<String>,
+    /// The commit's message, and the pull request's title.
+    pub title: String,
+}
+
+impl Default for Publish {
+    /// A pull request, which someone reviews before it lands.
+    fn default() -> Self {
+        Self {
+            into: Onto::Pull,
+            branch: "reef/translations".to_owned(),
+            base: None,
+            title: "Update the translations".to_owned(),
+        }
+    }
+}
+
+/// Where `reef publish` commits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Onto {
+    /// Onto [`Publish::branch`], with a pull request into the base.
+    Pull,
+    /// Straight onto the base.
+    Commit,
 }
 
 /// What code uses to show text.
@@ -496,6 +621,10 @@ pub struct Checks {
     pub set: BTreeMap<Check, PerLocale<Severity>>,
     /// How many times as long as its source a translation may be.
     pub max_ratio: f64,
+    /// The fewest characters a source text has for its translation to be
+    /// held to `max_ratio`, 50 where `reef.toml` does not say: a short text
+    /// may well be twice as long in another language, and say no more.
+    pub min_source: usize,
 }
 
 impl Checks {
@@ -598,4 +727,19 @@ pub enum SignIn {
     Forgejo,
     /// Any provider that speaks OIDC.
     Oidc,
+}
+
+impl SignIn {
+    /// Its name in `[editor] auth`.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::MagicLink => "magic-link",
+            Self::Invite => "invite",
+            Self::Github => "github",
+            Self::Gitlab => "gitlab",
+            Self::Forgejo => "forgejo",
+            Self::Oidc => "oidc",
+        }
+    }
 }

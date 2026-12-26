@@ -201,6 +201,20 @@ impl Glossary {
         hits
     }
 
+    /// The terms of the source `text` whose translation into `locale`,
+    /// `translation`, does not have what the glossary requires of it: the
+    /// language's `use`, or the term itself where it is kept. Each is found
+    /// as its term is, as a whole word or phrase, in its case.
+    #[must_use]
+    pub fn lacking(&self, text: &str, translation: &str, locale: &Locale) -> Vec<Hit<'_>> {
+        let mut hits = self.hits(text, locale);
+        hits.retain(|hit| {
+            hit.required()
+                .is_some_and(|required| find(translation, required, hit.term.case).is_empty())
+        });
+        hits
+    }
+
     /// The forbidden translations in `text`, a translation into `locale`, in
     /// its order.
     #[must_use]

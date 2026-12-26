@@ -46,7 +46,9 @@ fn gathered(
     let audience = plan.audience;
     let level = plan.level;
     let writes = written_by(subject.format, entry.message.syntax);
-    let (message, forms) = source(&entry.message, writes, subject.target, redaction);
+    let counted =
+        reef_formats::plurals::categories(subject.format, entry.message.syntax, subject.target);
+    let (message, forms) = source(&entry.message, writes, counted, subject.target, redaction);
     let mut payload = Payload {
         level,
         from: subject.catalog.locale.clone(),
@@ -140,10 +142,12 @@ struct Choice {
     values: Vec<String>,
 }
 
-/// The message as it is sent, and its forms, which level 1 adds.
+/// The message as it is sent, and its forms, which level 1 adds. Its plurals
+/// are those `counted` names, where its format's library counts its own.
 fn source(
     message: &Message,
     writes: Option<placeholder::Style>,
+    counted: Option<&'static [&'static str]>,
     target: &Locale,
     redaction: &mut Redaction<'_>,
 ) -> (Source, Vec<Choice>) {
@@ -189,7 +193,10 @@ fn source(
             Vec::new()
         }
     };
-    let plurals = categories(FormKind::Plural, mf::PluralRules::cardinal(target));
+    let plurals = match counted {
+        Some(counted) if forms.iter().any(|form| form.by == FormKind::Plural) => counted.to_vec(),
+        _ => categories(FormKind::Plural, mf::PluralRules::cardinal(target)),
+    };
     let ordinals = categories(FormKind::Ordinal, mf::PluralRules::ordinal(target));
     let placeholders = placeholders
         .into_iter()

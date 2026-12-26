@@ -8,8 +8,10 @@
 mod build;
 mod cache;
 mod chain;
+mod gather;
 mod llm;
 mod mt;
+mod project;
 mod validate;
 
 use std::collections::BTreeMap;

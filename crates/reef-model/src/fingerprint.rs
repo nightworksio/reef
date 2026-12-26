@@ -5,7 +5,7 @@ use std::str::FromStr;
 
 use lunarlight_crypto::{Framing, Parts};
 
-use crate::{Entry, When};
+use crate::{Entry, Message, When};
 
 /// A hash of a source message and of what its catalog says about it. When it
 /// moves, the message's translations are outdated.
@@ -23,11 +23,28 @@ impl Fingerprint {
     /// `reef.toml`, leaves every translation as good as it was.
     #[must_use]
     pub fn of(entry: &Entry) -> Self {
+        Self::hashed(
+            entry.description.as_deref().unwrap_or_default(),
+            &entry.message,
+        )
+    }
+
+    /// The fingerprint of a translation's `message`, its text alone: what a
+    /// record keeps, so that a text changed in its catalog outside Reef is
+    /// told from the one Reef wrote. It is that of an entry without a
+    /// description.
+    #[must_use]
+    pub fn of_message(message: &Message) -> Self {
+        Self::hashed("", message)
+    }
+
+    /// The hash of `description` and `message`.
+    fn hashed(description: &str, message: &Message) -> Self {
         // Each text goes in after its length, so that no two messages are the
         // same bytes. No tag goes before them: what is kept has none.
         let mut parts = Parts::untagged(Framing::LittleEndian);
-        parts.push(entry.description.as_deref().unwrap_or_default());
-        for variant in &entry.message.variants {
+        parts.push(description);
+        for variant in &message.variants {
             for when in &variant.when {
                 let (kind, first, second) = condition(when);
                 parts.push(kind).push(first).push(second);
@@ -89,7 +106,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
-    use crate::{Key, Message, Syntax, Variant};
+    use crate::{Key, Syntax, Variant};
 
     fn entry(text: &str) -> Entry {
         Entry {
@@ -108,6 +125,17 @@ mod tests {
             text: "Hello".to_owned(),
         }];
         entry
+    }
+
+    #[test]
+    fn a_message_alone_is_the_entry_without_its_description() {
+        let described = Entry {
+            description: Some("a greeting".to_owned()),
+            ..entry("Hello")
+        };
+        let alone = Fingerprint::of_message(&described.message);
+        assert_eq!(alone, Fingerprint::of(&entry("Hello")));
+        assert_ne!(alone, Fingerprint::of(&described));
     }
 
     #[test]

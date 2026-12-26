@@ -138,11 +138,13 @@ fn the_example_of_the_spec_is_a_config() {
         [State::new("approved")]
     );
     assert!((config.checks.max_ratio - 1.4).abs() < f64::EPSILON);
+    assert_eq!(config.checks.min_source, 50);
     assert_eq!(
         config.checks.severity(Check::Length, &locale("nl")),
         Severity::Warn
     );
-    assert_eq!(config.auth.len(), 4);
+    assert_eq!(config.auth, [SignIn::MagicLink, SignIn::Invite]);
+    assert_eq!(config.people["ada"].roles, [Role::new(Role::ADMIN)]);
 }
 
 #[test]
@@ -491,13 +493,31 @@ fn the_memory_is_asked_first_where_a_route_says() {
 #[test]
 fn a_check_is_set_for_every_locale_or_for_one() {
     let config = config(&format!(
-        "{LEAST}[checks]\nmissing = \"off\"\nplurals = {{ locale = {{ nl = \"warn\" }} }}\nlength = {{ max_ratio = 2.0 }}\n"
+        "{LEAST}[checks]\nmissing = \"off\"\nplurals = {{ locale = {{ nl = \"warn\" }} }}\nlength = {{ max_ratio = 2.0, min_source = 8 }}\n"
     ));
     let severity = |check, tag| config.checks.severity(check, &locale(tag));
     assert_eq!(severity(Check::Missing, "nl"), Severity::Off);
     assert_eq!(severity(Check::Plurals, "nl"), Severity::Warn);
     assert_eq!(severity(Check::Plurals, "de"), Severity::Error);
     assert!((config.checks.max_ratio - 2.0).abs() < f64::EPSILON);
+    assert_eq!(config.checks.min_source, 8);
+}
+
+#[test]
+fn a_locale_has_its_own_settings_however_it_is_spelled() {
+    let least = LEAST.replace("[\"nl\", \"de\"]", "[\"nl\", \"he\", \"pt-BR\"]");
+    let config = config(&format!(
+        "{least}[checks]\nplurals = {{ locale = {{ he = \"warn\", pt-BR = \"off\" }} }}\n\
+         [workflow.locale.he]\npreset = \"strict\"\n"
+    ));
+    let severity = |tag| config.checks.severity(Check::Plurals, &locale(tag));
+    // `iw` is `he` as it was once written, and case is not a difference.
+    assert_eq!(severity("he"), Severity::Warn);
+    assert_eq!(severity("iw"), Severity::Warn);
+    assert_eq!(severity("PT-br"), Severity::Off);
+    assert_eq!(severity("pt"), Severity::Error);
+    let states = |tag| config.workflow.get(&locale(tag)).states.len();
+    assert_eq!((states("iw"), states("he"), states("nl")), (6, 6, 5));
 }
 
 #[test]
@@ -653,4 +673,36 @@ fn context_is_set_for_every_engine_and_for_one() {
         }
     );
     assert_eq!(ContextPreset::default(), ContextPreset::Standard);
+}
+
+#[test]
+fn the_store_and_publishing_have_presets_and_take_what_is_written() {
+    use reef_config::{Backend, Onto, Publish, Store};
+
+    let config = config(LEAST);
+    assert_eq!(config.store, Store::default());
+    let presets = [Layer::Actions, Layer::Serverless, Layer::Container]
+        .map(|layer| config.store.backend(layer));
+    assert_eq!(presets, [Backend::Files, Backend::D1, Backend::Sqlite]);
+    assert_eq!(config.publish, Publish::default());
+    assert_eq!(config.publish.into, Onto::Pull);
+    assert_eq!(config.publish.branch, "reef/translations");
+
+    let config = super::config(&format!(
+        "{LEAST}[store]\nbackend = \"durable-object\"\n\
+         [publish]\ninto = \"commit\"\nbase = \"develop\"\ntitle = \"i18n\"\n"
+    ));
+    assert_eq!(
+        config.store.backend(Layer::Container),
+        Backend::DurableObject
+    );
+    assert_eq!(
+        config.publish,
+        Publish {
+            into: Onto::Commit,
+            branch: "reef/translations".to_owned(),
+            base: Some("develop".to_owned()),
+            title: "i18n".to_owned(),
+        }
+    );
 }

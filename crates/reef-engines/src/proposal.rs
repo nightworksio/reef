@@ -4,31 +4,9 @@ use lunarlight_redact::Redactor;
 use reef_context::Clean;
 use serde::{Deserialize, Serialize};
 
+pub use reef_checks::Said;
+
 use crate::validate::Problem;
-
-/// One text of a translation, and when it is the one shown.
-///
-/// `when` is written as `reef-context` writes the conditions of a message's
-/// texts: `one`, `ordinal:few`, `=0`, `2..*` or `device=mac`, with `&`
-/// between several, and empty for a text that always applies.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Said {
-    /// When it is shown.
-    pub when: String,
-    /// The text.
-    pub text: String,
-}
-
-impl Said {
-    /// `text`, shown `when`.
-    #[must_use]
-    pub fn new(when: &str, text: &str) -> Self {
-        Self {
-            when: when.to_owned(),
-            text: text.to_owned(),
-        }
-    }
-}
 
 /// What an engine proposes for one message: plain texts and what it says of
 /// them. Nothing has checked it yet: only

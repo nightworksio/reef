@@ -49,6 +49,12 @@ something, change it there first. Don't write a private copy.
 - [ ] **R2.3** `reef-checks`: structure, plurals/locale rules (via
       `lunarlight-messageformat` + CLDR), glossary/style, hard-coded, all per
       locale, in the doctor format; `reef check` + GitHub annotations.
+      Built: `reef-checks`, whose text rules `reef translate` validates with
+      too; every check but `hardcoded`, per locale; `reef check` in each
+      doctor format, and in the Action with its `locales`. Waits on
+      `lunarlight-markdown` for Markdown links in `markup`, on Lunarlight's
+      grapheme count for `length`, and on R2.2 for `hardcoded`, which is
+      skipped and says so.
 - [ ] **R2.4** Run scan + check on Beatrax, Happklaar and OpinionsBox (read
       only). Report in `.docs/first-scan.md`: false positives, and what was
       tuned because of them.
@@ -67,6 +73,10 @@ something, change it there first. Don't write a private copy.
       (Playwright flow, key markers, bounding boxes, crops, storage).
 - [ ] **R3.5** `reef translate` end to end, writing back in place, into a
       branch or PR in the Action.
+      Built: in place, and into a new branch and pull request. Waits on
+      `lunarlight-forge`: bringing a branch that is there up to date, and
+      updating or closing its pull request, so that a later run updates
+      the one it opened.
 
 ## R4 — Workflow, stores, sync (agent: `reef-server`)
 
@@ -74,17 +84,40 @@ something, change it there first. Don't write a private copy.
       presets; `outdated` on source change; ship rules in the gate.
 - [x] **R4.2** State sidecars (`.reef/state/`) and the XLIFF/PO state mapping.
 - [ ] **R4.3** `reef-store` on `lunarlight-store`: git files
-      (`lunarlight-store-forge` keeps a branch), SQLite, Postgres, D1/KV; truth modes files/store/hybrid; three-way merge with
-      property tests; the conflict queue; commits and PRs via `lunarlight-forge`.
+      (`lunarlight-store-forge` keeps a branch), SQLite, Postgres, D1 or a
+      Durable Object; truth modes files/store/hybrid; the three-way merge of
+      messages on `lunarlight-merge`, with property tests; the conflict queue;
+      commits and PRs via `lunarlight-forge`.
+      Built: the store ledger (passing the sidecars' suite on memory,
+      pieces, SQLite and, in CI, Postgres), the sheets of `store` truth, the
+      conflict queue, the truth modes `files` and `store`, the export, `reef
+      publish` as a commit or one pull request kept up to date, and the
+      doctor's checks. Waits on `lunarlight-merge` for hybrid sync and its
+      property tests, on Reef's Worker (R5.4) for `files` truth there, and on
+      an egress client in `reef-cli` for the CLI's `reef publish`.
 
 ## R5 — Server, auth, editor (agents: `reef-server`, `reef-editor`)
 
 - [ ] **R5.1** `reef-server` API against ports; axum + workers-rs builds
       on `lunarlight-moth`, `-moth-tokio` and `-moth-workers`, which have
       the split Herald made by hand.
+      Built: the API over files truth (queue, message with its checks, save
+      held to the checks, move held to the roles, bulk approve and outdated,
+      conflicts settled as the workflow lets their settler, context,
+      suggestions, translations again by a job, comments and history),
+      `reef edit`'s guard and one local person, GitHub's push queued, tested
+      on Moth's test host and its native host. `store` and `hybrid` truth are
+      refused with why. Waits on: the store as the API's truth; the Worker
+      build, over a branch's files (`lunarlight-files-forge`); Lunarlight's
+      listing of every file below a directory, its lock and its check runs.
 - [ ] **R5.2** `reef-auth`: magic link, invite links, GitHub/GitLab/Forgejo,
       OIDC; roles per locale; configurable list. See first what
       `lunarlight-moth-auth`, `-oauth` and `-session` have of it.
+      Built: magic links for the people `reef.toml` names, invites an admin
+      makes, lists and revokes, roles looked up at each request, sessions as
+      long as `[editor]` says. Waits on Lunarlight: each forge's OAuth
+      addresses, and an OpenID provider's keys fetched and kept. To come
+      after: the forges, OIDC, and passkeys as an option.
 - [ ] **R5.3** `reef-editor` (Leptos CSR): queue, string view, plural
       editor, live checks, suggestions, TM/glossary, code usage, screenshot,
       comments, history, conflict queue, bulk actions. Embedded in binary and
@@ -100,7 +133,10 @@ something, change it there first. Don't write a private copy.
 - [ ] **R6.2** `reef mcp` (stdio; HTTP on the container layer), over
       `lunarlight_json::rpc`.
 - [ ] **R6.3** `reef doctor --layer` with the capability table of SPEC §3;
-      the GitHub Action (check, and optionally translate into a PR).
+      the GitHub Action (check, and optionally translate into a PR). Built:
+      the doctor, the table and the Action. The Action's `check` runs
+      `reef check` (R2.3) with its `locales`, and its `translate` once R3.5
+      brings `reef translate --pull-request`.
 
 ## R7 — Dogfood (agent: `reef-engines`)
 

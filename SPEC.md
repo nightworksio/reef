@@ -111,13 +111,34 @@ that does not want a translation SaaS.
 | Layer | Runs as | Store | Adds |
 |---|---|---|---|
 | **CLI / Action** | the binary, locally or in GitHub Actions | git files | scan, check, translate, pseudo-locale, typed keys, import/export, `reef edit` (local editor, no auth), MCP over stdio |
-| **Serverless** | Cloudflare Workers (Rust → wasm, as Herald does) | D1 / KV (+ git via the forge API) | the deployed editor, auth, review workflow, drafts, push webhooks that trigger a check/translate run |
+| **Serverless** | Cloudflare Workers (Rust → wasm, as Herald does) | D1 or a Durable Object (+ git via the forge API) | the deployed editor, auth, review workflow, drafts, push webhooks that trigger a check/translate run |
 | **Container** | a signed image, Compose/Kubernetes | SQLite on a volume or Postgres | everything above, plus screenshots (Playwright), long translate runs, MCP over HTTP |
 
 Each layer serves everything the one before it does. `reef doctor --layer
 <l>` names every feature `reef.toml` asks for that the layer cannot serve,
 and the first layer that does. For example, context level 3 is not available
 on Workers, because Playwright needs a container.
+
+These are the settings that ask for something not every layer serves, as
+`crates/reef-config/src/layers.rs` has them. A test holds this table to that
+code, and another fails for a new setting until it is named there or among
+those every layer serves.
+
+| Setting | Asks for | First layer |
+|---|---|---|
+| `truth = "store"` or `"hybrid"` in `[project]` | a store that holds the truth | serverless |
+| `auth` in `[editor]` | signing in to the deployed editor | serverless |
+| `backend = "d1"` or `"durable-object"` in `[store]` | a store on Cloudflare | serverless |
+| `backend = "sqlite"` or `"postgres"` in `[store]` | a SQLite or Postgres store | container |
+| `level = 3` in `[context]` or `[context.locale.<tag>]` | screenshots of the running app | container |
+| `backend = "workers-kv"` in `[store]` | Workers KV as a store of truth | none: it is refused |
+
+`reef doctor` checks the layer `[project] layer` names, and `--layer` another.
+Each gap is a failure at the line of its setting, with the first layer that
+serves it and what to set instead. Workers KV is refused on every layer: it
+cannot compare and set, so it never holds the truth. `--format` writes the report as `text`,
+`json`, `github` (annotations), `markdown` or `sarif`, all by
+`lunarlight-doctor`, and the exit code is 1 when anything failed.
 
 ---
 
@@ -154,23 +175,26 @@ this list as code:
 | Layer | Crates |
 |---|---|
 | binary | `cli` |
-| surfaces | `store`, `server`, `auth`, `editor`, `mcp` |
+| surfaces | `server`, `auth`, `editor`, `mcp` |
+| keep | `store` |
 | translate | `engines` |
 | work | `scan`, `checks`, `context`, `workflow`, `typed` |
 | files | `config`, `formats`, `memory` |
 | model | `model` |
 
-`model`, `formats`, `memory`, `checks`, `context`, `workflow` and `engines` are **core** crates: they
+`model`, `formats`, `memory`, `checks`, `context`, `workflow`, `engines` and `store` are **core** crates: they
 reach no async runtime and build for wasm32, because the Worker runs them. What two
 crates of a layer share, such as a port and its types, moves into a lower one,
 and `cli` and the Worker put the pieces together.
 
 Lunarlight components used: `cassette`, `clock`, `crypto` (the digests of a
-fingerprint and of a kept answer), `doctor`, `egress`, `facts`, `files`, `glob`
-(where catalogs are, and what is scanned), `http`, `lines` (where a mistake
-is), `llm`, `locale`, `markdown`, `messageformat`, `redact`, `secret`, `shown`,
-`testkit`, `xml` and `codegen` (the code `reef typed` writes). Those to come
-are `store` (R4.3), `moth` (R5.1) and `webhook` (forge push hooks).
+fingerprint and of a kept answer), `doctor`, `egress`, `egress-reqwest` (the
+binary's client), `facts`, `files`, `files-std` (the binary's files), `forge`
+(the branch and pull request of `reef translate`, and what a store publishes),
+`glob` (where catalogs are, and what is scanned), `http`, `lines` (where a
+mistake is), `llm`, `locale`, `markdown`, `messageformat`, `redact`, `secret`,
+`shown`, `store`, `testkit`, `xml` and `codegen` (the code `reef typed` writes).
+Those to come are `merge` (R4.3), `moth` (R5.1) and `webhook` (forge push hooks).
 
 ### 4.2 `reef.toml`
 
@@ -254,17 +278,17 @@ preset = "standard"        # missing → machine → reviewed → approved
 placeholders = "error"
 plurals = "error"
 glossary = "error"
-length = { default = "warn", max_ratio = 1.4 }
+length = { default = "warn", max_ratio = 1.4, min_source = 50 }
 hardcoded = "warn"
 
 [glossary]
 file = ".reef/glossary.toml"
 
 [editor]
-auth = ["magic-link", "invite", "github", "oidc"]
-
-[typed.php]                # what `reef typed` writes (§4.12)
-class = 'App\Lang\Keys'
+auth = ["magic-link", "invite"]
+  [editor.people.ada]
+  email = "ada@example.com"
+  roles = ["admin"]
 ```
 
 Everything but `project.source` has a default, so a small project is a few
@@ -297,7 +321,10 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   `dynamic_presets`, the keys a framework looks up itself (Laravel's
   `validation.*`, `auth.failed`…). `mentions = false` stops a text in code that
   has the shape of a key from counting as a use of it (§4.4).
-- `secret` is the name of an environment variable, never the key.
+- `secret` is the name of an environment variable, never the key, and never
+  one a CI runner keeps for itself or a GitHub token goes by (every
+  `GITHUB_*`, `ACTIONS_*` and `RUNNER_*`, and the `gh` CLI's `GH_*`, such
+  as `GH_TOKEN`), so that no engine is sent the repository's token.
 - Without a `[route]`, the first engine translates, or people do when there is
   none. A route may start with `tm-exact` and end with `human`; an engine id
   may be neither.
@@ -313,18 +340,8 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   checks are `missing`, `unused`, `orphans`, `outdated`, `placeholders`,
   `markup`, `syntax`, `plurals`, `glossary`, `formality`, `length` and
   `hardcoded`.
-- `[typed.ts]`, `[typed.php]` and `[typed.rust]` say what `reef typed` writes,
-  and each sets `out`, its file, and `formats`, the catalogs whose keys it
-  holds (TypeScript's preset: `i18next`, `vue-i18n` and `icu-json`; PHP's:
-  `laravel-php` and `laravel-json`; Rust's: every format but documents and
-  store listings). TypeScript takes `frameworks`, `vue-i18n` and `i18next`,
-  whose types are augmented (those whose catalogs the project has), and
-  `namespace`, i18next's `defaultNS` (`translation`); its preset `out` is
-  `types/reef.d.ts`. PHP takes `class` (`App\Lang\Keys`), whose file is
-  where Composer finds it in Laravel (`app/Lang/Keys.php`), and `stub`
-  (`stubs/reef.stub`). Rust's `out` is `src/keys.rs`. Without a `[typed.*]`,
-  `reef typed` writes TypeScript and PHP where the project has their catalogs,
-  and Rust only when asked for.
+- `[typed.ts]`, `[typed.php]` and `[typed.rust]` say what `reef typed` writes and
+  where: [typed](.docs/spec/typed.md).
 
 ### 4.3 Formats (lossless)
 
@@ -484,8 +501,13 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
 
 ### 4.5 Checks (the gate)
 
-Each check is configured per locale as `off | warn | error`. Results are in
-the `lunarlight-doctor` format, with GitHub annotations in the Action.
+Each check is configured per locale as `off | warn | error`: a word, or
+`{ default, locale = { <tag> = … } }`. `placeholders`, `markup`, `syntax`,
+`plurals` and `glossary` are errors where `reef.toml` does not say, the rest
+warnings. Results are in the `lunarlight-doctor` format, with GitHub
+annotations in the Action. `reef-checks` holds each text to its source, and
+`reef translate` holds an engine's proposal to the same code: placeholders,
+markup, syntax and plurals, and a length limit a place sets.
 
 - **Structure**: missing translations, unused keys (no usage in code), orphan
   keys (in a target but not the source), outdated translations (source
@@ -499,6 +521,47 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
   terms left intact, forbidden terms, formality markers per the style guide,
   and length budgets (absolute, or as a ratio to the source).
 - **Hard-coded strings**: from scan.
+
+What each check reads and says:
+
+- `missing`, `orphans` and `outdated` are one finding per catalog and
+  language, naming its keys. A key is outdated where its sidecar's state is
+  the workflow's `source_changed`, as `reef translate --outdated` reads it.
+  `missing` also names a text that is absent or empty; such a text fails an
+  engine's proposal whatever `missing` is set to.
+- A second text for a condition, or a text for a condition the language does
+  not ask for, fails `plurals` where the condition is a plural or ordinal
+  category and `syntax` where it is not, and never `missing`: which text the
+  app shows is not known. Every text is held to the source text of its
+  condition, such a one too.
+- A catalog may split its counts its own way (Polish `{1}`, `[2,4]`, `[5,*]`
+  for English `{1}`, `[2,*]`): its own counts are then taken, not the
+  source's. Their coverage of the categories is not checked yet.
+- `unused` holds the keys of the source language to the code that
+  `frameworks` of `[scan]` reads. Without a framework it is skipped, and says
+  why.
+- A source text is held to its own syntax. Placeholders are read as the
+  catalog's format writes them, so `:Name` is Laravel's `:name`. A plural is
+  held to the categories the format's library chooses between, where it
+  counts its own: Laravel gives Polish three places, `one`, `few` and `many`,
+  where CLDR names four.
+- `markup` compares tags. Markdown links wait for a reader of a message's
+  links in `lunarlight-markdown`.
+- `glossary`: a term's `use` is in the text, a `keep` term is there as it is,
+  and no `forbid` word is.
+- `formality` uses the words of the language's style guide. A language
+  without a guide is not held to any.
+- `length`: a text is no longer than its place's limit (an app store's
+  field), in the unit the place counts, and no more than `max_ratio` times as
+  long as its source (the style guide's, or `[checks]`'s), where the source
+  has `min_source` characters or more (preset 50: text under fifty
+  characters often grows by more than half, and says no more). Characters
+  are Rust's `char`s until `lunarlight` counts what a reader sees as one.
+- `hardcoded` is skipped, and says so, until R2.2 finds text written in code.
+- A catalog that cannot be read fails the gate, whatever `[checks]` says:
+  what the gate cannot read, it cannot say passes. A sidecar that cannot be
+  read fails it too, and its catalog is held to every check but `outdated`.
+  A key two branches moved apart in a sidecar is a warning.
 
 ### 4.6 Memory, glossary, style
 
@@ -718,9 +781,31 @@ the `lunarlight-doctor` format, with GitHub annotations in the Action.
   through the forge API.
 - **store**: the database is the truth. Files are exported on `reef publish`
   or on a schedule, into a PR or a direct commit.
-- **hybrid**: both are written. Sync is a per-key three-way merge on
-  (base fingerprint, file value, store value). A real conflict goes to the
-  editor's conflict queue and is never overwritten silently.
+- **hybrid**: both are written. Sync is a per-key three-way merge, by
+  `lunarlight-merge`, of the base, the file's value and the store's value. A
+  message merges whole, plural forms and all, and is compared by its
+  fingerprint. The store keeps the base itself and not only its fingerprint,
+  so a conflict shows all three sides. A real conflict goes to the editor's
+  conflict queue and is never overwritten silently.
+
+On Workers the store is D1, or a Durable Object where it must be strongly
+consistent. Workers KV cannot compare and set, so it never holds the truth:
+`reef doctor` refuses it.
+
+`[store] backend` is the layer's own unless it is set: none on `actions`, D1
+on `serverless`, SQLite on `container`. How a store keeps its records, and how
+`reef publish` commits, is in [the truth and its records](.docs/spec/truth.md).
+
+```toml
+[store]
+backend = "d1"             # files | sqlite | postgres | d1 | durable-object
+
+[publish]
+into = "pull"              # pull | commit
+branch = "reef/translations"
+base = "main"              # the repository's default branch unless set
+title = "Update the translations"
+```
 
 Where each translation stands (its state, the fingerprint of the source it
 translates, who moved it and when) is recorded in the store, or, in `files`
@@ -728,39 +813,9 @@ mode, in a **state sidecar** per catalog and locale:
 `.reef/state/<locale>/<catalog path>.jsonl` (`[state] dir`), so that a
 `CODEOWNERS` line can give a locale's records to its reviewers.
 
-- A sidecar holds a line per key, a JSON object of `key`, `state`,
-  `fingerprint`, `by` (`person:<id>`, `engine:<id>` or `reef`) and `at`,
-  with a blank line between two, in key order. A write rewrites only the
-  lines that changed, and a sidecar read and written unchanged is the same
-  bytes. Nothing else is in it: a person is the id the editor's sign-in knows
-  them by.
-- Git merges two branches that moved different keys, because a blank line
-  keeps their lines apart. With `.reef/state/** merge=union` in
-  `.gitattributes`, which `reef init` suggests and never writes, a key both
-  branches moved is kept twice, and Reef shows it as a conflict. Without it,
-  git's markers stop Reef until the merge is resolved.
-- Reconciling a catalog puts the record, the catalog and its source's
-  fingerprints together. A translation without a record is recorded as its
-  file says, where the file is believed, or else as `[workflow] untracked`.
-  One whose source changed moves to `source_changed`. One recorded before its
-  source was there takes the source's fingerprint once it is. The record of a
-  key the catalog no longer has is pruned, and that is reported.
-- PO and XLIFF write states of their own, mapped both ways by a table per
-  format, which a catalog may replace (`states`). The record keeps the finer
-  workflow state while the file says what that state is written as: PO says
-  `reviewed` and `approved` both as not fuzzy. Where the file says something
-  else, `[state.authority]` decides per format: `file` (the record follows the
-  file, and says so; a move that may be older than a new source nobody was told
-  of is then outdated), `sidecar` (the file is put right when the message is
-  next written) or `both` (a conflict, for the queue). `both` is the preset
-  for PO and XLIFF; a format that writes no state is held by the sidecar.
-  `reef doctor` warns where `file` records a move made in the file as a
-  coarser state, and where a file is read as a state its workflow lacks.
-- The record is reached through a port, so that the store keeps the same
-  data. A write names what it saw for each key, every record of one kept twice,
-  and is refused whole when someone moved one since. A sidecar Reef cannot read
-  is named with its line and left as it is, and no path climbs out of the
-  project.
+How a sidecar is written, merged by git and reconciled with its catalog, how
+PO and XLIFF states map to it, and how a write is held to what it saw, is in
+[the truth and its records](.docs/spec/truth.md).
 
 ```toml
 [state]
@@ -781,8 +836,8 @@ dir = ".reef/state"
   a transition replaces the preset's between the same two states. A project
   that names states and no preset has only its own.
 - `missing` and `outdated` are in every workflow. A transition without a `role`
-  is open to anyone, and to an engine. `someone_else = true` on a transition
-  asks for a second pair of eyes.
+  is open to anyone, and to an engine. `someone_else = true` asks for someone
+  other than who moved it last and who wrote its text (its `author`).
 - Roles: `translator`, `reviewer` (includes translator) and `admin` (includes
   reviewer) are in every project; `[[workflow.role]] id = "legal" includes =
   ["reviewer"]` adds one. Who holds which role in which locale is `reef-auth`'s.
@@ -791,11 +846,11 @@ dir = ".reef/state"
   without a role, and is never moved further by the engine.
 - A source change moves every translation of that key to `source_changed`
   (`outdated` unless set), which keeps its old text as a suggestion.
-- A translation found in its catalog without a record, written before Reef
-  kept records or by hand, is recorded in `untracked` (`machine` unless set,
-  or the last state of a workflow without one): nobody is known to have
-  looked at it. A project that trusts what it had sets `untracked =
-  "approved"`.
+- A translation without a record is recorded in `untracked` (`machine`, or
+  else the last state; `"approved"` trusts what was there). By default
+  (`unknown_author = "nobody"`) anyone may take a step that needs someone
+  else on a text whose writer Reef cannot name (changed in git, or never
+  saved in Reef), that writer too; `"anyone"` (`strict`'s) waits for a save.
 - `[workflow.locale.<tag>]` takes the same settings but roles: without a
   `preset` it adds to the project's workflow, with one it starts from that
   preset.
@@ -811,62 +866,28 @@ dir = ".reef/state"
 
 ### 4.11 Server, editor, auth
 
-- **reef-server**: one HTTP API with handlers written against ports, served
-  by axum (CLI `reef edit`/`reef serve`, container) and by workers-rs (Workers).
-  Lunarlight has the split Herald made by hand: `lunarlight-moth` and its
-  `tokio` and `workers` adapters.
+- **reef-server**: one HTTP API with handlers written against ports, on
+  `lunarlight-moth`: served over hyper by its native host, `-moth-tokio`
+  (`reef edit`/`reef serve`, container), and by `-moth-workers` (Workers).
+  Routes, guards and errors: [server](.docs/spec/server.md).
 - **reef-editor**: Leptos, compiled client-side to wasm, embedded in the
   binary and the Worker. Views: a queue per locale and state; a string view
   with source, variants (a plural editor by CLDR category), live checks,
   engine suggestions, TM matches, glossary hits, code usage and the
   screenshot; comments; history; a conflict queue; and bulk actions (approve,
   re-translate, mark outdated).
-- **reef-auth** (configurable list):
-  - magic link by email, with SMTP or an HTTP mail API configured;
-  - invite link scoped to project + locales + role + expiry, signed and
-    revocable;
-  - GitHub, GitLab and Forgejo OAuth;
-  - OIDC.
+- **reef-auth** (configurable list): magic link by email, with SMTP or an HTTP
+  mail API configured; invite link scoped to project + locales + role + expiry,
+  signed and revocable; GitHub, GitLab and Forgejo OAuth; OIDC.
 
-  Roles per locale: translator, reviewer, admin. `reef edit` on localhost
-  has no auth.
+  Roles per locale: translator, reviewer, admin. `reef edit` on localhost has
+  no auth. People, routes and errors: [sign-in](.docs/spec/sign-in.md).
 
 ### 4.12 Extras
 
-- **Typed keys** (`reef typed [--lang ts|php|rust] [--check]`): the keys of
-  the source catalogs and what each message is given, as types, so that a
-  missing key or a wrong argument fails the build. An argument is what a
-  placeholder names, as `lunarlight-messageformat` reads the message's syntax
-  or its format's (`:name`, `{{name}}`, `{name}`, `%1$d`), and is taken as a
-  text, a number (a plural's count, `%d`, `{n, number}`), a moment (`{d,
-  date}`, `%tR`) or either text or number where it is written as it is. A
-  message the catalog chooses by a count (Laravel's `|`, i18next's `_one`) is
-  given a `count`. A format that does not say how it writes a placeholder (PO,
-  XLIFF) leaves its arguments open, and so does a text that does not read,
-  which `reef typed` names. The code is written with `lunarlight-codegen`, the
-  same for the same catalogs, byte for byte, and `--check` fails where a file
-  is not as it would be written.
-  - TypeScript: a `.d.ts` with `ReefMessages`, each key's arguments, and
-    `ReefKey`; for vue-i18n, `DefineLocaleMessage` with the keys nested at
-    each `.`; for i18next, `CustomTypeOptions` with `defaultNS` and the
-    resources by namespace, each plural form under its suffix and a plain
-    message's type its text, from which i18next's own types read what `t` is
-    given.
-  - PHP: a final class with a constant for each key (`AUTH_FAILED =
-    'auth.failed'`), and a PHPStan stub that holds `__()` and `trans()` to the
-    class's constants (`Keys::*`) and `trans_choice()` to the keys chosen by a
-    count. PHPStan cannot tie a key to the shape of `$replace`.
-  - Rust: a module with `Message` (a key and its arguments, for the app's own
-    library to format), `KEYS`, and a function for each key that takes the
-    message's arguments: `auth_failed()`, `cart_items(count)`.
-  - Two keys that give one name (`a.b` and `a_b`), or a key that gives none,
-    are named, and nothing of that language is written.
-  - A catalog's text and keys are a stranger's: each is written as a string
-    literal, and none in a comment, where rustdoc would run a code block,
-    PHPStan read a tag and an editor show HTML. A doc comment is a fixed
-    sentence until `lunarlight-codegen` writes such a text inert.
-  - Every catalog is read and every file written through `lunarlight-files`,
-    below the project's root and through no link.
+- **Typed keys** (`reef typed`): the keys of the source catalogs, and what each
+  message is given, as types for TypeScript, PHP and Rust, so that a missing key
+  or a wrong argument fails the build: [typed](.docs/spec/typed.md).
 - **App-store metadata**: the fastlane format, with store length budgets as
   checks.
 - **Content files**: Markdown/MDX and email templates, segmented, through
@@ -882,9 +903,52 @@ dir = ".reef/state"
 `reef translate [--locale] [--engine] [--level]`, `reef status`,
 `reef pseudo`, `reef screenshots`, `reef edit`, `reef serve`, `reef sync`,
 `reef publish`, `reef export|import --format xliff|po|tmx`,
-`reef typed [--lang ts|php|rust] [--check]`,
-`reef mcp`. Plus a GitHub Action (composite, like Herald's) running `check`
+`reef typed [--lang ts|php|rust] [--check]`, `reef mcp`. Plus a GitHub Action (composite, like Herald's) running `check`
 and, optionally, `translate` into a PR.
+
+`reef translate` asks each message that has no translation (and, with
+`--outdated`, each whose source changed since) of its route, validates
+what comes back, and writes what passed: into its catalog, touching no other
+message, with its state in the sidecar and the pair in the memory. A
+proposal that fails a check is reported and never written; one for people
+waits for them. `reef_engines::project` does the work, on the files port, so
+the Worker can run it too. Options, with their presets:
+
+- `--config <file>`: `reef.toml`, from the project's root.
+- `--locale de,nl` (repeatable): every language of `locales`.
+- `--engine <id>`: the route of `[route]`. `tm-exact` and `human` name the
+  memory and people.
+- `--level 0-3`: the level of `[context]`. Level 2 or more scans the code.
+- `--outdated`: off; only missing translations are asked for.
+- `--dry-run`: off; says what would be asked, and asks and writes nothing.
+- `--into files|branch|pull`: `files`, in place. `branch` and `pull` commit
+  through `lunarlight-forge` to a new branch (`--branch`, preset
+  `reef/translate-<12 of GITHUB_SHA>`) made at the checked-out commit, and
+  `pull` opens a pull request into `--base` (preset `GITHUB_REF_NAME`). Each
+  file is compared with what the branch holds first, and the request's text
+  passes the redactor. `--pull-request`, as the Action writes it, is
+  `--into pull`.
+- An engine's key is never a forge's or a runner's token: its variable is
+  not one `reef_config::is_reserved` names, and its value is none of
+  `GITHUB_TOKEN`, `GH_TOKEN`, `GH_ENTERPRISE_TOKEN`,
+  `GITHUB_ENTERPRISE_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN`,
+  `ACTIONS_RUNTIME_TOKEN` or the token a branch is made with, each of which
+  is also redacted. Engines see only the variables they name.
+- A file changed since it was read is left as it is, and named.
+
+The report is `lunarlight-doctor`'s: lines, and annotations in the Action.
+The exit code is 1 where a translation failed or was not kept.
+
+`reef check [--config <file>] [--locale de,nl] [--format
+text|json|github|markdown|sarif]` reads the catalogs, their sidecars, the
+glossary, the style guides and, for `unused`, the code, and asks nothing of
+any service. Its report goes to the standard output in the format asked for
+(`text` the preset), each of which escapes what it quotes from a catalog for
+its reader: `github` writes `%`, CR and LF as `%25`, `%0D` and `%0A`, so no
+key or text starts a workflow command. The exit code is 1 where a check set
+to `error` failed, 0 otherwise, and 2, with why on the standard error, where
+the check could not start. The Action runs it with `--format=github` and its
+`locales` input.
 
 ---
 
@@ -898,8 +962,11 @@ architecture tests, nextest, deny, typos. In addition:
   licences. A private project's catalogs are run with `just corpus
   <directory>`, from where they are.
 - Fuzz every format reader and the Blade/Vue template scanners.
-- Property tests for the three-way merge (merge(a, a, a) = a; it never loses
-  a non-conflicting change).
+- Property tests for the three-way merge: `lunarlight-merge` holds the laws
+  for any value (merge(a, a, a) = a; it never loses a non-conflicting
+  change), and Reef those of a catalog (a catalog merged with itself is the
+  same bytes; a change to one key, in the file or in the store, survives a
+  sync).
 - Engine tests replay recorded cassettes; no live API in CI.
 - The editor is tested end to end with Playwright against `reef edit`.
 
@@ -929,5 +996,5 @@ four have landed:
   XLIFF, mobile (Android, xcstrings, ARB).
 - All four check families. Extras: typed keys, store metadata, content
   files, MCP.
-- Stores: git files, SQLite, Postgres, D1/KV.
+- Stores: git files, SQLite, Postgres, D1 or a Durable Object.
 - Editor UI in Leptos.

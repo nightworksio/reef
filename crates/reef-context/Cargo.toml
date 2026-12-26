@@ -4,7 +4,7 @@ description = "What a translator or an engine is given with a string, by level"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license-file.workspace = true
+license.workspace = true
 repository.workspace = true
 authors.workspace = true
 publish.workspace = true
@@ -14,7 +14,7 @@ lunarlight-crypto.workspace = true
 lunarlight-messageformat.workspace = true
 lunarlight-redact.workspace = true
 reef-config.workspace = true
-# How the messages of each format write their placeholders.
+# How a catalog's format writes its placeholders.
 reef-formats.workspace = true
 reef-memory.workspace = true
 reef-model.workspace = true

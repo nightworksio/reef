@@ -5,6 +5,8 @@
 mod doctor;
 mod errors;
 mod init;
+mod layers;
+mod people;
 mod states;
 mod typed;
 mod values;

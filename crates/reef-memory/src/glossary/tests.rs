@@ -85,6 +85,42 @@ fn forbidden_translations_are_found_in_a_translation() {
 }
 
 #[test]
+fn a_translation_lacks_what_the_glossary_requires_of_it() {
+    let glossary = glossary();
+    let source = "Your Beatrax invoice, an invoice for Beatrax Pro.";
+    let lacking = |translation: &str, tag: &str| -> Vec<(String, Option<String>)> {
+        glossary
+            .lacking(source, translation, &locale(tag))
+            .iter()
+            .map(|hit| {
+                let required = hit.required().map(str::to_owned);
+                (source[hit.range.clone()].to_owned(), required)
+            })
+            .collect()
+    };
+    assert_eq!(
+        lacking("Je Beatrax-rekening, een rekening voor Beatrax pro.", "nl"),
+        [
+            (
+                "Beatrax invoice".to_owned(),
+                Some("Beatrax-factuur".to_owned())
+            ),
+            ("invoice".to_owned(), Some("factuur".to_owned())),
+            ("Pro".to_owned(), Some("Pro".to_owned())),
+        ]
+    );
+    assert_eq!(
+        lacking("Je beatrax-factuur, een FACTUUR voor Beatrax Pro.", "nl"),
+        Vec::<(String, Option<String>)>::new()
+    );
+    // A language the glossary says nothing of is held to the terms kept alone.
+    assert_eq!(
+        lacking("Votre facture, une facture pour Pro.", "fr"),
+        [("Beatrax".to_owned(), Some("Beatrax".to_owned()))]
+    );
+}
+
+#[test]
 fn a_mistake_names_its_line_and_the_fix() {
     let wrong = |text: &str| {
         let errors = Glossary::read("glossary.toml", text).unwrap_err();

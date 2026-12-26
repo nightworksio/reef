@@ -6,7 +6,7 @@ members = ["crates/*"]
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.98"
-license-file = "LICENSE"
+license = "Apache-2.0"
 repository = "https://github.com/nightworksio/reef"
 authors = ["NightWorksIO"]
 publish = false
@@ -15,11 +15,15 @@ publish = false
 # `workspace = true`. A Lunarlight component is a path dependency on the
 # checkout beside this one: `{ path = "../lunarlight/crates/lunarlight-…" }`.
 [workspace.dependencies]
+reef-checks = { path = "crates/reef-checks" }
 reef-config = { path = "crates/reef-config" }
 reef-context = { path = "crates/reef-context" }
+reef-engines = { path = "crates/reef-engines" }
 reef-formats = { path = "crates/reef-formats" }
 reef-memory = { path = "crates/reef-memory" }
 reef-model = { path = "crates/reef-model" }
+reef-scan = { path = "crates/reef-scan" }
+reef-store = { path = "crates/reef-store" }
 reef-typed = { path = "crates/reef-typed" }
 reef-workflow = { path = "crates/reef-workflow" }
 # Engine tests replay what each API was recorded answering. Never a live API.
@@ -33,11 +37,15 @@ lunarlight-crypto = { path = "../lunarlight/crates/lunarlight-crypto" }
 lunarlight-doctor = { path = "../lunarlight/crates/lunarlight-doctor" }
 # Every request an engine sends passes its policy (AGENTS.md, rule 2).
 lunarlight-egress = { path = "../lunarlight/crates/lunarlight-egress" }
+# The binary's client: reqwest, behind every rule of the policy it is given.
+lunarlight-egress-reqwest = { path = "../lunarlight/crates/lunarlight-egress-reqwest" }
 # PHP only: a format reads no TypeScript and no Rust.
 lunarlight-facts = { path = "../lunarlight/crates/lunarlight-facts", default-features = false, features = ["php"] }
 lunarlight-files = { path = "../lunarlight/crates/lunarlight-files" }
-# The files below a directory of the host, reached through no link.
+# The files port on a directory of the disk, for the binary.
 lunarlight-files-std = { path = "../lunarlight/crates/lunarlight-files-std" }
+# A branch, a commit and a pull request made through a forge's API.
+lunarlight-forge = { path = "../lunarlight/crates/lunarlight-forge" }
 lunarlight-glob = { path = "../lunarlight/crates/lunarlight-glob" }
 # A request and a response as values, and the port one is sent through.
 lunarlight-http = { path = "../lunarlight/crates/lunarlight-http" }
@@ -51,9 +59,40 @@ lunarlight-markdown = { path = "../lunarlight/crates/lunarlight-markdown" }
 lunarlight-messageformat = { path = "../lunarlight/crates/lunarlight-messageformat" }
 # What an outside engine is sent passes it first (AGENTS.md, rule 2).
 lunarlight-redact = { path = "../lunarlight/crates/lunarlight-redact" }
+# A job's id drawn at random, and the waits of a queue's consumer.
+lunarlight-rand = { path = "../lunarlight/crates/lunarlight-rand" }
+# The server's application, its routes, extractors and refusals, and the
+# test host it is answered on without a network.
+lunarlight-moth = { path = "../lunarlight/crates/lunarlight-moth", default-features = false, features = ["problem", "webhook"] }
+# A state-changing request from another site refused, by `Sec-Fetch-Site`
+# and `Origin`, and, from R5.2, the editor's sign-in.
+lunarlight-moth-auth = { path = "../lunarlight/crates/lunarlight-moth-auth" }
+# The queue a push's run is sent to, so that no request runs it.
+lunarlight-moth-queue = { path = "../lunarlight/crates/lunarlight-moth-queue" }
+# The native host the server is served on, over hyper, in the tests that
+# serve it over a socket.
+lunarlight-moth-tokio = { path = "../lunarlight/crates/lunarlight-moth-tokio" }
+# A forge's delivery checked before its handler runs.
+lunarlight-webhook = { path = "../lunarlight/crates/lunarlight-webhook" }
+# The server's errors, each a problem document with its code.
+lunarlight-problem = { path = "../lunarlight/crates/lunarlight-problem" }
+# A port declared once, with its twin as a trait object: an engine chosen
+# as a host runs.
+lunarlight-port = { path = "../lunarlight/crates/lunarlight-port" }
+# The message a queue keeps, written as JSON and read back.
+lunarlight-json = { path = "../lunarlight/crates/lunarlight-json" }
+# The pure verifier of a delivery's signature, in the tests of the hook.
+lunarlight-crypto-rustcrypto = { path = "../lunarlight/crates/lunarlight-crypto-rustcrypto" }
 # The known values a redactor removes are handed to it as secrets.
 lunarlight-secret = { path = "../lunarlight/crates/lunarlight-secret" }
 lunarlight-shown = { path = "../lunarlight/crates/lunarlight-shown" }
+# An invite's link, signed for that purpose alone.
+lunarlight-token = { path = "../lunarlight/crates/lunarlight-token" }
+# The key-value port the serverless and container layers keep their state
+# behind, and its backends, which the store's tests run on.
+lunarlight-store = { path = "../lunarlight/crates/lunarlight-store" }
+lunarlight-store-postgres = { path = "../lunarlight/crates/lunarlight-store-postgres" }
+lunarlight-store-sqlite = { path = "../lunarlight/crates/lunarlight-store-sqlite" }
 # The fakes of Lunarlight's ports, for tests. Each crate turns on the fakes it
 # uses.
 lunarlight-testkit = { path = "../lunarlight/crates/lunarlight-testkit", default-features = false }
@@ -65,6 +104,8 @@ lunarlight-xml = { path = "../lunarlight/crates/lunarlight-xml" }
 jiff = { version = "1", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 # Reading catalogs and manifests while `reef init` looks around.
+# The request and response types every host and the server share.
+http = "1"
 serde_json = "1"
 # Properties that hold for every input, such as an abstracted text that reads
 # back as itself. Without default features it forks nothing and writes no file.
@@ -73,6 +114,10 @@ proptest = { version = "1", default-features = false, features = ["std"] }
 toml = "1"
 # YAML front matter, with where each value is written.
 saphyr-parser = "0.4.1"
+# The binary's runtime, on one thread: what it asks of engines and the forge,
+# and the runtime the tests of a store over SQLite or Postgres run on. No core
+# crate names it but as a test's.
+tokio = { version = "1", default-features = false }
 # The dependency graph as cargo resolves it, for the architecture rules.
 # The compiler's own token rules, so the architecture rules read a source the
 # way rustc does. `span-locations` gives each token its line, for the message.

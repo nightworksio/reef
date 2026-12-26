@@ -41,6 +41,10 @@ pub(crate) struct File {
     #[serde(default)]
     pub(crate) editor: Editor,
     #[serde(default)]
+    pub(crate) store: crate::Store,
+    #[serde(default)]
+    pub(crate) publish: crate::Publish,
+    #[serde(default)]
     pub(crate) typed: crate::typed::Written,
 }
 
@@ -225,6 +229,7 @@ pub(crate) struct Workflow {
     pub(crate) machine: Option<State>,
     pub(crate) source_changed: Option<State>,
     pub(crate) untracked: Option<State>,
+    pub(crate) unknown_author: Option<crate::UnknownAuthor>,
     pub(crate) state: Vec<NamedState>,
     pub(crate) transition: Vec<Transition>,
     pub(crate) role: Vec<NamedRole>,
@@ -283,13 +288,31 @@ impl Default for Glossary {
 #[serde(deny_unknown_fields, default)]
 pub(crate) struct Editor {
     pub(crate) auth: Vec<SignIn>,
+    pub(crate) people: BTreeMap<String, Member>,
+    pub(crate) idle_days: u16,
+    pub(crate) session_days: u16,
+}
+
+/// `[editor.people.<id>]`: one person who may sign in.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Member {
+    pub(crate) email: String,
+    #[serde(default)]
+    pub(crate) roles: Vec<Role>,
+    #[serde(default)]
+    pub(crate) locales: BTreeMap<Language, Vec<Role>>,
 }
 
 impl Default for Editor {
     /// An invite link is the one way that needs no other service.
     fn default() -> Self {
+        let session = crate::SessionDays::default();
         Self {
             auth: vec![SignIn::Invite],
+            people: BTreeMap::new(),
+            idle_days: session.idle,
+            session_days: session.most,
         }
     }
 }
@@ -357,6 +380,7 @@ pub(crate) struct Rule {
     pub(crate) default: Option<Severity>,
     pub(crate) locale: BTreeMap<Language, Severity>,
     pub(crate) max_ratio: Option<f64>,
+    pub(crate) min_source: Option<usize>,
 }
 
 /// A setting that may be written as one text when that is all it says.

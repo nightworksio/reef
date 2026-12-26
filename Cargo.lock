@@ -55,6 +55,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923"
 
 [[package]]
+name = "argon2"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "134c52ddac6d63c576bef8168db10c83c49c26444ecbc68060fef078925a901c"
+dependencies = [
+ "base64ct",
+ "blake2",
+ "cpufeatures",
+ "password-hash",
+ "zeroize",
+]
+
+[[package]]
 name = "arraydeque"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -146,6 +159,16 @@ checksum = "d2f6c7dbe95a6ed67ad9f18e57daf93a2f034c524b99fd2b76d18fdfeb6660aa"
 dependencies = [
  "hybrid-array",
  "zeroize",
+]
+
+[[package]]
+name = "blowfish"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "62ce3946557b35e71d1bbe07ec385073ce9eda05043f95de134eb578fcf1a298"
+dependencies = [
+ "byteorder",
+ "cipher",
 ]
 
 [[package]]
@@ -1255,10 +1278,9 @@ version = "0.0.0"
 name = "lunarlight-cassette"
 version = "0.0.0"
 dependencies = [
- "base64",
- "form_urlencoded",
  "jiff",
  "lunarlight-clock",
+ "lunarlight-encoding",
  "lunarlight-http",
  "lunarlight-json",
  "lunarlight-named",
@@ -1299,17 +1321,21 @@ dependencies = [
 name = "lunarlight-crypto"
 version = "0.0.0"
 dependencies = [
- "base16ct",
+ "argon2",
  "base64",
+ "blowfish",
  "hmac",
  "jiff",
  "lunarlight-bytes",
  "lunarlight-cbor",
  "lunarlight-clock",
+ "lunarlight-encoding",
  "lunarlight-idna",
  "lunarlight-named",
  "lunarlight-port",
+ "lunarlight-rand",
  "lunarlight-secret",
+ "pbkdf2",
  "serde_json",
  "sha1",
  "sha2",
@@ -1364,10 +1390,9 @@ dependencies = [
 name = "lunarlight-egress"
 version = "0.0.0"
 dependencies = [
- "base16ct",
  "lunarlight-clock",
+ "lunarlight-encoding",
  "lunarlight-http",
- "lunarlight-idna",
  "lunarlight-ip",
  "lunarlight-lines",
  "lunarlight-named",
@@ -1398,8 +1423,8 @@ dependencies = [
 name = "lunarlight-egress-tokio"
 version = "0.0.0"
 dependencies = [
- "base64",
  "lunarlight-egress",
+ "lunarlight-encoding",
  "lunarlight-http",
  "lunarlight-native",
  "lunarlight-rand",
@@ -1409,6 +1434,14 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "zeroize",
+]
+
+[[package]]
+name = "lunarlight-encoding"
+version = "0.0.0"
+dependencies = [
+ "base16ct",
+ "base64",
 ]
 
 [[package]]
@@ -1443,6 +1476,8 @@ name = "lunarlight-files-std"
 version = "0.0.0"
 dependencies = [
  "lunarlight-files",
+ "lunarlight-gzip",
+ "lunarlight-tar",
  "rustix",
 ]
 
@@ -1450,10 +1485,10 @@ dependencies = [
 name = "lunarlight-forge"
 version = "0.0.0"
 dependencies = [
- "base64",
  "jiff",
  "lunarlight-clock",
  "lunarlight-crypto",
+ "lunarlight-encoding",
  "lunarlight-gitconfig",
  "lunarlight-http",
  "lunarlight-json",
@@ -1475,13 +1510,17 @@ name = "lunarlight-glob"
 version = "0.0.0"
 
 [[package]]
+name = "lunarlight-gzip"
+version = "0.0.0"
+
+[[package]]
 name = "lunarlight-http"
 version = "0.0.0"
 dependencies = [
- "base64",
  "http",
  "jiff",
  "lunarlight-clock",
+ "lunarlight-encoding",
  "lunarlight-idna",
  "lunarlight-ip",
  "lunarlight-named",
@@ -1500,6 +1539,9 @@ dependencies = [
 [[package]]
 name = "lunarlight-idna"
 version = "0.0.0"
+dependencies = [
+ "lunarlight-unicode",
+]
 
 [[package]]
 name = "lunarlight-ip"
@@ -1527,7 +1569,7 @@ dependencies = [
 name = "lunarlight-llm"
 version = "0.0.0"
 dependencies = [
- "base64",
+ "lunarlight-encoding",
  "lunarlight-http",
  "lunarlight-json",
  "lunarlight-named",
@@ -1570,6 +1612,7 @@ dependencies = [
  "http",
  "lunarlight-clock",
  "lunarlight-crypto",
+ "lunarlight-encoding",
  "lunarlight-http",
  "lunarlight-json",
  "lunarlight-pace",
@@ -1597,6 +1640,7 @@ dependencies = [
  "lunarlight-json",
  "lunarlight-moth",
  "lunarlight-oauth",
+ "lunarlight-port",
  "lunarlight-problem",
  "lunarlight-rand",
  "lunarlight-secret",
@@ -1677,7 +1721,6 @@ dependencies = [
 name = "lunarlight-oauth"
 version = "0.0.0"
 dependencies = [
- "form_urlencoded",
  "jiff",
  "lunarlight-clock",
  "lunarlight-crypto",
@@ -1732,9 +1775,9 @@ name = "lunarlight-redact"
 version = "0.0.0"
 dependencies = [
  "aho-corasick",
- "base64",
  "jiff",
  "lunarlight-clock",
+ "lunarlight-encoding",
  "lunarlight-http",
  "lunarlight-ident",
  "lunarlight-json",
@@ -1769,7 +1812,10 @@ name = "lunarlight-secret"
 version = "0.0.0"
 dependencies = [
  "jiff",
+ "lunarlight-idna",
+ "lunarlight-ip",
  "lunarlight-port",
+ "lunarlight-unicode",
  "serde",
  "zeroize",
 ]
@@ -1778,9 +1824,9 @@ dependencies = [
 name = "lunarlight-session"
 version = "0.0.0"
 dependencies = [
- "base16ct",
  "lunarlight-clock",
  "lunarlight-crypto",
+ "lunarlight-encoding",
  "lunarlight-http",
  "lunarlight-rand",
  "lunarlight-secret",
@@ -1816,10 +1862,13 @@ name = "lunarlight-store"
 version = "0.0.0"
 dependencies = [
  "jiff",
+ "lunarlight-backoff",
  "lunarlight-bytes",
+ "lunarlight-clock",
  "lunarlight-port",
  "lunarlight-rand",
  "lunarlight-secret",
+ "serde_json",
 ]
 
 [[package]]
@@ -1831,6 +1880,7 @@ dependencies = [
  "lunarlight-native",
  "lunarlight-secret",
  "lunarlight-store",
+ "lunarlight-store-postgres-dialect",
  "rustls",
  "tokio",
  "tokio-postgres",
@@ -1838,12 +1888,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-store-postgres-dialect"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "lunarlight-secret",
+ "lunarlight-store",
+]
+
+[[package]]
 name = "lunarlight-store-sqlite"
 version = "0.0.0"
 dependencies = [
  "lunarlight-store",
+ "lunarlight-store-sqlite-dialect",
  "rusqlite",
  "tokio",
+]
+
+[[package]]
+name = "lunarlight-store-sqlite-dialect"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-store",
+]
+
+[[package]]
+name = "lunarlight-tar"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-glob",
 ]
 
 [[package]]
@@ -1853,6 +1927,7 @@ dependencies = [
  "jiff",
  "lunarlight-clock",
  "lunarlight-egress",
+ "lunarlight-encoding",
  "lunarlight-files",
  "lunarlight-http",
  "lunarlight-port",
@@ -1865,13 +1940,17 @@ dependencies = [
 name = "lunarlight-token"
 version = "0.0.0"
 dependencies = [
- "base16ct",
  "jiff",
  "lunarlight-clock",
  "lunarlight-crypto",
+ "lunarlight-encoding",
  "lunarlight-rand",
  "lunarlight-secret",
 ]
+
+[[package]]
+name = "lunarlight-unicode"
+version = "0.0.0"
 
 [[package]]
 name = "lunarlight-units"
@@ -1884,6 +1963,7 @@ dependencies = [
 name = "lunarlight-url"
 version = "0.0.0"
 dependencies = [
+ "lunarlight-encoding",
  "lunarlight-idna",
  "lunarlight-secret",
 ]
@@ -1892,11 +1972,11 @@ dependencies = [
 name = "lunarlight-webauthn"
 version = "0.0.0"
 dependencies = [
- "base64",
  "jiff",
  "lunarlight-bytes",
  "lunarlight-cbor",
  "lunarlight-crypto",
+ "lunarlight-encoding",
  "lunarlight-http",
  "lunarlight-idna",
  "lunarlight-named",
@@ -1908,12 +1988,11 @@ dependencies = [
 name = "lunarlight-webhook"
 version = "0.0.0"
 dependencies = [
- "base16ct",
- "base64",
  "hmac",
  "jiff",
  "lunarlight-clock",
  "lunarlight-crypto",
+ "lunarlight-encoding",
  "lunarlight-glob",
  "lunarlight-http",
  "lunarlight-json",
@@ -2318,6 +2397,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "password-hash"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aab41826031698d6ffcd9cff78ef56ef998e39dc7e5067cdfebe373842d4723b"
+dependencies = [
+ "phc",
+]
+
+[[package]]
 name = "pbkdf2"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2341,6 +2429,16 @@ name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
+
+[[package]]
+name = "phc"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "44dc769b75f93afdddd8c7fa12d685292ddeff1e66f7f0f3a234cf1818afe892"
+dependencies = [
+ "base64ct",
+ "ctutils",
+]
 
 [[package]]
 name = "phf"

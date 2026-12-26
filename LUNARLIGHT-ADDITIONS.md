@@ -17,7 +17,7 @@ For R5.1, the server. Neither is built in Reef; the user sent both.
 
 | Component | What | Until then |
 |---|---|---|
-| `files` | The paths under the root, listed through the port beside `read`, `write` and `remove` | the host hands the server its listing as a function (`reef_server::Listing`) |
+| `files` | Every path below a directory, however deep, listed through the port: `Files::list` lists one directory | the host hands the server its listing as a function (`reef_server::Listing`) |
 | `forge` | A check run on a commit opened, updated and completed: GitHub's checks, and GitLab's and Forgejo's commit statuses | a push's run is queued and opens no check run |
 
 ## Asked for on 2026-12-24
@@ -77,9 +77,9 @@ how commits and pull requests are batched.
 | Component | What | Until then |
 |---|---|---|
 | new, `merge` | A three-way merge by key, with its conflicts and its laws | hybrid sync waits; `reef doctor` refuses `hybrid` |
-| `forge` or new | Files on a branch as plain bytes, many committed at once, each on its revision, past `MOST_CHANGED` and only where their bytes change | files truth on Workers waits; `reef publish` reads and commits through `reef-store/src/publish.rs` |
-| `forge` | A pull request edited, closed or kept one per branch; a branch deleted or reset | `reef publish` opens a pull request only with the branch it makes, and commits onto one that is there |
-| `store` | `Kv::list` page by page | the conflict queue is read whole |
+| `forge` or new | Files on a branch as plain bytes, many committed at once, each on its revision, past `MOST_CHANGED` and only where their bytes change | landed as `Repository::write_files`, which `reef publish` writes with, and as `lunarlight-files-forge`, which files truth on Workers is served from once Reef's Worker is there (R5.4) |
+| `forge` | A pull request edited, closed or kept one per branch; a branch deleted or reset | landed as `Repository::keep_pull`, `edit_pull`, `delete_branch` and `move_branch`; `reef publish` keeps its pull request with the first |
+| `store` | `Kv::list` page by page | landed as `Kv::page`; the conflict queue is still read whole, as it is listed in an order of its own |
 
 ## Asked for on 2026-12-04
 

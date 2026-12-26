@@ -83,8 +83,8 @@ fn a_backend_runs_on_its_own_layer() {
                 "fail the `serverless` layer cannot keep its state in SQLite | {means} | set \
                  `[store] backend` to `d1` or `durable-object`, or run Reef as `container`"
             ),
-            "fail `files` truth on Workers waits for lunarlight-forge to read and commit a \
-             branch's files | A Worker has no checkout, so the deployed editor cannot read the \
+            "fail `files` truth on Workers waits for Reef's Worker to keep a branch's files \
+             through the forge | A Worker has no checkout, so the deployed editor cannot read the \
              catalogs or commit what is accepted. | run Reef as `container`, or set `truth` to \
              `store`"
                 .to_owned(),

@@ -91,11 +91,10 @@ something, change it there first. Don't write a private copy.
       Built: the store ledger (passing the sidecars' suite on memory,
       pieces, SQLite and, in CI, Postgres), the sheets of `store` truth, the
       conflict queue, the truth modes `files` and `store`, the export, `reef
-      publish` as a commit or a first pull request, and the doctor's checks.
-      Waits on Lunarlight: `merge` (hybrid sync and its property tests), files
-      on a branch (`files` truth on Workers), pull request upkeep, and
-      `Kv::list` paging. The CLI's `reef publish` waits for an egress client in
-      `reef-cli`.
+      publish` as a commit or one pull request kept up to date, and the
+      doctor's checks. Waits on `lunarlight-merge` for hybrid sync and its
+      property tests, on Reef's Worker (R5.4) for `files` truth there, and on
+      an egress client in `reef-cli` for the CLI's `reef publish`.
 
 ## R5 — Server, auth, editor (agents: `reef-server`, `reef-editor`)
 
@@ -104,11 +103,13 @@ something, change it there first. Don't write a private copy.
       the split Herald made by hand.
       Built: the API over files truth (queue, message with its checks, save
       held to the checks, move held to the roles, bulk approve and outdated,
-      conflicts), `reef edit`'s guard and one local person, GitHub's push
-      queued, tested on Moth's test host and its native host. Waits on: the
-      store as truth, suggestions, memory, usages, comments, history and
-      conflict resolution in the API; the Worker build; Lunarlight's
-      listing of files and check runs.
+      conflicts settled as the workflow lets their settler, context,
+      suggestions, translations again by a job, comments and history),
+      `reef edit`'s guard and one local person, GitHub's push queued, tested
+      on Moth's test host and its native host. `store` and `hybrid` truth are
+      refused with why. Waits on: the store as the API's truth; the Worker
+      build, over a branch's files (`lunarlight-files-forge`); Lunarlight's
+      listing of every file below a directory, its lock and its check runs.
 - [ ] **R5.2** `reef-auth`: magic link, invite links, GitHub/GitLab/Forgejo,
       OIDC; roles per locale; configurable list. See first what
       `lunarlight-moth-auth`, `-oauth` and `-session` have of it.

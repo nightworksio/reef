@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use http::{Method, Request, StatusCode};
-use lunarlight_files::{Below, Files, FilesError, FilesErrorKind, Kept};
+use lunarlight_files::{Below, Entry, Files, FilesError, FilesErrorKind, Kept, Place};
 use lunarlight_moth::{App, TestHost};
 use lunarlight_moth_queue::{Outgoing, Queue, QueueName, Sender, SenderError};
 use lunarlight_testkit::{FakeClock, FakeFiles, answered};
@@ -203,6 +203,59 @@ pub(crate) fn seen(host: &TestHost<Server>, body: &str) -> String {
     edit.to_string()
 }
 
+/// Every call of the files port but a read, a write and a removal, as the
+/// files in the field `$inner` answer it.
+macro_rules! other_calls_of {
+    ($inner:tt) => {
+        fn create(
+            &self,
+            path: &Below,
+            contents: Vec<u8>,
+            kept: Kept,
+        ) -> impl Future<Output = Result<bool, FilesError>> + Send {
+            self.$inner.create(path, contents, kept)
+        }
+
+        fn rename(
+            &self,
+            from: &Below,
+            to: &Below,
+            kept: Kept,
+        ) -> impl Future<Output = Result<bool, FilesError>> + Send {
+            self.$inner.rename(from, to, kept)
+        }
+
+        fn exists(&self, path: &Below) -> impl Future<Output = Result<bool, FilesError>> + Send {
+            self.$inner.exists(path)
+        }
+
+        fn make_directory(
+            &self,
+            path: &Below,
+            kept: Kept,
+        ) -> impl Future<Output = Result<bool, FilesError>> + Send {
+            self.$inner.make_directory(path, kept)
+        }
+
+        fn list(
+            &self,
+            directory: Place<'_>,
+            most: usize,
+        ) -> impl Future<Output = Result<Option<Vec<Entry>>, FilesError>> + Send {
+            self.$inner.list(directory, most)
+        }
+
+        fn modified(
+            &self,
+            path: &Below,
+        ) -> impl Future<Output = Result<Option<std::time::SystemTime>, FilesError>> + Send {
+            self.$inner.modified(path)
+        }
+    };
+}
+
+pub(crate) use other_calls_of;
+
 /// Files that read as `files` do, and refuse to write the file at the path
 /// it names, or any for an empty one.
 pub(crate) struct Unwritable(pub(crate) Arc<FakeFiles>, pub(crate) &'static str);
@@ -234,6 +287,8 @@ impl Files for Unwritable {
     fn remove(&self, path: &Below) -> impl Future<Output = Result<bool, FilesError>> + Send {
         self.0.remove(path)
     }
+
+    other_calls_of!(0);
 }
 
 /// Files that read as `files` do, but that someone changes the file at the
@@ -269,6 +324,8 @@ impl Files for Meddled {
     fn remove(&self, path: &Below) -> impl Future<Output = Result<bool, FilesError>> + Send {
         self.0.remove(path)
     }
+
+    other_calls_of!(0);
 }
 
 /// A person holding `roles` in every language, admitted to every request.
@@ -314,3 +371,22 @@ pub(crate) fn problem(
 }
 
 pub(crate) const UNDONE: &str = "Nothing was done.";
+
+#[test]
+fn a_double_answers_every_other_call_as_its_files_do() {
+    let double = Unwritable(files(&[("lang/en.json", ENGLISH)]), "");
+    let below = |path: &str| Below::new(path).unwrap();
+    let (en, nl, lang) = (below("lang/en.json"), below("lang/nl.json"), below("lang"));
+    let shared = Kept::SHARED;
+    let create = answered(double.create(&nl, Vec::new(), shared));
+    assert_eq!(create.unwrap(), Ok(true));
+    assert_eq!(answered(double.remove(&nl)).unwrap(), Ok(true));
+    assert_eq!(answered(double.rename(&en, &nl, shared)).unwrap(), Ok(true));
+    assert_eq!(answered(double.exists(&en)).unwrap(), Ok(false));
+    let made = answered(double.make_directory(&lang, shared));
+    assert_eq!(made.unwrap(), Ok(false));
+    let listed = answered(double.list(Place::from(&lang), 9)).unwrap();
+    assert_eq!(listed.unwrap().unwrap().len(), 1);
+    let modified = answered(double.modified(&nl)).unwrap();
+    assert!(modified.unwrap().is_some());
+}

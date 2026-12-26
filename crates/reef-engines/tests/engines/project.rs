@@ -14,8 +14,11 @@ use reef_engines::{Human, InMemory, Run};
 use reef_model::{ContextLevel, Fingerprint, Message, State, Syntax};
 use reef_workflow::{By, Sidecar, Standing};
 
+use self::failing::FailingWrites;
 use super::*;
 use crate::chain::{Scripted, proposal};
+
+mod failing;
 
 const NOW: &str = "2026-12-22T10:00:00Z";
 
@@ -697,33 +700,6 @@ fn a_file_that_cannot_be_written_is_named() {
     let failing = FailingWrites(project);
     let left = now(project::apply(&failing, &written));
     assert!(left[0].1.starts_with("it cannot be written: "), "{left:?}");
-}
-
-/// Files that read as their fake does, and refuse every write.
-struct FailingWrites(FakeFiles);
-
-impl Files for FailingWrites {
-    fn read(
-        &self,
-        path: &Below,
-        most: u64,
-    ) -> impl Future<Output = Result<Option<Vec<u8>>, FilesError>> + Send {
-        self.0.read(path, most)
-    }
-
-    fn write(
-        &self,
-        path: &Below,
-        _contents: Vec<u8>,
-        _kept: Kept,
-    ) -> impl Future<Output = Result<(), FilesError>> + Send {
-        let refused = FilesError::new(FilesErrorKind::Refused, path, "Read-only file system");
-        std::future::ready(Err(refused))
-    }
-
-    fn remove(&self, path: &Below) -> impl Future<Output = Result<bool, FilesError>> + Send {
-        self.0.remove(path)
-    }
 }
 
 /// What a run of `config` over `of`, answered `answers` by a scripted

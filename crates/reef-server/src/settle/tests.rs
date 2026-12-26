@@ -1,15 +1,15 @@
 use std::sync::Arc;
 
 use http::{Method, StatusCode};
-use lunarlight_files::{Below, Files, FilesError, Kept};
+use lunarlight_files::{Below, Entry, Files, FilesError, Kept, Place};
 use lunarlight_moth::TestHost;
 use lunarlight_testkit::{FakeFiles, FakeKv, answered};
 use reef_store::{Notes, Space};
 use reef_workflow::Person;
 
 use crate::testing::{
-    As, DUTCH, ENGLISH, NOW, Sent, UNDONE, Unwritable, ask, config, files, host, person, problem,
-    server, text,
+    As, DUTCH, ENGLISH, NOW, Sent, UNDONE, Unwritable, ask, config, files, host, other_calls_of,
+    person, problem, server, text,
 };
 use crate::{Server, Store};
 
@@ -286,6 +286,8 @@ impl Files for Settling {
     fn remove(&self, path: &Below) -> impl Future<Output = Result<bool, FilesError>> + Send {
         self.0.remove(path)
     }
+
+    other_calls_of!(0);
 }
 
 #[test]

@@ -14,11 +14,15 @@ A message's comments and its history are a record each, in every truth
 mode, beside its conflict: a list a comment or an event is appended to by
 a conditional write ([server](server.md)).
 
-`reef publish` reads each file on the branch, commits only those whose bytes
-change, each at the revision it was read at, and, for a pull request, makes
-`[publish] branch` from the base and opens one from it. A branch that is there
-already is committed onto; keeping one pull request per branch up to date
-waits for `lunarlight-forge`.
+`reef publish` reads each file on the branch and commits only those whose
+bytes change, each at the revision it was read at. For a pull request it first
+asks whether the base would change at all: where it would not, as once the
+last one was merged, nothing is done. Otherwise it makes `[publish] branch`
+from the base where it is not there, commits onto it, and keeps one pull
+request from it: the one its own account opened before, found by a marker in
+its text, is brought up to date, and one is opened where there is none, also
+where an earlier run committed and could not open it. Another's pull request
+from that branch is never edited, and stops it.
 
 ## State sidecars
 

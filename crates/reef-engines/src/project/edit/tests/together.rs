@@ -222,3 +222,47 @@ fn a_record_that_cannot_be_written_leaves_its_catalog_and_the_memory_as_they_wer
         Err(Uncommitted::Changed("../x".to_owned()))
     );
 }
+
+#[test]
+fn edits_of_two_catalogs_of_one_language_are_each_written_in_their_own() {
+    let text = "[project]\nsource = \"en\"\nlocales = [\"nl\"]\n\n\
+                [[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{locale}.json\"\n\
+                [[catalog]]\nformat = \"laravel-json\"\npath = \"shop/{locale}.json\"\n";
+    let config = reef_config::read("reef.toml", text).unwrap();
+    let files = files(&[
+        ("lang/en.json", "{\n    \"Bye\": \"Bye\"\n}\n"),
+        ("shop/en.json", "{\n    \"Pay\": \"Pay\"\n}\n"),
+    ]);
+    let shop = Edit {
+        path: "shop/nl.json".to_owned(),
+        ..written("Pay", "Betaal", None)
+    };
+    let edits = [written("Bye", "Doei", None), shop];
+    let made = edited(&config, &files, &person(&["translator"]), &edits);
+    assert_eq!(made.edits, [written_in("reviewed"), written_in("reviewed")]);
+    let read = |path: &str| self::text(&files, path).unwrap();
+    assert_eq!(read("lang/nl.json"), "{\n  \"Bye\": \"Doei\"\n}\n");
+    assert_eq!(read("shop/nl.json"), "{\n  \"Pay\": \"Betaal\"\n}\n");
+}
+
+#[test]
+fn a_language_s_style_guide_is_found_however_the_edit_spells_it() {
+    let text = "[project]\nsource = \"en\"\nlocales = [\"he\"]\n\n\
+                [[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{locale}.json\"\n\
+                [checks]\nformality = \"warn\"\n";
+    let config = reef_config::read("reef.toml", text).unwrap();
+    let guide = "+++\nformality = \"formal\"\n[markers]\ninformal = [\"אתה\"]\n+++\n";
+    let files = files(&[("lang/en.json", ENGLISH), (".reef/style/he.md", guide)]);
+    // `iw` is how `he` was once written.
+    let spelled = Edit {
+        locale: locale("iw"),
+        path: "lang/he.json".to_owned(),
+        ..written("Bye", "אתה הולך", None)
+    };
+    let made = edited(&config, &files, &person(&["translator"]), &[spelled]);
+    let [Edited::Written { warnings, .. }] = made.edits.as_slice() else {
+        panic!("{:?}", made.edits);
+    };
+    let checks: Vec<Check> = warnings.iter().map(|warning| warning.check).collect();
+    assert_eq!(checks, [Check::Formality]);
+}

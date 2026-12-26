@@ -561,3 +561,107 @@ fn every_request_is_held_to_one_budget_and_a_kept_answer_is_not_paid_again() {
     assert_eq!(post(&host, "/api/translate", again), spent_problem());
     assert_eq!(asked.load(Ordering::SeqCst), 1);
 }
+
+/// A project of two languages in one file, `Bye` in the memory in Dutch
+/// alone, its engine answering `answers`.
+fn in_one_file(answers: &[&'static str]) -> (Server, Arc<FakeFiles>) {
+    let text = format!(
+        "[project]\nsource = \"en\"\nlocales = [\"de\", \"nl\"]\n\n\
+         [[catalog]]\nformat = \"xcstrings\"\npath = \"App/L.xcstrings\"\n{SCRIPTED}"
+    );
+    let strings = r#"{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Bye" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bye"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
+"#;
+    let files = files(&[
+        ("App/L.xcstrings", strings),
+        (".reef/memory/en-nl.jsonl", MEMORY),
+    ]);
+    let mut server = served(&files, "", answers, &Arc::new(Sent::default()));
+    server.config = reef_config::read("reef.toml", &text).unwrap();
+    (server, files)
+}
+
+#[test]
+fn of_two_languages_in_one_file_the_one_asked_for_is_answered() {
+    let host = hosted(in_one_file(&[]).0, person("ana", &["translator"]));
+    let uri = "/api/message/context?locale=nl&path=App/L.xcstrings&key=Bye";
+    let (status, body) = ask(&host, Method::GET, uri, "", &[]);
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains(r#""translation":[{"text":"Dag"}]"#), "{body}");
+    let bye = r#"{"locale":"nl","path":"App/L.xcstrings","key":"Bye","engine":"tm-exact"}"#;
+    assert_eq!(
+        post(&host, "/api/message/suggest", bye),
+        (StatusCode::OK, r#"{"outcome":"proposed","engine":"tm-exact","texts":[{"when":"","text":"Dag"}],"warnings":[]}"#.to_owned())
+    );
+    // A job writes the language it is of, and no other.
+    let (server, files) = in_one_file(&["Doei", "Tschüss"]);
+    let app = crate::app(server, None).unwrap();
+    let job =
+        r#"{"locale":"nl","messages":[{"path":"App/L.xcstrings","key":"Bye"}],"engine":null}"#;
+    assert_eq!(delivered(&app, job), Verdict::Done);
+    let written = text(&files, "App/L.xcstrings").unwrap();
+    assert!(written.contains("\"nl\""), "{written}");
+    assert!(!written.contains("\"de\""), "{written}");
+}
+
+#[test]
+fn a_message_that_is_translated_is_helped_with_as_one_that_is_not() {
+    let files = project();
+    // An engine is given less than a person is shown.
+    let mut server = served(
+        &files,
+        "[context]\nlevel = 0\n",
+        &["Hoi"],
+        &Arc::new(Sent::default()),
+    );
+    let usage = |key: &str| Usage {
+        key: Key::new(key),
+        file: "app/Hello.php".to_owned(),
+        line: 1,
+        call: "__".to_owned(),
+        component: None,
+        variables: Vec::new(),
+    };
+    server.code = Some(Arc::new(Scanned {
+        usages: vec![usage("Hello")],
+        files: BTreeMap::from([("app/Hello.php".to_owned(), "__('Hello');\n".to_owned())]),
+    }));
+    let host = hosted(server, person("ana", &["translator"]));
+    let uri = "/api/message/context?locale=nl&path=lang/nl.json&key=Hello";
+    let (status, body) = ask(&host, Method::GET, uri, "", &[]);
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains(r#""file":"app/Hello.php""#), "{body}");
+    let hello = r#"{"locale":"nl","path":"lang/nl.json","key":"Hello"}"#;
+    let (status, body) = post(&host, "/api/message/suggest", hello);
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains(r#""text":"Hoi""#), "{body}");
+}
+
+#[test]
+fn a_job_whose_files_are_not_written_says_which_and_why() {
+    use reef_engines::project::Uncommitted;
+    let path = "lang/nl.json".to_owned();
+    assert_eq!(
+        super::unwritten(&Uncommitted::Changed(path.clone())),
+        "`lang/nl.json` changed while the engines were asked"
+    );
+    let why = "read-only".to_owned();
+    assert_eq!(
+        super::unwritten(&Uncommitted::Unwritten { path, why }),
+        "`lang/nl.json` could not be written"
+    );
+}

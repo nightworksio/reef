@@ -864,3 +864,29 @@ fn a_project_whose_truth_is_not_its_files_is_not_served_as_if_it_were() {
         assert_eq!(text(&files, "lang/nl.json").unwrap(), DUTCH);
     }
 }
+
+#[test]
+fn a_queue_is_of_its_language_alone_and_of_what_there_is_to_translate() {
+    let toml = "[project]\nsource = \"en\"\nlocales = [\"de\", \"nl\"]\n\n\
+                [[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{locale}.json\"\n";
+    let config = reef_config::read("reef.toml", toml).unwrap();
+    let files = files(&[(
+        "lang/en.json",
+        "{\n    \"Hello\": \"Hello\",\n    \"Blank\": \"\"\n}\n",
+    )]);
+    let server = server(config, &files, &Arc::new(Sent::default()));
+    let host = crate::testing::host(local(
+        crate::app(server, None).unwrap(),
+        crate::testing::PORT,
+    ));
+    assert_eq!(
+        get(&host, "/api/queue?locale=nl"),
+        (
+            StatusCode::OK,
+            format!(
+                r#"{{"messages":[{{"path":"lang/nl.json","key":"Hello","state":"missing","version":"{}"}}],"unkept":[],"conflicts":[]}}"#,
+                version("Hello", None, "missing")
+            )
+        )
+    );
+}

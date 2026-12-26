@@ -171,11 +171,11 @@ impl<'w> Flow<'w> {
         } else {
             &missing
         };
+        // Nothing of the text it replaces counts for theirs.
         let theirs = |state: &State| Standing {
             state: state.clone(),
             by: Some(actor.by()),
-            author: None,
-            ..standing.clone()
+            ..Standing::missing()
         };
         let to = if let Some(to) = to {
             to.clone()

@@ -732,6 +732,21 @@ fn a_judgement_is_of_a_language_the_project_is_translated_into() {
     assert_eq!(verdict.texts, [Said::new("", "Doei")]);
     assert_eq!(verdict.now.state.as_str(), "reviewed");
     assert!(verdict.learns);
+    // Its language's own workflow holds however the edit spells it: `iw` is
+    // how `he` was once written.
+    let text = "[project]\nsource = \"en\"\nlocales = [\"he\"]\n\
+                [workflow.locale.he]\npreset = \"simple\"\n";
+    let config = reef_config::read("reef.toml", text).unwrap();
+    let judging = Judging {
+        config: &config,
+        ..judging
+    };
+    let spelled = Edit {
+        locale: locale("iw"),
+        ..written("Bye", "שלום", None)
+    };
+    let verdict = judging.judge(&spelled, &message).unwrap();
+    assert_eq!(verdict.now.state.as_str(), "done");
 }
 
 #[test]

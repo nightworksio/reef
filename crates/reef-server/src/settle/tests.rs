@@ -308,6 +308,38 @@ fn a_record_that_moved_since_its_conflict_was_read_is_not_written_over() {
     );
 }
 
+#[test]
+fn of_two_keys_in_conflict_in_one_catalog_the_one_named_is_settled() {
+    let hello = twice();
+    let bye = hello.replace("Hello", "Bye");
+    let files = files(&[
+        ("lang/en.json", ENGLISH),
+        (
+            "lang/nl.json",
+            "{\n    \"Hello\": \"Hallo\",\n    \"Bye\": \"Doei\"\n}\n",
+        ),
+        (SIDECAR, &format!("{bye}{hello}")),
+    ]);
+    let host = hosted(
+        server(config(""), &files, &Arc::new(Sent::default())),
+        person("bo", &["admin"]),
+    );
+    let listed = conflicts(&host);
+    let last = &listed[1];
+    assert_eq!(
+        (&listed[0]["key"], &last["key"]),
+        (&"Bye".into(), &"Hello".into())
+    );
+    let id = last["choices"][0]["id"].as_str().unwrap();
+    let (status, body) = settle(&host, id);
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let left = conflicts(&host);
+    assert_eq!(
+        (left.as_array().unwrap().len(), &left[0]["key"]),
+        (1, &"Bye".into())
+    );
+}
+
 const PO: &str = "[[catalog]]\nformat = \"po\"\npath = \"po/{locale}.po\"\n";
 
 #[test]

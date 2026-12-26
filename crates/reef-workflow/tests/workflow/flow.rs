@@ -582,3 +582,48 @@ fn a_move_that_needs_nobody_else_never_makes_an_unknown_author_known() {
         .unwrap();
     assert!(flow.advance(&written, &twice, &bo, &source, at(5)).is_ok());
 }
+
+#[test]
+fn a_way_to_a_state_starts_where_a_new_text_does_and_goes_on_from_there() {
+    let config = config(
+        "[[workflow.state]]\nid = \"draft\"\n[[workflow.state]]\nid = \"done\"\n\
+         [[workflow.transition]]\nfrom = \"missing\"\nto = \"draft\"\nrole = \"translator\"\n\
+         [[workflow.transition]]\nfrom = \"outdated\"\nto = \"draft\"\nrole = \"reviewer\"\n\
+         [[workflow.transition]]\nfrom = \"draft\"\nto = \"done\"\nrole = \"reviewer\"\n",
+    );
+    let flow = Flow::of(&config, &locale("nl"));
+    let source = fingerprint("Save");
+    let write = |id: &str, roles: &[&str]| {
+        let (missing, done) = (Standing::missing(), state("done"));
+        let texts = (&source, &text());
+        flow.write(&missing, Some(&done), &person(id, roles), texts, at(1))
+    };
+    // Both steps are a reviewer's to make, one after the other.
+    let written = write("ana", &[Role::REVIEWER]);
+    assert_eq!(written.map(|written| written.state), Ok(state("done")));
+    // The first step someone may not make says why, not the one after it.
+    let needs = |role: &str| {
+        Err(Refusal::Role {
+            needed: Role::new(role),
+        })
+    };
+    assert_eq!(write("cy", &[]), needs(Role::TRANSLATOR));
+    assert_eq!(write("bo", &[Role::TRANSLATOR]), needs(Role::REVIEWER));
+}
+
+#[test]
+fn a_move_of_one_s_own_text_names_no_author_beside_who_moved_it() {
+    let config = config("");
+    let flow = Flow::of(&config, &locale("nl"));
+    let source = fingerprint("Save");
+    let ana = person("ana", &[Role::REVIEWER]);
+    let missing = Standing::missing();
+    let written = flow.write(&missing, None, &ana, (&source, &text()), at(1));
+    let approved = flow
+        .advance(&written.unwrap(), &state("approved"), &ana, &source, at(2))
+        .unwrap();
+    assert_eq!(
+        (approved.by, approved.author),
+        (Some(By::Person("ana".to_owned())), None)
+    );
+}

@@ -355,11 +355,11 @@ async fn planned(server: &Server, asked: &Asked) -> Result<(Config, Plan), Probl
     Ok((config, plan))
 }
 
-/// The job of `plan` for the message `key` of the catalog at `path`.
+/// The one job of `plan`, which asked for the message `key` of the catalog
+/// at `path` alone, where the project has it.
 fn job<'p>(plan: &'p Plan, path: &str, key: &str) -> Result<&'p Job, Problem> {
-    let mut asking = plan.asking().zip(plan.jobs());
-    let found = asking.find(|(asking, _)| asking.path == path && asking.key.as_str() == key);
-    found.map(|(_, job)| job).ok_or(problem::unknown(path, key))
+    let job = plan.jobs().first();
+    job.ok_or_else(|| problem::unknown(path, key))
 }
 
 #[cfg(test)]

@@ -387,13 +387,7 @@ impl Judging<'_> {
     /// What comes of an edit that is not written, as [`Edited`] says.
     pub fn judge(&self, edit: &Edit, message: &Judged<'_>) -> Result<Verdict, Edited> {
         let refused = |why: Refused| Edited::Refused(why);
-        // Every rule of its language is found under the name `reef.toml`
-        // gives it.
         let locale = resolve(self.config, edit)?;
-        let edit = &Edit {
-            locale: locale.clone(),
-            ..edit.clone()
-        };
         if edit.seen.as_ref().is_some_and(|seen| {
             *seen != version(message.source, message.existing, message.standing)
         }) {
@@ -407,7 +401,7 @@ impl Judging<'_> {
             Vec::new()
         } else {
             let source = &message.source.message;
-            let original = Original::of(source, message.format, &edit.locale, message.limit);
+            let original = Original::of(source, message.format, locale, message.limit);
             reef_checks::message(&original, &texts, message.guides, self.config)
         };
         if problems.iter().any(Problem::blocks) {

@@ -82,6 +82,11 @@ pub enum Edited {
         state: State,
         /// What the checks warned of.
         warnings: Vec<Problem>,
+        /// Whether anything changed: a save of the text there, where it
+        /// stands, changes nothing.
+        changed: bool,
+        /// Whether its text was written, and not only moved.
+        wrote: bool,
     },
     /// It fails the checks, and nothing of it is written: what they found,
     /// warnings included.
@@ -196,6 +201,8 @@ struct Checked {
     moved: Moved,
     /// Whether the memory learns its text: a move changes none.
     learns: bool,
+    /// Whether anything changes.
+    changed: bool,
 }
 
 /// What `edits`, which `person` asks of `project`, come to at the time
@@ -316,6 +323,8 @@ fn outcomes(checked: Vec<Result<Checked, Edited>>, reported: &[Reported]) -> Vec
         (Ok(checked), _) => Edited::Written {
             state: checked.state,
             warnings: checked.translation.warnings().to_vec(),
+            changed: checked.changed,
+            wrote: checked.learns,
         },
     })
     .collect()
@@ -359,8 +368,12 @@ pub struct Verdict {
     pub now: Standing,
     /// What the checks warned of.
     pub warnings: Vec<Problem>,
-    /// Whether the memory learns the texts: a move changes none.
+    /// Whether the memory learns the texts: a move changes none. It is
+    /// whether the text was written.
     pub learns: bool,
+    /// Whether the record or the text changes: a save of the text there,
+    /// where it stands, changes neither.
+    pub changed: bool,
 }
 
 impl Judging<'_> {
@@ -400,11 +413,13 @@ impl Judging<'_> {
         if problems.iter().any(Problem::blocks) {
             return Err(Edited::Failed(problems));
         }
+        let changed = learns || now != *message.standing;
         Ok(Verdict {
             texts,
             now,
             warnings: problems,
             learns,
+            changed,
         })
     }
 
@@ -500,6 +515,7 @@ impl Judging<'_> {
             pending,
             translation,
             learns: verdict.learns,
+            changed: verdict.changed,
         })
     }
 

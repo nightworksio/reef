@@ -138,6 +138,8 @@ fn a_persons_translation_is_written_in_its_place_and_recorded_as_theirs() {
         [Edited::Written {
             state: State::new("reviewed"),
             warnings: Vec::new(),
+            changed: true,
+            wrote: true,
         }]
     );
     assert_eq!(
@@ -192,7 +194,12 @@ fn a_warning_is_said_and_the_translation_written() {
         &person(&["admin"]),
         &[written("Paid on :date", "Betaald op", Some("reviewed"))],
     );
-    let [Edited::Written { state, warnings }] = made.edits.as_slice() else {
+    let [
+        Edited::Written {
+            state, warnings, ..
+        },
+    ] = made.edits.as_slice()
+    else {
         panic!("{:?}", made.edits);
     };
     assert_eq!(state.as_str(), "reviewed");
@@ -220,6 +227,8 @@ fn a_move_is_held_to_the_roles_and_writes_only_the_record() {
         [Edited::Written {
             state: State::new("reviewed"),
             warnings: Vec::new(),
+            changed: true,
+            wrote: false,
         }]
     );
     assert_eq!(paths(&made), [SIDECAR]);
@@ -274,6 +283,8 @@ fn a_reviewer_marks_a_translation_outdated_and_a_translator_may_not() {
         [Edited::Written {
             state: State::new("outdated"),
             warnings: Vec::new(),
+            changed: true,
+            wrote: false,
         }]
     );
     // Nobody saved its text in Reef: who wrote it is not known.
@@ -316,6 +327,8 @@ fn a_text_written_anew_lands_where_a_new_translation_of_theirs_starts() {
         [Edited::Written {
             state: State::new("approved"),
             warnings: Vec::new(),
+            changed: false,
+            wrote: false,
         }]
     );
     // A text of their own is not the one that was approved.
@@ -326,6 +339,8 @@ fn a_text_written_anew_lands_where_a_new_translation_of_theirs_starts() {
         [Edited::Written {
             state: State::new("reviewed"),
             warnings: Vec::new(),
+            changed: true,
+            wrote: true,
         }]
     );
     assert_eq!(
@@ -393,10 +408,22 @@ fn steps(config: &Config, files: &FakeFiles, steps: &[(&Person, Edit)]) -> Vec<E
     .collect()
 }
 
+/// A move to `state`, written: its text is as it was.
+fn moved_in(state: &str) -> Edited {
+    Edited::Written {
+        state: State::new(state),
+        warnings: Vec::new(),
+        changed: true,
+        wrote: false,
+    }
+}
+
 fn written_in(state: &str) -> Edited {
     Edited::Written {
         state: State::new(state),
         warnings: Vec::new(),
+        changed: true,
+        wrote: true,
     }
 }
 
@@ -428,7 +455,7 @@ fn who_wrote_a_translation_never_makes_a_move_that_needs_someone_else() {
             written_in("reviewed"),
             SOMEONE_ELSE,
             SOMEONE_ELSE,
-            written_in("reviewed-twice"),
+            moved_in("reviewed-twice"),
         ]
     );
     // The record says who wrote it besides who moved it last.
@@ -459,7 +486,7 @@ fn who_wrote_a_translation_never_makes_a_move_that_needs_someone_else() {
             SOMEONE_ELSE,
             SOMEONE_ELSE,
             SOMEONE_ELSE,
-            written_in("approved")
+            moved_in("approved")
         ]
     );
     assert_eq!(
@@ -538,13 +565,13 @@ fn a_workflow_of_many_reviews_holds_each_to_someone_other_than_its_writer() {
             written_in("draft"),
             SOMEONE_ELSE,
             SOMEONE_ELSE,
-            written_in("checked"),
+            moved_in("checked"),
             SOMEONE_ELSE,
             SOMEONE_ELSE,
-            written_in("proofread"),
+            moved_in("proofread"),
             SOMEONE_ELSE,
             SOMEONE_ELSE,
-            written_in("signed-off"),
+            moved_in("signed-off"),
         ]
     );
     // A reviewer who writes it anew is its author, and sends it back.
@@ -564,7 +591,7 @@ fn a_workflow_of_many_reviews_holds_each_to_someone_other_than_its_writer() {
             SOMEONE_ELSE,
             written_in("draft"),
             SOMEONE_ELSE,
-            written_in("checked")
+            moved_in("checked")
         ]
     );
 }
@@ -623,7 +650,12 @@ fn a_language_is_held_to_its_own_rules_however_the_edit_spells_it() {
         &in_hebrew("ana"),
         &[iw(written("Paid on :date", "שולם", None))],
     );
-    let [Edited::Written { state, warnings }] = made.edits.as_slice() else {
+    let [
+        Edited::Written {
+            state, warnings, ..
+        },
+    ] = made.edits.as_slice()
+    else {
         panic!("{:?}", made.edits);
     };
     assert_eq!(state.as_str(), "reviewed");
@@ -650,6 +682,8 @@ fn a_language_is_held_to_its_own_rules_however_the_edit_spells_it() {
         [Edited::Written {
             state: State::new("reviewed-twice"),
             warnings: warnings.clone(),
+            changed: true,
+            wrote: false,
         }]
     );
 }

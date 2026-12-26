@@ -178,3 +178,28 @@ fn a_store_that_fails_is_said_and_what_was_written_stands() {
     let (status, _) = ask(&host, Method::PUT, "/api/message", saved, &[]);
     assert_eq!(status, StatusCode::OK);
 }
+
+#[test]
+fn history_is_of_the_project_s_language_and_of_what_changed() {
+    let kv = Arc::new(FakeKv::default());
+    let host = hosted(served(Some(&kv)), person("ana", &["admin"]));
+    // Saved under another spelling of the language, it is the language's.
+    let saved =
+        r#"{"locale":"NL","path":"lang/nl.json","key":"Hello","texts":[{"when":"","text":"Hoi"}]}"#;
+    let (status, _) = ask(&host, Method::PUT, "/api/message", saved, &[]);
+    assert_eq!(status, StatusCode::OK);
+    // The same text saved again changes nothing, and is no event.
+    let (status, _) = ask(&host, Method::PUT, "/api/message", saved, &[]);
+    assert_eq!(status, StatusCode::OK);
+    let (_, body) = ask(
+        &host,
+        Method::GET,
+        &format!("/api/message/history?{HELLO}"),
+        "",
+        &[],
+    );
+    assert_eq!(
+        body,
+        format!(r#"[{{"by":"person:ana","at":"{NOW}","state":"reviewed","wrote":true}}]"#)
+    );
+}

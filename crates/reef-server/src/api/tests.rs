@@ -245,12 +245,11 @@ fn an_edit_that_is_refused_says_why_and_what_to_do() {
                 .to_owned()
         )
     );
+    // A language the project has none of is no edit, as on every route.
     let unknown = r#"{"locale":"de","path":"lang/de.json","key":"Bye","to":"reviewed"}"#;
-    let (status, body) = send(&host, Method::POST, "/api/message/move", unknown);
-    assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(
-        body,
-        r#"{"outcome":"refused","why":"unknown","what":"`de` is not a language the project is translated into","todo":"add it to `locales` in reef.toml, or name one of them"}"#
+        send(&host, Method::POST, "/api/message/move", unknown),
+        unlisted("de")
     );
     let nowhere = r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","to":"missing"}"#;
     let (status, body) = send(&host, Method::POST, "/api/message/move", nowhere);

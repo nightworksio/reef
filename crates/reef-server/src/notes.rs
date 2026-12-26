@@ -20,7 +20,7 @@ use http::StatusCode;
 use lunarlight_moth::{Json, Query};
 use lunarlight_moth_auth::SameOrigin;
 use lunarlight_problem::Problem;
-use reef_engines::project::{Came, Edit, Edited, Reported, Wanted};
+use reef_engines::project::{Came, Edit, Edited, Reported};
 use reef_model::Key;
 use reef_store::{Comment, Event, Notes};
 use reef_workflow::{Person, Sheet};
@@ -92,14 +92,22 @@ pub(crate) async fn history(
     history.map(Json).map_err(|_| problem::unstored())
 }
 
-/// What `person`'s edits came to, kept in the history of each that was
-/// written: a save where it wrote its text, and else a move.
+/// What `person`'s edits came to, kept in the history of each that
+/// changed anything: a save where it wrote its text, and else a move, as
+/// the edit says it went. Each edit is of the project's language, as
+/// `reef.toml` spells it, whatever the request's spelling.
 pub(crate) async fn edits(server: &Server, person: &Person, edits: &[Edit], made: &[Edited]) {
     let Some(notes) = &server.notes else {
         return;
     };
     for (edit, made) in edits.iter().zip(made) {
-        if let Edited::Written { state, .. } = made {
+        if let Edited::Written {
+            state,
+            changed: true,
+            wrote,
+            ..
+        } = made
+        {
             let sheet = Sheet {
                 path: edit.path.clone(),
                 locale: edit.locale.clone(),
@@ -108,7 +116,7 @@ pub(crate) async fn edits(server: &Server, person: &Person, edits: &[Edit], made
                 by: format!("person:{}", person.id),
                 at: server.clock.now(),
                 state: state.to_string(),
-                wrote: matches!(edit.wanted, Wanted::Text { .. }),
+                wrote: *wrote,
             };
             // What was written stands whatever the store says.
             let _kept = notes.record(&sheet, &edit.key, event).await;

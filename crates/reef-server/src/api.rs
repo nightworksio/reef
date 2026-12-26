@@ -360,7 +360,8 @@ async fn save(
         texts: texts.collect(),
         to: saved.to.map(State::new),
     };
-    let edit = asking(&saved.locale, saved.path, &saved.key, saved.seen, wanted)?;
+    let placed = (saved.path, saved.key.as_str());
+    let edit = asking(&server, &saved.locale, placed, saved.seen, wanted)?;
     one(&server, &person, edit).await
 }
 
@@ -388,13 +389,8 @@ async fn moved(
     Json(moving): Json<Moving>,
 ) -> Result<(StatusCode, Json<Outcome>), Problem> {
     let wanted = Wanted::Move(State::new(moving.to));
-    let edit = asking(
-        &moving.locale,
-        moving.path,
-        &moving.key,
-        moving.seen,
-        wanted,
-    )?;
+    let placed = (moving.path, moving.key.as_str());
+    let edit = asking(&server, &moving.locale, placed, moving.seen, wanted)?;
     one(&server, &person, edit).await
 }
 
@@ -526,15 +522,16 @@ pub(crate) fn language(server: &Server, tag: &str) -> Result<Locale, Problem> {
 }
 
 /// The edit of the message `key` of the catalog at `path` in the language
-/// `tag` names.
+/// `tag` names, as `reef.toml` spells it: whatever the request's spelling,
+/// an edit, and what is kept of it, is of the project's language.
 fn asking(
+    server: &Server,
     tag: &str,
-    path: String,
-    key: &str,
+    (path, key): (String, &str),
     seen: Option<String>,
     wanted: Wanted,
 ) -> Result<Edit, Problem> {
-    let locale: Locale = tag.parse().map_err(|_| problem::unlisted(tag))?;
+    let locale = language(server, tag)?;
     Ok(Edit {
         locale,
         path,
@@ -617,7 +614,9 @@ async fn one(
 /// `edited` as the API answers it, with its status.
 fn outcome(edited: &Edited) -> (StatusCode, Outcome) {
     match edited {
-        Edited::Written { state, warnings } => (
+        Edited::Written {
+            state, warnings, ..
+        } => (
             StatusCode::OK,
             Outcome::Written {
                 state: state.to_string(),

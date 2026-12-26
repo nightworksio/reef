@@ -82,10 +82,13 @@ are kept in every truth mode, as the serverless and container layers keep
 drafts and reviews in the store when the files are the truth. A server
 without a store, as `reef edit` on this machine, keeps neither (501).
 
-History is kept once the files are written: a person's save (`wrote`) or
-move, by `person:<id>`, and each translation a job wrote, by
-`engine:<id>`, with the state it stood in after. An edit that failed the
-checks or was refused is no part of it. An event the store then fails to
+History is kept once the files are written: a person's save or move, by
+`person:<id>`, and each translation a job wrote, by `engine:<id>`, with
+the state it stood in after and whether its text was written (`wrote`), as
+the edit went and not as it was asked. An edit that changed nothing, as the
+same text saved where it stands, failed the checks or was refused is no
+part of it. Every edit is of the project's language as `reef.toml` spells
+it, whatever the request's spelling, so a message's history is one. An event the store then fails to
 keep is left out, and what was written stands.
 
 ## Who asks

@@ -285,7 +285,10 @@ hardcoded = "warn"
 file = ".reef/glossary.toml"
 
 [editor]
-auth = ["magic-link", "invite", "github", "oidc"]
+auth = ["magic-link", "invite"]
+  [editor.people.ada]
+  email = "ada@example.com"
+  roles = ["admin"]
 ```
 
 Everything but `project.source` has a default, so a small project is a few
@@ -871,15 +874,12 @@ dir = ".reef/state"
   engine suggestions, TM matches, glossary hits, code usage and the
   screenshot; comments; history; a conflict queue; and bulk actions (approve,
   re-translate, mark outdated).
-- **reef-auth** (configurable list):
-  - magic link by email, with SMTP or an HTTP mail API configured;
-  - invite link scoped to project + locales + role + expiry, signed and
-    revocable;
-  - GitHub, GitLab and Forgejo OAuth;
-  - OIDC.
+- **reef-auth** (configurable list): magic link by email, with SMTP or an HTTP
+  mail API configured; invite link scoped to project + locales + role + expiry,
+  signed and revocable; GitHub, GitLab and Forgejo OAuth; OIDC.
 
-  Roles per locale: translator, reviewer, admin. `reef edit` on localhost
-  has no auth.
+  Roles per locale: translator, reviewer, admin. `reef edit` on localhost has
+  no auth. People, routes and errors: [sign-in](.docs/spec/sign-in.md).
 
 ### 4.12 Extras
 

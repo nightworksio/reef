@@ -3,6 +3,15 @@
 What belongs in Lunarlight is never built in Reef (AGENTS.md, rule 7). This is
 what is asked for, and what Reef does itself until it lands.
 
+## Asked for on 2026-12-26, for R5.2
+
+For the sign-in. Neither is built in Reef.
+
+| Component | What | Until then |
+|---|---|---|
+| `forge` or `oauth` | Where GitHub, GitLab and Forgejo are asked: the authorization and token endpoints, of the public hosts and of an instance of one's own | `reef-auth` refuses `github`, `gitlab` and `forgejo` as it starts |
+| `moth-auth` | An OpenID provider's key set fetched through an `Http`, kept for a time, and asked again, a bounded number of times, for a key it does not hold | `reef-auth` refuses `oidc` as it starts |
+
 ## Asked for on 2026-12-26
 
 For R5.1, the server: the user wants Lunarlight's own lock.

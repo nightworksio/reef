@@ -19,6 +19,8 @@ pub enum Kind {
     Comment,
     /// What was done to a message: [`Notes`](crate::Notes).
     History,
+    /// An invite to the editor, which `reef-auth` keeps.
+    Invite,
 }
 
 impl Kind {
@@ -31,6 +33,7 @@ impl Kind {
             Self::Conflict => "conflict",
             Self::Comment => "comment",
             Self::History => "history",
+            Self::Invite => "invite",
         }
     }
 }

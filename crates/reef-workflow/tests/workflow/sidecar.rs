@@ -18,6 +18,7 @@ pub(crate) fn standing(state: &str, by: Option<By>, second: i64) -> Standing {
         by,
         at: Some(at(second)),
         author: None,
+        text: None,
     }
 }
 
@@ -68,6 +69,7 @@ fn a_record_is_one_line_with_its_fields_in_order() {
         fingerprint: None,
         by: None,
         author: None,
+        text: None,
         at: None,
     };
     assert_eq!(
@@ -95,6 +97,17 @@ fn a_record_is_one_line_with_its_fields_in_order() {
         "{\"key\":\"auth.failed\",\"state\":\"reviewed\",\
          \"fingerprint\":\"87f093923b17e8e746d700bd09ec1f68\",\
          \"by\":\"person:bo\",\"author\":\"person:ana\",\"at\":\"1970-01-01T00:01:00Z\"}"
+    ); // What it keeps of the text comes after who wrote it.
+    let texted = Standing {
+        text: Some(fingerprint("Hallo")),
+        ..moved
+    };
+    assert_eq!(
+        line("auth.failed", &texted),
+        "{\"key\":\"auth.failed\",\"state\":\"reviewed\",\
+         \"fingerprint\":\"87f093923b17e8e746d700bd09ec1f68\",\
+         \"by\":\"person:bo\",\"author\":\"person:ana\",\
+         \"text\":\"f74219c95d87c786e16967b6ce2a4514\",\"at\":\"1970-01-01T00:01:00Z\"}"
     );
 }
 
@@ -111,6 +124,7 @@ fn what_is_read_is_what_was_written() {
         fingerprint: None,
         by: Some(By::Engine("deepl".to_owned())),
         author: None,
+        text: Some(fingerprint("Hallo")),
         at: None,
     };
     let text = written(&[("a", &reviewed), ("b\u{4}c", &outdated), ("d", &machine)]);
@@ -321,7 +335,7 @@ fn a_line_that_is_not_a_record_is_refused_where_it_is() {
         (
             "{\"key\":\"a\",\"state\":\"b\",\"note\":\"c\"}",
             "this is not a record: unknown field `note`, expected one of `key`, `state`, \
-             `fingerprint`, `by`, `author`, `at`",
+             `fingerprint`, `by`, `author`, `text`, `at`",
         ),
         ("{\"key\":\"a\",\"state\":\"\"}", "the record has no state"),
         (
@@ -339,6 +353,10 @@ fn a_line_that_is_not_a_record_is_refused_where_it_is() {
         (
             "{\"key\":\"a\",\"state\":\"b\",\"author\":\"ana\"}",
             "`author` is `ana`, and not `reef`, `person:<id>` or `engine:<id>`",
+        ),
+        (
+            "{\"key\":\"a\",\"state\":\"b\",\"text\":\"Hallo\"}",
+            "`text` is not a fingerprint: a fingerprint is 32 digits of lowercase hexadecimal",
         ),
     ] {
         assert_eq!(

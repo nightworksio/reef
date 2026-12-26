@@ -69,6 +69,7 @@ fn standing(key: &str, state: &str) -> String {
         fingerprint: None,
         by: None,
         author: None,
+        text: None,
         at: None,
     };
     reef_workflow::sidecar::encode(&Key::new(key), &standing)
@@ -89,6 +90,7 @@ fn reviewed() -> String {
         fingerprint: Some(Fingerprint::of(&old)),
         by: Some(By::Person("ana".to_owned())),
         author: None,
+        text: None,
         at: Some("2026-12-01T00:00:00Z".parse().unwrap()),
     };
     format!(

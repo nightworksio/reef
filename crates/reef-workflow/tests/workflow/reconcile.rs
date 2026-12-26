@@ -52,6 +52,7 @@ fn recorded(state: &str, source: &str, by: Option<By>) -> Standing {
         by,
         at: Some(at(1)),
         author: None,
+        text: None,
     }
 }
 
@@ -84,15 +85,22 @@ fn now() -> Timestamp {
     at(NOW)
 }
 
-/// A standing made now, of the source `text`, by no one known.
-fn fresh(state: &str, text: &str) -> Standing {
+/// A standing made now, of the source `text`, translated as `translation`
+/// by no one known.
+fn fresh(state: &str, text: &str, translation: &str) -> Standing {
     Standing {
         state: State::new(state),
         fingerprint: Some(fingerprint(text)),
         by: None,
         author: None,
+        text: Some(written(translation)),
         at: Some(now()),
     }
+}
+
+/// What a record keeps of the translation `text`.
+fn written(text: &str) -> Fingerprint {
+    Fingerprint::of_message(&Message::new(Syntax::Plain, text))
 }
 
 fn key(text: &str) -> Key {
@@ -133,11 +141,11 @@ fn a_translation_without_a_record_waits_in_the_workflows_untracked_state() {
     let config = config("");
     let target = catalog("nl", &[("a", "Hallo", None), ("z", "Oud", None)]);
     let reconciled = reconcile(&config, Authority::Sidecar, None, &target, &Kept::default());
-    let machine = fresh("machine", "Hello");
+    let machine = fresh("machine", "Hello", "Hallo");
     // A key the source does not have has no fingerprint to keep.
     let orphan = Standing {
         fingerprint: None,
-        ..fresh("machine", "")
+        ..fresh("machine", "", "Oud")
     };
     assert_eq!(
         reconciled.standings,
@@ -193,6 +201,7 @@ fn a_changed_source_outdates_its_translation() {
         fingerprint: Some(fingerprint("Hi")),
         by: Some(By::Reef),
         author: Some(ana()),
+        text: None,
         at: Some(now()),
     };
     assert_eq!(reconciled.standings[&key("a")], outdated);
@@ -324,6 +333,7 @@ fn where_the_file_wins_the_record_follows_a_move_made_in_it() {
         state: state("machine"),
         by: None,
         author: Some(ana()),
+        text: Some(written("Hallo")),
         at: Some(now()),
         ..reviewed.clone()
     };
@@ -413,8 +423,14 @@ fn a_translation_without_a_record_takes_the_state_its_file_says() {
         &target,
         &Kept::default(),
     );
-    assert_eq!(reconciled.standings[&key("a")], fresh("approved", "Hello"));
-    assert_eq!(reconciled.standings[&key("b")], fresh("machine", "Bye"));
+    assert_eq!(
+        reconciled.standings[&key("a")],
+        fresh("approved", "Hello", "Hallo")
+    );
+    assert_eq!(
+        reconciled.standings[&key("b")],
+        fresh("machine", "Bye", "Doei")
+    );
     assert_eq!(
         reconciled.found,
         [
@@ -451,7 +467,10 @@ fn where_the_record_wins_a_file_that_says_otherwise_is_behind() {
     );
     assert_eq!(reconciled.standings[&key("a")], reviewed);
     // Without a record, the file's state is not read either.
-    assert_eq!(reconciled.standings[&key("b")], fresh("machine", "Bye"));
+    assert_eq!(
+        reconciled.standings[&key("b")],
+        fresh("machine", "Bye", "Doei")
+    );
     assert_eq!(
         reconciled.found,
         [
@@ -485,7 +504,10 @@ fn a_state_the_workflow_does_not_have_is_passed_over() {
         &target,
         &Kept::default(),
     );
-    assert_eq!(reconciled.standings[&key("a")], fresh("done", "Hello"));
+    assert_eq!(
+        reconciled.standings[&key("a")],
+        fresh("done", "Hello", "Hallo")
+    );
     assert_eq!(
         reconciled.found,
         [
@@ -651,6 +673,7 @@ fn a_move_in_the_file_that_may_be_older_than_its_new_source_is_outdated() {
         fingerprint: Some(fingerprint("Hi")),
         by: Some(By::Reef),
         author: None,
+        text: Some(written("Hoi")),
         at: Some(now()),
     };
     assert_eq!(reconciled.standings[&key("a")], outdated);
@@ -671,7 +694,10 @@ fn a_move_in_the_file_that_may_be_older_than_its_new_source_is_outdated() {
     );
     // Moved on after the file said so, it translates the source there is.
     let reconciled = run(&kept(&[("a", &outdated)]));
-    assert_eq!(reconciled.standings[&key("a")], fresh("approved", "Hello"));
+    assert_eq!(
+        reconciled.standings[&key("a")],
+        fresh("approved", "Hello", "Hoi")
+    );
     assert_eq!(reconciled.found, [follows("outdated")]);
 }
 
@@ -735,4 +761,60 @@ fn what_is_said_of_a_key_never_acts_on_the_terminal() {
         "the file says `a\\u{1b}[2J\\nok` is `\\u{202e}`, and the record `x\\ry`; choose where \
          it stands"
     );
+}
+
+#[test]
+fn a_text_changed_outside_reef_is_by_someone_not_known() {
+    let config = config("");
+    let reviewed = Standing {
+        text: Some(written("Hallo")),
+        ..recorded("reviewed", "Hello", Some(ana()))
+    };
+    let records = kept(&[("a", &reviewed)]);
+    // The text Ana wrote is there: nothing changed.
+    let same = catalog("nl", &[("a", "Hallo", None)]);
+    let reconciled = reconcile(&config, Authority::Sidecar, None, &same, &records);
+    assert_eq!(reconciled.standings[&key("a")], reviewed);
+    assert_eq!(reconciled.found, []);
+    // Someone changed it in the catalog: it stands where it stood, and who
+    // wrote it is not known.
+    let changed = catalog("nl", &[("a", "Hoi", None)]);
+    let reconciled = reconcile(&config, Authority::Sidecar, None, &changed, &records);
+    let rewritten = Standing {
+        by: None,
+        author: None,
+        text: Some(written("Hoi")),
+        at: Some(now()),
+        ..reviewed.clone()
+    };
+    assert_eq!(reconciled.standings[&key("a")], rewritten);
+    assert_eq!(reconciled.found, [Found::Rewritten { key: key("a") }]);
+    assert_eq!(
+        reconciled.found[0].to_string(),
+        "the text of `a` changed outside Reef, so who wrote it is not known"
+    );
+    assert_eq!(
+        reconciled.changes,
+        [Change {
+            key: key("a"),
+            was: vec![reviewed.clone()],
+            now: Some(rewritten),
+        }]
+    );
+    // Moved and changed in the file, it keeps no writer either.
+    let po = po();
+    let moved = catalog("nl", &[("a", "Hoi", Some("machine"))]);
+    let reconciled = reconcile(&config, Authority::File, Some(&po), &moved, &records);
+    assert_eq!(
+        reconciled.standings[&key("a")],
+        Standing {
+            state: state("machine"),
+            ..fresh("machine", "Hello", "Hoi")
+        }
+    );
+    // A record an older Reef wrote keeps no text, and tells no change.
+    let older = kept(&[("a", &recorded("reviewed", "Hello", Some(ana())))]);
+    let reconciled = reconcile(&config, Authority::Sidecar, None, &changed, &older);
+    assert_eq!(reconciled.found, []);
+    assert_eq!(reconciled.standings[&key("a")].by, Some(ana()));
 }

@@ -102,6 +102,12 @@ pub enum Found {
         /// The state the record holds.
         kept: State,
     },
+    /// The text is not the one its record knows: it was changed outside
+    /// Reef, and who wrote it is not known.
+    Rewritten {
+        /// Its key.
+        key: Key,
+    },
     /// The file says a state the workflow does not have, which is passed
     /// over.
     Foreign {
@@ -123,6 +129,7 @@ impl Found {
             | Self::Pruned { key, .. }
             | Self::Followed { key, .. }
             | Self::Behind { key, .. }
+            | Self::Rewritten { key }
             | Self::Foreign { key, .. } => key,
         }
     }
@@ -164,6 +171,10 @@ impl fmt::Display for Found {
                  which is written to the file with the message",
                 shown(file),
                 shown(kept)
+            ),
+            Self::Rewritten { .. } => write!(
+                f,
+                "the text of `{key}` changed outside Reef, so who wrote it is not known"
             ),
             Self::Foreign { state, .. } => write!(
                 f,
@@ -371,13 +382,22 @@ impl Reconcile<'_> {
             });
         }
         let believed = self.authority != Authority::Sidecar;
+        let text = Fingerprint::of_message(&entry.message);
         let fresh = |state: &State| Standing {
             state: state.clone(),
             fingerprint: source.cloned(),
             by: None,
             author: None,
+            text: Some(text.clone()),
             at: Some(now),
         };
+        // A text that is not the one its record knows was changed outside
+        // Reef: who wrote it is not known.
+        let rewritten =
+            was.is_some_and(|record| record.text.as_ref().is_some_and(|known| *known != text));
+        if rewritten {
+            reconciled.found.push(Found::Rewritten { key: key.clone() });
+        }
         let standing = match (was, &file) {
             (None, Some(file)) if believed => {
                 reconciled.found.push(Found::Read {
@@ -419,10 +439,19 @@ impl Reconcile<'_> {
                 }
                 // Who moved it in the file is not known, and who wrote its
                 // text is as it was: a move in a file keeps the text, as one
-                // in Reef does.
-                followed.author = record.writer().cloned();
+                // in Reef does, unless the text changed too.
+                if !rewritten {
+                    followed.author = record.writer().cloned();
+                }
                 followed
             }
+            (Some(record), _) if rewritten => Standing {
+                by: None,
+                author: None,
+                text: Some(text),
+                at: Some(now),
+                ..record.clone()
+            },
             (Some(record), _) => record.clone(),
         };
         if !believed

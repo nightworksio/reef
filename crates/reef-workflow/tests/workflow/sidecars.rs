@@ -31,6 +31,7 @@ fn standings() -> impl Strategy<Value = Standing> {
             by,
             at: second.map(at),
             author: None,
+            text: None,
         })
 }
 

@@ -76,6 +76,7 @@ fn standings() -> impl Strategy<Value = Standing> {
             by,
             at: second.map(|second| Timestamp::from_second(second).unwrap()),
             author: None,
+            text: None,
         })
 }
 

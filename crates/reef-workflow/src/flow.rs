@@ -3,7 +3,7 @@
 use std::fmt;
 
 use jiff::Timestamp;
-use reef_config::{Config, Transition, Workflow};
+use reef_config::{Config, Transition, UnknownAuthor, Workflow};
 use reef_model::{Fingerprint, Locale, Role, State};
 
 use crate::{Actor, By, Standing};
@@ -70,6 +70,12 @@ impl<'w> Flow<'w> {
         {
             return Err(Refusal::SomeoneElse);
         }
+        // A text nobody Reef knows wrote may be the mover's own, where the
+        // workflow says an unknown author may be anyone.
+        let unknown = standing.writer().is_none() && standing.state.as_str() != State::MISSING;
+        if way.someone_else && unknown && self.workflow.unknown_author == UnknownAuthor::Anyone {
+            return Err(Refusal::Unattributed);
+        }
         Ok(way)
     }
 
@@ -115,6 +121,7 @@ impl<'w> Flow<'w> {
             fingerprint: Some(source.clone()),
             by: Some(by),
             author,
+            text: standing.text.clone(),
             at: Some(at),
         })
     }
@@ -170,11 +177,13 @@ impl<'w> Flow<'w> {
         };
         let reached = self.reached(start, actor, &theirs);
         if reached.contains(&&to) {
+            // Its text is told once it is written in its catalog.
             return Ok(Standing {
                 state: to,
                 fingerprint: Some(source.clone()),
                 by: Some(actor.by()),
                 author: None,
+                text: None,
                 at: Some(at),
             });
         }
@@ -302,6 +311,7 @@ impl<'w> Flow<'w> {
             fingerprint: Some(source.clone()),
             by: Some(actor.by()),
             author: None,
+            text: None,
             at: Some(at),
         })
     }
@@ -327,6 +337,7 @@ impl<'w> Flow<'w> {
             fingerprint: standing.fingerprint.clone(),
             by: Some(By::Reef),
             author: standing.writer().cloned(),
+            text: standing.text.clone(),
             at: Some(at),
         })
     }
@@ -351,6 +362,9 @@ pub enum Refusal {
     /// The transition needs a second pair of eyes, and the actor made the
     /// move before it.
     SomeoneElse,
+    /// The transition needs someone other than who wrote the text, which
+    /// Reef cannot name, and the workflow says such an author may be anyone.
+    Unattributed,
     /// The workflow keeps no engine's translation.
     NoMachine,
     /// The source changed since, and the translation is not yet in the
@@ -375,6 +389,10 @@ impl fmt::Display for Refusal {
             ),
             Self::SomeoneElse => f.write_str(
                 "the move needs someone other than who made the one before; ask someone else",
+            ),
+            Self::Unattributed => f.write_str(
+                "the move needs someone other than who wrote the text, and who wrote it is not known; \
+                 have the text saved in Reef, then ask someone else",
             ),
             Self::NoMachine => f.write_str(
                 "the workflow keeps no engine's translation; set `machine` in `[workflow]`",

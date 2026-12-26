@@ -16,7 +16,7 @@ use std::fmt;
 use lunarlight_clock::{Clock, Timestamp};
 use lunarlight_files::Files;
 use reef_checks::{Guides, Original, Said};
-use reef_config::Config;
+use reef_config::{Config, UnknownAuthor};
 use reef_formats::{File, Limit};
 use reef_memory::Origin;
 use reef_model::{Entry, Fingerprint, FormatId, Key, Locale, Role, State};
@@ -281,9 +281,9 @@ pub async fn edit<F: Files>(
     let written = made.catalogs(config, &accepted, &mut translated);
     let accepted: Vec<&Accepted<'_>> = accepted
         .iter()
-        .filter(|accepted| written.contains(&accepted.report))
+        .filter(|accepted| written.contains_key(&accepted.report))
         .collect();
-    made.sidecars(&accepted, &mut translated);
+    made.sidecars(&accepted, &written, &mut translated);
     let learned: Vec<&Accepted<'_>> = accepted
         .iter()
         .copied()
@@ -514,9 +514,14 @@ impl Judging<'_> {
         let flow = Flow::of(self.config, &edit.locale);
         let actor = self.person.actor(&edit.locale);
         let kept = || existing.map(reef_checks::said).ok_or(Refused::Untranslated);
+        // A text whose writer is not known, where that may be anyone, is
+        // the one's who saves it, as it is: so that someone else may take it
+        // on.
+        let claimed =
+            standing.writer().is_none() && flow.workflow().unknown_author == UnknownAuthor::Anyone;
         let to = match &edit.wanted {
             Wanted::Text { texts, to }
-                if existing.is_none_or(|was| reef_checks::said(was) != *texts) =>
+                if claimed || existing.is_none_or(|was| reef_checks::said(was) != *texts) =>
             {
                 let now = flow.write(standing, to.as_ref(), &actor, fingerprint, self.at);
                 return Ok((texts.clone(), now.map_err(Refused::Moved)?, true));
@@ -558,6 +563,7 @@ impl Judging<'_> {
             fingerprint: standing.fingerprint.clone(),
             author: standing.writer().filter(|writer| **writer != by).cloned(),
             by: Some(by),
+            text: standing.text.clone(),
             at: Some(self.at),
         };
         Ok((texts, now, false))

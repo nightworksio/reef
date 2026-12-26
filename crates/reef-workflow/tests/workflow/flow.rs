@@ -24,6 +24,7 @@ fn an_engines_translation_waits_and_a_reviewer_takes_it_on() {
             fingerprint: Some(source.clone()),
             by: Some(By::Engine("deepl".to_owned())),
             author: None,
+            text: None,
             at: Some(at(1)),
         }
     );
@@ -137,6 +138,7 @@ fn a_changed_source_outdates_a_translation_once() {
             fingerprint: Some(before.clone()),
             by: Some(By::Reef),
             author: Some(By::Person("ana".to_owned())),
+            text: None,
             at: Some(at(2)),
         }
     );
@@ -258,6 +260,7 @@ fn a_text_written_anew_is_its_writers_and_lands_where_theirs_start() {
         fingerprint: Some(source.clone()),
         by: Some(By::Person("bo".to_owned())),
         author: ana_by.clone(),
+        text: None,
         at: Some(at(1)),
     };
     let written = flow.write(&twice, None, &bo, &source, at(2)).unwrap();
@@ -268,6 +271,7 @@ fn a_text_written_anew_is_its_writers_and_lands_where_theirs_start() {
             fingerprint: Some(source.clone()),
             by: Some(By::Person("bo".to_owned())),
             author: None,
+            text: None,
             at: Some(at(2)),
         }
     );
@@ -343,6 +347,7 @@ fn who_holds_no_role_replaces_no_translation_that_is_there() {
         fingerprint: Some(source.clone()),
         by: Some(By::Person("ana".to_owned())),
         author: None,
+        text: None,
         at: Some(self::at(1)),
     };
     let translator = Err(Refusal::Role {
@@ -422,6 +427,7 @@ fn an_engine_proposes_nothing_for_a_translation_behind_its_source() {
         fingerprint: Some(fingerprint("Save")),
         by: Some(By::Person("ana".to_owned())),
         author: None,
+        text: None,
         at: Some(at(1)),
     };
     assert_eq!(
@@ -429,5 +435,48 @@ fn an_engine_proposes_nothing_for_a_translation_behind_its_source() {
         Err(Refusal::Behind {
             changed: state("outdated"),
         })
+    );
+}
+
+#[test]
+fn a_text_nobody_known_wrote_takes_a_step_that_needs_someone_else_as_the_workflow_says() {
+    let source = fingerprint("Save");
+    // Changed in its catalog outside Reef: who wrote it is not known.
+    let unknown = Standing {
+        state: state("reviewed"),
+        fingerprint: Some(source.clone()),
+        by: None,
+        author: None,
+        text: Some(fingerprint("Bewaar")),
+        at: Some(at(1)),
+    };
+    let bo = person("bo", &[Role::REVIEWER]);
+    let twice = state("reviewed-twice");
+    // The strict preset takes such an author to be anyone, the mover too.
+    let strict = config("[workflow]\npreset = \"strict\"\n");
+    let flow = Flow::of(&strict, &locale("nl"));
+    let refused = flow.advance(&unknown, &twice, &bo, &source, at(2));
+    assert_eq!(refused, Err(Refusal::Unattributed));
+    assert_eq!(
+        Refusal::Unattributed.to_string(),
+        "the move needs someone other than who wrote the text, and who wrote it is not known; \
+         have the text saved in Reef, then ask someone else"
+    );
+    assert_eq!(flow.moves(&unknown, &bo), Vec::<&State>::new());
+    // Once someone Reef knows wrote it, someone else takes the step.
+    let known = Standing {
+        by: Some(By::Person("ana".to_owned())),
+        ..unknown.clone()
+    };
+    let moved = flow.advance(&known, &twice, &bo, &source, at(2)).unwrap();
+    assert_eq!(moved.author, Some(By::Person("ana".to_owned())));
+    assert_eq!(moved.text, Some(fingerprint("Bewaar")));
+    // A project that says such an author is nobody lets the step be taken.
+    let trusting = config("[workflow]\npreset = \"strict\"\nunknown_author = \"nobody\"\n");
+    let flow = Flow::of(&trusting, &locale("nl"));
+    let moved = flow.advance(&unknown, &twice, &bo, &source, at(2)).unwrap();
+    assert_eq!(
+        (moved.by, moved.author),
+        (Some(By::Person("bo".to_owned())), None)
     );
 }

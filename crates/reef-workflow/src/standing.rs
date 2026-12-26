@@ -68,6 +68,11 @@ pub struct Standing {
     /// its last move: a move keeps the text, and the one who wrote it may
     /// not make a move that needs someone else.
     pub author: Option<By>,
+    /// The fingerprint of its text when Reef last knew who wrote it
+    /// ([`Fingerprint::of_message`]). A text in its catalog that is not this
+    /// one was changed outside Reef, by someone Reef cannot name. Without
+    /// one, as in a record an older Reef wrote, no such change is told.
+    pub text: Option<Fingerprint>,
     /// When, where that is known.
     pub at: Option<Timestamp>,
 }
@@ -81,6 +86,7 @@ impl Standing {
             fingerprint: None,
             by: None,
             author: None,
+            text: None,
             at: None,
         }
     }

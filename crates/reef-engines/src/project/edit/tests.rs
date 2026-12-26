@@ -97,9 +97,15 @@ fn paths(made: &Edits) -> Vec<&str> {
     made.files.iter().map(|file| file.path.as_str()).collect()
 }
 
-fn line(key: &str, state: &str, fingerprint: &str, by: &str) -> String {
+/// The record of `key` in `state`, moved by `by`, its text `text` where it
+/// keeps one.
+fn line(key: &str, state: &str, by: &str, text: Option<&str>) -> String {
+    let source = fingerprint(key);
+    let text = text.map_or_else(String::new, |text| {
+        format!(",\"text\":\"{}\"", fingerprint(text))
+    });
     format!(
-        "{{\"key\":\"{key}\",\"state\":\"{state}\",\"fingerprint\":\"{fingerprint}\",\"by\":\"{by}\",\"at\":\"{NOW}\"}}\n"
+        "{{\"key\":\"{key}\",\"state\":\"{state}\",\"fingerprint\":\"{source}\",\"by\":\"{by}\"{text},\"at\":\"{NOW}\"}}\n"
     )
 }
 
@@ -144,7 +150,7 @@ fn a_persons_translation_is_written_in_its_place_and_recorded_as_theirs() {
     );
     assert_eq!(
         text(&files, SIDECAR).unwrap(),
-        line("Bye", "reviewed", &fingerprint("Bye"), "person:ana")
+        line("Bye", "reviewed", "person:ana", Some("Doei"))
     );
     assert_eq!(
         text(&files, ".reef/memory/en-nl.jsonl").unwrap(),
@@ -272,7 +278,7 @@ fn a_reviewer_marks_a_translation_outdated_and_a_translator_may_not() {
     );
     assert_eq!(
         text(&files, SIDECAR).unwrap(),
-        line("Hello", "outdated", &fingerprint("Hello"), "person:ana")
+        line("Hello", "outdated", "person:ana", Some("Hallo"))
     );
 }
 
@@ -328,7 +334,7 @@ fn a_text_written_anew_lands_where_a_new_translation_of_theirs_starts() {
     );
     assert_eq!(
         text(&files, SIDECAR).unwrap(),
-        line("Hello", "reviewed", &fingerprint("Hello"), "person:ana")
+        line("Hello", "reviewed", "person:ana", Some("Hoi"))
     );
     // Only a reviewer puts a translation in `approved`, and nothing leads
     // into `missing`.
@@ -430,8 +436,9 @@ fn who_wrote_a_translation_never_makes_a_move_that_needs_someone_else() {
         text(&files, SIDECAR).unwrap(),
         format!(
             "{{\"key\":\"Bye\",\"state\":\"reviewed-twice\",\"fingerprint\":\"{}\",\
-             \"by\":\"person:bo\",\"author\":\"person:ana\",\"at\":\"{NOW}\"}}\n",
-            fingerprint("Bye")
+             \"by\":\"person:bo\",\"author\":\"person:ana\",\"text\":\"{}\",\"at\":\"{NOW}\"}}\n",
+            fingerprint("Bye"),
+            fingerprint("Doei")
         )
     );
     let came = steps(
@@ -774,8 +781,8 @@ fn nothing_is_written_where_the_record_cannot_be_read_or_is_in_conflict() {
     );
     let twice = format!(
         "{}\n{}",
-        line("Hello", "reviewed", &fingerprint("Hello"), "person:a"),
-        line("Hello", "approved", &fingerprint("Hello"), "person:b")
+        line("Hello", "reviewed", "person:a", None),
+        line("Hello", "approved", "person:b", None)
     );
     let conflicted = files(&[
         ("lang/en.json", ENGLISH),
@@ -925,7 +932,7 @@ fn of_two_edits_that_read_the_same_the_first_written_wins_and_the_other_writes_n
     );
     assert_eq!(
         text(&files, SIDECAR).unwrap(),
-        line("Bye", "reviewed", &fingerprint("Bye"), "person:bo")
+        line("Bye", "reviewed", "person:bo", Some("Dag"))
     );
 }
 

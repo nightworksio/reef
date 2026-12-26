@@ -841,11 +841,11 @@ dir = ".reef/state"
   without a role, and is never moved further by the engine.
 - A source change moves every translation of that key to `source_changed`
   (`outdated` unless set), which keeps its old text as a suggestion.
-- A translation found in its catalog without a record, written before Reef
-  kept records or by hand, is recorded in `untracked` (`machine` unless set,
-  or the last state of a workflow without one): nobody is known to have
-  looked at it. A project that trusts what it had sets `untracked =
-  "approved"`.
+- A translation without a record is recorded in `untracked` (`machine`, or
+  else the last state; `"approved"` trusts what was there). A text whose
+  writer Reef cannot name, as one changed in git, blocks no step that needs
+  someone else with `unknown_author = "nobody"`; `"anyone"` (`strict`'s)
+  refuses it until a person saves it in Reef ([truth](.docs/spec/truth.md)).
 - `[workflow.locale.<tag>]` takes the same settings but roles: without a
   `preset` it adds to the project's workflow, with one it starts from that
   preset.

@@ -235,8 +235,9 @@ fn a_translation_that_passes_is_written_with_its_record() {
     assert_eq!(
         text(&files, SIDECAR).unwrap(),
         format!(
-            "{{\"key\":\"Bye\",\"state\":\"reviewed\",\"fingerprint\":\"{}\",\"by\":\"person:local\",\"at\":\"{}\"}}\n",
+            "{{\"key\":\"Bye\",\"state\":\"reviewed\",\"fingerprint\":\"{}\",\"by\":\"person:local\",\"text\":\"{}\",\"at\":\"{}\"}}\n",
             fingerprint("Bye"),
+            fingerprint("Doei"),
             crate::testing::NOW
         )
     );
@@ -662,5 +663,75 @@ fn an_approval_of_a_message_whose_source_changed_since_it_was_listed_is_stale() 
     assert!(
         queue.contains(&listed[listed.find(':').unwrap()..]),
         "{queue}"
+    );
+}
+
+/// The editor's API over `files` under `config`, as `who` asks.
+fn as_one(
+    files: &Arc<lunarlight_testkit::FakeFiles>,
+    more: &str,
+    who: reef_workflow::Person,
+) -> TestHost<Server> {
+    let server = server(config(more), files, &Arc::new(Sent::default()));
+    crate::testing::host(crate::app(server, None).unwrap().admitting(As(who)))
+}
+
+#[test]
+fn a_text_changed_in_git_takes_a_step_that_needs_someone_else_as_the_workflow_says() {
+    // Ana wrote `Hallo`; someone changed it to `Hoi` in git.
+    let record = format!(
+        "{{\"key\":\"Hello\",\"state\":\"reviewed\",\"fingerprint\":\"{}\",\"by\":\"person:ana\",\"text\":\"{}\",\"at\":\"2026-12-01T00:00:00Z\"}}\n",
+        fingerprint("Hello"),
+        fingerprint("Hallo")
+    );
+    let checkout = || {
+        files(&[
+            ("lang/en.json", ENGLISH),
+            ("lang/nl.json", "{\n    \"Hello\": \"Hoi\"\n}\n"),
+            (SIDECAR, &record),
+        ])
+    };
+    let twice = r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","to":"reviewed-twice"}"#;
+    let bo = || person("bo", &["reviewer"]);
+    // A strict workflow takes whoever wrote it to be anyone, Bo too.
+    let strict = "[workflow]\npreset = \"strict\"\n";
+    let fake = checkout();
+    assert_eq!(
+        send(&as_one(&fake, strict, bo()), Method::POST, "/api/message/move", twice),
+        (
+            StatusCode::FORBIDDEN,
+            r#"{"outcome":"refused","why":"moved","what":"the move needs someone other than who wrote the text, and who wrote it is not known","todo":"have the text saved in Reef, then ask someone else"}"#
+                .to_owned()
+        )
+    );
+    // Once Ana saves it in Reef, Bo takes the step.
+    let saved = r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","texts":[{"when":"","text":"Hoi"}],"to":"reviewed"}"#;
+    let ana = as_one(&fake, strict, person("ana", &["translator"]));
+    let (status, _) = send(&ana, Method::PUT, "/api/message", saved);
+    assert_eq!(status, StatusCode::OK);
+    let (status, body) = send(
+        &as_one(&fake, strict, bo()),
+        Method::POST,
+        "/api/message/move",
+        twice,
+    );
+    assert_eq!(
+        (status, body.contains(r#""state":"reviewed-twice""#)),
+        (StatusCode::OK, true),
+        "{body}"
+    );
+    // A workflow that takes such an author to be nobody lets Bo take it.
+    let trusting = "[workflow]\npreset = \"strict\"\nunknown_author = \"nobody\"\n";
+    let fake = checkout();
+    let (status, body) = send(
+        &as_one(&fake, trusting, bo()),
+        Method::POST,
+        "/api/message/move",
+        twice,
+    );
+    assert_eq!(
+        (status, body.contains(r#""state":"reviewed-twice""#)),
+        (StatusCode::OK, true),
+        "{body}"
     );
 }

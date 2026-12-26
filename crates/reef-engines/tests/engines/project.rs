@@ -9,7 +9,7 @@ use lunarlight_testkit::{FakeClock, FakeFiles};
 use reef_config::Proposer;
 use reef_engines::project::{self, Asked, Came, Note, Translated, Unread, Written, appended};
 use reef_engines::{Human, InMemory, Run};
-use reef_model::{ContextLevel, Fingerprint, State};
+use reef_model::{ContextLevel, Fingerprint, Message, State, Syntax};
 use reef_workflow::{By, Sidecar, Standing};
 
 use super::*;
@@ -215,7 +215,13 @@ return [
     let standing = |key: &str| kept.standings.get(&Key::new(key)).cloned().unwrap();
     let at: Timestamp = NOW.parse().unwrap();
     let english = english_of(&ENGLISH.replace("GITHUB", &github()));
-    for (key, engine) in [("app.paid", "libre"), ("app.save", "tm-exact")] {
+    let each = [
+        ("app.paid", "libre", "Bezahlt am :date"),
+        ("app.save", "tm-exact", "Speichern"),
+    ];
+    // The record keeps the text as its catalog reads back.
+    for (key, engine, text) in each {
+        let message = Message::new(Syntax::Plain, text);
         assert_eq!(
             standing(key),
             Standing {
@@ -223,6 +229,7 @@ return [
                 fingerprint: Some(english[key].clone()),
                 by: Some(By::Engine(engine.to_owned())),
                 author: None,
+                text: Some(Fingerprint::of_message(&message)),
                 at: Some(at),
             }
         );
@@ -313,6 +320,7 @@ fn an_outdated_translation_is_translated_again_only_when_asked() {
         fingerprint: Some(Fingerprint::of(&old)),
         by: Some(By::Person("ana".to_owned())),
         author: None,
+        text: None,
         at: Some("2026-12-01T00:00:00Z".parse().unwrap()),
     };
     let sidecar = ".reef/state/de/lang/de.json.jsonl";
@@ -455,6 +463,7 @@ fn what_cannot_be_read_is_passed_over_and_named() {
             fingerprint: None,
             by: None,
             author: None,
+            text: None,
             at: None,
         };
         reef_workflow::sidecar::encode(&Key::new("a"), &standing)
@@ -536,6 +545,7 @@ fn a_key_in_conflict_holds_back_only_itself() {
             fingerprint: None,
             by: None,
             author: None,
+            text: None,
             at: None,
         };
         reef_workflow::sidecar::encode(&Key::new("Save"), &standing)
@@ -805,6 +815,7 @@ fn an_outdated_target_is_written_in_the_state_the_run_gave_it() {
         fingerprint: Some(Fingerprint::of(&old)),
         by: Some(By::Person("ana".to_owned())),
         author: None,
+        text: None,
         at: Some("2026-12-01T00:00:00Z".parse().unwrap()),
     };
     let sidecar = ".reef/state/de/xliff/de.xlf.jsonl";

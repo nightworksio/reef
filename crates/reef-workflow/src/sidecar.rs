@@ -284,6 +284,7 @@ struct Line {
     fingerprint: Option<String>,
     by: Option<String>,
     author: Option<String>,
+    text: Option<String>,
     at: Option<String>,
 }
 
@@ -333,6 +334,11 @@ fn record(line: &str) -> Result<(Key, Standing), (String, String)> {
     };
     let by = who("by", line.by)?;
     let author = who("author", line.author)?;
+    let text = line
+        .text
+        .map(|text| text.parse::<Fingerprint>())
+        .transpose()
+        .map_err(|error| wrong(format!("`text` is not a fingerprint: {error}")))?;
     let at = line
         .at
         .map(|text| text.parse::<Timestamp>())
@@ -345,6 +351,7 @@ fn record(line: &str) -> Result<(Key, Standing), (String, String)> {
             fingerprint,
             by,
             author,
+            text,
             at,
         },
     ))
@@ -379,6 +386,7 @@ pub fn encode(key: &Key, standing: &Standing) -> String {
         ),
         ("by", standing.by.as_ref().map(ToString::to_string)),
         ("author", standing.author.as_ref().map(ToString::to_string)),
+        ("text", standing.text.as_ref().map(ToString::to_string)),
         ("at", standing.at.as_ref().map(ToString::to_string)),
     ];
     fields.extend(

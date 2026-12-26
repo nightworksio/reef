@@ -37,6 +37,7 @@ fn standing(state: &str, second: i64) -> Standing {
         fingerprint: None,
         by: Some(By::Person("ana".to_owned())),
         author: None,
+        text: None,
         at: Some(Timestamp::from_second(second).expect("a time")),
     }
 }

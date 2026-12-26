@@ -1,3 +1,48 @@
-//! The HTTP API, served by the CLI, the container and the Worker.
+//! Reef's HTTP API: what the editor asks of a project, one set of handlers
+//! that every host serves, written against ports.
+//!
+//! - [`app`] is the application: the queue of each language, a message with
+//!   where it stands and what the checks say of it, a person's translation
+//!   saved and held to the checks first, a move held to the roles they hold,
+//!   the moves of many messages at once, and the conflicts the records hold.
+//! - [`Server`] is what the handlers read: the project's settings and the
+//!   ports a host hands over, its files, the paths it has, its clock, and the
+//!   queue a push's run is sent to.
+//! - [`Asker`] is who asks, as an admission put them beside the request:
+//!   [`Local`] puts `reef edit`'s one person there, an admin of every
+//!   language, and the editor's sign-in (`reef-auth`) puts whoever signed in.
+//! - [`local`] is `reef edit`'s guard: a request whose `Host` or `Origin`
+//!   names anything but the loopback port it listens on is refused, against
+//!   a page that rebinds a name of its own to it, and every handler that
+//!   changes anything refuses a request from another site.
+//! - [`assist`] is what helps a person beside a message: the glossary's
+//!   terms in it, the memory's matches and where the code uses it, an
+//!   engine's suggestion held to the checks and written nowhere, and many
+//!   messages translated again by a job the request queues.
+//! - [`settle`] is a conflict of where a translation stands, settled by a
+//!   reviewer.
+//! - [`notes`] is what people said of each message and what was done to
+//!   it: its comments and its history, kept in the store.
+//! - [`hook`] takes a forge's push, checked before its handler runs, and
+//!   sends the run it asks for to a queue, so that no request runs it.
+//!
+//! Every answer that is not what was asked for is a problem document
+//! ([`problem`]), but an edit's: what came of an edit is the answer, as
+//! [`api::Outcome`] says, with the problems the checks found.
 
 #![forbid(unsafe_code)]
+
+pub mod api;
+pub mod assist;
+pub mod hook;
+pub mod notes;
+mod person;
+pub mod problem;
+mod server;
+pub mod settle;
+#[cfg(test)]
+mod testing;
+
+pub use api::app;
+pub use person::{Asker, Local, local, loopback};
+pub use server::{Listing, Server, Store, Writing};

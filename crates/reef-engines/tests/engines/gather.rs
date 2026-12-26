@@ -68,6 +68,8 @@ fn standing(key: &str, state: &str) -> String {
         state: State::new(state),
         fingerprint: None,
         by: None,
+        author: None,
+        text: None,
         at: None,
     };
     reef_workflow::sidecar::encode(&Key::new(key), &standing)
@@ -87,6 +89,8 @@ fn reviewed() -> String {
         state: State::new("reviewed"),
         fingerprint: Some(Fingerprint::of(&old)),
         by: Some(By::Person("ana".to_owned())),
+        author: None,
+        text: None,
         at: Some("2026-12-01T00:00:00Z".parse().unwrap()),
     };
     format!(
@@ -251,4 +255,55 @@ fn a_key_with_no_text_in_its_source_is_said_to_be_in_no_conflict() {
           where it stands"
         ]
     );
+}
+
+#[test]
+fn a_survey_says_where_each_translation_of_each_target_stands() {
+    let config = read(CATALOGS);
+    let reviewed = reviewed();
+    let files = self::files(&[
+        (
+            "lang/en.json",
+            "{\"Invoices\": \"Invoices\", \"Save\": \"Save\"}\n",
+        ),
+        (
+            "lang/de.json",
+            "{\"Invoices\": \"Rechnungen\", \"Save\": \"Speichern\"}\n",
+        ),
+        (".reef/state/de/lang/de.json.jsonl", reviewed.as_str()),
+        ("lang/nl.json", "{\"Invoices\": \"Facturen\"}\n"),
+        (".reef/state/nl/lang/nl.json.jsonl", "not a record\n"),
+    ]);
+    let paths = files.paths();
+    let whole = project::Project {
+        config: &config,
+        files: &files,
+        paths: &paths,
+        code: None,
+    };
+    let survey = now(project::survey(&whole, &Asked::default(), &clock())).unwrap();
+    assert_eq!(
+        survey.project,
+        now(project::gather(&whole, &Asked::default(), &clock())).unwrap()
+    );
+    let standings: Vec<Option<Vec<String>>> = survey
+        .standings
+        .iter()
+        .map(|standings| {
+            let standings = standings.as_ref()?.iter();
+            let said = standings.map(|(key, standing)| format!("{key}: {}", standing.state));
+            Some(said.collect())
+        })
+        .collect();
+    // `Save` is in conflict, and the Dutch record does not read.
+    assert_eq!(
+        standings,
+        [Some(vec!["Invoices: outdated".to_owned()]), None]
+    );
+    let conflicts: Vec<Vec<String>> = survey
+        .conflicts
+        .iter()
+        .map(|conflicts| conflicts.iter().map(|one| one.key().to_string()).collect())
+        .collect();
+    assert_eq!(conflicts, [vec!["Save".to_owned()], Vec::new()]);
 }

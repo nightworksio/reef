@@ -3,13 +3,15 @@
 //! its route, and what came of it written back into its catalog, its sidecar
 //! and the memory, touching nothing else.
 
+use std::collections::BTreeSet;
+
 use jiff::Timestamp;
 use lunarlight_files::{Below, Files, FilesError, FilesErrorKind, Kept};
 use lunarlight_testkit::{FakeClock, FakeFiles};
 use reef_config::Proposer;
 use reef_engines::project::{self, Asked, Came, Note, Translated, Unread, Written, appended};
 use reef_engines::{Human, InMemory, Run};
-use reef_model::{ContextLevel, Fingerprint, State};
+use reef_model::{ContextLevel, Fingerprint, Message, State, Syntax};
 use reef_workflow::{By, Sidecar, Standing};
 
 use self::failing::FailingWrites;
@@ -218,13 +220,21 @@ return [
     let standing = |key: &str| kept.standings.get(&Key::new(key)).cloned().unwrap();
     let at: Timestamp = NOW.parse().unwrap();
     let english = english_of(&ENGLISH.replace("GITHUB", &github()));
-    for (key, engine) in [("app.paid", "libre"), ("app.save", "tm-exact")] {
+    let each = [
+        ("app.paid", "libre", "Bezahlt am :date"),
+        ("app.save", "tm-exact", "Speichern"),
+    ];
+    // The record keeps the text as its catalog reads back.
+    for (key, engine, text) in each {
+        let message = Message::new(Syntax::Plain, text);
         assert_eq!(
             standing(key),
             Standing {
                 state: State::new("machine"),
                 fingerprint: Some(english[key].clone()),
                 by: Some(By::Engine(engine.to_owned())),
+                author: None,
+                text: Some(Fingerprint::of_message(&message)),
                 at: Some(at),
             }
         );
@@ -314,6 +324,8 @@ fn an_outdated_translation_is_translated_again_only_when_asked() {
         state: State::new("reviewed"),
         fingerprint: Some(Fingerprint::of(&old)),
         by: Some(By::Person("ana".to_owned())),
+        author: None,
+        text: None,
         at: Some("2026-12-01T00:00:00Z".parse().unwrap()),
     };
     let sidecar = ".reef/state/de/lang/de.json.jsonl";
@@ -364,6 +376,7 @@ fn a_run_is_narrowed_to_the_languages_the_engine_and_the_level_asked_for() {
         engine: Some("scripted".to_owned()),
         level: Some(ContextLevel::Code),
         outdated: false,
+        messages: BTreeSet::new(),
     }
     .narrow(&config)
     .unwrap();
@@ -455,6 +468,8 @@ fn what_cannot_be_read_is_passed_over_and_named() {
             state: State::new(state),
             fingerprint: None,
             by: None,
+            author: None,
+            text: None,
             at: None,
         };
         reef_workflow::sidecar::encode(&Key::new("a"), &standing)
@@ -535,6 +550,8 @@ fn a_key_in_conflict_holds_back_only_itself() {
             state: State::new(state),
             fingerprint: None,
             by: None,
+            author: None,
+            text: None,
             at: None,
         };
         reef_workflow::sidecar::encode(&Key::new("Save"), &standing)
@@ -776,6 +793,8 @@ fn an_outdated_target_is_written_in_the_state_the_run_gave_it() {
         state: State::new("reviewed"),
         fingerprint: Some(Fingerprint::of(&old)),
         by: Some(By::Person("ana".to_owned())),
+        author: None,
+        text: None,
         at: Some("2026-12-01T00:00:00Z".parse().unwrap()),
     };
     let sidecar = ".reef/state/de/xliff/de.xlf.jsonl";
@@ -852,89 +871,4 @@ fn a_file_of_every_language_is_given_a_language_it_did_not_have() {
     );
 }
 
-/// A project of the App Store's listing in `en-US`, translated into
-/// `de-DE`, with `more` in its `reef.toml`.
-fn listing(more: &str) -> Config {
-    let text = format!(
-        "[project]\nsource = \"en-US\"\nlocales = [\"de-DE\"]\n{SCRIPTED}\
-         [[catalog]]\nformat = \"fastlane\"\npath = \"fastlane/metadata/{{locale}}/*.txt\"\n{more}"
-    );
-    reef_config::read("reef.toml", &text).unwrap_or_else(|errors| panic!("{errors}"))
-}
-
-#[test]
-fn a_store_listing_is_held_to_the_bytes_its_store_counts() {
-    let of = [
-        ("fastlane/metadata/en-US/keywords.txt", "cheap,fast\n"),
-        ("fastlane/metadata/en-US/name.txt", "App\n"),
-    ];
-    // Sixty characters, and a hundred and twenty bytes: more than the
-    // hundred the App Store takes for its keywords.
-    let keywords = "ä".repeat(60);
-    let answers = [keywords.as_str(), "Name\n"];
-    let translated = scripted_run(&listing("[checks]\nlength = \"error\"\n"), &of, &answers);
-    let said = came(&translated);
-    assert!(
-        said[0].starts_with("fastlane/metadata/de-DE/keywords.txt de-DE keywords: failed: "),
-        "{said:?}"
-    );
-    assert!(said[0].contains("120 bytes"), "{said:?}");
-    // A field ends at its last word, which a file of one cannot take.
-    assert!(
-        said[1].starts_with(
-            "fastlane/metadata/de-DE/name.txt de-DE name: refused: its file cannot take it"
-        ),
-        "{said:?}"
-    );
-    assert_eq!(translated.files, []);
-
-    let translated = scripted_run(&listing(""), &of, &[&keywords, "Name"]);
-    assert_eq!(
-        came(&translated),
-        [
-            "fastlane/metadata/de-DE/keywords.txt de-DE keywords: machine by scripted, 1 warned",
-            "fastlane/metadata/de-DE/name.txt de-DE name: machine by scripted, 0 warned",
-        ]
-    );
-}
-
-#[test]
-fn what_the_workflow_does_not_take_is_refused() {
-    let mut config = read(&format!(
-        "{SCRIPTED}[[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{{locale}}.json\"\n"
-    ));
-    config.workflow.default.machine = None;
-    let of = [("lang/en.json", "{\"Open\": \"Open\"}\n")];
-    let only_de = Asked {
-        locales: vec![locale("de")],
-        ..Asked::default()
-    };
-    let project = files(&of);
-    let (_, translated) = translate(&config, &project, &scripted(&["Öffnen"]), &only_de);
-    let said = came(&translated);
-    assert!(
-        said[0].starts_with("lang/de.json de Open: refused: "),
-        "{said:?}"
-    );
-    assert_eq!(translated.files, []);
-}
-
-#[test]
-fn a_run_stops_asking_where_its_budget_is_spent() {
-    let config = read(&format!(
-        "{SCRIPTED}[[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{{locale}}.json\"\n\
-         [context]\nbudget = {{ tokens = 1 }}\n"
-    ));
-    let of = [
-        ("lang/en.json", "{\"Open\": \"Open\"}\n"),
-        (".reef/style/de.md", "Use the formal Sie.\n"),
-    ];
-    let translated = scripted_run(&config, &of, &[]);
-    assert_eq!(
-        came(&translated),
-        [
-            "lang/de.json de Open: stopped",
-            "lang/nl.json nl Open: stopped"
-        ]
-    );
-}
+mod bounds;

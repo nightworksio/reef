@@ -263,7 +263,9 @@ async fn ran(
         config: &config,
         files: &files,
         paths: &paths,
-        code: scanned.as_ref().map(|scanned| scanned as &dyn Code),
+        code: scanned
+            .as_ref()
+            .map(|scanned| scanned as &(dyn Code + Sync)),
     };
     let plan = project::plan(&project, &options.asked, &redactor, &SystemClock)
         .await

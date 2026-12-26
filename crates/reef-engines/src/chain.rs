@@ -82,6 +82,19 @@ impl Job {
     pub fn message(&self) -> &Payload {
         &self.base
     }
+
+    /// What a person is shown of the message: the context assembled for
+    /// the person its route asks, at the level of its language, as the
+    /// editor shows it beside the message. Nothing where its route asks no
+    /// person; [`Asked`](crate::project::Asked)'s engine `human` makes one
+    /// that does.
+    #[must_use]
+    pub fn shown(&self) -> Option<&Payload> {
+        self.steps.iter().find_map(|step| match step {
+            Step::Human { payload } => Some(payload),
+            Step::Engine { .. } => None,
+        })
+    }
 }
 
 impl Step {
@@ -235,6 +248,39 @@ impl<'j> Progress<'j> {
     }
 }
 
+/// The tokens spent, counted across the runs that share it: a server's
+/// requests, which a budget holds together as it holds one run.
+#[derive(Debug, Default)]
+pub struct Spent(Mutex<u64>);
+
+impl Spent {
+    /// The tokens spent so far.
+    #[must_use]
+    pub fn tokens(&self) -> u64 {
+        *self.held()
+    }
+
+    fn held(&self) -> std::sync::MutexGuard<'_, u64> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// What a run counts what it spends in: its own count, or one it shares.
+#[derive(Debug)]
+enum Counted<'r> {
+    Own(Spent),
+    Shared(&'r Spent),
+}
+
+impl Counted<'_> {
+    fn spent(&self) -> &Spent {
+        match self {
+            Self::Own(spent) => spent,
+            Self::Shared(spent) => spent,
+        }
+    }
+}
+
 /// A run: the engines, the people, the cache and the checks, and what has
 /// been spent.
 #[derive(Debug)]
@@ -244,7 +290,7 @@ pub struct Run<'r, E, K> {
     cache: &'r K,
     checks: &'r Checks,
     budget: Option<u64>,
-    spent: Mutex<u64>,
+    spent: Counted<'r>,
 }
 
 impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
@@ -264,15 +310,27 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
             cache,
             checks: &config.checks,
             budget: config.budget.map(|budget| budget.per_run),
-            spent: Mutex::new(0),
+            spent: Counted::Own(Spent::default()),
+        }
+    }
+
+    /// The same run, counting what it spends in `spent`, which other runs
+    /// count in too: the budget holds them together, what they spent before
+    /// included.
+    #[must_use]
+    pub fn counting(self, spent: &'r Spent) -> Self {
+        Self {
+            spent: Counted::Shared(spent),
+            ..self
         }
     }
 
     /// The tokens spent so far, as the services counted them where they
-    /// did, and as they were estimated where not.
+    /// did, and as they were estimated where not: by every run that counts
+    /// where this one does.
     #[must_use]
     pub fn spent(&self) -> u64 {
-        *self.spent.lock().unwrap_or_else(PoisonError::into_inner)
+        self.spent.spent().tokens()
     }
 
     /// What comes of each job, in their order.
@@ -442,7 +500,7 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
 
     /// Whether `cost` more tokens may be spent, which they then are.
     fn afford(&self, cost: u64) -> bool {
-        let mut spent = self.spent.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut spent = self.spent.spent().held();
         if self.budget.is_some_and(|most| *spent + cost > most) {
             return false;
         }
@@ -452,7 +510,7 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
 
     /// Counts what was `reserved` as what it came to, `spent`.
     fn settle_budget(&self, reserved: u64, spent: u64) {
-        let mut total = self.spent.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut total = self.spent.spent().held();
         *total = total.saturating_sub(reserved).saturating_add(spent);
     }
 

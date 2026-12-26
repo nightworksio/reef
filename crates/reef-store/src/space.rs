@@ -15,6 +15,10 @@ pub enum Kind {
     Base,
     /// A key in conflict: [`Queue`](crate::Queue).
     Conflict,
+    /// What was said of a message: [`Notes`](crate::Notes).
+    Comment,
+    /// What was done to a message: [`Notes`](crate::Notes).
+    History,
 }
 
 impl Kind {
@@ -25,6 +29,8 @@ impl Kind {
             Self::Sheet => "sheet",
             Self::Base => "base",
             Self::Conflict => "conflict",
+            Self::Comment => "comment",
+            Self::History => "history",
         }
     }
 }
@@ -88,7 +94,14 @@ impl Space {
     /// The key of the conflict of `key` in `sheet`.
     #[must_use]
     pub fn conflict(&self, sheet: &Sheet, key: &Key) -> Vec<String> {
-        let mut at = self.sheet(Kind::Conflict, sheet);
+        self.message(Kind::Conflict, sheet, key)
+    }
+
+    /// The key of the record of `kind` of the message `key` in `sheet`: a
+    /// conflict, its comments or its history.
+    #[must_use]
+    pub fn message(&self, kind: Kind, sheet: &Sheet, key: &Key) -> Vec<String> {
+        let mut at = self.sheet(kind, sheet);
         at.push(key.as_str().to_owned());
         at
     }

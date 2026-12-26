@@ -40,15 +40,22 @@ pub enum By {
     Engine(String),
     /// Reef itself, when the source changed.
     Reef,
+    /// Someone Reef cannot name: who wrote a text changed in its catalog
+    /// outside Reef, or one found there that nobody saved in Reef. Only an
+    /// author is unknown, and every move keeps it, until a person or an
+    /// engine writes the text in Reef.
+    Unknown,
 }
 
-/// As a state sidecar writes it: `person:ana`, `engine:deepl` or `reef`.
+/// As a state sidecar writes it: `person:ana`, `engine:deepl`, `reef` or
+/// `unknown`.
 impl fmt::Display for By {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Person(id) => write!(f, "person:{id}"),
             Self::Engine(id) => write!(f, "engine:{id}"),
             Self::Reef => f.write_str("reef"),
+            Self::Unknown => f.write_str("unknown"),
         }
     }
 }
@@ -64,6 +71,15 @@ pub struct Standing {
     pub fingerprint: Option<Fingerprint>,
     /// Who made its last move, where that is known.
     pub by: Option<By>,
+    /// Who wrote its translation, where that is known and is not who made
+    /// its last move: a move keeps the text, and the one who wrote it may
+    /// not make a move that needs someone else.
+    pub author: Option<By>,
+    /// The fingerprint of its text when Reef last knew who wrote it
+    /// ([`Fingerprint::of_message`]). A text in its catalog that is not this
+    /// one was changed outside Reef, by someone Reef cannot name. Without
+    /// one, as in a record an older Reef wrote, no such change is told.
+    pub text: Option<Fingerprint>,
     /// When, where that is known.
     pub at: Option<Timestamp>,
 }
@@ -76,8 +92,53 @@ impl Standing {
             state: State::new(State::MISSING),
             fingerprint: None,
             by: None,
+            author: None,
+            text: None,
             at: None,
         }
+    }
+
+    /// Who wrote its translation, as far as Reef knows: its author, and
+    /// otherwise who made its last move, unless that was Reef, which writes
+    /// no translation.
+    #[must_use]
+    pub fn writer(&self) -> Option<&By> {
+        let mover = self.by.as_ref().filter(|by| **by != By::Reef);
+        self.author.as_ref().or(mover)
+    }
+
+    /// Who wrote its text, as a move `mover` makes keeps it: its writer
+    /// where that is not the mover; [`By::Unknown`] where it is
+    /// [`translated`](Self::translated) and Reef knows no writer; nobody
+    /// where it is the mover's own, or there is no translation. A mover not known, as a move followed from a file, is
+    /// nobody's.
+    #[must_use]
+    pub fn kept_author(&self, mover: Option<&By>) -> Option<By> {
+        match self.writer() {
+            Some(writer) if Some(writer) == mover => None,
+            Some(writer) => Some(writer.clone()),
+            None if self.translated() => Some(By::Unknown),
+            None => None,
+        }
+    }
+
+    /// Whether there is a translation: its record keeps a text, which Reef
+    /// keeps of a text that is not empty alone, whatever state a format
+    /// reads it in (xcstrings reads `new` as `missing`); or, for a record an
+    /// older Reef wrote, which keeps none, it stands anywhere but `missing`.
+    #[must_use]
+    pub fn translated(&self) -> bool {
+        self.text.is_some() || self.state.as_str() != State::MISSING
+    }
+
+    /// Whether Reef cannot name who wrote its translation: there is one,
+    /// and its writer is [`By::Unknown`] or not known at all, or its record
+    /// keeps no `text`, so that the one there may not be the one its writer
+    /// wrote.
+    #[must_use]
+    pub fn unattributed(&self) -> bool {
+        let unknown = matches!(self.writer(), None | Some(By::Unknown));
+        self.translated() && (unknown || self.text.is_none())
     }
 
     /// Whether the source has moved since the translation was made: its

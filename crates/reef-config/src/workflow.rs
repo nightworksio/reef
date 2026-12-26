@@ -30,6 +30,23 @@ pub struct Workflow {
     /// The states each environment may ship. Any may go to one that is not
     /// here.
     pub ship: BTreeMap<String, Vec<State>>,
+    /// Who wrote a translation Reef cannot name the writer of, as one changed
+    /// in its catalog outside Reef, may be, for a move that needs someone
+    /// else.
+    pub unknown_author: UnknownAuthor,
+}
+
+/// Who an author Reef cannot name may be: `[workflow] unknown_author`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum UnknownAuthor {
+    /// Nobody who moves it: such a text blocks no move, and its change is
+    /// git's to review. The `simple` and `standard` presets.
+    #[default]
+    Nobody,
+    /// Anyone, the one who moves it too: a move that needs someone else is
+    /// refused until a person Reef knows saves the text. The `strict` preset.
+    Anyone,
 }
 
 impl Workflow {
@@ -144,6 +161,14 @@ pub(crate) enum Preset {
 }
 
 impl Preset {
+    /// Who an author Reef cannot name may be.
+    pub(crate) const fn unknown_author(self) -> UnknownAuthor {
+        match self {
+            Self::Simple | Self::Standard => UnknownAuthor::Nobody,
+            Self::Strict => UnknownAuthor::Anyone,
+        }
+    }
+
     /// Its states, in the order a translation goes through them.
     pub(crate) fn states(self) -> Vec<State> {
         let states: &[&str] = match self {

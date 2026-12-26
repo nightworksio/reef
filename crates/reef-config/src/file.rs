@@ -227,6 +227,7 @@ pub(crate) struct Workflow {
     pub(crate) machine: Option<State>,
     pub(crate) source_changed: Option<State>,
     pub(crate) untracked: Option<State>,
+    pub(crate) unknown_author: Option<crate::UnknownAuthor>,
     pub(crate) state: Vec<NamedState>,
     pub(crate) transition: Vec<Transition>,
     pub(crate) role: Vec<NamedRole>,

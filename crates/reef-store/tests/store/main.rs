@@ -5,6 +5,7 @@
 mod doctor;
 mod export;
 mod ledger;
+mod notes;
 #[cfg(feature = "postgres")]
 mod postgres;
 mod properties;
@@ -36,6 +37,8 @@ fn standing(state: &str, second: i64) -> Standing {
         state: State::new(state),
         fingerprint: None,
         by: Some(By::Person("ana".to_owned())),
+        author: None,
+        text: None,
         at: Some(Timestamp::from_second(second).expect("a time")),
     }
 }

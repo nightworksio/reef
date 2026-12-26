@@ -30,6 +30,8 @@ fn standings() -> impl Strategy<Value = Standing> {
             fingerprint: source.map(|source| fingerprint(&source.to_string())),
             by,
             at: second.map(at),
+            author: None,
+            text: None,
         })
 }
 

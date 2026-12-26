@@ -49,12 +49,12 @@ mod wire;
 
 pub use build::{Any, Unbuilt, build, policy};
 pub use cache::{Cache, CacheError, InMemory, Jsonl, key};
-pub use chain::{Done, Job, MEMORY, Outcome, Run, prepare};
+pub use chain::{Done, Job, MEMORY, Outcome, Run, Spent, prepare};
 pub use doctor::keys;
 pub use error::EngineError;
 pub use human::{Human, Wanted};
 pub use llm::{INSTRUCTIONS, Llm, schema};
 pub use mt::Mt;
-pub use port::{Ask, Engine, Kind, Proposed};
+pub use port::{Ask, DynEngine, Engine, Kind, Proposed};
 pub use proposal::{Attempt, Proposal, Said};
 pub use validate::{Problem, Translation, accept, validate};

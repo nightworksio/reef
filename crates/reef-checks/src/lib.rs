@@ -11,6 +11,9 @@
 //!   `lunarlight-messageformat`, and the length its place takes (`length`).
 //! - [`guided`]: what the glossary (`glossary`) and the language's style
 //!   guide (`formality`, and `length` as a ratio to the source) ask of it.
+//! - [`message`]: both, for one translation a person wrote, as serious as
+//!   `reef.toml` makes each: what the editor shows of a message, and holds
+//!   a translation to before it is written.
 //! - [`check`]: a whole [`Project`] held to the gate: keys that are missing,
 //!   unused by the code, orphans or outdated, each translation by the two
 //!   above, and each source text by its syntax. It answers a
@@ -40,7 +43,7 @@ mod when;
 
 pub use original::{Original, Said};
 pub use problem::Problem;
-pub use project::{Note, Project, Source, Target, Usages, check};
+pub use project::{Note, Project, Source, Target, Usages, check, message, said};
 pub use report::NAME;
 pub use rules::{Guides, guided};
 pub use text::{too_long, validate, validate_written};

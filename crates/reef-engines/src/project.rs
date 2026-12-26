@@ -23,6 +23,7 @@
 //! reported in [`Translated::messages`], and never written.
 
 mod apply;
+mod edit;
 mod finish;
 mod read;
 mod walk;
@@ -38,9 +39,12 @@ use reef_context::{Code, Material, Subject};
 use reef_formats::{File, Limit, Place};
 use reef_memory::{Glossary, Memory, StyleGuide};
 use reef_model::{ContextLevel, Entry, Fingerprint, FormatId, Key, Locale};
-use reef_workflow::Standing;
+use reef_workflow::{Conflict, Standing};
 
-pub use apply::apply;
+pub use apply::{Uncommitted, apply, commit};
+pub use edit::{
+    Edit, Edited, Edits, Judged, Judging, Refused, Verdict, Wanted, edit, unknown, version,
+};
 pub use finish::{Came, Reported, Translated, Written, appended};
 
 use crate::chain::{Job, MEMORY, prepare};
@@ -69,6 +73,11 @@ pub struct Asked {
     /// Without it, only what is missing is, and an outdated translation waits
     /// for a person, who may need no more than its old text.
     pub outdated: bool,
+    /// The only messages asked, by the path of their catalog in the language
+    /// and their key: each is translated, again where it is translated
+    /// already, as the editor asks for a suggestion or a bulk re-translation.
+    /// Without any, every message that wants a translation is.
+    pub messages: BTreeSet<(String, Key)>,
 }
 
 impl Asked {
@@ -88,10 +97,7 @@ impl Asked {
                 .iter()
                 .any(|known| same(known, locale))
             {
-                return Err(format!(
-                    "`{locale}` is not a language the project is translated into; \
-                     add it to `locales` in reef.toml, or name one of them"
-                ));
+                return Err(unlisted(locale));
             }
         }
         if let Some(engine) = &self.engine {
@@ -137,6 +143,23 @@ fn same(one: &Locale, other: &Locale) -> bool {
     one.canonical() == other.canonical()
 }
 
+/// That `locale` is not one `reef.toml` translates into, the source
+/// language among them, and what to do.
+#[must_use]
+pub fn unlisted(locale: &Locale) -> String {
+    format!(
+        "`{locale}` is not a language the project is translated into; \
+         add it to `locales` in reef.toml, or name one of them"
+    )
+}
+
+/// The language `config` translates into that `locale` names, as
+/// `reef.toml` spells it, so that every rule of that language is found.
+fn translated<'c>(config: &'c Config, locale: &Locale) -> Option<&'c Locale> {
+    let locales = config.project.locales.iter();
+    locales.into_iter().find(|known| same(known, locale))
+}
+
 /// The project a run reads.
 #[derive(Clone, Copy)]
 pub struct Project<'p, F> {
@@ -149,7 +172,7 @@ pub struct Project<'p, F> {
     pub paths: &'p [String],
     /// Where its code uses each key, for the context of level 2, where the
     /// project was scanned.
-    pub code: Option<&'p dyn Code>,
+    pub code: Option<&'p (dyn Code + Sync)>,
 }
 
 /// A file a run needs and cannot read, which stops it before anything is
@@ -207,6 +230,21 @@ struct Target {
     /// source beside each translation and a translation needs its source
     /// put first: XLIFF's.
     sourced: Option<BTreeSet<Key>>,
+}
+
+impl Target {
+    /// The catalog of `locale` that `opened` is, beside `read`, whose
+    /// translations stand as the sidecar at `sidecar` keeps them.
+    fn of(read: &Read<'_>, locale: &Locale, opened: &walk::Opened, sidecar: &str) -> Self {
+        Self {
+            catalog: read.catalog,
+            format: read.files.format,
+            place: opened.place.clone(),
+            locale: locale.clone(),
+            sidecar: sidecar.to_owned(),
+            sourced: opened.sourced.clone(),
+        }
+    }
 }
 
 /// A message to translate, and what its translation is written as.
@@ -330,7 +368,7 @@ pub async fn plan<F: Files>(
         let context = Context {
             project,
             asked,
-            material: material.of(&pair.0, project.code),
+            material: material.of(&pair.0, project.code.map(|code| code as &dyn Code)),
             redactor,
         };
         plan_into(read, pair, stood, &context, &mut plan);
@@ -358,6 +396,36 @@ pub async fn gather<F: Files>(
     asked: &Asked,
     clock: &impl Clock,
 ) -> Result<reef_checks::Project, Unread> {
+    Ok(survey(project, asked, clock).await?.project)
+}
+
+/// What the editor shows of a project: what [`gather`] reads, and where each
+/// translation of each catalog it is translated into stands.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Survey {
+    /// The project, as [`gather`] reads it.
+    pub project: reef_checks::Project,
+    /// Where each translation stands, by key, for each of the project's
+    /// targets in their order: none for a catalog whose sidecar cannot be
+    /// read, and nothing of a key in conflict.
+    pub standings: Vec<Option<BTreeMap<Key, Standing>>>,
+    /// What is in conflict, for each of the project's targets in their
+    /// order: nothing for a catalog whose sidecar cannot be read.
+    pub conflicts: Vec<Vec<Conflict>>,
+}
+
+/// What [`gather`] reads of `project`, as `asked` narrows it to its
+/// languages, with where each translation stands, reconciled at the time
+/// `clock` tells.
+///
+/// # Errors
+///
+/// As [`gather`] says.
+pub async fn survey<F: Files>(
+    project: &Project<'_, F>,
+    asked: &Asked,
+    clock: &impl Clock,
+) -> Result<Survey, Unread> {
     let config = project.config;
     let targets = asked.targets(config);
     let mut reader = Reader::new(project.files);
@@ -369,6 +437,7 @@ pub async fn gather<F: Files>(
         styles: material.styles,
         ..reef_checks::Project::default()
     };
+    let (mut standings, mut conflicts) = (Vec::new(), Vec::new());
     let pairs = walk.pairs.into_iter();
     for (read, pair) in pairs.filter_map(|pair| Some((walk.sources.get(pair.source)?, pair))) {
         let opened = pair.opened;
@@ -388,6 +457,13 @@ pub async fn gather<F: Files>(
         if walk.starts.contains_key(&opened.path) {
             catalog.entries.clear();
         }
+        standings.push(
+            pair.stood
+                .as_ref()
+                .map(|stood| stood.reconciled.standings.clone()),
+        );
+        let stood = pair.stood.as_ref();
+        conflicts.push(stood.map_or_else(Vec::new, |stood| stood.reconciled.conflicts.clone()));
         gathered.targets.push(reef_checks::Target {
             source: pair.source,
             path: opened.path,
@@ -416,7 +492,11 @@ pub async fn gather<F: Files>(
             Noted::Conflict => gathered.conflicts.push(said),
         }
     }
-    Ok(gathered)
+    Ok(Survey {
+        project: gathered,
+        standings,
+        conflicts,
+    })
 }
 
 /// What is said of an `error`, after `what`.
@@ -449,14 +529,8 @@ fn plan_into<F>(
         outdated,
     } = stood;
     let target = plan.targets.len();
-    plan.targets.push(Target {
-        catalog: read.catalog,
-        format: read.files.format,
-        place: opened.place.clone(),
-        locale: locale.clone(),
-        sidecar,
-        sourced: opened.sourced.clone(),
-    });
+    plan.targets
+        .push(Target::of(read, &locale, &opened, &sidecar));
     let mut seen = BTreeSet::new();
     for entry in &read.source.entries {
         let key = &entry.key;
@@ -475,7 +549,12 @@ fn plan_into<F>(
         }
         let existing = opened.translated.entries.iter().find(|has| has.key == *key);
         let standing = reconciled.standings.get(key);
-        if existing.is_some() && !(context.asked.outdated && outdated.contains(key)) {
+        let messages = &context.asked.messages;
+        let named = messages.contains(&(opened.path.clone(), key.clone()));
+        if !messages.is_empty() && !named {
+            continue;
+        }
+        if existing.is_some() && !named && !(context.asked.outdated && outdated.contains(key)) {
             continue;
         }
         let file = File {

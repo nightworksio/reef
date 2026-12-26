@@ -53,7 +53,7 @@ impl Roles {
 
 impl Person {
     /// The id of the one person of `reef edit`, on this machine.
-    pub const LOCAL: &'static str = "local";
+    pub const LOCAL: &str = "local";
 
     /// The one person of `reef edit`, which signs nobody in: whoever uses
     /// this machine, an admin of every locale.

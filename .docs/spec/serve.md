@@ -48,7 +48,9 @@ What is missing or cannot be read stops it, and is named without its value.
 None of it is an engine's: a `reef.toml` whose engine names `DATABASE_URL`, a
 `REEF_…` variable, `PGPASSWORD` or a `POSTGRES_…` one as its `secret` is
 refused. So is an engine handed one of the server's secrets under another name,
-or a part of one, as the password in `DATABASE_URL` is.
+or a part of one of 8 characters or more, as the password in `DATABASE_URL` is.
+Reef knows its own secrets and no other program's, so a server is given an
+environment that holds nothing else.
 
 - It speaks plain HTTP. TLS is the proxy's in front of it, and people reach it
   over `https` alone: the session's cookie is sent no other way.

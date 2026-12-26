@@ -57,27 +57,30 @@ fn environment(of: &[(&str, &str)]) -> Environment {
 #[test]
 fn the_server_s_own_secrets_are_no_engine_s_under_any_name() {
     let secrets = [
-        ("DATABASE_URL", "postgres://reef:s3cret-of-the-db@db/reef"),
+        ("DATABASE_URL", "postgres://reef:s3cret%2Fof-the-db@db/reef"),
         ("REEF_KEY", "key-1"),
         ("REEF_OLD_KEYS", "key-2, key-3,a-long-key"),
         ("REEF_MAIL_KEY", "mail"),
         ("REEF_SMTP_PASSWORD", "smtp"),
         ("REEF_URL", "https://translate.example"),
+        ("PGPASSWORD", "pg-password"),
+        ("POSTGRES_PASSWORD", "postgres-password"),
     ];
     let found: Vec<String> = own(&environment(&secrets)).collect();
-    let database = "postgres://reef:s3cret-of-the-db@db/reef";
-    assert_eq!(
-        found,
-        [
-            database,
-            "key-1",
-            "mail",
-            "smtp",
-            "key-2",
-            "key-3",
-            "a-long-key"
-        ]
-    );
+    let database = "postgres://reef:s3cret%2Fof-the-db@db/reef";
+    let expected = [
+        database,
+        "key-1",
+        "mail",
+        "smtp",
+        "pg-password",
+        "postgres-password",
+        "key-2",
+        "key-3",
+        "a-long-key",
+        "postgres://reef:s3cret/of-the-db@db/reef",
+    ];
+    assert_eq!(found, expected);
 
     let engine = |variable: &str| {
         format!(
@@ -98,7 +101,9 @@ fn the_server_s_own_secrets_are_no_engine_s_under_any_name() {
         (" key-3 ", false),
         (database, false),
         ("a-long-key,another", false),
-        ("s3cret-of-the-db", false),
+        ("s3cret%2Fof-the-db", false),
+        ("s3cret/of-the-db", false),
+        ("postgres-password", false),
         ("its-own-and-long", true),
         // Too short to be more than chance.
         ("reef", true),

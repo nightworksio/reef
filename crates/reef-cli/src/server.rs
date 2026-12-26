@@ -7,6 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use lunarlight_http::percent::decode_text;
 use lunarlight_moth_auth::Csrf;
 use lunarlight_moth_queue::{Message, Queue, QueueName};
 use lunarlight_moth_tokio::Host;
@@ -30,7 +31,13 @@ const OWN: &[&str] = &[
     "REEF_KEY",
     "REEF_MAIL_KEY",
     "REEF_SMTP_PASSWORD",
+    "PGPASSWORD",
+    "POSTGRES_PASSWORD",
 ];
+
+/// The variable that holds an address, whose password may be written in it
+/// with `%` before what an address does not take.
+const ADDRESS: &str = "DATABASE_URL";
 
 /// The variable that holds several, with commas between them.
 const OWN_SEVERAL: &str = "REEF_OLD_KEYS";
@@ -147,12 +154,16 @@ pub(crate) fn blocking<T>(work: impl Future<Output = Result<T, Stopped>>) -> Res
         .block_on(work)
 }
 
-/// The secrets of `reef serve` itself that `environment` holds.
+/// The secrets of `reef serve` itself that `environment` holds: the database's
+/// address as it is written, and as it reads, with its password as another
+/// variable would hold it.
 fn own(environment: &Environment) -> impl Iterator<Item = String> {
     let several = environment.get(OWN_SEVERAL).unwrap_or_default().split(',');
     let several = several.map(str::trim).filter(|key| !key.is_empty());
     let single = OWN.iter().filter_map(|name| environment.get(name));
-    single.chain(several).map(str::to_owned)
+    let address = environment.get(ADDRESS).map(decode_text);
+    let read = address.and_then(Result::ok);
+    single.chain(several).map(str::to_owned).chain(read)
 }
 
 /// The queue `name` of the project `space`. A database may serve several, and

@@ -22,6 +22,7 @@
 
 mod gate;
 mod invite;
+mod make;
 mod people;
 pub mod problem;
 pub mod routes;
@@ -30,3 +31,5 @@ mod testing;
 
 pub use gate::{Gate, Ports, Unready};
 pub use invite::{INVITE_PURPOSE, Invite, MOST_DAYS};
+pub use make::Wanted;
+pub use problem::Refused;

@@ -73,6 +73,10 @@ names them no more, or takes a role from them the invite needs, whoever they
 invited is let in no more, or whoever is removed would stay by an invite of
 their own. Another admin invites them again.
 
+Whoever runs the server makes, lists and revokes invites from its command line
+([`reef invite`](serve.md)), held to none of the three. Such an invite is by
+`host`, and stands until its time is up or it is revoked.
+
 A move that needs someone else (`someone_else`) tells people apart by their
 id, and an invited person has their own. So an admin who invites themselves
 may approve what they wrote as the other. An admin decides who takes part, and

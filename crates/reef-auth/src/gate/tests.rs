@@ -270,3 +270,50 @@ fn an_invite_stands_only_while_its_maker_could_make_it() {
     }
     assert_eq!(ground.host(PEOPLE).who(&eve), Some(id));
 }
+
+#[test]
+fn whoever_runs_the_server_invites_where_nobody_is_named() {
+    let ground = Ground::new();
+    let gate = Gate::new(&config(""), ground.ports()).unwrap();
+    let wanted = |roles: &[&str]| crate::Wanted {
+        name: "Eve".to_owned(),
+        roles: roles.iter().map(|role| (*role).to_owned()).collect(),
+        locales: [].into(),
+        days: crate::Wanted::DAYS,
+    };
+    let (invite, link) = answered(gate.host_invites(wanted(&["admin"])))
+        .unwrap()
+        .unwrap();
+    assert_eq!((invite.by.as_str(), invite.name.as_str()), ("host", "Eve"));
+    let token = link
+        .expose()
+        .strip_prefix(&format!("{URL}/invite#"))
+        .unwrap();
+    let host = ground.host("");
+    let entered = host.ask("/auth/invite/open", Some(json!({ "token": token })), "");
+    let eve = entered.cookie.unwrap();
+    assert_eq!(host.who(&eve).as_ref(), Some(&invite.id));
+
+    let listed = || answered(gate.host_lists()).unwrap().unwrap();
+    assert_eq!(listed(), [(invite.clone(), true)]);
+    let revoked = answered(gate.host_revokes(&invite.id)).unwrap().unwrap();
+    assert_eq!(listed(), [(revoked, false)]);
+    assert_eq!(host.who(&eve), None);
+
+    let none = answered(gate.host_invites(wanted(&[])))
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(
+        none.to_string(),
+        "REEF-AUTH-4: An invite gives a role wherever it opens."
+    );
+    let unknown = answered(gate.host_revokes("invite-1"))
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(
+        unknown.to_string(),
+        "REEF-AUTH-5: The project has no such invite."
+    );
+    let refused = crate::Refused::from(AuthRefusal::Unrandom);
+    assert_eq!(refused.to_string(), AuthRefusal::Unrandom.to_string());
+}

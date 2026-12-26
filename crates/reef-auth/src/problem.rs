@@ -3,6 +3,8 @@
 //! passed and a request from another site are `lunarlight-moth-auth`'s to
 //! refuse, and are answered as it says.
 
+use std::fmt;
+
 use lunarlight_moth::{Answer, Answered};
 use lunarlight_moth_auth::AuthRefusal;
 use lunarlight_problem::Problem;
@@ -113,12 +115,24 @@ fn unkept() -> Problem {
 
 /// Why a request of the sign-in was not answered as it asked.
 #[derive(Debug)]
-pub(crate) enum Refused {
+#[non_exhaustive]
+pub enum Refused {
     /// By `lunarlight-moth-auth`.
     Auth(AuthRefusal),
     /// By the sign-in here.
     Problem(Problem),
 }
+
+impl fmt::Display for Refused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Auth(refusal) => refusal.fmt(f),
+            Self::Problem(problem) => problem.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for Refused {}
 
 impl Answer for Refused {
     fn answer(self) -> Answered {

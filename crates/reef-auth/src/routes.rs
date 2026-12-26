@@ -26,7 +26,6 @@ use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::error::Error;
 use std::sync::Arc;
-use std::time::Duration;
 
 use http::header::SET_COOKIE;
 use http::{HeaderMap, HeaderValue, StatusCode};
@@ -36,19 +35,14 @@ use lunarlight_moth_auth::{AuthRefusal, Csrf, Followed, SameOrigin, Session, Sta
 use lunarlight_problem::Problem;
 use lunarlight_secret::Secret;
 use reef_config::SignIn;
-use reef_model::{Locale, Role};
+use reef_model::Role;
 use reef_workflow::Person;
 use serde::{Deserialize, Serialize};
 
-use crate::gate::{self, Gate};
-use crate::invite::{Invite, Kept, MOST_DAYS, named};
+use crate::gate::Gate;
+use crate::invite::{Invite, Kept};
+use crate::make::{self, Maker, Wanted};
 use crate::problem::{self, Refused};
-
-/// The most characters of an invite's name.
-const MOST_NAME: usize = 100;
-
-/// The days an invite stands unless its maker says.
-const DAYS: u16 = 30;
 
 /// `app`, with the routes above.
 pub(crate) fn on<C>(app: App<C>) -> Result<App<C>, Box<dyn Error>>
@@ -150,7 +144,7 @@ async fn ask(
     peer: Option<Peer>,
     Json(asked): Json<Address>,
 ) -> Result<StatusCode, Refused> {
-    offered(&gate, SignIn::MagicLink)?;
+    make::offered(&gate, SignIn::MagicLink)?;
     gate.send(&asked.email, peer).await?;
     Ok(StatusCode::ACCEPTED)
 }
@@ -168,7 +162,7 @@ async fn check(
     headers: HeaderMap,
     Json(carried): Json<Carried>,
 ) -> Result<Json<Somebody>, Refused> {
-    offered(&gate, SignIn::MagicLink)?;
+    make::offered(&gate, SignIn::MagicLink)?;
     let followed = Followed::carrying(Secret::new(carried.token), &headers);
     Ok(Json(gate.check(&followed).await?.into()))
 }
@@ -179,7 +173,7 @@ async fn open(
     headers: HeaderMap,
     Json(carried): Json<Carried>,
 ) -> Result<Response, Refused> {
-    offered(&gate, SignIn::MagicLink)?;
+    make::offered(&gate, SignIn::MagicLink)?;
     let followed = Followed::carrying(Secret::new(carried.token), &headers);
     Ok(begun(&gate.open(&followed).await?)?)
 }
@@ -202,7 +196,7 @@ async fn invited(
     _: SameOrigin,
     Json(carried): Json<Carried>,
 ) -> Result<Json<Welcome>, Refused> {
-    offered(&gate, SignIn::Invite)?;
+    make::offered(&gate, SignIn::Invite)?;
     let invite = gate.invited(&Secret::new(carried.token)).await?;
     Ok(Json(Welcome {
         name: invite.name,
@@ -218,7 +212,7 @@ async fn enter(
     headers: HeaderMap,
     Json(carried): Json<Carried>,
 ) -> Result<Response, Refused> {
-    offered(&gate, SignIn::Invite)?;
+    make::offered(&gate, SignIn::Invite)?;
     let invite = gate.invited(&Secret::new(carried.token)).await?;
     Ok(begun(&gate.enter(&invite, &headers).await?)?)
 }
@@ -261,24 +255,6 @@ async fn invites(
     Ok(Json(invites.into_iter().map(listed).collect()))
 }
 
-/// The invite somebody asks for.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Wanted {
-    name: String,
-    #[serde(default)]
-    roles: Vec<String>,
-    #[serde(default)]
-    locales: BTreeMap<String, Vec<String>>,
-    #[serde(default = "month")]
-    days: u16,
-}
-
-/// How long an invite stands unless its maker says.
-const fn month() -> u16 {
-    DAYS
-}
-
 /// An invite just made.
 #[derive(Serialize)]
 struct Made {
@@ -292,29 +268,10 @@ async fn invite(
     Signed(person): Signed,
     Json(wanted): Json<Wanted>,
 ) -> Result<(StatusCode, Json<Made>), Refused> {
-    offered(&gate, SignIn::Invite)?;
+    make::offered(&gate, SignIn::Invite)?;
     let person = person.ok_or_else(problem::nobody)?;
-    let (name, lasts) = checked(&gate, &wanted)?;
-    let at = gate.now();
-    let invite = Invite {
-        id: gate.drawn()?,
-        name,
-        roles: wanted.roles,
-        locales: wanted.locales,
-        by: person.id.clone(),
-        at,
-        until: at.checked_add(lasts).map_err(|_| unlasting())?,
-        revoked: None,
-    };
-    let given = invite.person();
-    let maker = gate.maker(&person, &given);
-    let maker = maker.ok_or_else(problem::ungoverned)?;
-    let link = gate.link(&invite, lasts).await?;
-    let kept = Kept { maker, invite };
-    if !gate.invites().add(&kept).await? {
-        return Err(AuthRefusal::Unrandom.into());
-    }
-    let (invite, link) = (kept.invite, link.expose().clone());
+    let (invite, link) = make::invite(&gate, wanted, &Maker::Person(person)).await?;
+    let link = link.expose().clone();
     Ok((StatusCode::CREATED, Json(Made { invite, link })))
 }
 
@@ -340,55 +297,6 @@ async fn revoke(
     seen.ok_or_else(problem::unknown)?;
     let revoked = gate.invites().revoke(&named.id, gate.now()).await?;
     Ok(Json(revoked.ok_or_else(problem::unknown)?.invite))
-}
-
-/// That the project offers `way`.
-fn offered(gate: &Gate, way: SignIn) -> Result<(), Problem> {
-    if gate.offers(way) {
-        Ok(())
-    } else {
-        Err(problem::unoffered(way.name()))
-    }
-}
-
-/// What `wanted` names its person, and how long it stands, where it is an
-/// invite.
-fn checked(gate: &Gate, wanted: &Wanted) -> Result<(String, Duration), Problem> {
-    let name = wanted.name.trim();
-    if name.is_empty() || name.chars().count() > MOST_NAME || name.contains(char::is_control) {
-        return Err(problem::unmade(format!(
-            "An invite names who it is for, in up to {MOST_NAME} characters"
-        )));
-    }
-    for tag in wanted.locales.keys() {
-        let locale = tag.parse::<Locale>().ok();
-        if !locale.is_some_and(|locale| gate.translates(&locale)) {
-            return Err(problem::unmade(format!(
-                "`{tag}` is not a language the project is translated into"
-            )));
-        }
-    }
-    let given: Vec<Role> = named(&wanted.roles)
-        .into_iter()
-        .chain(wanted.locales.values().flat_map(|roles| named(roles)))
-        .collect();
-    if let Some(role) = given.iter().find(|role| !gate.has(role)) {
-        return Err(problem::unmade(format!(
-            "The workflow has no role `{role}`"
-        )));
-    }
-    if given.is_empty() || wanted.locales.values().any(Vec::is_empty) {
-        return Err(problem::unmade("An invite gives a role wherever it opens"));
-    }
-    if !(1..=MOST_DAYS).contains(&wanted.days) {
-        return Err(unlasting());
-    }
-    Ok((name.to_owned(), gate::days(wanted.days)))
-}
-
-/// That an invite does not stand as long as was asked.
-fn unlasting() -> Problem {
-    problem::unmade(format!("An invite stands from 1 to {MOST_DAYS} days"))
 }
 
 /// The answer to a sign-in: nothing but the session's cookie.

@@ -65,6 +65,26 @@ lunarlight_problem::codes! {
         title: "Nothing said",
         docs: "A comment says something."
     },
+    UNREVIEWED = "REEF-SERVER-15" {
+        status: 403,
+        title: "Not a reviewer of the language",
+        docs: "A conflict is settled by a reviewer of its language, or a role that includes one."
+    },
+    UNCONFLICTED = "REEF-SERVER-16" {
+        status: 404,
+        title: "No such conflict",
+        docs: "A conflict settled is one the conflicts of its language list."
+    },
+    UNCHOSEN = "REEF-SERVER-17" {
+        status: 400,
+        title: "Not a choice",
+        docs: "A key moved apart takes one of the states it was moved to; a record that disagrees with its file follows the file."
+    },
+    RESETTLED = "REEF-SERVER-18" {
+        status: 409,
+        title: "It moved since",
+        docs: "The record of the key changed since the conflict was read, and nothing is written over."
+    },
     UNSTORED = "REEF-SERVER-14" {
         status: 503,
         title: "The store failed",
@@ -227,5 +247,61 @@ pub(crate) fn unstored() -> Problem {
         "The store did not answer, or what it holds for the message does not read.",
         UNDONE,
         "Ask again; where it fails again, see to the store.",
+    )
+}
+
+/// That who asks holds no reviewer's role in `locale`.
+pub(crate) fn unreviewed(locale: &reef_model::Locale) -> Problem {
+    Problem::new(
+        UNREVIEWED,
+        format!("A conflict in `{locale}` is settled by a reviewer of it."),
+        UNDONE,
+        "Ask a reviewer of the language to settle it.",
+    )
+}
+
+/// That `key` of the catalog at `path` is in no conflict.
+pub(crate) fn unconflicted(path: &str, key: &str) -> Problem {
+    Problem::new(
+        UNCONFLICTED,
+        format!("`{key}` in `{path}` is in no conflict."),
+        UNDONE,
+        "Name a key the conflicts of its language list.",
+    )
+}
+
+/// That `state` is none of `states`, which `key` may be settled in, and
+/// `more` to say besides.
+pub(crate) fn unchosen(
+    key: &reef_model::Key,
+    state: &reef_model::State,
+    states: &[String],
+    more: &str,
+) -> Problem {
+    Problem::new(
+        UNCHOSEN,
+        format!("`{key}` is not settled in `{state}`{more}."),
+        UNDONE,
+        format!("Choose one of `{}`.", states.join("`, `")),
+    )
+}
+
+/// That the record of `key` moved since its conflict was read.
+pub(crate) fn resettled(key: &str) -> Problem {
+    Problem::new(
+        RESETTLED,
+        format!("The record of `{key}` changed since its conflict was read."),
+        "Nothing was written over.",
+        "Read its conflict again, and choose from what it is now.",
+    )
+}
+
+/// That the record of the catalog at `path` could not be read or written.
+pub(crate) fn unrecorded(path: &str) -> Problem {
+    Problem::new(
+        UNWRITTEN,
+        format!("The record of `{path}` could not be read or written."),
+        "Nothing was written: the record is as it was.",
+        "Make the record readable and writable, and settle it again.",
     )
 }

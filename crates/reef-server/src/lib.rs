@@ -19,6 +19,8 @@
 //!   terms in it, the memory's matches and where the code uses it, an
 //!   engine's suggestion held to the checks and written nowhere, and many
 //!   messages translated again by a job the request queues.
+//! - [`settle`] is a conflict of where a translation stands, settled by a
+//!   reviewer.
 //! - [`notes`] is what people said of each message and what was done to
 //!   it: its comments and its history, kept in the store.
 //! - [`hook`] takes a forge's push, checked before its handler runs, and
@@ -37,6 +39,7 @@ pub mod notes;
 mod person;
 pub mod problem;
 mod server;
+pub mod settle;
 #[cfg(test)]
 mod testing;
 

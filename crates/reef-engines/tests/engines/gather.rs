@@ -300,4 +300,10 @@ fn a_survey_says_where_each_translation_of_each_target_stands() {
         standings,
         [Some(vec!["Invoices: outdated".to_owned()]), None]
     );
+    let conflicts: Vec<Vec<String>> = survey
+        .conflicts
+        .iter()
+        .map(|conflicts| conflicts.iter().map(|one| one.key().to_string()).collect())
+        .collect();
+    assert_eq!(conflicts, [vec!["Save".to_owned()], Vec::new()]);
 }

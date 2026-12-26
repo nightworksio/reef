@@ -20,6 +20,7 @@ written against ports, that each host serves. SPEC §4.11 says what it is for.
 | `GET /api/message/history?locale=&path=&key=` | what was done to a message: each save and move, by whom, when, and where it stood after |
 | `POST /api/bulk` | many messages approved (moved to the workflow's last state), each at the version the queue listed, or marked outdated, each on its own |
 | `GET /api/conflicts?locale=` | the keys two branches moved apart |
+| `POST /api/conflicts/settle` | a conflict of where a translation stands, settled by a reviewer |
 | `POST /hooks/github` | a push, checked as GitHub signs it, its run sent to a queue |
 
 An edit names the `version` it saw, and is refused where the message moved
@@ -72,6 +73,20 @@ workflow lets an engine's, and writes its files all or none under the lock
 edits are written under, once the engines answered. A file that changed in
 the meantime, or one that could not be written, has the job tried again
 later; a job whose language the project no longer has is set aside.
+
+## A conflict settled
+
+A reviewer of the language, or a role that includes one, settles a key in
+conflict in files truth (403 otherwise). A key two branches moved apart,
+kept twice in its record, takes one of the standings it was given, as it
+was given, by whoever gave it. A record that says another state than its
+file follows the file, moved by whoever settles it, its writer kept: the
+record's own state goes back into the file by a move in Reef once the two
+agree, which the answer says (400) where that is the state chosen. The
+record is written conditionally on what was read: one that moved since
+writes nothing (409), and one that cannot be read or written leaves it as
+it was (500). In store truth the conflict queue is the store's
+(`reef_store::Queue`), and waits with the store as the API's truth.
 
 ## Comments and history
 
@@ -139,7 +154,8 @@ not read (500).
 ### REEF-SERVER-5
 
 A file could not be written, and so none was: every file is as it was
-(500).
+(500). A record a conflict is settled in that cannot be read or written is
+left as it was.
 
 ### REEF-SERVER-6
 
@@ -184,3 +200,23 @@ Nothing said: a comment says something (400).
 
 The store failed: it did not answer, or what it holds for the message does
 not read (503). Nothing it holds is written over.
+
+### REEF-SERVER-15
+
+Not a reviewer of the language: a conflict is settled by a reviewer of its
+language, or a role that includes one (403).
+
+### REEF-SERVER-16
+
+No such conflict: the key is in no conflict the conflicts of its language
+list (404).
+
+### REEF-SERVER-17
+
+Not a choice: a key moved apart takes one of the states it was moved to,
+and a record that disagrees with its file follows the file (400).
+
+### REEF-SERVER-18
+
+It moved since: the record of the key changed since its conflict was read,
+and nothing is written over (409).

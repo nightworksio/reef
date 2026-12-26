@@ -15,6 +15,7 @@
 //! | `GET /api/message/history?locale=&path=&key=` | what was done to a message ([`notes`]) |
 //! | `POST /api/bulk` | many messages approved, or marked outdated |
 //! | `GET /api/conflicts?locale=` | the records two branches moved apart |
+//! | `POST /api/conflicts/settle` | a conflict settled by a reviewer ([`settle`]) |
 //! | `POST /hooks/github` | a push, its run queued |
 //!
 //! Every route but the hook takes [`Asker`]: a request nothing admitted is
@@ -38,7 +39,7 @@ use reef_model::{Key, Locale, State};
 use reef_workflow::{Person, Standing};
 use serde::{Deserialize, Serialize};
 
-use crate::{Asker, Server, assist, hook, notes, problem};
+use crate::{Asker, Server, assist, hook, notes, problem, settle};
 
 /// The application: every route of the API over `server`, and GitHub's
 /// push at `/hooks/github` where `hook` checks its deliveries.
@@ -61,7 +62,8 @@ pub fn app(server: Server, hook: Option<Webhook>) -> Result<App<Server>, Box<dyn
         .post("/api/message/comments", notes::comment)?
         .get("/api/message/history", notes::history)?
         .post("/api/bulk", bulk)?
-        .get("/api/conflicts", conflicts)?;
+        .get("/api/conflicts", conflicts)?
+        .post("/api/conflicts/settle", settle::settle)?;
     let shared = Arc::clone(app.context());
     let random = Arc::clone(&shared.random);
     let queue = shared.retranslations.clone();

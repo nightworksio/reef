@@ -39,7 +39,7 @@ use reef_context::{Code, Material, Subject};
 use reef_formats::{File, Limit, Place};
 use reef_memory::{Glossary, Memory, StyleGuide};
 use reef_model::{ContextLevel, Entry, Fingerprint, FormatId, Key, Locale};
-use reef_workflow::Standing;
+use reef_workflow::{Conflict, Standing};
 
 pub use apply::{Uncommitted, apply, commit};
 pub use edit::{
@@ -409,6 +409,9 @@ pub struct Survey {
     /// targets in their order: none for a catalog whose sidecar cannot be
     /// read, and nothing of a key in conflict.
     pub standings: Vec<Option<BTreeMap<Key, Standing>>>,
+    /// What is in conflict, for each of the project's targets in their
+    /// order: nothing for a catalog whose sidecar cannot be read.
+    pub conflicts: Vec<Vec<Conflict>>,
 }
 
 /// What [`gather`] reads of `project`, as `asked` narrows it to its
@@ -434,7 +437,7 @@ pub async fn survey<F: Files>(
         styles: material.styles,
         ..reef_checks::Project::default()
     };
-    let mut standings = Vec::new();
+    let (mut standings, mut conflicts) = (Vec::new(), Vec::new());
     let pairs = walk.pairs.into_iter();
     for (read, pair) in pairs.filter_map(|pair| Some((walk.sources.get(pair.source)?, pair))) {
         let opened = pair.opened;
@@ -459,6 +462,8 @@ pub async fn survey<F: Files>(
                 .as_ref()
                 .map(|stood| stood.reconciled.standings.clone()),
         );
+        let stood = pair.stood.as_ref();
+        conflicts.push(stood.map_or_else(Vec::new, |stood| stood.reconciled.conflicts.clone()));
         gathered.targets.push(reef_checks::Target {
             source: pair.source,
             path: opened.path,
@@ -490,6 +495,7 @@ pub async fn survey<F: Files>(
     Ok(Survey {
         project: gathered,
         standings,
+        conflicts,
     })
 }
 

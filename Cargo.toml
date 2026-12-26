@@ -106,6 +106,17 @@ lunarlight-testkit = { path = "../lunarlight/crates/lunarlight-testkit", default
 # type declares is expanded, and the document type of a TMX file is passed over.
 lunarlight-xml = { path = "../lunarlight/crates/lunarlight-xml" }
 
+# What the editor's page is drawn with, in a browser alone: no server half, no
+# router and no bundler's.
+leptos = { version = "0.8.23", default-features = false, features = ["csr"] }
+# The browser as Rust calls it. The program that writes the glue refuses a
+# module of any version but its own, so this is the one
+# `.github/scripts/install-tool.sh` pins, and the two move together.
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4.80"
+js-sys = "0.3.107"
+web-sys = "0.3.107"
+
 # When a translation was moved or remembered. Lunarlight's clock tells the time as one.
 jiff = { version = "1", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }

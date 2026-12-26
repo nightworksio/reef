@@ -8,7 +8,9 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
-ignore = []
+ignore = [
+  { id = "RUSTSEC-2024-0436", reason = "paste, a macro beneath leptos that runs as the editor is built and is in nothing that is shipped, is finished rather than broken; it goes when leptos leaves it" },
+]
 
 [bans]
 multiple-versions = "deny"
@@ -21,6 +23,15 @@ skip = [
   { crate = "phf_shared@0.13.1", reason = "the hashing of phf 0.13, which the line above names, and goes with it" },
   { crate = "fallible-iterator@0.2.0", reason = "postgres-protocol, beneath tokio-postgres, requires 0.2 and rusqlite requires 0.3, and `reef serve` keeps its state in either" },
   { crate = "wasi@0.14.7", reason = "whoami, beneath tokio-postgres, requires 0.14 on a WASI target only, where that client is never built, and mio requires 0.11" },
+  { crate = "base64@0.22.1", reason = "server_fn and leptos_server, beneath the editor's leptos, require 0.22 and the rest of the graph requires 0.23" },
+  { crate = "convert_case@0.6.0", reason = "config, beneath the editor's leptos, requires 0.6 and leptos_macro requires 0.11" },
+  { crate = "thiserror@1.0.69", reason = "gloo-net, beneath the editor's leptos, requires 1 and the rest of the graph requires 2" },
+  { crate = "thiserror-impl@1.0.69", reason = "the macro of thiserror 1, which the line above names, and goes with it" },
+  { crate = "sha2@0.10.9", reason = "wasm_split_macros, which runs as the editor's leptos is built, requires 0.10 and the rest of the graph requires 0.11" },
+  { crate = "digest@0.10.7", reason = "the traits of sha2 0.10, which the line above names, and goes with it" },
+  { crate = "block-buffer@0.10.4", reason = "beneath digest 0.10, and goes with it" },
+  { crate = "crypto-common@0.1.7", reason = "beneath digest 0.10, and goes with it" },
+  { crate = "cpufeatures@0.2.17", reason = "beneath sha2 0.10, and goes with it" },
   { crate = "windows-link@0.2.1", reason = "parking_lot_core and windows-sys, beneath tokio-postgres and mio, require 0.2 on Windows only, and tokio requires 0.101" },
 ]
 deny = [
@@ -77,6 +88,15 @@ allow = [
   "ISC",
   "Unicode-3.0",
   "Zlib",
+]
+# A licence taken for one crate, whose terms are read for that crate alone.
+exceptions = [
+  # Hexadecimal digits, for wasm_split_macros as the editor's leptos is built:
+  # dedicated to the public, and in nothing that is shipped.
+  { crate = "base16", allow = ["CC0-1.0"] },
+  # A hash beneath the editor's leptos, whose licence asks for its notice with
+  # the source and not with what is built of it.
+  { crate = "xxhash-rust", allow = ["BSL-1.0"] },
 ]
 confidence-threshold = 0.9
 unused-allowed-license = "allow"

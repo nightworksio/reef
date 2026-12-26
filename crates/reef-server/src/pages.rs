@@ -24,7 +24,7 @@ use http::header::{
 };
 use http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use lunarlight_crypto::{Framing, Parts};
-use lunarlight_moth::{App, Path, Refusal, Response};
+use lunarlight_moth::{App, Response};
 
 /// Each path the app has a page of its own at.
 pub const PATHS: [&str; 5] = [
@@ -171,20 +171,21 @@ impl Pages {
     ///
     /// # Errors
     ///
-    /// None the pages meet, unless `app` has a route of theirs already.
+    /// None the pages meet, unless `app` has a route of theirs already, or a
+    /// file has a name no path holds as it is.
     pub fn on<C: Send + Sync + 'static>(self, app: App<C>) -> Result<App<C>, Box<dyn Error>> {
-        let pages = Arc::new(self);
-        let assets = Arc::clone(&pages);
-        let asset = move |path: Path, asked: HeaderMap| {
-            let found = path.get("name").and_then(|name| assets.assets.get(name));
-            let answer = found.map(|file| file.answered(&asked, ALWAYS));
-            std::future::ready(answer.ok_or(Refusal::NotFound))
-        };
-        let mut app = app.get("/assets/{name}", asset)?;
+        let mut app = app;
+        // A route for each file and each page, and none for anything else: a
+        // file there is not is not found, and never the page.
+        for (name, file) in self.assets {
+            let file = Arc::new(file);
+            let asset = move |asked: HeaderMap| std::future::ready(file.answered(&asked, ALWAYS));
+            app = app.get(&format!("/assets/{name}"), asset)?;
+        }
+        let index = Arc::new(self.index);
         for path in PATHS {
-            let pages = Arc::clone(&pages);
-            let page =
-                move |asked: HeaderMap| std::future::ready(pages.index.answered(&asked, ASKED));
+            let index = Arc::clone(&index);
+            let page = move |asked: HeaderMap| std::future::ready(index.answered(&asked, ASKED));
             app = app.get(path, page)?;
         }
         Ok(app)

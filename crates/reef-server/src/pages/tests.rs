@@ -90,6 +90,14 @@ fn a_file_named_by_its_content_is_kept_for_good() {
 }
 
 #[test]
+fn a_file_whose_name_no_path_holds_is_refused_as_the_host_starts() {
+    let files = files(&[("lang/en.json", ENGLISH)]);
+    let server = server(config(""), &files, &Arc::new(Sent::default()));
+    let pages = Pages::new(&[("a b.js", b"")]);
+    assert!(pages.on(crate::app(server, None).unwrap()).is_err());
+}
+
+#[test]
 fn a_path_that_is_none_of_the_apps_is_not_found() {
     let host = over(Pages::new(BUILT));
     for path in [

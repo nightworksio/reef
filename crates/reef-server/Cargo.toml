@@ -14,6 +14,8 @@ publish.workspace = true
 http.workspace = true
 # Now, for a person's edit, and the hook's check of a delivery's time.
 lunarlight-clock.workspace = true
+# What names a choice of a conflict, as a hash of what it was made of.
+lunarlight-crypto.workspace = true
 # The catalogs and records of files truth, read and written through the
 # port the host hands over.
 lunarlight-files.workspace = true

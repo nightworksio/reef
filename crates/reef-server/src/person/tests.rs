@@ -4,7 +4,9 @@ use http::{Method, StatusCode};
 use lunarlight_moth::TestHost;
 
 use crate::Server;
-use crate::testing::{DUTCH, ENGLISH, PORT, Sent, ask, config, files, host, server};
+use crate::testing::{
+    CHANGING, DUTCH, ENGLISH, PORT, Sent, ask, config, files, host, seen, server,
+};
 
 /// `reef edit`'s API on this machine.
 fn edit() -> TestHost<Server> {
@@ -21,25 +23,6 @@ const CROSS_ORIGIN: &str = r#"{"type":"about:blank","title":"Forbidden","status"
 
 /// What a change sent from another site without an `Origin` is answered.
 const CROSS_SITE: &str = r#"{"type":"about:blank","title":"Forbidden","status":403,"detail":"the request was sent from another site","kind":"cross_origin"}"#;
-
-/// Each route that changes anything, with a body it takes.
-const CHANGING: [(&str, &str, &str); 3] = [
-    (
-        "PUT",
-        "/api/message",
-        r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","texts":[{"when":"","text":"Doei"}]}"#,
-    ),
-    (
-        "POST",
-        "/api/message/move",
-        r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","to":"reviewed"}"#,
-    ),
-    (
-        "POST",
-        "/api/bulk",
-        r#"{"locale":"nl","action":"outdated","messages":[]}"#,
-    ),
-];
 
 #[test]
 fn a_request_that_names_another_host_reaches_nothing() {
@@ -103,7 +86,7 @@ fn a_change_from_another_site_is_refused_on_every_route_that_changes_anything() 
 fn the_one_person_on_this_machine_is_an_admin_of_every_language() {
     let host = edit();
     let moved = CHANGING[1];
-    let (status, body) = ask(&host, Method::POST, moved.1, moved.2, &[]);
+    let (status, body) = ask(&host, Method::POST, moved.1, &seen(&host, moved.2), &[]);
     assert_eq!(
         (status, body.as_str()),
         (

@@ -14,7 +14,7 @@
 //! | `POST /api/message/comments` | a comment added ([`notes`]) |
 //! | `GET /api/message/history?locale=&path=&key=` | what was done to a message ([`notes`]) |
 //! | `POST /api/bulk` | many messages approved, or marked outdated |
-//! | `GET /api/conflicts?locale=` | the records two branches moved apart |
+//! | `GET /api/conflicts?locale=` | the keys in conflict, each with what it may be settled as ([`settle`]) |
 //! | `POST /api/conflicts/settle` | a conflict settled by a reviewer ([`settle`]) |
 //! | `POST /hooks/github` | a push, its run queued |
 //!
@@ -63,7 +63,7 @@ pub fn app(server: Server, hook: Option<Webhook>) -> Result<App<Server>, Box<dyn
         .post("/api/message/comments", notes::comment)?
         .get("/api/message/history", notes::history)?
         .post("/api/bulk", bulk)?
-        .get("/api/conflicts", conflicts)?
+        .get("/api/conflicts", settle::conflicts)?
         .post("/api/conflicts/settle", settle::settle)?;
     let shared = Arc::clone(app.context());
     let random = Arc::clone(&shared.random);
@@ -309,8 +309,8 @@ pub struct Saved {
     pub path: String,
     /// Its key.
     pub key: String,
-    /// The version they saw, where they name one: the save is refused where
-    /// the message moved since.
+    /// The version they saw: the save is refused where the message moved
+    /// since, and where they name none.
     #[serde(default)]
     pub seen: Option<String>,
     /// Its texts, each by its condition.
@@ -377,7 +377,8 @@ pub struct Moving {
     pub path: String,
     /// Its key.
     pub key: String,
-    /// The version they saw, where they name one.
+    /// The version they saw: the move is refused where the message moved
+    /// since, and where they name none.
     #[serde(default)]
     pub seen: Option<String>,
     /// Where it moves.
@@ -498,23 +499,6 @@ async fn bulk(
     }))
 }
 
-/// The keys of `locale` two branches moved apart.
-async fn conflicts(
-    server: Arc<Server>,
-    _: Asker,
-    query: Query,
-) -> Result<Json<Vec<Noted>>, Problem> {
-    let tag = query
-        .get("locale")
-        .ok()
-        .flatten()
-        .unwrap_or_default()
-        .to_owned();
-    let locale = language(&server, &tag)?;
-    let survey = surveyed(&server, &locale).await?;
-    Ok(Json(notes(&survey.project.conflicts)))
-}
-
 /// The language of the project `tag` names, as `reef.toml` spells it.
 pub(crate) fn language(server: &Server, tag: &str) -> Result<Locale, Problem> {
     let asked: Locale = tag.parse().map_err(|_| problem::unlisted(tag))?;
@@ -614,18 +598,22 @@ async fn edited(
     }
 }
 
-/// What came of the one edit `edit` by `person`, with the status it is
-/// answered with.
+/// What came of the one edit `edit` by `person`, which names the version it
+/// saw, with the status it is answered with.
 async fn one(
     server: &Server,
     person: &Person,
     edit: Edit,
 ) -> Result<(StatusCode, Json<Outcome>), Problem> {
-    let edited = edited(server, person, vec![edit]).await?;
-    let edited = edited
-        .first()
-        .cloned()
-        .unwrap_or(Edited::Refused(Refused::Stale));
+    // An edit of a message not seen at a version could write over what
+    // nobody looked at.
+    let edited = if edit.seen.is_some() {
+        edited(server, person, vec![edit]).await?
+    } else {
+        Vec::new()
+    };
+    let stale = Edited::Refused(Refused::Stale);
+    let edited = edited.into_iter().next().unwrap_or(stale);
     let (status, outcome) = outcome(&edited);
     Ok((status, Json(outcome)))
 }

@@ -149,10 +149,7 @@ pub(crate) async fn suggest(
 /// there that includes a translator's, and the server's budget is not
 /// spent. Every route that spends on the engines asks it first.
 fn spending(server: &Server, person: &Person, locale: &Locale) -> Result<(), Problem> {
-    let workflow = server.config.workflow.get(locale);
-    let translator = Role::new(Role::TRANSLATOR);
-    let held = person.roles.of(locale);
-    if !held.iter().any(|role| workflow.holds(role, &translator)) {
+    if !server.holds(person, locale, Role::TRANSLATOR) {
         return Err(problem::unpermitted(locale));
     }
     let budget = server.config.budget.map(|budget| budget.per_run);

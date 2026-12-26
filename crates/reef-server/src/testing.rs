@@ -26,6 +26,45 @@ pub(crate) const NOW: &str = "2026-12-24T10:00:00Z";
 pub(crate) const ENGLISH: &str = "{\n    \"Hello\": \"Hello\",\n    \"Paid on :date\": \"Paid on :date\",\n    \"Bye\": \"Bye\"\n}\n";
 pub(crate) const DUTCH: &str = "{\n    \"Hello\": \"Hallo\"\n}\n";
 
+/// Every route a page changes anything through, with a body it takes.
+pub(crate) const CHANGING: [(&str, &str, &str); 7] = [
+    (
+        "PUT",
+        "/api/message",
+        r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","texts":[{"when":"","text":"Doei"}]}"#,
+    ),
+    (
+        "POST",
+        "/api/message/move",
+        r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","to":"reviewed"}"#,
+    ),
+    (
+        "POST",
+        "/api/bulk",
+        r#"{"locale":"nl","action":"outdated","messages":[]}"#,
+    ),
+    (
+        "POST",
+        "/api/message/suggest",
+        r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","engine":"tm-exact"}"#,
+    ),
+    (
+        "POST",
+        "/api/translate",
+        r#"{"locale":"nl","messages":[{"path":"lang/nl.json","key":"Bye"}]}"#,
+    ),
+    (
+        "POST",
+        "/api/message/comments",
+        r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","text":"Hm"}"#,
+    ),
+    (
+        "POST",
+        "/api/conflicts/settle",
+        r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","choice":"-"}"#,
+    ),
+];
+
 /// What was sent to each queue, as its name, the id and the JSON.
 #[derive(Debug, Default)]
 pub(crate) struct Sent {
@@ -144,6 +183,24 @@ pub(crate) fn ask(
     let response = answered(host.answer(request)).unwrap();
     let status = response.status();
     (status, String::from_utf8(response.into_body()).unwrap())
+}
+
+/// `body`, an edit of one message, naming the version the message is at now
+/// as what it saw, as the editor does: `-` where there is no such message.
+pub(crate) fn seen(host: &TestHost<Server>, body: &str) -> String {
+    let mut edit: serde_json::Value = serde_json::from_str(body).unwrap();
+    let named = |name: &str| edit[name].as_str().unwrap().replace(' ', "%20");
+    let uri = format!(
+        "/api/message?locale={}&path={}&key={}",
+        named("locale"),
+        named("path"),
+        named("key")
+    );
+    let (_, shown) = ask(host, Method::GET, &uri, "", &[]);
+    let shown: serde_json::Value = serde_json::from_str(&shown).unwrap();
+    let version = shown["version"].as_str().unwrap_or("-");
+    edit["seen"] = version.into();
+    edit.to_string()
 }
 
 /// Files that read as `files` do, and refuse to write the file at the path

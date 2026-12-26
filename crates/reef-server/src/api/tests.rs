@@ -4,7 +4,7 @@ use http::{Method, StatusCode};
 use lunarlight_moth::TestHost;
 
 use crate::testing::{
-    As, DUTCH, ENGLISH, Sent, UNDONE, Unwritable, ask, config, files, host, person, problem,
+    As, DUTCH, ENGLISH, Sent, UNDONE, Unwritable, ask, config, files, host, person, problem, seen,
     server, text,
 };
 use crate::{Server, local};
@@ -51,7 +51,13 @@ fn get(host: &TestHost<Server>, uri: &str) -> (StatusCode, String) {
     ask(host, Method::GET, uri, "", &[])
 }
 
+/// What `host` answers `body`, an edit of one message naming the version it
+/// is at now where it names none itself.
 fn send(host: &TestHost<Server>, method: Method, uri: &str, body: &str) -> (StatusCode, String) {
+    let edits = ["/api/message", "/api/message/move"].contains(&uri);
+    if edits && !body.contains("\"seen\"") {
+        return ask(host, method, uri, &seen(host, body), &[]);
+    }
     ask(host, method, uri, body, &[])
 }
 
@@ -225,6 +231,35 @@ fn a_translation_that_passes_is_written_with_its_record() {
 }
 
 #[test]
+fn an_edit_of_a_message_not_seen_at_a_version_is_stale_and_writes_nothing() {
+    let (host, files) = project();
+    for (method, uri, body) in [
+        (
+            Method::PUT,
+            "/api/message",
+            r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","texts":[{"when":"","text":"Hoi"}]}"#,
+        ),
+        (
+            Method::POST,
+            "/api/message/move",
+            r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","to":"approved"}"#,
+        ),
+    ] {
+        assert_eq!(
+            ask(&host, method, uri, body, &[]),
+            (
+                StatusCode::CONFLICT,
+                r#"{"outcome":"refused","why":"stale","what":"it changed since it was read","todo":"read it again, and make the change to what it is now"}"#
+                    .to_owned()
+            ),
+            "{uri}"
+        );
+    }
+    assert_eq!(text(&files, "lang/nl.json").unwrap(), DUTCH);
+    assert_eq!(text(&files, SIDECAR), None);
+}
+
+#[test]
 fn an_edit_that_is_refused_says_why_and_what_to_do() {
     let (host, _) = project();
     let stale = r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","seen":"-:machine","texts":[{"when":"","text":"Doei"}]}"#;
@@ -288,10 +323,6 @@ fn a_record_in_conflict_or_unread_holds_its_messages_back() {
             r#"{{"messages":[{{"path":"lang/nl.json","key":"Hello","state":"conflict","version":"{}"}}],"unkept":[],"conflicts":[{conflict}]}}"#,
             version("Hello", Some("Hallo"), "missing")
         )
-    );
-    assert_eq!(
-        get(&host, "/api/conflicts?locale=nl"),
-        (StatusCode::OK, format!("[{conflict}]"))
     );
     let saved =
         r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","texts":[{"when":"","text":"Hoi"}]}"#;
@@ -417,12 +448,21 @@ fn nothing_is_answered_to_a_request_nobody_was_admitted_to() {
         UNDONE,
         "Sign in, or open the editor `reef edit` serves on this machine.",
     );
+    let message = "locale=nl&path=lang/nl.json&key=Hello";
     for uri in [
-        "/api/project",
-        "/api/queue?locale=nl",
-        "/api/conflicts?locale=nl",
+        "/api/project".to_owned(),
+        "/api/queue?locale=nl".to_owned(),
+        "/api/conflicts?locale=nl".to_owned(),
+        format!("/api/message?{message}"),
+        format!("/api/message/context?{message}"),
+        format!("/api/message/comments?{message}"),
+        format!("/api/message/history?{message}"),
     ] {
-        assert_eq!(get(&host, uri), nobody, "{uri}");
+        assert_eq!(get(&host, &uri), nobody, "{uri}");
+    }
+    for (method, uri, body) in crate::testing::CHANGING {
+        let method: Method = method.parse().unwrap();
+        assert_eq!(ask(&host, method, uri, body, &[]), nobody, "{uri}");
     }
 }
 
@@ -560,6 +600,8 @@ fn a_save_of_a_file_that_changed_while_it_was_made_is_stale_and_writes_nothing()
     );
     let saved =
         r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","texts":[{"when":"","text":"Doei"}]}"#;
+    // Read before anyone changes it.
+    let saved = &seen(&over(&fake, Arc::clone(&fake) as _), saved);
     assert_eq!(
         send(&host, Method::PUT, "/api/message", saved),
         (

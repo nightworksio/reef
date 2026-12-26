@@ -75,15 +75,15 @@ lunarlight_problem::codes! {
         title: "No such conflict",
         docs: "A conflict settled is one the conflicts of its language list."
     },
-    UNCHOSEN = "REEF-SERVER-17" {
-        status: 400,
-        title: "Not a choice",
-        docs: "A key moved apart takes one of the states it was moved to; a record that disagrees with its file follows the file."
+    UNSETTLED = "REEF-SERVER-17" {
+        status: 403,
+        title: "Not theirs to settle so",
+        docs: "A conflict is settled as the workflow lets who settles it move a translation: its roles, and a move that needs someone else, hold there too."
     },
     RESETTLED = "REEF-SERVER-18" {
         status: 409,
         title: "It moved since",
-        docs: "The record of the key changed since the conflict was read, and nothing is written over."
+        docs: "The record of the key, its source or its text changed since the conflict was read, or the choice is none of its choices, and nothing is written over."
     },
     UNTRUTHFUL = "REEF-SERVER-19" {
         status: 501,
@@ -275,19 +275,16 @@ pub(crate) fn unconflicted(path: &str, key: &str) -> Problem {
     )
 }
 
-/// That `state` is none of `states`, which `key` may be settled in, and
-/// `more` to say besides.
-pub(crate) fn unchosen(
-    key: &reef_model::Key,
-    state: &reef_model::State,
-    states: &[String],
-    more: &str,
-) -> Problem {
+/// That the workflow does not let who settles `key` settle it so, as
+/// `refusal` says.
+pub(crate) fn unsettled(key: &str, refusal: &reef_workflow::Refusal) -> Problem {
+    let said = refusal.to_string();
+    let why = said.split_once("; ").map_or(said.as_str(), |(why, _)| why);
     Problem::new(
-        UNCHOSEN,
-        format!("`{key}` is not settled in `{state}`{more}."),
+        UNSETTLED,
+        format!("`{key}` is not settled so: {why}."),
         UNDONE,
-        format!("Choose one of `{}`.", states.join("`, `")),
+        "Make another choice, or ask someone the workflow lets make this one.",
     )
 }
 
@@ -295,7 +292,7 @@ pub(crate) fn unchosen(
 pub(crate) fn resettled(key: &str) -> Problem {
     Problem::new(
         RESETTLED,
-        format!("The record of `{key}` changed since its conflict was read."),
+        format!("`{key}` changed since its conflict was read."),
         "Nothing was written over.",
         "Read its conflict again, and choose from what it is now.",
     )

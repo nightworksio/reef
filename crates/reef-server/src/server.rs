@@ -16,7 +16,9 @@ use lunarlight_store::DynKv;
 use reef_config::Config;
 use reef_context::Code;
 use reef_engines::{DynEngine, InMemory, Spent};
+use reef_model::{Locale, Role};
 use reef_store::Notes;
+use reef_workflow::Person;
 
 use crate::assist::Retranslate;
 use crate::hook::Pushed;
@@ -79,9 +81,21 @@ pub struct Server {
 /// Tokio's lock, with its `sync` feature alone, which needs no runtime, until
 /// Lunarlight's own lands (LUNARLIGHT-ADDITIONS, 2026-12-26): a fair,
 /// cancel-safe async mutex, and a lock keyed per project. It is made here
-/// alone, and taken in `api::edited`.
+/// alone, and taken wherever files are written: an edit, a job and a
+/// conflict settled.
 #[derive(Debug, Default)]
 pub struct Writing(pub(crate) tokio::sync::Mutex<()>);
+
+impl Server {
+    /// Whether `person` holds a role in `locale` that includes `role`, by
+    /// the language's workflow: what every route that asks for a role asks.
+    pub(crate) fn holds(&self, person: &Person, locale: &Locale, role: &str) -> bool {
+        let workflow = self.config.workflow.get(locale);
+        let role = Role::new(role);
+        let held = person.roles.of(locale);
+        held.iter().any(|held| workflow.holds(held, &role))
+    }
+}
 
 impl fmt::Debug for Server {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

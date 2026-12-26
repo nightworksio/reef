@@ -21,7 +21,7 @@ use lunarlight_moth::{Json, Query};
 use lunarlight_moth_auth::SameOrigin;
 use lunarlight_problem::Problem;
 use reef_engines::project::{Came, Edit, Edited, Reported};
-use reef_model::Key;
+use reef_model::{Key, State};
 use reef_store::{Comment, Event, Notes};
 use reef_workflow::{Person, Sheet};
 use serde::Deserialize;
@@ -97,9 +97,6 @@ pub(crate) async fn history(
 /// the edit says it went. Each edit is of the project's language, as
 /// `reef.toml` spells it, whatever the request's spelling.
 pub(crate) async fn edits(server: &Server, person: &Person, edits: &[Edit], made: &[Edited]) {
-    let Some(notes) = &server.notes else {
-        return;
-    };
     for (edit, made) in edits.iter().zip(made) {
         if let Edited::Written {
             state,
@@ -112,16 +109,32 @@ pub(crate) async fn edits(server: &Server, person: &Person, edits: &[Edit], made
                 path: edit.path.clone(),
                 locale: edit.locale.clone(),
             };
-            let event = Event {
-                by: format!("person:{}", person.id),
-                at: server.clock.now(),
-                state: state.to_string(),
-                wrote: *wrote,
-            };
-            // What was written stands whatever the store says.
-            let _kept = notes.record(&sheet, &edit.key, event).await;
+            did(server, person, (&sheet, &edit.key), state, *wrote).await;
         }
     }
+}
+
+/// That `person` moved the message `key` of `sheet` to `state`, or `wrote`
+/// its text, kept in its history: where every change a person makes is
+/// kept.
+pub(crate) async fn did(
+    server: &Server,
+    person: &Person,
+    (sheet, key): (&Sheet, &Key),
+    state: &State,
+    wrote: bool,
+) {
+    let Some(notes) = &server.notes else {
+        return;
+    };
+    let event = Event {
+        by: format!("person:{}", person.id),
+        at: server.clock.now(),
+        state: state.to_string(),
+        wrote,
+    };
+    // What was written stands whatever the store says.
+    let _kept = notes.record(sheet, key, event).await;
 }
 
 /// What a job wrote, kept in the history of each translation.

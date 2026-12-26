@@ -19,12 +19,12 @@ written against ports, that each host serves. SPEC §4.11 says what it is for.
 | `POST /api/message/comments` | a comment added by whoever asks (201), with every comment of the message |
 | `GET /api/message/history?locale=&path=&key=` | what was done to a message: each save and move, by whom, when, and where it stood after |
 | `POST /api/bulk` | many messages approved (moved to the workflow's last state), each at the version the queue listed, or marked outdated, each on its own |
-| `GET /api/conflicts?locale=` | the keys two branches moved apart |
+| `GET /api/conflicts?locale=` | the keys in conflict, each with what it may be settled as |
 | `POST /api/conflicts/settle` | a conflict of where a translation stands, settled by a reviewer |
 | `POST /hooks/github` | a push, checked as GitHub signs it, its run sent to a queue |
 
-An edit names the `version` it saw, and is refused where the message moved
-since: a version is the fingerprint of the source, that of the translation
+A save or a move names the `version` it saw, and is refused as `stale` where
+the message moved since, and where it names none: a version is the fingerprint of the source, that of the translation
 and the state, so a change to any of them makes what was seen stale. In a bulk approve each message names the version the queue listed it
 at, and one that names none, or an old one, is refused as `stale` while the
 rest are approved; marking one outdated moves nothing forward and needs
@@ -85,17 +85,38 @@ later; a job whose language the project no longer has is set aside.
 
 ## A conflict settled
 
+`GET /api/conflicts` lists each key in conflict with what it may be settled
+as: each standing two branches gave it, by whom and when, and whether it is
+`current`, of the text in the catalog now; or, for a record that says another
+state than its file, the state of the file. Each choice has an id, a hash of
+the conflict, its source, the text in its catalog and the choice, and
+settling names that id: a state is no choice, as two branches may have moved
+two texts to one state, and an id made before any of it changed is none any
+more (409).
+
 A reviewer of the language, or a role that includes one, settles a key in
-conflict in files truth (403 otherwise). A key two branches moved apart,
-kept twice in its record, takes one of the standings it was given, as it
-was given, by whoever gave it. A record that says another state than its
-file follows the file, moved by whoever settles it, its writer kept: the
-record's own state goes back into the file by a move in Reef once the two
-agree, which the answer says (400) where that is the state chosen. The
-record is written conditionally on what was read: one that moved since
-writes nothing (409), and one that cannot be read or written leaves it as
-it was (500). In store truth the conflict queue is the store's
-(`reef_store::Queue`), and waits with the store as the API's truth.
+files truth (403 otherwise). Settling is no way around the workflow
+(`Flow::settle`), which refuses what it would refuse of a move (403):
+
+- A standing the key was given is taken as it was given, by whoever gave it,
+  where the settler might have made a move into its state: they hold its
+  role, and where that move needs someone else, they did not write the text,
+  and who wrote it is known as `unknown_author` asks.
+- A standing of another text than the one there now approves nothing of it:
+  the text stands where an engine's lands (`machine`), or where a new
+  translation starts, moved by the settler.
+- The state of a file is a move the settler makes from where the record
+  stands. One back, to an earlier state, `missing` or `source_changed`, needs
+  no transition. Its writer is kept, or not known where the record does not
+  know the text. The record's own state goes back into the file by a move in
+  Reef once the two agree.
+
+The project is read and the record written under the lock edits are written
+under, and conditionally on what was read: a record that moved since writes
+nothing (409), and one that cannot be read or written leaves it as it was
+(500). Who settled it is in the message's history. In store truth the
+conflict queue is the store's (`reef_store::Queue`), and waits with the store
+as the API's truth.
 
 ## Comments and history
 
@@ -106,8 +127,8 @@ are kept in every truth mode, as the serverless and container layers keep
 drafts and reviews in the store when the files are the truth. A server
 without a store, as `reef edit` on this machine, keeps neither (501).
 
-History is kept once the files are written: a person's save or move, by
-`person:<id>`, and each translation a job wrote, by `engine:<id>`, with
+History is kept once the files are written: a person's save or move, or a
+conflict they settled, by `person:<id>`, and each translation a job wrote, by `engine:<id>`, with
 the state it stood in after and whether its text was written (`wrote`), as
 the edit went and not as it was asked. An edit that changed nothing, as the
 same text saved where it stands, failed the checks or was refused is no
@@ -121,6 +142,19 @@ Every route but the hook asks who sent the request, as an admission put
 them beside it. `reef edit` admits its one person, `local`, an admin of
 every language. The editor's sign-in (`reef-auth`) admits whoever signed in,
 with the roles they hold in each language.
+
+What each route holds a request to:
+
+| Route | Language as `reef.toml` spells it | Role | By the workflow | At the version seen | In the history |
+|---|---|---|---|---|---|
+| `GET` of a message, its context, comments or history, the queue, the conflicts | yes | none: whoever is admitted reads | reads | reads | reads |
+| `PUT /api/message` | yes | the workflow's | `Flow::write`, or `advance` for the same text | yes | where it changed anything |
+| `POST /api/message/move` | yes | the workflow's | `Flow::advance` | yes | where it changed anything |
+| `POST /api/bulk` | yes | the workflow's; a reviewer marks one outdated | `Flow::advance` | an approval | where it changed anything |
+| `POST /api/conflicts/settle` | yes | a reviewer, and the workflow's | `Flow::settle` | the choice's id | yes |
+| `POST /api/message/suggest` | yes | a translator | writes nothing | writes nothing | writes nothing |
+| `POST /api/translate` | yes | a translator | `Flow::propose`, in its job | the files, as the job read them | each written, by its engine |
+| `POST /api/message/comments` | yes | none: whoever is admitted comments | moves nothing | moves nothing | is a comment |
 
 ## `reef edit` on this machine
 
@@ -222,13 +256,15 @@ list (404).
 
 ### REEF-SERVER-17
 
-Not a choice: a key moved apart takes one of the states it was moved to,
-and a record that disagrees with its file follows the file (400).
+Not theirs to settle so: the workflow does not let who settles a conflict
+move a translation there: its roles, and a move that needs someone else, hold
+as they do for any move (403).
 
 ### REEF-SERVER-18
 
-It moved since: the record of the key changed since its conflict was read,
-and nothing is written over (409).
+It moved since: the record of the key, its source or its text changed since
+its conflict was read, or the choice named is none of its choices, and
+nothing is written over (409).
 
 ### REEF-SERVER-19
 

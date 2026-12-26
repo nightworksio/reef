@@ -8,7 +8,7 @@ use reef_store::{Notes, Space};
 use reef_workflow::Person;
 
 use crate::testing::{
-    As, DUTCH, ENGLISH, NOW, Sent, UNDONE, ask, config, files, host, person, problem, server,
+    As, DUTCH, ENGLISH, NOW, Sent, UNDONE, ask, config, files, host, person, problem, seen, server,
 };
 use crate::{Server, Store};
 
@@ -82,14 +82,26 @@ fn what_is_done_to_a_message_is_its_history() {
     let host = hosted(served(Some(&kv)), person("ana", &["admin"]));
     let saved =
         r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","texts":[{"when":"","text":"Hoi"}]}"#;
-    let (status, body) = ask(&host, Method::PUT, "/api/message", saved, &[]);
+    let (status, body) = ask(&host, Method::PUT, "/api/message", &seen(&host, saved), &[]);
     assert_eq!(status, StatusCode::OK, "{body}");
     let moved = r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","to":"approved"}"#;
-    let (status, body) = ask(&host, Method::POST, "/api/message/move", moved, &[]);
+    let (status, body) = ask(
+        &host,
+        Method::POST,
+        "/api/message/move",
+        &seen(&host, moved),
+        &[],
+    );
     assert_eq!(status, StatusCode::OK, "{body}");
     // One that fails the checks is no part of it.
     let failed = r#"{"locale":"nl","path":"lang/nl.json","key":"Paid on :date","texts":[{"when":"","text":"Betaald"}]}"#;
-    let (status, _) = ask(&host, Method::PUT, "/api/message", failed, &[]);
+    let (status, _) = ask(
+        &host,
+        Method::PUT,
+        "/api/message",
+        &seen(&host, failed),
+        &[],
+    );
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     let (status, body) = ask(
         &host,
@@ -136,7 +148,7 @@ fn without_a_store_nothing_is_said_or_kept() {
     // A save is written all the same.
     let saved =
         r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","texts":[{"when":"","text":"Hoi"}]}"#;
-    let (status, _) = ask(&host, Method::PUT, "/api/message", saved, &[]);
+    let (status, _) = ask(&host, Method::PUT, "/api/message", &seen(&host, saved), &[]);
     assert_eq!(status, StatusCode::OK);
 }
 
@@ -175,7 +187,7 @@ fn a_store_that_fails_is_said_and_what_was_written_stands() {
     );
     let saved =
         r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","texts":[{"when":"","text":"Hoi"}]}"#;
-    let (status, _) = ask(&host, Method::PUT, "/api/message", saved, &[]);
+    let (status, _) = ask(&host, Method::PUT, "/api/message", &seen(&host, saved), &[]);
     assert_eq!(status, StatusCode::OK);
 }
 
@@ -186,10 +198,10 @@ fn history_is_of_the_project_s_language_and_of_what_changed() {
     // Saved under another spelling of the language, it is the language's.
     let saved =
         r#"{"locale":"NL","path":"lang/nl.json","key":"Hello","texts":[{"when":"","text":"Hoi"}]}"#;
-    let (status, _) = ask(&host, Method::PUT, "/api/message", saved, &[]);
+    let (status, _) = ask(&host, Method::PUT, "/api/message", &seen(&host, saved), &[]);
     assert_eq!(status, StatusCode::OK);
     // The same text saved again changes nothing, and is no event.
-    let (status, _) = ask(&host, Method::PUT, "/api/message", saved, &[]);
+    let (status, _) = ask(&host, Method::PUT, "/api/message", &seen(&host, saved), &[]);
     assert_eq!(status, StatusCode::OK);
     let (_, body) = ask(
         &host,

@@ -108,18 +108,27 @@ impl Standing {
     }
 
     /// Who wrote its text, as a move `mover` makes keeps it: its writer
-    /// where that is not the mover; [`By::Unknown`] where it is translated
-    /// and Reef knows no writer; nobody where it is the mover's own, or
-    /// missing. A mover not known, as a move followed from a file, is
+    /// where that is not the mover; [`By::Unknown`] where it is
+    /// [`translated`](Self::translated) and Reef knows no writer; nobody
+    /// where it is the mover's own, or there is no translation. A mover not known, as a move followed from a file, is
     /// nobody's.
     #[must_use]
     pub fn kept_author(&self, mover: Option<&By>) -> Option<By> {
         match self.writer() {
             Some(writer) if Some(writer) == mover => None,
             Some(writer) => Some(writer.clone()),
-            None if self.state.as_str() != State::MISSING => Some(By::Unknown),
+            None if self.translated() => Some(By::Unknown),
             None => None,
         }
+    }
+
+    /// Whether there is a translation: its record keeps a text, which Reef
+    /// keeps of a text that is not empty alone, whatever state a format
+    /// reads it in (xcstrings reads `new` as `missing`); or, for a record an
+    /// older Reef wrote, which keeps none, it stands anywhere but `missing`.
+    #[must_use]
+    pub fn translated(&self) -> bool {
+        self.text.is_some() || self.state.as_str() != State::MISSING
     }
 
     /// Whether Reef cannot name who wrote its translation: there is one,
@@ -129,7 +138,7 @@ impl Standing {
     #[must_use]
     pub fn unattributed(&self) -> bool {
         let unknown = matches!(self.writer(), None | Some(By::Unknown));
-        self.state.as_str() != State::MISSING && (unknown || self.text.is_none())
+        self.translated() && (unknown || self.text.is_none())
     }
 
     /// Whether the source has moved since the translation was made: its

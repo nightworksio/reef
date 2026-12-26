@@ -44,8 +44,13 @@ waits for `lunarlight-forge`.
   not known either. Every move keeps an `unknown` author, and gives one to a
   translation whose writer Reef does not know, so a move that needs nobody
   else never makes such a writer known; only a save in Reef does. A record
-  an older Reef wrote keeps no `text`: it tells no such change, and its
-  writer is not known to have written the text there.
+  an older Reef wrote keeps no `text`: it tells no such change, its writer
+  is not known to have written the text there, and a move followed from a
+  file onto it makes its author `unknown`.
+- There is a translation where its record keeps a text, which it does of a
+  text that is not empty alone, whatever state its format reads it in
+  (xcstrings reads `new` as `missing`), or, in a record an older Reef wrote,
+  where it stands anywhere but `missing`.
 - `[workflow] unknown_author` says who such a writer may be. `"nobody"`,
   the default and the `simple` and `standard` presets', lets anyone take a
   step that needs someone else, that writer too, in any workflow, one of a

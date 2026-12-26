@@ -310,7 +310,11 @@ fn a_key_two_branches_moved_is_a_conflict_and_nothing_is_changed() {
 #[test]
 fn where_the_file_wins_the_record_follows_a_move_made_in_it() {
     let config = config("");
-    let reviewed = recorded("reviewed", "Hello", Some(ana()));
+    // Ana wrote `Hallo` in Reef, and the record keeps it.
+    let reviewed = Standing {
+        text: Some(written("Hallo")),
+        ..recorded("reviewed", "Hello", Some(ana()))
+    };
     let (b, c) = (
         recorded("reviewed", "Bye", Some(ana())),
         recorded("reviewed", "Yes", Some(ana())),
@@ -822,4 +826,72 @@ fn a_text_changed_outside_reef_is_by_someone_not_known() {
     let reconciled = reconcile(&config, Authority::Sidecar, None, &changed, &older);
     assert_eq!(reconciled.found, []);
     assert_eq!(reconciled.standings[&key("a")].by, Some(ana()));
+}
+
+#[test]
+fn a_move_followed_from_a_file_whose_record_keeps_no_text_is_by_someone_not_known() {
+    let strict = config("[workflow]\npreset = \"strict\"\n");
+    // Ana's record, as an older Reef wrote it, keeps no text; the file moved
+    // it, and its text changed too.
+    let machine = recorded("machine", "Hello", Some(ana()));
+    let target = catalog("nl", &[("a", "Hoi", Some("reviewed"))]);
+    let reconciled = reconcile(
+        &strict,
+        Authority::File,
+        None,
+        &target,
+        &kept(&[("a", &machine)]),
+    );
+    let followed = &reconciled.standings[&key("a")];
+    assert_eq!(
+        *followed,
+        Standing {
+            state: state("reviewed"),
+            author: Some(By::Unknown),
+            ..fresh("reviewed", "Hello", "Hoi")
+        }
+    );
+    let flow = Flow::of(&strict, &locale("nl"));
+    let bo = crate::person("bo", &[reef_model::Role::REVIEWER]);
+    let twice = flow.advance(
+        followed,
+        &state("reviewed-twice"),
+        &bo,
+        &fingerprint("Hello"),
+        at(2),
+    );
+    assert_eq!(twice, Err(reef_workflow::Refusal::Unattributed));
+}
+
+#[test]
+fn a_text_in_a_state_read_as_missing_is_a_translation_all_the_same() {
+    // xcstrings reads `new` as `missing`, and a file may hold a text in it.
+    let target = catalog("nl", &[("a", "Hallo", Some("missing"))]);
+    let (ana, bo) = (
+        crate::person("ana", &[reef_model::Role::REVIEWER]),
+        crate::person("bo", &[reef_model::Role::REVIEWER]),
+    );
+    let source = fingerprint("Hello");
+    for (setting, after) in [
+        ("", Err(reef_workflow::Refusal::Unattributed)),
+        ("unknown_author = \"nobody\"\n", Ok(())),
+    ] {
+        let config = config(&format!("[workflow]\npreset = \"strict\"\n{setting}"));
+        let reconciled = reconcile(&config, Authority::File, None, &target, &Kept::default());
+        let found = &reconciled.standings[&key("a")];
+        assert_eq!(found, &fresh("missing", "Hello", "Hallo"));
+        assert!(found.translated());
+        // Ana takes it on, which needs nobody else, and it keeps no writer.
+        let flow = Flow::of(&config, &locale("nl"));
+        let reviewed = flow
+            .advance(found, &state("reviewed"), &ana, &source, at(2))
+            .unwrap();
+        assert_eq!(reviewed.author, Some(By::Unknown));
+        let twice = flow.advance(&reviewed, &state("reviewed-twice"), &bo, &source, at(3));
+        assert_eq!(twice.map(|_| ()), after, "{setting}");
+    }
+    // An empty text is no translation, in whatever state.
+    let empty = catalog("nl", &[("a", "", Some("machine"))]);
+    let reconciled = reconcile(&config(""), Authority::File, None, &empty, &Kept::default());
+    assert_eq!(reconciled.standings[&key("a")].text, None);
 }

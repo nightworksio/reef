@@ -382,19 +382,23 @@ impl Reconcile<'_> {
             });
         }
         let believed = self.authority != Authority::Sidecar;
-        let text = Fingerprint::of_message(&entry.message);
+        let text = kept_text(entry);
         let fresh = |state: &State| Standing {
             state: state.clone(),
             fingerprint: source.cloned(),
             by: None,
             author: None,
-            text: Some(text.clone()),
+            text: text.clone(),
             at: Some(now),
         };
         // A text that is not the one its record knows was changed outside
         // Reef: who wrote it is not known.
-        let rewritten =
-            was.is_some_and(|record| record.text.as_ref().is_some_and(|known| *known != text));
+        let rewritten = was.is_some_and(|record| {
+            record
+                .text
+                .as_ref()
+                .is_some_and(|known| Some(known) != text.as_ref())
+        });
         if rewritten {
             reconciled.found.push(Found::Rewritten { key: key.clone() });
         }
@@ -439,18 +443,18 @@ impl Reconcile<'_> {
                 }
                 // Who moved it in the file is not known, and who wrote its
                 // text is as it was: a move in a file keeps the text, as one
-                // in Reef does, unless the text changed too.
-                followed.author = if rewritten {
-                    Some(By::Unknown)
-                } else {
-                    record.kept_author(None)
+                // in Reef does, unless the text changed too, or the record
+                // keeps no text to tell.
+                followed.author = match record.writer() {
+                    Some(writer) if !rewritten && record.text.is_some() => Some(writer.clone()),
+                    _ => followed.translated().then_some(By::Unknown),
                 };
                 followed
             }
             (Some(record), _) if rewritten => Standing {
                 by: None,
                 author: Some(By::Unknown),
-                text: Some(text),
+                text,
                 at: Some(now),
                 ..record.clone()
             },
@@ -480,4 +484,16 @@ impl Reconcile<'_> {
         self.table
             .map_or(kept == file, |table| table.agrees(kept, file))
     }
+}
+
+/// What a record keeps of the text of `entry`
+/// ([`Fingerprint::of_message`]): nothing where it is empty, as no text is a
+/// translation, whatever state its format says it is in.
+fn kept_text(entry: &Entry) -> Option<Fingerprint> {
+    let said = entry
+        .message
+        .variants
+        .iter()
+        .any(|variant| !variant.text.is_empty());
+    said.then(|| Fingerprint::of_message(&entry.message))
 }

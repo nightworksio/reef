@@ -87,7 +87,7 @@ fn a_key_moved_on_two_branches_takes_the_standing_named_and_says_who_chose_it() 
         print("Hallo")
     );
     let cy = format!(
-        r#"{{"key":"Hello","state":"reviewed","by":"person:cy","text":"{}"}}"#,
+        r#"{{"key":"Hello","state":"reviewed","by":"person:cy","text":"{}","at":"2026-12-01T00:00:00Z"}}"#,
         print("Hoi")
     );
     let files = project(&format!("{cy}\n{ana}\n"));
@@ -98,14 +98,14 @@ fn a_key_moved_on_two_branches_takes_the_standing_named_and_says_who_chose_it() 
     let listed = conflicts(&reviewer);
     let (one, two) = (choice(&reviewer, 0), choice(&reviewer, 1));
     assert_ne!(one, two);
-    let offered = |id: &str, by: &str, current: bool| serde_json::json!({"id": id, "state": "reviewed", "by": by, "at": null, "current": current});
+    let offered = |id: &str, by: &str, at: Option<&str>, current: bool| serde_json::json!({"id": id, "state": "reviewed", "by": by, "at": at, "current": current});
     assert_eq!(
         listed,
         serde_json::json!([{
             "path": "lang/nl.json",
             "key": "Hello",
             "what": "`Hello` was moved on two branches, to `reviewed` and `reviewed`; choose where it stands",
-            "choices": [offered(&one, "person:cy", false), offered(&two, "person:ana", true)],
+            "choices": [offered(&one, "person:cy", Some("2026-12-01T00:00:00Z"), false), offered(&two, "person:ana", None, true)],
         }])
     );
     // A state is no choice.

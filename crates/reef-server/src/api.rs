@@ -10,6 +10,9 @@
 //! | `GET /api/message/context?locale=&path=&key=` | the glossary's terms in a message, the memory's matches and where the code uses it ([`assist`]) |
 //! | `POST /api/message/suggest` | an engine's translation, held to the checks and written nowhere ([`assist`]) |
 //! | `POST /api/translate` | messages translated again, by a job ([`assist`]) |
+//! | `GET /api/message/comments?locale=&path=&key=` | what was said of a message ([`notes`]) |
+//! | `POST /api/message/comments` | a comment added ([`notes`]) |
+//! | `GET /api/message/history?locale=&path=&key=` | what was done to a message ([`notes`]) |
 //! | `POST /api/bulk` | many messages approved, or marked outdated |
 //! | `GET /api/conflicts?locale=` | the records two branches moved apart |
 //! | `POST /hooks/github` | a push, its run queued |
@@ -35,7 +38,7 @@ use reef_model::{Key, Locale, State};
 use reef_workflow::{Person, Standing};
 use serde::{Deserialize, Serialize};
 
-use crate::{Asker, Server, assist, hook, problem};
+use crate::{Asker, Server, assist, hook, notes, problem};
 
 /// The application: every route of the API over `server`, and GitHub's
 /// push at `/hooks/github` where `hook` checks its deliveries.
@@ -54,6 +57,9 @@ pub fn app(server: Server, hook: Option<Webhook>) -> Result<App<Server>, Box<dyn
         .get("/api/message/context", assist::context)?
         .post("/api/message/suggest", assist::suggest)?
         .post("/api/translate", assist::again)?
+        .get("/api/message/comments", notes::comments)?
+        .post("/api/message/comments", notes::comment)?
+        .get("/api/message/history", notes::history)?
         .post("/api/bulk", bulk)?
         .get("/api/conflicts", conflicts)?;
     let shared = Arc::clone(app.context());
@@ -539,7 +545,7 @@ fn asking(
 }
 
 /// The project read for `locale`, with where each translation stands.
-async fn surveyed(server: &Server, locale: &Locale) -> Result<Survey, Problem> {
+pub(crate) async fn surveyed(server: &Server, locale: &Locale) -> Result<Survey, Problem> {
     let paths = (server.listing)();
     let project = Project {
         config: &server.config,
@@ -577,7 +583,10 @@ async fn edited(
     let made = project::edit(&project, person, &edits, &server.clock).await;
     let made = made.map_err(|why| problem::unread(&why))?;
     match project::commit(&server.files, &made.files).await {
-        Ok(()) => Ok(made.edits),
+        Ok(()) => {
+            notes::edits(server, person, &edits, &made.edits).await;
+            Ok(made.edits)
+        }
         Err(Uncommitted::Changed(_)) => {
             let stale = |edited: Edited| match edited {
                 Edited::Written { .. } => Edited::Refused(Refused::Stale),
@@ -643,7 +652,7 @@ fn outcome(edited: &Edited) -> (StatusCode, Outcome) {
 }
 
 /// Whether `entry` says anything to translate.
-fn said(entry: &reef_model::Entry) -> bool {
+pub(crate) fn said(entry: &reef_model::Entry) -> bool {
     entry
         .message
         .variants

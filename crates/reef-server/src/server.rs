@@ -12,9 +12,11 @@ use lunarlight_moth_auth::Csrf;
 use lunarlight_moth_queue::{DynSender, Queue};
 use lunarlight_rand::Random;
 use lunarlight_redact::Redactor;
+use lunarlight_store::DynKv;
 use reef_config::Config;
 use reef_context::Code;
 use reef_engines::{DynEngine, InMemory, Spent};
+use reef_store::Notes;
 
 use crate::assist::Retranslate;
 use crate::hook::Pushed;
@@ -22,6 +24,9 @@ use crate::hook::Pushed;
 /// The path of every file of the project, from its root, as its host lists
 /// them: the files port reads and writes a path, and lists none.
 pub type Listing = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
+
+/// The store a host hands over: where comments and history are kept.
+pub type Store = Arc<dyn DynKv + Send>;
 
 /// What every handler of the API reads.
 pub struct Server {
@@ -59,6 +64,9 @@ pub struct Server {
     /// Where the code uses each key, where the host scanned it: none where
     /// it has no code to scan, as a Worker has none.
     pub code: Option<Arc<dyn Code + Send + Sync>>,
+    /// What people said of each message and what was done to it, in the
+    /// store, where the layer has one.
+    pub notes: Option<Notes<Store>>,
     /// Held from an edit's read of the files to its write, so that two
     /// edits at once are made one after the other.
     pub writing: Writing,

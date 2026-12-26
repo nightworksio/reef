@@ -15,6 +15,9 @@ written against ports, that each host serves. SPEC §4.11 says what it is for.
 | `GET /api/message/context?locale=&path=&key=` | what a person is shown beside a message: the glossary's terms in it, the memory's matches and where the code uses it |
 | `POST /api/message/suggest` | an engine's translation of a message, held to the checks and written nowhere |
 | `POST /api/translate` | messages translated again by the engines, by a job the request queues (202) |
+| `GET /api/message/comments?locale=&path=&key=` | what was said of a message, the first first |
+| `POST /api/message/comments` | a comment added by whoever asks (201), with every comment of the message |
+| `GET /api/message/history?locale=&path=&key=` | what was done to a message: each save and move, by whom, when, and where it stood after |
 | `POST /api/bulk` | many messages approved (moved to the workflow's last state), each at the version the queue listed, or marked outdated, each on its own |
 | `GET /api/conflicts?locale=` | the keys two branches moved apart |
 | `POST /hooks/github` | a push, checked as GitHub signs it, its run sent to a queue |
@@ -69,6 +72,21 @@ workflow lets an engine's, and writes its files all or none under the lock
 edits are written under, once the engines answered. A file that changed in
 the meantime, or one that could not be written, has the job tried again
 later; a job whose language the project no longer has is set aside.
+
+## Comments and history
+
+Comments and history are kept in the store (`reef_store::Notes`), one
+record of each for each message, each comment or event appended to it by
+a conditional write, so that two people who comment at once keep both. They
+are kept in every truth mode, as the serverless and container layers keep
+drafts and reviews in the store when the files are the truth. A server
+without a store, as `reef edit` on this machine, keeps neither (501).
+
+History is kept once the files are written: a person's save (`wrote`) or
+move, by `person:<id>`, and each translation a job wrote, by
+`engine:<id>`, with the state it stood in after. An edit that failed the
+checks or was refused is no part of it. An event the store then fails to
+keep is left out, and what was written stands.
 
 ## Who asks
 
@@ -149,3 +167,17 @@ No message named: a translation again names each message it is of (400).
 The engines' budget is spent: the tokens of `[context.budget]`, counted
 over every request and job since the server started, are spent, and no
 engine is asked (429).
+
+### REEF-SERVER-12
+
+No store: comments and history are kept in the store, and a server without
+one, as `reef edit` on this machine, keeps neither (501).
+
+### REEF-SERVER-13
+
+Nothing said: a comment says something (400).
+
+### REEF-SERVER-14
+
+The store failed: it did not answer, or what it holds for the message does
+not read (503). Nothing it holds is written over.

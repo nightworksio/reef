@@ -55,6 +55,21 @@ lunarlight_problem::codes! {
         title: "The engines' budget is spent",
         docs: "The server holds every request that asks the engines to `[context.budget] tokens`, counted since it started."
     },
+    STORELESS = "REEF-SERVER-12" {
+        status: 501,
+        title: "No store",
+        docs: "Comments and history are kept in the store, which a layer without one, as `reef edit` on this machine, has none of."
+    },
+    UNSAID = "REEF-SERVER-13" {
+        status: 400,
+        title: "Nothing said",
+        docs: "A comment says something."
+    },
+    UNSTORED = "REEF-SERVER-14" {
+        status: 503,
+        title: "The store failed",
+        docs: "The store did not answer, or what it holds does not read."
+    },
     UNNAMED = "REEF-SERVER-10" {
         status: 400,
         title: "No message named",
@@ -182,5 +197,35 @@ pub(crate) fn spent() -> Problem {
         "The tokens of `[context.budget]` are spent, counted over every request since the server started.",
         "No engine is asked.",
         "Translate it yourself, or have an admin raise `tokens` in `[context.budget]` and start the server again.",
+    )
+}
+
+/// That the server keeps no store.
+pub(crate) fn storeless() -> Problem {
+    Problem::new(
+        STORELESS,
+        "Comments and history are kept in the store, and this server has none.",
+        UNDONE,
+        "Serve the project where `[store] backend` names a store: the container or a Worker.",
+    )
+}
+
+/// That a comment says nothing.
+pub(crate) fn unsaid() -> Problem {
+    Problem::new(
+        UNSAID,
+        "The comment says nothing.",
+        UNDONE,
+        "Write what you have to say of the message.",
+    )
+}
+
+/// That the store failed.
+pub(crate) fn unstored() -> Problem {
+    Problem::new(
+        UNSTORED,
+        "The store did not answer, or what it holds for the message does not read.",
+        UNDONE,
+        "Ask again; where it fails again, see to the store.",
     )
 }

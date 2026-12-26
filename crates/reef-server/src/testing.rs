@@ -97,6 +97,7 @@ pub(crate) fn server(config: Config, files: &Arc<FakeFiles>, sent: &Arc<Sent>) -
         redactor: lunarlight_redact::Redactor::builder().build().unwrap(),
         spent: reef_engines::Spent::default(),
         cache: reef_engines::InMemory::default(),
+        notes: None,
         code: None,
         writing: crate::Writing::default(),
     }

@@ -5,6 +5,7 @@
 mod doctor;
 mod export;
 mod ledger;
+mod notes;
 #[cfg(feature = "postgres")]
 mod postgres;
 mod properties;

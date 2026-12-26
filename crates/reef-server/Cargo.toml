@@ -40,6 +40,10 @@ lunarlight-webhook.workspace = true
 reef-checks.workspace = true
 # The project's settings.
 reef-config.workspace = true
+# Comments and history, kept in the store a host hands over.
+reef-store.workspace = true
+# The store's port, which a host's store is behind.
+lunarlight-store.workspace = true
 # What a person is shown beside a message, and the code's usages a host
 # hands over.
 reef-context.workspace = true
@@ -62,7 +66,7 @@ lunarlight-crypto-rustcrypto.workspace = true
 # The server served over a socket by the native host.
 lunarlight-moth-tokio.workspace = true
 # Files, a clock and a future answered at once, without a host.
-lunarlight-testkit = { workspace = true, features = ["clock", "files", "rand"] }
+lunarlight-testkit = { workspace = true, features = ["clock", "files", "rand", "store"] }
 # A secret a test signs its delivery under.
 lunarlight-secret.workspace = true
 # The runtime the native host serves on.

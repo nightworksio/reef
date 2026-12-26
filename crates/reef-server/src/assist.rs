@@ -323,9 +323,10 @@ pub(crate) async fn retranslated(
     let done = run.translate(plan.jobs()).await;
     let translated = plan.finish(&config, done, &server.clock);
     let _writing = server.writing.0.lock().await;
-    project::commit(&server.files, &translated.files)
-        .await
-        .map_err(|uncommitted| Failure::again(unwritten(&uncommitted)))
+    let committed = project::commit(&server.files, &translated.files).await;
+    committed.map_err(|uncommitted| Failure::again(unwritten(&uncommitted)))?;
+    crate::notes::translated(&server, &translated.messages).await;
+    Ok(())
 }
 
 /// Why a job's files were not written.

@@ -10,6 +10,10 @@ record for each sheet, so a write is one conditional write; a store that holds
 only small values, as a Durable Object does, keeps it in pieces
 (`lunarlight_store::Pieced`).
 
+A message's comments and its history are a record each, in every truth
+mode, beside its conflict: a list a comment or an event is appended to by
+a conditional write ([server](server.md)).
+
 `reef publish` reads each file on the branch, commits only those whose bytes
 change, each at the revision it was read at, and, for a pull request, makes
 `[publish] branch` from the base and opens one from it. A branch that is there

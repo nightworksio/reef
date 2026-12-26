@@ -396,12 +396,32 @@ const JOB: &str = r#"{"locale":"nl","messages":[{"path":"lang/nl.json","key":"He
 #[test]
 fn a_job_writes_what_passed_the_checks_as_reef_translate_writes_it() {
     let files = project();
-    let app = crate::app(
-        served(&files, "", &["Hoi", "Doei"], &Arc::new(Sent::default())),
-        None,
-    )
-    .unwrap();
+    let mut server = served(&files, "", &["Hoi", "Doei"], &Arc::new(Sent::default()));
+    let kv = Arc::new(lunarlight_testkit::FakeKv::default());
+    let notes = reef_store::Notes::new(
+        Arc::clone(&kv) as crate::Store,
+        reef_store::Space::new("app"),
+    );
+    server.notes = Some(notes.clone());
+    let app = crate::app(server, None).unwrap();
     assert_eq!(delivered(&app, JOB), Verdict::Done);
+    // Each translation it wrote is in its message's history.
+    let sheet = reef_workflow::Sheet {
+        path: "lang/nl.json".to_owned(),
+        locale: "nl".parse().unwrap(),
+    };
+    let history = answered(notes.history(&sheet, &Key::new("Bye")))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        history,
+        [reef_store::Event {
+            by: "engine:scripted".to_owned(),
+            at: crate::testing::NOW.parse().unwrap(),
+            state: "machine".to_owned(),
+            wrote: true,
+        }]
+    );
     assert_eq!(
         text(&files, "lang/nl.json").unwrap(),
         "{\n    \"Hello\": \"Hoi\",\n    \"Bye\": \"Doei\"\n}\n"

@@ -16,6 +16,8 @@ publish.workspace = true
 postgres = ["dep:lunarlight-store-postgres"]
 
 [dependencies]
+# When a comment was made, and an event happened.
+jiff = { workspace = true, features = ["serde"] }
 lunarlight-doctor.workspace = true
 lunarlight-files.workspace = true
 lunarlight-forge.workspace = true
@@ -32,7 +34,6 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-jiff.workspace = true
 lunarlight-secret.workspace = true
 # A value kept in pieces, for the stores that hold only small ones.
 lunarlight-store = { workspace = true, features = ["pieces"] }

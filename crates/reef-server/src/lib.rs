@@ -19,6 +19,8 @@
 //!   terms in it, the memory's matches and where the code uses it, an
 //!   engine's suggestion held to the checks and written nowhere, and many
 //!   messages translated again by a job the request queues.
+//! - [`notes`] is what people said of each message and what was done to
+//!   it: its comments and its history, kept in the store.
 //! - [`hook`] takes a forge's push, checked before its handler runs, and
 //!   sends the run it asks for to a queue, so that no request runs it.
 //!
@@ -31,6 +33,7 @@
 pub mod api;
 pub mod assist;
 pub mod hook;
+pub mod notes;
 mod person;
 pub mod problem;
 mod server;
@@ -39,4 +42,4 @@ mod testing;
 
 pub use api::app;
 pub use person::{Asker, Local, local, loopback};
-pub use server::{Listing, Server, Writing};
+pub use server::{Listing, Server, Store, Writing};

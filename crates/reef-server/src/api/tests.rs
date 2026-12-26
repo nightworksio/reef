@@ -23,18 +23,6 @@ fn unlisted(tag: &str) -> (StatusCode, String) {
     )
 }
 
-fn unknown(path: &str, key: &str) -> (StatusCode, String) {
-    let detail = format!("The project has no message `{key}` in `{path}`.");
-    problem(
-        404,
-        3,
-        "No such message",
-        &detail,
-        UNDONE,
-        "Name a message of a catalog the queue lists.",
-    )
-}
-
 /// `reef edit`'s API over the files `of`, by `reef.toml` with `more`.
 fn edit(of: &[(&str, &str)], more: &str) -> (TestHost<Server>, Arc<lunarlight_testkit::FakeFiles>) {
     let files = files(of);
@@ -101,7 +89,7 @@ fn the_project_is_its_languages_and_their_states() {
         get(&host, "/api/project"),
         (
             StatusCode::OK,
-            r#"{"source":"en","locales":[{"locale":"nl","states":["missing","outdated","machine","reviewed","approved"]}]}"#
+            r#"{"source":"en","direction":"ltr","locales":[{"locale":"nl","direction":"ltr","states":["missing","outdated","machine","reviewed","approved"]}]}"#
                 .to_owned()
         )
     );
@@ -118,7 +106,7 @@ fn the_queue_of_a_language_is_each_message_where_it_stands() {
         (
             StatusCode::OK,
             format!(
-                r#"{{"messages":[{{"path":"lang/nl.json","key":"Hello","state":"machine","version":"{hello}"}},{{"path":"lang/nl.json","key":"Paid on :date","state":"missing","version":"{paid}"}},{{"path":"lang/nl.json","key":"Bye","state":"missing","version":"{bye}"}}],"unkept":[],"conflicts":[]}}"#
+                r#"{{"messages":[{{"path":"lang/nl.json","key":"Hello","source":"Hello","translation":"Hallo","state":"machine","version":"{hello}"}},{{"path":"lang/nl.json","key":"Paid on :date","source":"Paid on :date","translation":null,"state":"missing","version":"{paid}"}},{{"path":"lang/nl.json","key":"Bye","source":"Bye","translation":null,"state":"missing","version":"{bye}"}}],"unkept":[],"conflicts":[]}}"#
             )
         )
     );
@@ -127,7 +115,7 @@ fn the_queue_of_a_language_is_each_message_where_it_stands() {
     assert_eq!(
         body,
         format!(
-            r#"{{"messages":[{{"path":"lang/nl.json","key":"Hello","state":"machine","version":"{hello}"}}],"unkept":[],"conflicts":[]}}"#
+            r#"{{"messages":[{{"path":"lang/nl.json","key":"Hello","source":"Hello","translation":"Hallo","state":"machine","version":"{hello}"}}],"unkept":[],"conflicts":[]}}"#
         )
     );
 }
@@ -144,47 +132,6 @@ fn a_language_the_project_is_not_translated_into_is_not_found() {
     ] {
         assert_eq!(get(&host, uri), unlisted(tag), "{uri}");
     }
-}
-
-#[test]
-fn a_message_is_its_source_its_translation_and_what_the_checks_say() {
-    let (host, _) = edit(
-        &[
-            ("lang/en.json", ENGLISH),
-            ("lang/nl.json", "{\n    \"Paid on :date\": \"Betaald\"\n}\n"),
-        ],
-        "",
-    );
-    let (status, body) = get(
-        &host,
-        "/api/message?locale=nl&path=lang/nl.json&key=Paid%20on%20:date",
-    );
-    assert_eq!(status, StatusCode::OK);
-    let key = "Paid on :date";
-    assert_eq!(
-        body,
-        format!(
-            r#"{{"path":"lang/nl.json","key":"{key}","source":[{{"when":"","text":"{key}"}}],"translation":[{{"when":"","text":"Betaald"}}],"state":"machine","version":"{}","problems":[{{"check":"placeholders","severity":"error","when":"","what":"`:date` is missing"}}]}}"#,
-            version(key, Some("Betaald"), "machine")
-        )
-    );
-    let (status, body) = get(&host, "/api/message?locale=nl&path=lang/nl.json&key=Bye");
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        body,
-        format!(
-            r#"{{"path":"lang/nl.json","key":"Bye","source":[{{"when":"","text":"Bye"}}],"translation":null,"state":"missing","version":"{}","problems":[]}}"#,
-            version("Bye", None, "missing")
-        )
-    );
-    assert_eq!(
-        get(&host, "/api/message?locale=nl&path=lang/nl.json&key=Nope"),
-        unknown("lang/nl.json", "Nope")
-    );
-    assert_eq!(
-        get(&host, "/api/message?locale=nl&path=lang/xx.json&key=Bye"),
-        unknown("lang/xx.json", "Bye")
-    );
 }
 
 #[test]
@@ -320,7 +267,7 @@ fn a_record_in_conflict_or_unread_holds_its_messages_back() {
     assert_eq!(
         body,
         format!(
-            r#"{{"messages":[{{"path":"lang/nl.json","key":"Hello","state":"conflict","version":"{}"}}],"unkept":[],"conflicts":[{conflict}]}}"#,
+            r#"{{"messages":[{{"path":"lang/nl.json","key":"Hello","source":"Hello","translation":"Hallo","state":"conflict","version":"{}"}}],"unkept":[],"conflicts":[{conflict}]}}"#,
             version("Hello", Some("Hallo"), "missing")
         )
     );
@@ -884,7 +831,7 @@ fn a_queue_is_of_its_language_alone_and_of_what_there_is_to_translate() {
         (
             StatusCode::OK,
             format!(
-                r#"{{"messages":[{{"path":"lang/nl.json","key":"Hello","state":"missing","version":"{}"}}],"unkept":[],"conflicts":[]}}"#,
+                r#"{{"messages":[{{"path":"lang/nl.json","key":"Hello","source":"Hello","translation":null,"state":"missing","version":"{}"}}],"unkept":[],"conflicts":[]}}"#,
                 version("Hello", None, "missing")
             )
         )

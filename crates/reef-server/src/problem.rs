@@ -48,7 +48,7 @@ lunarlight_problem::codes! {
     UNPERMITTED = "REEF-SERVER-9" {
         status: 403,
         title: "Not a translator of the language",
-        docs: "The engines are asked for a language for a translator of it, or a role that includes one."
+        docs: "The engines are asked for a language, and a translation into it is checked, for a translator of it, or a role that includes one."
     },
     SPENT = "REEF-SERVER-11" {
         status: 429,
@@ -200,6 +200,16 @@ pub(crate) fn unpermitted(locale: &reef_model::Locale) -> Problem {
     Problem::new(
         UNPERMITTED,
         format!("The engines are asked for `{locale}` for a translator of it."),
+        UNDONE,
+        "Ask an admin of the language for a translator's role in it.",
+    )
+}
+
+/// That who asks for a check holds no translator's role in `locale`.
+pub(crate) fn unchecked(locale: &reef_model::Locale) -> Problem {
+    Problem::new(
+        UNPERMITTED,
+        format!("A translation into `{locale}` is checked for a translator of it."),
         UNDONE,
         "Ask an admin of the language for a translator's role in it.",
     )

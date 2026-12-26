@@ -489,7 +489,8 @@ impl Reconcile<'_> {
 /// What a record keeps of the text of `entry`
 /// ([`Fingerprint::of_message`]): nothing where it is empty, as no text is a
 /// translation, whatever state its format says it is in.
-fn kept_text(entry: &Entry) -> Option<Fingerprint> {
+#[must_use]
+pub fn kept_text(entry: &Entry) -> Option<Fingerprint> {
     let said = entry
         .message
         .variants

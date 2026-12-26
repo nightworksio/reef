@@ -4,7 +4,8 @@
 //! refuses one a translation could get stuck in. This crate holds a
 //! translation to it: who may move it where ([`Flow::may`]), where an
 //! engine's translation lands ([`Flow::propose`]), what a changed source does
-//! to it ([`Flow::refresh`]), and whether a build may ship it ([`ship`]).
+//! to it ([`Flow::refresh`]), how a conflict is settled ([`Flow::settle`]), and
+//! whether a build may ship it ([`ship`]).
 //!
 //! Where each translation stands is recorded ([`Standing`]) in a [`Ledger`]:
 //! the state sidecars of `files` mode ([`Sidecars`], [`sidecar`]), or the
@@ -70,6 +71,7 @@ mod flow;
 mod ledger;
 mod person;
 mod reconcile;
+mod settle;
 mod ship;
 pub mod sidecar;
 mod standing;
@@ -79,7 +81,8 @@ pub use doctor::{STATES, check};
 pub use flow::{Flow, Refusal};
 pub use ledger::{Change, Kept, Ledger, LedgerError, Sheet, Sidecars};
 pub use person::{Person, Roles};
-pub use reconcile::{Conflict, Found, Reconcile, Reconciled, fingerprints};
+pub use reconcile::{Conflict, Found, Reconcile, Reconciled, fingerprints, kept_text};
+pub use settle::Choice;
 pub use ship::{ID, Shipped, ship};
 pub use sidecar::{GITATTRIBUTES, Sidecar, SidecarError};
 pub use standing::{Actor, By, Standing};

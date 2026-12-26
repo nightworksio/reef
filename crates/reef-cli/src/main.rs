@@ -8,6 +8,7 @@ mod edit;
 mod forge;
 mod init;
 mod invite;
+mod pages;
 mod report;
 mod serve;
 mod server;

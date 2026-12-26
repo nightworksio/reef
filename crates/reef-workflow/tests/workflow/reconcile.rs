@@ -668,11 +668,12 @@ fn a_move_in_the_file_that_may_be_older_than_its_new_source_is_outdated() {
     let target = catalog("nl", &[("a", "Hoi", Some("approved"))]);
     let run = |kept: &Kept| reconcile(&config, Authority::File, Some(&po), &target, kept);
     let reconciled = run(&kept(&[("a", &machine)]));
+    // Nobody Reef knows wrote it, and every move keeps that.
     let outdated = Standing {
         state: state("outdated"),
         fingerprint: Some(fingerprint("Hi")),
         by: Some(By::Reef),
-        author: None,
+        author: Some(By::Unknown),
         text: Some(written("Hoi")),
         at: Some(now()),
     };
@@ -696,7 +697,10 @@ fn a_move_in_the_file_that_may_be_older_than_its_new_source_is_outdated() {
     let reconciled = run(&kept(&[("a", &outdated)]));
     assert_eq!(
         reconciled.standings[&key("a")],
-        fresh("approved", "Hello", "Hoi")
+        Standing {
+            author: Some(By::Unknown),
+            ..fresh("approved", "Hello", "Hoi")
+        }
     );
     assert_eq!(reconciled.found, [follows("outdated")]);
 }
@@ -782,7 +786,7 @@ fn a_text_changed_outside_reef_is_by_someone_not_known() {
     let reconciled = reconcile(&config, Authority::Sidecar, None, &changed, &records);
     let rewritten = Standing {
         by: None,
-        author: None,
+        author: Some(By::Unknown),
         text: Some(written("Hoi")),
         at: Some(now()),
         ..reviewed.clone()
@@ -809,6 +813,7 @@ fn a_text_changed_outside_reef_is_by_someone_not_known() {
         reconciled.standings[&key("a")],
         Standing {
             state: state("machine"),
+            author: Some(By::Unknown),
             ..fresh("machine", "Hello", "Hoi")
         }
     );

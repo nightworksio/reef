@@ -29,7 +29,7 @@
 //! let (source, now) = (fingerprint("Hello"), Timestamp::UNIX_EPOCH);
 //!
 //! // An engine's translation waits for review, and goes no further.
-//! let machine = flow.propose(&Standing::missing(), "deepl", &source, now)?;
+//! let machine = flow.propose(&Standing::missing(), "deepl", (&source, &fingerprint("Hallo")), now)?;
 //! assert_eq!(machine.state, State::new("machine"));
 //! let approved = State::new("approved");
 //! let engine = Actor::Engine("deepl".into());

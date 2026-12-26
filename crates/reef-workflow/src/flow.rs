@@ -70,13 +70,19 @@ impl<'w> Flow<'w> {
         {
             return Err(Refusal::SomeoneElse);
         }
-        // A text nobody Reef knows wrote may be the mover's own, where the
-        // workflow says an unknown author may be anyone.
-        let unknown = standing.writer().is_none() && standing.state.as_str() != State::MISSING;
-        if way.someone_else && unknown && self.workflow.unknown_author == UnknownAuthor::Anyone {
+        if way.someone_else && self.unattributed(standing) {
             return Err(Refusal::Unattributed);
         }
         Ok(way)
+    }
+
+    /// Whether who wrote the translation at `standing` may be anyone, the
+    /// one who moves it too: Reef cannot name them
+    /// ([`Standing::unattributed`]), and the workflow says such an author
+    /// may be anyone.
+    #[must_use]
+    pub fn unattributed(&self, standing: &Standing) -> bool {
+        self.workflow.unknown_author == UnknownAuthor::Anyone && standing.unattributed()
     }
 
     /// The states `actor` may move a translation that stands at `standing`
@@ -115,7 +121,7 @@ impl<'w> Flow<'w> {
         }
         self.may(standing, to, actor)?;
         let by = actor.by();
-        let author = standing.writer().filter(|writer| **writer != by).cloned();
+        let author = standing.kept_author(Some(&by));
         Ok(Standing {
             state: to.clone(),
             fingerprint: Some(source.clone()),
@@ -127,8 +133,9 @@ impl<'w> Flow<'w> {
     }
 
     /// The translation at `standing` once `actor` wrote it anew at `at`, its
-    /// source's fingerprint now `source`, in `to` or, without one, where a
-    /// new translation of theirs lands first.
+    /// source's fingerprint now `source` and its text's `text`
+    /// ([`Fingerprint::of_message`]), in `to` or, without one, where a new
+    /// translation of theirs lands first.
     ///
     /// A text written anew is theirs, and starts again: from `missing`, or
     /// from `source_changed` where the one it replaces is outdated. It lands
@@ -151,7 +158,7 @@ impl<'w> Flow<'w> {
         standing: &Standing,
         to: Option<&State>,
         actor: &Actor,
-        source: &Fingerprint,
+        (source, text): (&Fingerprint, &Fingerprint),
         at: Timestamp,
     ) -> Result<Standing, Refusal> {
         let workflow = self.workflow;
@@ -177,13 +184,12 @@ impl<'w> Flow<'w> {
         };
         let reached = self.reached(start, actor, &theirs);
         if reached.contains(&&to) {
-            // Its text is told once it is written in its catalog.
             return Ok(Standing {
                 state: to,
                 fingerprint: Some(source.clone()),
                 by: Some(actor.by()),
                 author: None,
-                text: None,
+                text: Some(text.clone()),
                 at: Some(at),
             });
         }
@@ -278,8 +284,9 @@ impl<'w> Flow<'w> {
     }
 
     /// The translation at `standing`, after the engine `engine` proposed a
-    /// new one at `at`: in the state the workflow keeps an engine's
-    /// translation in, and never further.
+    /// new one at `at`, of the source `source`, its text `text`: in the
+    /// state the workflow keeps an engine's translation in, and never
+    /// further.
     ///
     /// An engine may propose again for a translation in that state, and
     /// otherwise makes the transition to it, which must need no role.
@@ -292,7 +299,7 @@ impl<'w> Flow<'w> {
         &self,
         standing: &Standing,
         engine: &str,
-        source: &Fingerprint,
+        (source, text): (&Fingerprint, &Fingerprint),
         at: Timestamp,
     ) -> Result<Standing, Refusal> {
         let machine = self.workflow.machine.as_ref().ok_or(Refusal::NoMachine)?;
@@ -311,7 +318,7 @@ impl<'w> Flow<'w> {
             fingerprint: Some(source.clone()),
             by: Some(actor.by()),
             author: None,
-            text: None,
+            text: Some(text.clone()),
             at: Some(at),
         })
     }
@@ -336,7 +343,7 @@ impl<'w> Flow<'w> {
             state: changed.clone(),
             fingerprint: standing.fingerprint.clone(),
             by: Some(By::Reef),
-            author: standing.writer().cloned(),
+            author: standing.kept_author(None),
             text: standing.text.clone(),
             at: Some(at),
         })

@@ -9,7 +9,7 @@ use lunarlight_shown::Shown;
 use reef_config::Authority;
 use reef_model::{Catalog, Entry, Fingerprint, Key, State};
 
-use crate::{Change, Flow, Kept, Standing, StateTable};
+use crate::{By, Change, Flow, Kept, Standing, StateTable};
 
 /// What reconciling one catalog in one locale is held to.
 #[derive(Clone, Copy)]
@@ -440,14 +440,16 @@ impl Reconcile<'_> {
                 // Who moved it in the file is not known, and who wrote its
                 // text is as it was: a move in a file keeps the text, as one
                 // in Reef does, unless the text changed too.
-                if !rewritten {
-                    followed.author = record.writer().cloned();
-                }
+                followed.author = if rewritten {
+                    Some(By::Unknown)
+                } else {
+                    record.kept_author(None)
+                };
                 followed
             }
             (Some(record), _) if rewritten => Standing {
                 by: None,
-                author: None,
+                author: Some(By::Unknown),
                 text: Some(text),
                 at: Some(now),
                 ..record.clone()

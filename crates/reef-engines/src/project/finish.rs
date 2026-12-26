@@ -101,6 +101,9 @@ pub(super) struct Accepted<'p> {
     pub(super) state: State,
     pub(super) moved: Moved,
     pub(super) report: usize,
+    /// Whether it writes its text, and not only moves it: then the record
+    /// keeps that text, as its catalog reads it back.
+    pub(super) wrote: bool,
 }
 
 impl Plan {
@@ -141,7 +144,13 @@ impl Plan {
                         Ok(translation) => {
                             let flow = Flow::of(config, &target.locale);
                             let engine = translation.engine();
-                            match flow.propose(&pending.from, engine, &pending.fingerprint, now) {
+                            let message = Message {
+                                syntax: pending.entry.message.syntax,
+                                variants: translation.variants(),
+                            };
+                            let text = Fingerprint::of_message(&message);
+                            let source = (&pending.fingerprint, &text);
+                            match flow.propose(&pending.from, engine, source, now) {
                                 Ok(standing) => {
                                     let state = standing.state.clone();
                                     let came = Came::Written {
@@ -161,6 +170,7 @@ impl Plan {
                                         state,
                                         report,
                                         translation,
+                                        wrote: true,
                                     });
                                     came
                                 }
@@ -301,9 +311,9 @@ impl Files<'_> {
     }
 
     /// Records where each translation of `accepted` stands, in the sidecar of
-    /// its catalog, with its text as `written` read it back where the
-    /// record does not know it yet: a new text, or one a record an older
-    /// Reef wrote kept nothing of.
+    /// its catalog, with its text as `written` read it back where it wrote
+    /// one: a move keeps what its record knew, and nothing where that was
+    /// nothing, as Reef does not know who wrote a text nobody saved in it.
     pub(super) fn sidecars(
         &self,
         accepted: &[&Accepted<'_>],
@@ -315,7 +325,7 @@ impl Files<'_> {
             let moves = by_sidecar.entry(&accepted.target.sidecar).or_default();
             let mut record = accepted.moved.clone();
             let text = written.get(&accepted.report).cloned().flatten();
-            if let Some(now) = record.now.as_mut().filter(|now| now.text.is_none()) {
+            if let Some(now) = record.now.as_mut().filter(|_| accepted.wrote) {
                 now.text = text;
             }
             moves.push(record);

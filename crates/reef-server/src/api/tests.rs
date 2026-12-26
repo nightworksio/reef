@@ -735,3 +735,61 @@ fn a_text_changed_in_git_takes_a_step_that_needs_someone_else_as_the_workflow_sa
         "{body}"
     );
 }
+
+#[test]
+fn a_move_records_no_text_nobody_saved_and_a_save_does() {
+    // Ana's record, as an older Reef wrote it, keeps no text.
+    let record = format!(
+        "{{\"key\":\"Hello\",\"state\":\"reviewed\",\"fingerprint\":\"{}\",\"by\":\"person:ana\",\"at\":\"2026-12-01T00:00:00Z\"}}\n",
+        fingerprint("Hello")
+    );
+    let fake = files(&[
+        ("lang/en.json", ENGLISH),
+        ("lang/nl.json", DUTCH),
+        (SIDECAR, &record),
+    ]);
+    let bo = as_one(&fake, "", person("bo", &["reviewer"]));
+    let approve = r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","to":"approved"}"#;
+    let (status, _) = send(&bo, Method::POST, "/api/message/move", approve);
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        text(&fake, SIDECAR).unwrap(),
+        format!(
+            "{{\"key\":\"Hello\",\"state\":\"approved\",\"fingerprint\":\"{}\",\"by\":\"person:bo\",\"author\":\"person:ana\",\"at\":\"{}\"}}\n",
+            fingerprint("Hello"),
+            crate::testing::NOW
+        )
+    );
+    // Under a strict workflow such a text waits for someone to save it.
+    let strict = "[workflow]\npreset = \"strict\"\n";
+    let fake = files(&[
+        ("lang/en.json", ENGLISH),
+        ("lang/nl.json", DUTCH),
+        (SIDECAR, &record),
+    ]);
+    let twice = r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","to":"reviewed-twice"}"#;
+    let (status, body) = send(
+        &as_one(&fake, strict, person("bo", &["reviewer"])),
+        Method::POST,
+        "/api/message/move",
+        twice,
+    );
+    assert_eq!(
+        (status, body.contains(r#""why":"moved""#)),
+        (StatusCode::FORBIDDEN, true),
+        "{body}"
+    );
+    let saved = r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","texts":[{"when":"","text":"Hallo"}],"to":"reviewed"}"#;
+    let (status, _) = send(
+        &as_one(&fake, strict, person("ana", &["translator"])),
+        Method::PUT,
+        "/api/message",
+        saved,
+    );
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        text(&fake, SIDECAR)
+            .unwrap()
+            .contains(&format!("\"text\":\"{}\"", fingerprint("Hallo")))
+    );
+}

@@ -8,7 +8,7 @@ use reef_config::Workflow;
 use reef_model::{Role, State};
 use reef_workflow::{Actor, By, Flow, Standing};
 
-use crate::{LEAST, at, fingerprint, locale, person};
+use crate::{LEAST, at, fingerprint, locale, person, text};
 
 const PRESETS: [&str; 3] = ["simple", "standard", "strict"];
 
@@ -150,9 +150,11 @@ fn walked(workflow: &Workflow) -> BTreeSet<State> {
         for actor in &people {
             for to in flow.moves(&standing, actor) {
                 if seen.insert((to.clone(), Some(actor.by()))) {
+                    // What leaves `missing` is a text someone wrote in Reef.
                     next.push(Standing {
                         state: to.clone(),
                         by: Some(actor.by()),
+                        text: Some(text()),
                         ..standing.clone()
                     });
                 }
@@ -211,7 +213,7 @@ proptest! {
         let flow = Flow::new(workflow);
         let state = workflow.states[from % workflow.states.len()].clone();
         let standing = Standing { state, ..Standing::missing() };
-        if let Ok(proposed) = flow.propose(&standing, "deepl", &fingerprint("a"), at(1)) {
+        if let Ok(proposed) = flow.propose(&standing, "deepl", (&fingerprint("a"), &text()), at(1)) {
             prop_assert_eq!(Some(&proposed.state), workflow.machine.as_ref());
         }
         let engine = Actor::Engine("deepl".to_owned());

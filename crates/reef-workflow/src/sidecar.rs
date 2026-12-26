@@ -333,7 +333,11 @@ fn record(line: &str) -> Result<(Key, Standing), (String, String)> {
         .transpose()
     };
     let by = who("by", line.by)?;
-    let author = who("author", line.author)?;
+    // Only who wrote a text may be someone Reef cannot name.
+    let author = match line.author.as_deref() {
+        Some("unknown") => Some(By::Unknown),
+        _ => who("author", line.author)?,
+    };
     let text = line
         .text
         .map(|text| text.parse::<Fingerprint>())

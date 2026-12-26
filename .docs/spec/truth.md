@@ -20,9 +20,9 @@ waits for `lunarlight-forge`.
 
 - A sidecar holds a line per key, a JSON object of `key`, `state`,
   `fingerprint`, `by` (`person:<id>`, `engine:<id>` or `reef`), `author`
-  (who wrote the text, where that is not `by`, written as `by` is), `text`
-  (the fingerprint of the text as its catalog reads back, once Reef knows
-  who wrote it) and `at`,
+  (who wrote the text, where that is not `by`, written as `by` is, or
+  `unknown`), `text` (the fingerprint of the text as its catalog reads back,
+  written only when a person or an engine saves the text in Reef) and `at`,
   with a blank line between two, in key order. A write rewrites only the
   lines that changed, and a sidecar read and written unchanged is the same
   bytes. Nothing else is in it: a person is the id the editor's sign-in knows
@@ -38,20 +38,24 @@ waits for `lunarlight-forge`.
   wrote it.
 - A move made in a file and followed keeps who wrote the text, and who made
   it is not known (`by` is left out). A text changed in a catalog outside
-  Reef is told by its `text`: it stands where it stood, and who wrote it is
-  not known (`by` and `author` are left out). A record an older Reef wrote
-  keeps no `text`, tells no such change, and learns its text the next time
-  Reef writes it. A translation found without a record lands in
-  `untracked`, which nobody is known to have looked at, its writer not
-  known either.
+  Reef is told by its `text`: it stands where it stood, its `by` is left
+  out, and its `author` is `unknown`. A translation found without a record
+  lands in `untracked`, which nobody is known to have looked at, its writer
+  not known either. Every move keeps an `unknown` author, and gives one to a
+  translation whose writer Reef does not know, so a move that needs nobody
+  else never makes such a writer known; only a save in Reef does. A record
+  an older Reef wrote keeps no `text`: it tells no such change, and its
+  writer is not known to have written the text there.
 - `[workflow] unknown_author` says who such a writer may be. `"nobody"`,
-  the `simple` and `standard` presets', lets anyone take a step that needs
-  someone else: a review gate that refused every text from git would stop
-  a files project, and that change is git's to review, with the sidecars of
-  a locale in one directory for `CODEOWNERS`. `"anyone"`, the `strict`
-  preset's, takes the writer to be possibly the one who moves it, and
-  refuses that step until a person saves the text in Reef, which makes it
-  theirs, the same text too, and starts it again as their own.
+  the default and the `simple` and `standard` presets', lets anyone take a
+  step that needs someone else, that writer too, in any workflow, one of a
+  project's own with such a step as well: a review gate that refused every
+  text from git would stop a files project, and that change is git's to
+  review, with the sidecars of a locale in one directory for `CODEOWNERS`.
+  `"anyone"`, the `strict` preset's, takes the writer to be possibly the one
+  who moves it, and refuses that step while the author is `unknown` or the
+  record keeps no `text`, until a person saves the text in Reef, which makes
+  it theirs, the same text too, and starts it again as their own.
 - Git merges two branches that moved different keys, because a blank line
   keeps their lines apart. With `.reef/state/** merge=union` in
   `.gitattributes`, which `reef init` suggests and never writes, a key both

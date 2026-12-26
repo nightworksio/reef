@@ -127,7 +127,18 @@ fn what_is_read_is_what_was_written() {
         text: Some(fingerprint("Hallo")),
         at: None,
     };
-    let text = written(&[("a", &reviewed), ("b\u{4}c", &outdated), ("d", &machine)]);
+    // An author nobody can name is kept as such.
+    let rewritten = Standing {
+        author: Some(By::Unknown),
+        ..standing("reviewed", None, 180)
+    };
+    let text = written(&[
+        ("a", &reviewed),
+        ("b\u{4}c", &outdated),
+        ("d", &machine),
+        ("e", &rewritten),
+    ]);
+    assert!(text.contains("\"author\":\"unknown\""), "{text}");
     let kept = Sidecar::parse(&text).unwrap().kept();
     assert_eq!(kept.twice, BTreeMap::new());
     let read: Vec<(&str, &Standing)> = kept
@@ -137,8 +148,15 @@ fn what_is_read_is_what_was_written() {
         .collect();
     assert_eq!(
         read,
-        [("a", &reviewed), ("b\u{4}c", &outdated), ("d", &machine)]
+        [
+            ("a", &reviewed),
+            ("b\u{4}c", &outdated),
+            ("d", &machine),
+            ("e", &rewritten)
+        ]
     );
+    // Written again from what was read, it is the same bytes.
+    assert_eq!(written(&read), text);
 }
 
 #[test]
@@ -353,6 +371,10 @@ fn a_line_that_is_not_a_record_is_refused_where_it_is() {
         (
             "{\"key\":\"a\",\"state\":\"b\",\"author\":\"ana\"}",
             "`author` is `ana`, and not `reef`, `person:<id>` or `engine:<id>`",
+        ),
+        (
+            "{\"key\":\"a\",\"state\":\"b\",\"by\":\"unknown\"}",
+            "`by` is `unknown`, and not `reef`, `person:<id>` or `engine:<id>`",
         ),
         (
             "{\"key\":\"a\",\"state\":\"b\",\"text\":\"Hallo\"}",

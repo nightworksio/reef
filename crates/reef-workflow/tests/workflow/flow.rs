@@ -3,7 +3,7 @@
 use reef_model::{Role, State};
 use reef_workflow::{By, Flow, Refusal, Standing};
 
-use crate::{at, config, engine, fingerprint, locale, person};
+use crate::{at, config, engine, fingerprint, locale, person, text};
 
 fn state(id: &str) -> State {
     State::new(id)
@@ -15,7 +15,7 @@ fn an_engines_translation_waits_and_a_reviewer_takes_it_on() {
     let flow = Flow::of(&config, &locale("nl"));
     let source = fingerprint("Save");
     let machine = flow
-        .propose(&Standing::missing(), "deepl", &source, at(1))
+        .propose(&Standing::missing(), "deepl", (&source, &text()), at(1))
         .unwrap();
     assert_eq!(
         machine,
@@ -24,7 +24,7 @@ fn an_engines_translation_waits_and_a_reviewer_takes_it_on() {
             fingerprint: Some(source.clone()),
             by: Some(By::Engine("deepl".to_owned())),
             author: None,
-            text: None,
+            text: Some(text()),
             at: Some(at(1)),
         }
     );
@@ -50,7 +50,7 @@ fn a_move_is_refused_with_its_reason() {
     assert_eq!(flow.workflow(), &config.workflow.default);
     let source = fingerprint("Save");
     let machine = flow
-        .propose(&Standing::missing(), "deepl", &source, at(1))
+        .propose(&Standing::missing(), "deepl", (&source, &text()), at(1))
         .unwrap();
     let approved = state("approved");
     assert_eq!(
@@ -83,11 +83,11 @@ fn the_strict_preset_needs_two_people() {
         person("bo", &[Role::REVIEWER]),
     );
     let reviewed = flow
-        .advance(
+        .write(
             &Standing::missing(),
-            &state("reviewed"),
+            Some(&state("reviewed")),
             &ana,
-            &source,
+            (&source, &text()),
             at(1),
         )
         .unwrap();
@@ -150,7 +150,9 @@ fn a_changed_source_outdates_a_translation_once() {
         })
     );
     // From where a changed source left it, it is translated again.
-    let machine = flow.propose(&outdated, "deepl", &after, at(4)).unwrap();
+    let machine = flow
+        .propose(&outdated, "deepl", (&after, &text()), at(4))
+        .unwrap();
     assert_eq!(
         (machine.state, machine.fingerprint),
         (state("machine"), Some(after))
@@ -163,9 +165,11 @@ fn an_engine_proposes_only_into_the_state_that_waits_for_it() {
     let flow = Flow::of(&config, &locale("nl"));
     let source = fingerprint("Save");
     let machine = flow
-        .propose(&Standing::missing(), "deepl", &source, at(1))
+        .propose(&Standing::missing(), "deepl", (&source, &text()), at(1))
         .unwrap();
-    let again = flow.propose(&machine, "claude", &source, at(2)).unwrap();
+    let again = flow
+        .propose(&machine, "claude", (&source, &text()), at(2))
+        .unwrap();
     assert_eq!(again.by, Some(By::Engine("claude".to_owned())));
     assert_eq!(again.state, state("machine"));
     let reviewed = flow
@@ -178,7 +182,7 @@ fn an_engine_proposes_only_into_the_state_that_waits_for_it() {
         )
         .unwrap();
     assert_eq!(
-        flow.propose(&reviewed, "deepl", &source, at(4)),
+        flow.propose(&reviewed, "deepl", (&source, &text()), at(4)),
         Err(Refusal::NoWay {
             from: state("reviewed"),
             to: state("machine"),
@@ -190,7 +194,7 @@ fn an_engine_proposes_only_into_the_state_that_waits_for_it() {
     let config = crate::config(own);
     let flow = Flow::of(&config, &locale("nl"));
     assert_eq!(
-        flow.propose(&Standing::missing(), "deepl", &source, at(1)),
+        flow.propose(&Standing::missing(), "deepl", (&source, &text()), at(1)),
         Err(Refusal::NoMachine)
     );
 }
@@ -263,7 +267,9 @@ fn a_text_written_anew_is_its_writers_and_lands_where_theirs_start() {
         text: None,
         at: Some(at(1)),
     };
-    let written = flow.write(&twice, None, &bo, &source, at(2)).unwrap();
+    let written = flow
+        .write(&twice, None, &bo, (&source, &text()), at(2))
+        .unwrap();
     assert_eq!(
         written,
         Standing {
@@ -271,13 +277,14 @@ fn a_text_written_anew_is_its_writers_and_lands_where_theirs_start() {
             fingerprint: Some(source.clone()),
             by: Some(By::Person("bo".to_owned())),
             author: None,
-            text: None,
+            text: Some(text()),
             at: Some(at(2)),
         }
     );
     // Where it stands, by a transition that needs someone else, and on, by
     // one from where it stands.
-    let into = |to: &str, actor| flow.write(&twice, Some(&state(to)), actor, &source, at(2));
+    let into =
+        |to: &str, actor| flow.write(&twice, Some(&state(to)), actor, (&source, &text()), at(2));
     assert_eq!(into("reviewed-twice", &bo), Err(Refusal::SomeoneElse));
     assert_eq!(into("approved", &ana), Err(Refusal::SomeoneElse));
     assert_eq!(into("approved", &bo), Err(Refusal::SomeoneElse));
@@ -299,7 +306,9 @@ fn a_text_written_anew_is_its_writers_and_lands_where_theirs_start() {
         state: state("outdated"),
         ..twice.clone()
     };
-    let written = flow.write(&outdated, None, &ana, &source, at(3)).unwrap();
+    let written = flow
+        .write(&outdated, None, &ana, (&source, &text()), at(3))
+        .unwrap();
     assert_eq!((written.state, written.by), (state("reviewed"), ana_by));
 }
 
@@ -310,7 +319,13 @@ fn a_text_with_nowhere_to_land_says_why() {
     let source = fingerprint("Save");
     let nobody = person("cy", &[]);
     // A person's translation lands in `machine` where that is all they may.
-    let written = flow.write(&Standing::missing(), None, &nobody, &source, at(1));
+    let written = flow.write(
+        &Standing::missing(),
+        None,
+        &nobody,
+        (&source, &text()),
+        at(1),
+    );
     assert_eq!(written.map(|written| written.state), Ok(state("machine")));
     let mut closed = config.workflow.default.clone();
     closed
@@ -318,7 +333,13 @@ fn a_text_with_nowhere_to_land_says_why() {
         .retain(|way| way.role.is_some() && way.from.as_str() == State::MISSING);
     let flow = Flow::new(&closed);
     assert_eq!(
-        flow.write(&Standing::missing(), None, &nobody, &source, at(1)),
+        flow.write(
+            &Standing::missing(),
+            None,
+            &nobody,
+            (&source, &text()),
+            at(1)
+        ),
         Err(Refusal::Role {
             needed: Role::new(Role::TRANSLATOR),
         })
@@ -326,7 +347,13 @@ fn a_text_with_nowhere_to_land_says_why() {
     closed.transitions.clear();
     let flow = Flow::new(&closed);
     assert_eq!(
-        flow.write(&Standing::missing(), None, &nobody, &source, at(1)),
+        flow.write(
+            &Standing::missing(),
+            None,
+            &nobody,
+            (&source, &text()),
+            at(1)
+        ),
         Err(Refusal::NoWay {
             from: state("missing"),
             to: state("missing"),
@@ -357,7 +384,8 @@ fn who_holds_no_role_replaces_no_translation_that_is_there() {
     for nobody in [person("cy", &[]), engine("deepl")] {
         for at in ["reviewed", "approved", "signed"] {
             for to in [None, Some(&machine)] {
-                let written = flow.write(&standing(at), to, &nobody, &source, self::at(2));
+                let written =
+                    flow.write(&standing(at), to, &nobody, (&source, &text()), self::at(2));
                 assert_eq!(written, translator, "{at} {to:?}");
             }
         }
@@ -365,9 +393,21 @@ fn who_holds_no_role_replaces_no_translation_that_is_there() {
     // A role of a move into where it stands is one that replaces it, and a
     // new translation of theirs starts where one of anyone's does.
     let legal = person("di", &["legal"]);
-    let written = flow.write(&standing("signed"), None, &legal, &source, self::at(2));
+    let written = flow.write(
+        &standing("signed"),
+        None,
+        &legal,
+        (&source, &text()),
+        self::at(2),
+    );
     assert_eq!(written.map(|written| written.state), Ok(machine.clone()));
-    let written = flow.write(&standing("approved"), None, &legal, &source, self::at(2));
+    let written = flow.write(
+        &standing("approved"),
+        None,
+        &legal,
+        (&source, &text()),
+        self::at(2),
+    );
     assert_eq!(written, translator);
 }
 
@@ -390,14 +430,15 @@ fn a_text_written_anew_is_judged_from_where_new_ones_start() {
         person("bo", &[Role::REVIEWER]),
     );
     let draft = flow
-        .write(&Standing::missing(), None, &ana, &source, at(1))
+        .write(&Standing::missing(), None, &ana, (&source, &text()), at(1))
         .unwrap();
     let checked = flow
         .advance(&draft, &state("checked"), &bo, &source, at(2))
         .unwrap();
     // From where it stands, `approved` is one step that needs no one else;
     // a text of ana's own gets there only through bo's check.
-    let into = |to: &str, actor| flow.write(&checked, Some(&state(to)), actor, &source, at(3));
+    let into =
+        |to: &str, actor| flow.write(&checked, Some(&state(to)), actor, (&source, &text()), at(3));
     assert_eq!(into("approved", &ana), Err(Refusal::SomeoneElse));
     assert_eq!(into("checked", &ana), Err(Refusal::SomeoneElse));
     assert_eq!(into("approved", &bo), Err(Refusal::SomeoneElse));
@@ -431,7 +472,12 @@ fn an_engine_proposes_nothing_for_a_translation_behind_its_source() {
         at: Some(at(1)),
     };
     assert_eq!(
-        flow.propose(&reviewed, "deepl", &fingerprint("Save all"), at(2)),
+        flow.propose(
+            &reviewed,
+            "deepl",
+            (&fingerprint("Save all"), &text()),
+            at(2)
+        ),
         Err(Refusal::Behind {
             changed: state("outdated"),
         })
@@ -477,6 +523,62 @@ fn a_text_nobody_known_wrote_takes_a_step_that_needs_someone_else_as_the_workflo
     let moved = flow.advance(&unknown, &twice, &bo, &source, at(2)).unwrap();
     assert_eq!(
         (moved.by, moved.author),
-        (Some(By::Person("bo".to_owned())), None)
+        (Some(By::Person("bo".to_owned())), Some(By::Unknown))
     );
+}
+
+#[test]
+fn a_move_that_needs_nobody_else_never_makes_an_unknown_author_known() {
+    let source = fingerprint("Save");
+    // Found in its catalog, as an engine's: nobody saved it in Reef.
+    let machine = Standing {
+        state: state("machine"),
+        fingerprint: Some(source.clone()),
+        text: Some(text()),
+        ..Standing::missing()
+    };
+    let (ana, bo) = (
+        person("ana", &[Role::REVIEWER]),
+        person("bo", &[Role::REVIEWER]),
+    );
+    let twice = state("reviewed-twice");
+    for (setting, after) in [
+        ("", Err(Refusal::Unattributed)),
+        ("unknown_author = \"nobody\"\n", Ok(())),
+    ] {
+        let config = config(&format!("[workflow]\npreset = \"strict\"\n{setting}"));
+        let flow = Flow::of(&config, &locale("nl"));
+        // Ana reviews it, which needs nobody else, and it keeps its author.
+        let reviewed = flow
+            .advance(&machine, &state("reviewed"), &ana, &source, at(2))
+            .unwrap();
+        assert_eq!(reviewed.author, Some(By::Unknown));
+        let moved = flow.advance(&reviewed, &twice, &bo, &source, at(3));
+        assert_eq!(moved.map(|_| ()), after, "{setting}");
+    }
+    // A record that keeps no text, as an older Reef wrote, is no one's
+    // known text either.
+    let config = config("[workflow]\npreset = \"strict\"\n");
+    let flow = Flow::of(&config, &locale("nl"));
+    let older = Standing {
+        state: state("reviewed"),
+        fingerprint: Some(source.clone()),
+        by: Some(By::Person("ana".to_owned())),
+        ..Standing::missing()
+    };
+    assert_eq!(
+        flow.advance(&older, &twice, &bo, &source, at(3)),
+        Err(Refusal::Unattributed)
+    );
+    // Written in Reef, it is.
+    let written = flow
+        .write(
+            &older,
+            Some(&state("reviewed")),
+            &ana,
+            (&source, &text()),
+            at(4),
+        )
+        .unwrap();
+    assert!(flow.advance(&written, &twice, &bo, &source, at(5)).is_ok());
 }

@@ -16,10 +16,12 @@ use std::fmt;
 use lunarlight_clock::{Clock, Timestamp};
 use lunarlight_files::Files;
 use reef_checks::{Guides, Original, Said};
-use reef_config::{Config, UnknownAuthor};
+use reef_config::Config;
 use reef_formats::{File, Limit};
 use reef_memory::Origin;
-use reef_model::{Entry, Fingerprint, FormatId, Key, Locale, Role, State};
+use reef_model::{
+    Entry, Fingerprint, FormatId, Key, Locale, Message, Role, State, Syntax, Variant,
+};
 use reef_workflow::{Actor, Change as Moved, Flow, Person, Refusal, Standing};
 
 use super::finish::{Accepted, Files as Made, held, remember};
@@ -271,6 +273,7 @@ pub async fn edit<F: Files>(
                 state: checked.state.clone(),
                 moved: checked.moved.clone(),
                 report,
+                wrote: checked.learns,
             })
         })
         .collect();
@@ -517,13 +520,13 @@ impl Judging<'_> {
         // A text whose writer is not known, where that may be anyone, is
         // the one's who saves it, as it is: so that someone else may take it
         // on.
-        let claimed =
-            standing.writer().is_none() && flow.workflow().unknown_author == UnknownAuthor::Anyone;
+        let claimed = flow.unattributed(standing);
         let to = match &edit.wanted {
             Wanted::Text { texts, to }
                 if claimed || existing.is_none_or(|was| reef_checks::said(was) != *texts) =>
             {
-                let now = flow.write(standing, to.as_ref(), &actor, fingerprint, self.at);
+                let text = written(texts);
+                let now = flow.write(standing, to.as_ref(), &actor, (fingerprint, &text), self.at);
                 return Ok((texts.clone(), now.map_err(Refused::Moved)?, true));
             }
             Wanted::Text { to: None, .. } => return Ok((kept()?, standing.clone(), false)),
@@ -561,7 +564,7 @@ impl Judging<'_> {
         let now = Standing {
             state: workflow.source_changed.clone(),
             fingerprint: standing.fingerprint.clone(),
-            author: standing.writer().filter(|writer| **writer != by).cloned(),
+            author: standing.kept_author(Some(&by)),
             by: Some(by),
             text: standing.text.clone(),
             at: Some(self.at),
@@ -584,3 +587,16 @@ fn target(targets: &mut Vec<Target>, pair: &Pair, read: &Read<'_>, stood: &Stood
 
 #[cfg(test)]
 mod tests;
+
+/// The fingerprint of the text `texts` say ([`Fingerprint::of_message`]),
+/// until its catalog reads it back.
+fn written(texts: &[Said]) -> Fingerprint {
+    let variants = texts.iter().map(|said| Variant {
+        when: reef_checks::conditions(&said.when),
+        text: said.text.clone(),
+    });
+    Fingerprint::of_message(&Message {
+        syntax: Syntax::Plain,
+        variants: variants.collect(),
+    })
+}

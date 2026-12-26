@@ -276,10 +276,10 @@ fn a_reviewer_marks_a_translation_outdated_and_a_translator_may_not() {
             warnings: Vec::new(),
         }]
     );
-    assert_eq!(
-        text(&files, SIDECAR).unwrap(),
-        line("Hello", "outdated", "person:ana", Some("Hallo"))
-    );
+    // Nobody saved its text in Reef: who wrote it is not known.
+    let unknown = line("Hello", "outdated", "person:ana", Some("Hallo"));
+    let unknown = unknown.replace(",\"text\"", ",\"author\":\"unknown\",\"text\"");
+    assert_eq!(text(&files, SIDECAR).unwrap(), unknown);
 }
 
 #[test]

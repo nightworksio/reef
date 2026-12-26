@@ -41,6 +41,11 @@ pub struct Server {
 /// One edit at a time, in one process: what `reef edit` and `reef serve`
 /// serve from one checkout. The Worker serves no files truth; the store's
 /// compare-and-set is what keeps two edits apart there.
+///
+/// Tokio's lock, with its `sync` feature alone, which needs no runtime, until
+/// Lunarlight's own lands (LUNARLIGHT-ADDITIONS, 2026-12-26): a fair,
+/// cancel-safe async mutex, and a lock keyed per project. It is made here
+/// alone, and taken in `api::edited`.
 #[derive(Debug, Default)]
 pub struct Writing(pub(crate) tokio::sync::Mutex<()>);
 

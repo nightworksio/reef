@@ -924,10 +924,9 @@ version = "0.0.0"
 name = "lunarlight-cassette"
 version = "0.0.0"
 dependencies = [
- "base64",
- "form_urlencoded",
  "jiff",
  "lunarlight-clock",
+ "lunarlight-encoding",
  "lunarlight-http",
  "lunarlight-json",
  "lunarlight-named",
@@ -968,13 +967,13 @@ dependencies = [
 name = "lunarlight-crypto"
 version = "0.0.0"
 dependencies = [
- "base16ct",
  "base64",
  "hmac",
  "jiff",
  "lunarlight-bytes",
  "lunarlight-cbor",
  "lunarlight-clock",
+ "lunarlight-encoding",
  "lunarlight-idna",
  "lunarlight-named",
  "lunarlight-port",
@@ -1005,10 +1004,9 @@ dependencies = [
 name = "lunarlight-egress"
 version = "0.0.0"
 dependencies = [
- "base16ct",
  "lunarlight-clock",
+ "lunarlight-encoding",
  "lunarlight-http",
- "lunarlight-idna",
  "lunarlight-ip",
  "lunarlight-lines",
  "lunarlight-named",
@@ -1033,6 +1031,14 @@ dependencies = [
  "rustls",
  "tokio",
  "tokio-rustls",
+]
+
+[[package]]
+name = "lunarlight-encoding"
+version = "0.0.0"
+dependencies = [
+ "base16ct",
+ "base64",
 ]
 
 [[package]]
@@ -1067,6 +1073,8 @@ name = "lunarlight-files-std"
 version = "0.0.0"
 dependencies = [
  "lunarlight-files",
+ "lunarlight-gzip",
+ "lunarlight-tar",
  "rustix",
 ]
 
@@ -1074,10 +1082,10 @@ dependencies = [
 name = "lunarlight-forge"
 version = "0.0.0"
 dependencies = [
- "base64",
  "jiff",
  "lunarlight-clock",
  "lunarlight-crypto",
+ "lunarlight-encoding",
  "lunarlight-gitconfig",
  "lunarlight-http",
  "lunarlight-json",
@@ -1099,12 +1107,16 @@ name = "lunarlight-glob"
 version = "0.0.0"
 
 [[package]]
+name = "lunarlight-gzip"
+version = "0.0.0"
+
+[[package]]
 name = "lunarlight-http"
 version = "0.0.0"
 dependencies = [
- "base64",
  "jiff",
  "lunarlight-clock",
+ "lunarlight-encoding",
  "lunarlight-idna",
  "lunarlight-ip",
  "lunarlight-named",
@@ -1123,6 +1135,9 @@ dependencies = [
 [[package]]
 name = "lunarlight-idna"
 version = "0.0.0"
+dependencies = [
+ "lunarlight-unicode",
+]
 
 [[package]]
 name = "lunarlight-ip"
@@ -1150,7 +1165,7 @@ dependencies = [
 name = "lunarlight-llm"
 version = "0.0.0"
 dependencies = [
- "base64",
+ "lunarlight-encoding",
  "lunarlight-http",
  "lunarlight-json",
  "lunarlight-named",
@@ -1223,9 +1238,9 @@ name = "lunarlight-redact"
 version = "0.0.0"
 dependencies = [
  "aho-corasick",
- "base64",
  "jiff",
  "lunarlight-clock",
+ "lunarlight-encoding",
  "lunarlight-http",
  "lunarlight-ident",
  "lunarlight-json",
@@ -1252,7 +1267,10 @@ name = "lunarlight-secret"
 version = "0.0.0"
 dependencies = [
  "jiff",
+ "lunarlight-idna",
+ "lunarlight-ip",
  "lunarlight-port",
+ "lunarlight-unicode",
  "serde",
  "zeroize",
 ]
@@ -1295,6 +1313,7 @@ dependencies = [
  "lunarlight-native",
  "lunarlight-secret",
  "lunarlight-store",
+ "lunarlight-store-postgres-dialect",
  "rustls",
  "tokio",
  "tokio-postgres",
@@ -1302,12 +1321,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-store-postgres-dialect"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "lunarlight-secret",
+ "lunarlight-store",
+]
+
+[[package]]
 name = "lunarlight-store-sqlite"
 version = "0.0.0"
 dependencies = [
  "lunarlight-store",
+ "lunarlight-store-sqlite-dialect",
  "rusqlite",
  "tokio",
+]
+
+[[package]]
+name = "lunarlight-store-sqlite-dialect"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-store",
+]
+
+[[package]]
+name = "lunarlight-tar"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-glob",
 ]
 
 [[package]]
@@ -1317,6 +1360,7 @@ dependencies = [
  "jiff",
  "lunarlight-clock",
  "lunarlight-egress",
+ "lunarlight-encoding",
  "lunarlight-files",
  "lunarlight-http",
  "lunarlight-port",
@@ -1324,6 +1368,10 @@ dependencies = [
  "lunarlight-secret",
  "lunarlight-store",
 ]
+
+[[package]]
+name = "lunarlight-unicode"
+version = "0.0.0"
 
 [[package]]
 name = "lunarlight-units"
@@ -1336,6 +1384,7 @@ dependencies = [
 name = "lunarlight-url"
 version = "0.0.0"
 dependencies = [
+ "lunarlight-encoding",
  "lunarlight-idna",
  "lunarlight-secret",
 ]

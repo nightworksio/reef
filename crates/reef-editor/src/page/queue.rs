@@ -294,7 +294,8 @@ fn held_back(page: Page) -> impl IntoView {
     view! {
         {noted(
             conflicts,
-            "in conflict: two branches moved them apart. Settle them before they are translated.",
+            "in conflict: two branches moved them apart, and they wait until that is settled. \
+             Tell whoever looks after the project.",
         )}
         {noted(
             unkept,

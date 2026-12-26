@@ -134,8 +134,8 @@ fn held(open: Open) -> impl IntoView {
     let message = message.as_ref().filter(|message| !message.writable)?;
     // Settling it here is to come.
     let why = if message.state == reef_editor::queue::CONFLICT {
-        "Two branches moved this message apart. It is translated again once somebody settled \
-         where it stands."
+        "Two branches moved this message apart, and it waits until that is settled. Tell \
+         whoever looks after the project."
     } else {
         "You can read this message and not change it. Ask an admin of the language for a role \
          that may."

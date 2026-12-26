@@ -207,7 +207,7 @@ test("the queue is narrowed by state and by words, and names what is held back",
   await expect(page.locator(".row")).toHaveCount(1);
 
   await page.goto(message(url, "nl", "lang/nl.json", "Hello"));
-  await expect(page.getByText("Two branches moved this message apart.")).toBeVisible();
+  await expect(page.getByText("Two branches moved this message apart, and it waits")).toBeVisible();
   await expect(translation(page)).not.toBeEditable();
   await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
 });

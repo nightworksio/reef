@@ -256,10 +256,13 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.mutant-shards.outputs.shards) }}
     defaults: *in-reef
+    # The suite each mutant is held to runs on Postgres too.
+    services: *postgres
     # cargo-mutants copies the workspace into the temporary directory and
     # builds the copy there. Its `../lunarlight` has to be the checkout beside
     # Reef, so the copy is made beside it.
     env:
+      REEF_TEST_POSTGRES: postgres://reef@localhost:5432/reef?sslmode=disable
       TMPDIR: ${{ github.workspace }}
     steps:
       - *history

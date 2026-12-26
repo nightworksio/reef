@@ -736,3 +736,27 @@ fn an_engine_chosen_as_a_host_runs_is_asked_as_any_other() {
     };
     assert_eq!(translation.engine(), "deepl");
 }
+
+#[test]
+fn runs_that_count_in_one_place_are_held_to_one_budget() {
+    let config = config("[route]\nnl = \"claude\"\n[context.budget]\ntokens = 120\n");
+    let answers = vec![
+        Ok(proposal("claude", PAY_OK)),
+        Ok(proposal("claude", PAY_OK)),
+    ];
+    let engines = BTreeMap::from([("claude".to_owned(), Scripted::new(Kind::Llm, answers))]);
+    let (human, cache, spent) = (
+        Human::default(),
+        InMemory::default(),
+        reef_engines::Spent::default(),
+    );
+    let first = Run::new(&engines, &human, &cache, &config).counting(&spent);
+    let done = now(first.translate(&jobs(&config, &["invoices.pay"], None)));
+    assert_eq!(translated(&done[0]).0, "claude");
+    assert_eq!((first.spent(), spent.tokens()), (10, 10));
+    // The next run starts from what the first spent, and cannot afford one.
+    let next = Run::new(&engines, &human, &cache, &config).counting(&spent);
+    let done = now(next.translate(&jobs(&config, &["invoices.count"], None)));
+    assert_eq!(done[0].outcome, Outcome::Stopped);
+    assert_eq!(spent.tokens(), 10);
+}

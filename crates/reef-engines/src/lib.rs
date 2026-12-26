@@ -49,7 +49,7 @@ mod wire;
 
 pub use build::{Any, Unbuilt, build, policy};
 pub use cache::{Cache, CacheError, InMemory, Jsonl, key};
-pub use chain::{Done, Job, MEMORY, Outcome, Run, prepare};
+pub use chain::{Done, Job, MEMORY, Outcome, Run, Spent, prepare};
 pub use doctor::keys;
 pub use error::EngineError;
 pub use human::{Human, Wanted};

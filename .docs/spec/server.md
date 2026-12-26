@@ -48,13 +48,22 @@ scan). A suggestion asks the language's route, or the one engine named,
 through the egress its host built it with, after the same redactor. It is
 `proposed` where it passed the checks, with their warnings, and `failed`
 with the checks' problems and the last proposal to start from where none
-did: `unasked` where the route asks a person alone, `stopped` where the
-budget was spent. Nothing of it is written: a person saves it, and it is
-held to the checks again then.
+did, and `unasked` where the route asks a person alone. Nothing of it is
+written: a person saves it, and it is held to the checks again then.
 
-A translator of the language, or a role that includes one, has the
-messages they name translated again: the request queues a job and answers
-its id, and no request waits for an engine. The job translates them as
+The engines cost money, so only a translator of the language, or a role
+that includes one, has them asked: a suggestion, or a translation again
+(403 otherwise, and no engine is asked). Every request and job of a server
+counts what it spends in one place, held to `[context.budget] tokens` as
+`reef translate` holds one run: once it is spent, each asks nothing and is
+refused (429), the request whose engine call would pass it too. The count
+starts at nothing when the server starts, and nothing else resets it; a
+project without a budget is held to none. The engines' answers are kept
+for as long, so a message asked again is answered from what was kept, and
+costs nothing.
+
+The messages a translator names are translated again by a job: the
+request queues it and answers its id, and no request waits for an engine. The job translates them as
 `reef translate` does, each held to the checks and landing only where the
 workflow lets an engine's, and writes its files all or none under the lock
 edits are written under, once the engines answered. A file that changed in
@@ -127,9 +136,16 @@ No such engine: the request names an engine `reef.toml` does not have,
 
 ### REEF-SERVER-9
 
-Not a translator of the language: messages are translated again for a
-translator of their language, or a role that includes one (403).
+Not a translator of the language: the engines are asked, for a suggestion
+or a translation again, for a translator of the language, or a role that
+includes one (403).
 
 ### REEF-SERVER-10
 
 No message named: a translation again names each message it is of (400).
+
+### REEF-SERVER-11
+
+The engines' budget is spent: the tokens of `[context.budget]`, counted
+over every request and job since the server started, are spent, and no
+engine is asked (429).

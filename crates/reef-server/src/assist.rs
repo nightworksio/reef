@@ -25,8 +25,9 @@ use lunarlight_problem::Problem;
 use reef_config::Config;
 use reef_context::{Code, Place, Remembered, Term};
 use reef_engines::project::{self, Asked, Plan, Project, Uncommitted};
-use reef_engines::{Human, InMemory, Job, Outcome, Run};
-use reef_model::{ContextLevel, Key, Role};
+use reef_engines::{Human, Job, Outcome, Run};
+use reef_model::{ContextLevel, Key, Locale, Role};
+use reef_workflow::Person;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{Found, Text, found, language, texts};
@@ -116,19 +117,19 @@ pub enum Suggestion {
     },
     /// No engine proposed anything: the route asks a person alone.
     Unasked,
-    /// The budget was spent before an engine was asked.
-    Stopped,
 }
 
 /// An engine's translation of a message, held to the checks, which the
-/// editor shows for the person to save or not.
+/// editor shows for the person to save or not. Only someone who may have
+/// the engines asked for the language asks, within the server's budget.
 pub(crate) async fn suggest(
     server: Arc<Server>,
-    _: Asker,
+    Asker(person): Asker,
     _: SameOrigin,
     Json(asked): Json<Suggest>,
 ) -> Result<Json<Suggestion>, Problem> {
     let locale = language(&server, &asked.locale)?;
+    spending(&server, &person, &locale)?;
     let wanted = Asked {
         locales: vec![locale],
         engine: asked.engine,
@@ -137,16 +138,34 @@ pub(crate) async fn suggest(
     };
     let (config, plan) = planned(&server, &wanted).await?;
     let job = job(&plan, &asked.path, &asked.key)?;
-    let (human, cache) = (Human::default(), InMemory::default());
-    let run = Run::new(&server.engines, &human, &cache, &config);
+    let human = Human::default();
+    let run = Run::new(&server.engines, &human, &server.cache, &config).counting(&server.spent);
     let done = run.translate(std::slice::from_ref(job)).await;
     let outcome = done.into_iter().next().map(|done| done.outcome);
-    Ok(Json(suggestion(outcome)))
+    suggestion(outcome).map(Json)
 }
 
-/// `outcome` as a suggestion.
-fn suggestion(outcome: Option<Outcome>) -> Suggestion {
-    match outcome {
+/// That `person` may have the engines asked for `locale`: they hold a role
+/// there that includes a translator's, and the server's budget is not
+/// spent. Every route that spends on the engines asks it first.
+fn spending(server: &Server, person: &Person, locale: &Locale) -> Result<(), Problem> {
+    let workflow = server.config.workflow.get(locale);
+    let translator = Role::new(Role::TRANSLATOR);
+    let held = person.roles.of(locale);
+    if !held.iter().any(|role| workflow.holds(role, &translator)) {
+        return Err(problem::unpermitted(locale));
+    }
+    let budget = server.config.budget.map(|budget| budget.per_run);
+    if budget.is_some_and(|most| server.spent.tokens() >= most) {
+        return Err(problem::spent());
+    }
+    Ok(())
+}
+
+/// `outcome` as a suggestion: none where the budget ran out before an
+/// engine was asked.
+fn suggestion(outcome: Option<Outcome>) -> Result<Suggestion, Problem> {
+    Ok(match outcome {
         Some(Outcome::Translated(translation)) => Suggestion::Proposed {
             engine: translation.engine().to_owned(),
             texts: texts(translation.texts()),
@@ -161,8 +180,8 @@ fn suggestion(outcome: Option<Outcome>) -> Suggestion {
             problems: found(attempt.problems()),
         },
         Some(Outcome::Queued(None)) | None => Suggestion::Unasked,
-        Some(Outcome::Stopped) => Suggestion::Stopped,
-    }
+        Some(Outcome::Stopped) => return Err(problem::spent()),
+    })
 }
 
 /// Messages to translate again.
@@ -239,7 +258,8 @@ pub struct Queued {
 }
 
 /// Messages translated again by the engines: a job queued for it, so that
-/// no request waits for an engine. Only a translator of the language asks.
+/// no request waits for an engine. Only someone who may have the engines
+/// asked for the language asks, while the server's budget is not spent.
 pub(crate) async fn again(
     server: Arc<Server>,
     Asker(person): Asker,
@@ -247,12 +267,7 @@ pub(crate) async fn again(
     Json(asked): Json<Again>,
 ) -> Result<(StatusCode, Json<Queued>), Problem> {
     let locale = language(&server, &asked.locale)?;
-    let workflow = server.config.workflow.get(&locale);
-    let translator = Role::new(Role::TRANSLATOR);
-    let held = person.roles.of(&locale);
-    if !held.iter().any(|role| workflow.holds(role, &translator)) {
-        return Err(problem::unpermitted(&asked.locale));
-    }
+    spending(&server, &person, &locale)?;
     if asked.messages.is_empty() {
         return Err(problem::unnamed());
     }
@@ -303,8 +318,8 @@ pub(crate) async fn retranslated(
         let detail = problem.detail().unwrap_or_default().to_owned();
         Failure::again(detail)
     })?;
-    let (human, cache) = (Human::default(), InMemory::default());
-    let run = Run::new(&server.engines, &human, &cache, &config);
+    let human = Human::default();
+    let run = Run::new(&server.engines, &human, &server.cache, &config).counting(&server.spent);
     let done = run.translate(plan.jobs()).await;
     let translated = plan.finish(&config, done, &server.clock);
     let _writing = server.writing.0.lock().await;

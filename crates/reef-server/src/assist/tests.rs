@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use http::{Method, StatusCode};
@@ -17,8 +18,14 @@ use crate::testing::{
 };
 
 /// An engine that answers each ask with the next of its answers, and with
-/// an error once there are none.
-struct Scripted(Mutex<VecDeque<&'static str>>);
+/// an error once there are none, each call costing what it says.
+struct Scripted {
+    answers: Mutex<VecDeque<&'static str>>,
+    /// How many asks it had.
+    asked: Arc<AtomicUsize>,
+    /// What each call costs.
+    costs: u64,
+}
 
 impl Engine for Scripted {
     fn id(&self) -> &'static str {
@@ -34,7 +41,8 @@ impl Engine for Scripted {
     }
 
     fn propose(&self, asks: &[Ask<'_>]) -> impl Future<Output = Proposed> + Send {
-        let mut answers = self.0.lock().unwrap();
+        self.asked.fetch_add(asks.len(), Ordering::SeqCst);
+        let mut answers = self.answers.lock().unwrap();
         let mut answer = || match answers.pop_front() {
             Some(text) => Ok(Proposal {
                 engine: "scripted".to_owned(),
@@ -45,7 +53,10 @@ impl Engine for Scripted {
             None => Err(EngineError::Refused("no more".to_owned())),
         };
         let answers = asks.iter().map(|_| answer()).collect();
-        std::future::ready(Proposed { answers, spent: 1 })
+        std::future::ready(Proposed {
+            answers,
+            spent: self.costs,
+        })
     }
 }
 
@@ -55,6 +66,18 @@ const CONTEXT: &str = r#"{"glossary":[{"source":"Bye","use":"Doei"}],"memory":[{
 
 /// What a suggestion that lost its placeholder comes to.
 const FAILED: &str = r#"{"outcome":"failed","texts":[{"when":"","text":"Betaald"}],"problems":[{"check":"placeholders","severity":"error","when":"","what":"`:date` is missing"}]}"#;
+
+/// That the engines' budget is spent.
+fn spent_problem() -> (StatusCode, String) {
+    problem(
+        429,
+        11,
+        "The engines' budget is spent",
+        "The tokens of `[context.budget]` are spent, counted over every request since the server started.",
+        "No engine is asked.",
+        "Translate it yourself, or have an admin raise `tokens` in `[context.budget]` and start the server again.",
+    )
+}
 
 /// That no engine `nope` is.
 fn unrouted() -> (StatusCode, String) {
@@ -90,10 +113,27 @@ fn served(
     answers: &[&'static str],
     sent: &Arc<Sent>,
 ) -> Server {
+    costing(files, more, answers, 1, sent).0
+}
+
+/// The server, as [`served`], its engine's calls each costing `costs`, and
+/// how many asks the engine had.
+fn costing(
+    files: &Arc<FakeFiles>,
+    more: &str,
+    answers: &[&'static str],
+    costs: u64,
+    sent: &Arc<Sent>,
+) -> (Server, Arc<AtomicUsize>) {
     let mut server = server(config(&format!("{SCRIPTED}{more}")), files, sent);
-    let scripted = Scripted(Mutex::new(answers.iter().copied().collect()));
+    let asked = Arc::new(AtomicUsize::new(0));
+    let scripted = Scripted {
+        answers: Mutex::new(answers.iter().copied().collect()),
+        asked: Arc::clone(&asked),
+        costs,
+    };
     server.engines = BTreeMap::from([("scripted".to_owned(), Box::new(scripted) as _)]);
-    server
+    (server, asked)
 }
 
 /// `server` on the test host, asked by `who`.
@@ -107,7 +147,11 @@ fn post(host: &TestHost<Server>, uri: &str, body: &str) -> (StatusCode, String) 
 
 #[test]
 fn an_engine_is_asked_through_the_port_a_host_chose() {
-    let scripted = Scripted(Mutex::new(VecDeque::new()));
+    let scripted = Scripted {
+        answers: Mutex::new(VecDeque::new()),
+        asked: Arc::default(),
+        costs: 0,
+    };
     assert_eq!(
         (scripted.id(), scripted.kind(), scripted.version()),
         ("scripted", Kind::Llm, "1".to_owned())
@@ -180,7 +224,7 @@ fn a_suggestion_is_held_to_the_checks_and_written_nowhere() {
         let files = project();
         let host = hosted(
             served(&files, more, answers, &Arc::new(Sent::default())),
-            person("ana", &[]),
+            person("ana", &["translator"]),
         );
         let answered = post(&host, "/api/message/suggest", body);
         assert_eq!(text(&files, "lang/nl.json").unwrap(), DUTCH);
@@ -218,10 +262,7 @@ fn a_suggestion_is_held_to_the_checks_and_written_nowhere() {
         (StatusCode::OK, r#"{"outcome":"unasked"}"#.to_owned())
     );
     let spent = "[context.budget]\ntokens = 1\n";
-    assert_eq!(
-        suggested(spent, &["Doei"], bye),
-        (StatusCode::OK, r#"{"outcome":"stopped"}"#.to_owned())
-    );
+    assert_eq!(suggested(spent, &["Doei"], bye), spent_problem());
     let nope = r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","engine":"nope"}"#;
     assert_eq!(suggested("", &[], nope), unrouted());
     let (status, _) = suggested(
@@ -281,7 +322,7 @@ fn a_translation_again_is_asked_by_a_translator_of_named_messages() {
             403,
             9,
             "Not a translator of the language",
-            "Messages of `nl` are translated again for a translator of it.",
+            "The engines are asked for `nl` for a translator of it.",
             UNDONE,
             "Ask an admin of the language for a translator's role in it."
         )
@@ -416,4 +457,57 @@ fn a_job_that_cannot_be_done_now_is_tried_again_and_one_that_never_can_is_set_as
             format!("aside: the value is not a message its queue takes: {why}")
         );
     }
+}
+
+#[test]
+fn only_a_translator_of_the_language_has_the_engines_asked() {
+    let files = project();
+    let (server, asked) = costing(&files, "", &["Doei"], 1, &Arc::new(Sent::default()));
+    let host = hosted(server, person("vi", &[]));
+    let bye = r#"{"locale":"nl","path":"lang/nl.json","key":"Bye"}"#;
+    let (status, body) = post(&host, "/api/message/suggest", bye);
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert!(body.contains("REEF-SERVER-9"), "{body}");
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn every_request_is_held_to_one_budget_and_a_kept_answer_is_not_paid_again() {
+    let bye = r#"{"locale":"nl","path":"lang/nl.json","key":"Bye"}"#;
+    let paid = r#"{"locale":"nl","path":"lang/nl.json","key":"Paid on :date"}"#;
+    let budget = "[context.budget]\ntokens = 120\n";
+    let proposed = r#"{"outcome":"proposed","engine":"scripted","texts":[{"when":"","text":"Doei"}],"warnings":[]}"#;
+    // The first call costs 100 of 120: what is left pays for no other.
+    let files = project();
+    let (server, asked) = costing(
+        &files,
+        budget,
+        &["Doei", "Betaald"],
+        100,
+        &Arc::new(Sent::default()),
+    );
+    let host = hosted(server, person("ana", &["translator"]));
+    assert_eq!(
+        post(&host, "/api/message/suggest", bye),
+        (StatusCode::OK, proposed.to_owned())
+    );
+    assert_eq!(post(&host, "/api/message/suggest", paid), spent_problem());
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+    // What was answered is kept, and asked again costs nothing.
+    assert_eq!(
+        post(&host, "/api/message/suggest", bye),
+        (StatusCode::OK, proposed.to_owned())
+    );
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+    // A call that cost more than all of it leaves nothing to ask with.
+    let (server, asked) = costing(&files, budget, &["Doei"], 200, &Arc::new(Sent::default()));
+    let host = hosted(server, person("ana", &["translator"]));
+    assert_eq!(
+        post(&host, "/api/message/suggest", bye),
+        (StatusCode::OK, proposed.to_owned())
+    );
+    assert_eq!(post(&host, "/api/message/suggest", paid), spent_problem());
+    let again = r#"{"locale":"nl","messages":[{"path":"lang/nl.json","key":"Hello"}]}"#;
+    assert_eq!(post(&host, "/api/translate", again), spent_problem());
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
 }

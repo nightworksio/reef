@@ -48,7 +48,12 @@ lunarlight_problem::codes! {
     UNPERMITTED = "REEF-SERVER-9" {
         status: 403,
         title: "Not a translator of the language",
-        docs: "Messages are translated again for a translator of their language, or a role that includes one."
+        docs: "The engines are asked for a language for a translator of it, or a role that includes one."
+    },
+    SPENT = "REEF-SERVER-11" {
+        status: 429,
+        title: "The engines' budget is spent",
+        docs: "The server holds every request that asks the engines to `[context.budget] tokens`, counted since it started."
     },
     UNNAMED = "REEF-SERVER-10" {
         status: 400,
@@ -151,10 +156,10 @@ pub(crate) fn unrouted(why: impl std::fmt::Display) -> Problem {
 }
 
 /// That who asks holds no translator's role in `locale`.
-pub(crate) fn unpermitted(locale: &str) -> Problem {
+pub(crate) fn unpermitted(locale: &reef_model::Locale) -> Problem {
     Problem::new(
         UNPERMITTED,
-        format!("Messages of `{locale}` are translated again for a translator of it."),
+        format!("The engines are asked for `{locale}` for a translator of it."),
         UNDONE,
         "Ask an admin of the language for a translator's role in it.",
     )
@@ -167,5 +172,15 @@ pub(crate) fn unnamed() -> Problem {
         "The request names no message to translate again.",
         UNDONE,
         "Name each message by the path of its catalog and its key.",
+    )
+}
+
+/// That the server's budget for the engines is spent.
+pub(crate) fn spent() -> Problem {
+    Problem::new(
+        SPENT,
+        "The tokens of `[context.budget]` are spent, counted over every request since the server started.",
+        "No engine is asked.",
+        "Translate it yourself, or have an admin raise `tokens` in `[context.budget]` and start the server again.",
     )
 }

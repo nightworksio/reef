@@ -14,7 +14,7 @@ use lunarlight_rand::Random;
 use lunarlight_redact::Redactor;
 use reef_config::Config;
 use reef_context::Code;
-use reef_engines::DynEngine;
+use reef_engines::{DynEngine, InMemory, Spent};
 
 use crate::assist::Retranslate;
 use crate::hook::Pushed;
@@ -50,6 +50,12 @@ pub struct Server {
     /// What everything sent to an engine passes first: the rules that ship,
     /// and every key the host holds.
     pub redactor: Redactor,
+    /// The tokens the engines were asked for since the server started, by
+    /// every request and job: `[context.budget]` holds them together.
+    pub spent: Spent,
+    /// The engines' answers, kept since the server started, so that a
+    /// message asked again is not paid for again.
+    pub cache: InMemory,
     /// Where the code uses each key, where the host scanned it: none where
     /// it has no code to scan, as a Worker has none.
     pub code: Option<Arc<dyn Code + Send + Sync>>,

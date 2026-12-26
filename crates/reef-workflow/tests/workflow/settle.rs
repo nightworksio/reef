@@ -387,12 +387,10 @@ fn a_state_on_another_way_to_the_record_s_is_not_back() {
     ];
     let mut own = "[workflow]\n".to_owned();
     for state in ["edited", "checked", "legal", "approved"] {
-        own.push_str(&format!("[[workflow.state]]\nid = \"{state}\"\n"));
+        own += &format!("[[workflow.state]]\nid = \"{state}\"\n");
     }
     for (from, to) in ways {
-        own.push_str(&format!(
-            "[[workflow.transition]]\nfrom = \"{from}\"\nto = \"{to}\"\n"
-        ));
+        own += &format!("[[workflow.transition]]\nfrom = \"{from}\"\nto = \"{to}\"\n");
     }
     let (source, words) = (fingerprint("Save"), text());
     let settle = |from: &str, file: &str| {
@@ -427,12 +425,10 @@ fn a_state_the_record_s_leads_round_to_is_ahead_and_not_back() {
     ];
     let mut own = "[workflow]\n".to_owned();
     for state in ["draft", "approved", "rejected"] {
-        own.push_str(&format!("[[workflow.state]]\nid = \"{state}\"\n"));
+        own += &format!("[[workflow.state]]\nid = \"{state}\"\n");
     }
     for (from, to, role) in ways {
-        own.push_str(&format!(
-            "[[workflow.transition]]\nfrom = \"{from}\"\nto = \"{to}\"\n{role}"
-        ));
+        own += &format!("[[workflow.transition]]\nfrom = \"{from}\"\nto = \"{to}\"\n{role}");
     }
     let (source, words) = (fingerprint("Save"), text());
     let settle = |from: &str, file: &str, config: &Config| {

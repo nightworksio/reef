@@ -122,6 +122,15 @@ something, change it there first. Don't write a private copy.
       editor, live checks, suggestions, TM/glossary, code usage, screenshot,
       comments, history, conflict queue, bulk actions. Embedded in binary and
       Worker. Playwright end-to-end tests.
+      Built: signing in by a mailed link or an invite, and out; the queue of a
+      language, narrowed by state and by words, with what is held back named;
+      a message with its source, its translation by plural and condition, the
+      checks as somebody types, a save and a move; a draft kept in the browser
+      until it is saved; the keyboard throughout; embedded in the binary;
+      tested in a browser against `reef edit` and `reef serve`. To come:
+      suggestions, the memory, the glossary and code usage beside a message,
+      the screenshot, comments, history, conflicts settled, bulk actions, the
+      invites an admin makes, and the Worker's embedding (R5.1).
 - [ ] **R5.4** `reef edit` (localhost, no auth) and `reef serve`; the
       Worker deployment template; the container image (signed, multi-arch, as
       Herald's).

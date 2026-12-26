@@ -57,10 +57,11 @@ in or not, as signing in is one of them, and hold nothing of the project.
 | Path | What it answers |
 |---|---|
 | `/`, `/sign-in`, `/invite`, `/queue/{locale}`, `/message/{locale}` | the one page of the app, asked for again each time (`no-cache`) by its `ETag` |
-| `/assets/{name}` | a file of the app, named by a hash of its content and kept for good |
+| `/assets/…` | each file of the app at a route of its own, named by a hash of its content and kept for good |
 
-Any other path is not found (404), one below `/api` or `/auth` among them. A
-host built without the app answers a page that says how to build one.
+Any other path is not found (404), one below `/api` or `/auth` and a file there
+is not among them: nothing falls back to the page. A host built without the
+app answers a page that says how to build one.
 
 Each answer says what a page may do: run and ask for what is its own site's
 alone, with no script or style written into it; be shown in no other site's

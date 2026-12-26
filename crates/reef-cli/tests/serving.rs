@@ -391,3 +391,38 @@ fn serve_and_invite_say_what_stops_them() {
         )
     );
 }
+
+#[test]
+fn serve_says_what_it_does_without_and_names_no_address() {
+    let more = "[editor]\nauth = [\"magic-link\"]\n[editor.people.ada]\n\
+                email = \"ada@example.test\"\n\
+                [[engine]]\nid = \"claude\"\nkind = \"llm\"\nprovider = \"anthropic\"\n\
+                model = \"m\"\nsecret = \"NO_SUCH_KEY\"\n";
+    let directory = project("serve-without", more);
+    let mut with = environment(&directory);
+    with.extend([
+        ("REEF_MAIL_FROM", "reef@example.test".to_owned()),
+        ("REEF_SMTP_HOST", "127.0.0.1".to_owned()),
+        // Nothing listens there.
+        ("REEF_SMTP_PORT", free().to_string()),
+        ("REEF_SMTP_TLS", "plain".to_owned()),
+    ]);
+    let mut running = serving(&directory, &with);
+    let mut said = BufReader::new(running.child.stderr.take().unwrap()).lines();
+    let mut next = |what: &str| {
+        let mut lines = said.by_ref().map(Result::unwrap);
+        lines.find(|line| line.contains(what)).unwrap()
+    };
+    let engine = next("NO_SUCH_KEY");
+    assert!(engine.starts_with("reef serve: "), "{engine}");
+
+    let origin = format!("origin: {URL}");
+    let here = ["host: translate.example", origin.as_str()];
+    let body = r#"{"email":"ada@example.test"}"#;
+    // Whoever asked is told nothing of it.
+    assert_eq!(running.asked("POST /auth/link", &here, body).0, 202);
+    let unsent = next("was not sent");
+    assert!(unsent.starts_with("reef serve: the mail `"), "{unsent}");
+    assert!(!unsent.contains("ada"), "{unsent}");
+    assert_eq!(running.stop().0, Some(0));
+}

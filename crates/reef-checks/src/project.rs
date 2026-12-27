@@ -16,7 +16,7 @@ use reef_model::{Catalog, Entry, FormatId, Key, Locale};
 
 use crate::original::{Original, Said};
 use crate::problem::Problem;
-use crate::report::{Found, Said as Saying, reported};
+use crate::report::{Asked, Found, Said as Saying, reported};
 use crate::rules::{Guides, guided};
 use crate::text::validate_written;
 
@@ -29,6 +29,10 @@ pub struct Source {
     pub format: FormatId,
     /// What its file holds.
     pub catalog: Catalog,
+    /// The keys its file has something at that is no message, and that Reef
+    /// keeps as it is, as texts PHP joins. The app shows it, so code that asks
+    /// for one asks for what is there.
+    pub kept: Vec<Key>,
 }
 
 /// The catalog of one language a catalog of the source language is
@@ -59,10 +63,33 @@ pub struct Note {
 /// What the code of a project uses.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Usages {
-    /// The keys some code uses, declares as used or mentions.
-    Scanned(BTreeSet<Key>),
-    /// The code was not read, and why: `unused` is then skipped.
+    /// What a scan of it found.
+    Scanned(Used),
+    /// The code was not read, and why: `unused` and `unknown` are then
+    /// skipped.
     Unscanned(String),
+}
+
+/// What a scan of the code of a project found.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Used {
+    /// The keys some code uses, declares as used or mentions.
+    pub keys: BTreeSet<Key>,
+    /// The keys code asks for that no catalog has, by file and then by line.
+    pub unknown: Vec<Unknown>,
+}
+
+/// A place in code that asks for a key no catalog has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unknown {
+    /// The key as the code writes it, with `*` for what it builds.
+    pub key: String,
+    /// The file, from the project's root.
+    pub path: String,
+    /// The line, from 1.
+    pub line: u32,
+    /// Whether it is certain that the key is not there.
+    pub sure: bool,
 }
 
 impl Usages {
@@ -70,16 +97,17 @@ impl Usages {
     /// gives no reason to or no way to: none where it is to be read.
     #[must_use]
     pub fn unread(config: &Config) -> Option<Self> {
-        let severity = config
-            .checks
-            .severity(Check::Unused, &config.project.source);
-        if severity == Severity::Off {
-            return Some(Self::Unscanned("`unused` is off".to_owned()));
+        let checks = &config.checks;
+        let off = |check| checks.severity(check, &config.project.source) == Severity::Off;
+        if off(Check::Unused) && off(Check::Unknown) && checks.unsure == Severity::Off {
+            let why = "`unused` and `unknown` are off";
+            return Some(Self::Unscanned(why.to_owned()));
         }
         config.frameworks.is_empty().then(|| {
             Self::Unscanned(
                 "no framework is named in `frameworks` of `[scan]`, so nothing says how the code \
-                 asks for a key; name them, or set `unused = \"off\"` in `[checks]`"
+                 asks for a key; name them, or set `unused` and `unknown` to `\"off\"` in \
+                 `[checks]`"
                     .to_owned(),
             )
         })
@@ -118,11 +146,23 @@ pub fn check(project: &Project, config: &Config, usages: &Usages) -> Report {
     for catalog in &project.sources {
         syntax(catalog, config, &mut found);
         if let (Usages::Scanned(used), wanted) = (usages, severity(Check::Unused, source)) {
-            let unused = keys(&catalog.catalog).filter(|entry| !used.contains(&entry.key));
+            let unused = keys(&catalog.catalog).filter(|entry| !used.keys.contains(&entry.key));
             let unused: Vec<Key> = unused.map(|entry| entry.key.clone()).collect();
             let path = catalog.path.as_str();
             listed(&mut found, Check::Unused, wanted, path, source, unused);
         }
+    }
+    if let Usages::Scanned(used) = usages {
+        // What was passed over may have the key.
+        let whole = project.passed.is_empty();
+        let severity = severity(Check::Unknown, source);
+        unknown(
+            &used.unknown,
+            whole,
+            (severity, config.checks.unsure),
+            source,
+            &mut found,
+        );
     }
     for target in &project.targets {
         let Some(of) = project.sources.get(target.source) else {
@@ -192,6 +232,54 @@ fn listed(
             locale: locale.clone(),
             said: Saying::Keys(keys),
         });
+    }
+}
+
+/// A finding for each key that is `unknown` in a file, where it is certain, and
+/// one for each file of those that are not: each as serious as `severity` says,
+/// for the one and for the other. None is certain but where the catalogs were
+/// read `whole`.
+fn unknown(
+    unknown: &[Unknown],
+    whole: bool,
+    (sure, unsure): (Severity, Severity),
+    source: &Locale,
+    found: &mut Vec<Found>,
+) {
+    let mut lines: BTreeMap<(&str, bool), BTreeMap<&str, Vec<u32>>> = BTreeMap::new();
+    for one in unknown {
+        let of = lines.entry((&one.path, one.sure && whole)).or_default();
+        of.entry(&one.key).or_default().push(one.line);
+    }
+    for ((path, is_sure), keys) in lines {
+        let severity = if is_sure { sure } else { unsure };
+        if severity == Severity::Off {
+            continue;
+        }
+        let asked = keys.into_iter().map(|(key, mut lines)| {
+            lines.sort_unstable();
+            Asked {
+                key: key.to_owned(),
+                lines,
+            }
+        });
+        let mut said = |asked: Vec<Asked>| {
+            found.push(Found {
+                check: Check::Unknown,
+                severity,
+                path: path.to_owned(),
+                locale: source.clone(),
+                said: Saying::Asked {
+                    asked,
+                    sure: is_sure,
+                },
+            });
+        };
+        if is_sure {
+            asked.for_each(|asked| said(vec![asked]));
+        } else {
+            said(asked.collect());
+        }
     }
 }
 

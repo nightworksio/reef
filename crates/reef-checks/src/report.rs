@@ -42,6 +42,22 @@ pub(crate) enum Said {
         /// What is wrong with its text.
         problem: Problem,
     },
+    /// Keys the code in the file asks for, which no catalog has.
+    Asked {
+        /// The keys.
+        asked: Vec<Asked>,
+        /// Whether that is certain.
+        sure: bool,
+    },
+}
+
+/// A key some code asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Asked {
+    /// The key, as the code writes it.
+    pub(crate) key: String,
+    /// Each line that does, in order.
+    pub(crate) lines: Vec<u32>,
 }
 
 /// What `check` is called in a report, what failing it means, and what to
@@ -57,6 +73,12 @@ const fn described(check: Check) -> (&'static str, &'static str, &'static str) {
             "Unused keys",
             "they are kept and translated for nothing, or code asks for them in a way the scan does not read",
             "remove them, or name the keys code builds in `dynamic` of `[scan]`",
+        ),
+        Check::Unknown => (
+            "Unknown keys",
+            "whoever uses the app sees the key where a text should be",
+            "add the key to a catalog, or ask for the one that is there; name a key that is \
+             kept elsewhere, as a package's, in `dynamic` of `[scan]`",
         ),
         Check::Orphans => (
             "Orphan keys",
@@ -135,9 +157,10 @@ const CONFLICT: Explained = Explained {
 };
 
 /// Every check, in the order of `[checks]`.
-const CHECKS: [Check; 12] = [
+const CHECKS: [Check; 13] = [
     Check::Missing,
     Check::Unused,
+    Check::Unknown,
     Check::Orphans,
     Check::Outdated,
     Check::Placeholders,
@@ -221,6 +244,7 @@ pub(crate) fn reported(
                 };
                 format!("`{key}` in {}{when}: {}", found.locale, problem.what)
             }
+            Said::Asked { asked, sure } => unknown(asked, *sure),
         };
         let status = if found.severity == Severity::Error {
             Status::Fail
@@ -230,14 +254,20 @@ pub(crate) fn reported(
         let finding = Finding::said(status, what)
             .with_means(means)
             .with_todo(todo)
-            .at(Location::in_file(found.path));
+            .at(match &found.said {
+                Said::Asked { asked, .. } => first(found.path, asked),
+                Said::Keys(_) | Said::Text { .. } => Location::in_file(found.path),
+            });
         report.push(found.check.name(), title, finding);
     }
     let source = &config.project.source;
     let runs = |check: Check| config.checks.severity(check, source) != Severity::Off;
-    if let (Usages::Unscanned(why), true) = (usages, runs(Check::Unused)) {
-        let (title, ..) = described(Check::Unused);
-        report.push(Check::Unused.name(), title, Finding::skip(why.clone()));
+    if let Usages::Unscanned(why) = usages {
+        let unread = [Check::Unused, Check::Unknown].into_iter();
+        for check in unread.filter(|check| runs(*check)) {
+            let (title, ..) = described(check);
+            report.push(check.name(), title, Finding::skip(why.clone()));
+        }
     }
     if config.hardcoded.enabled && runs(Check::Hardcoded) {
         let (title, ..) = described(Check::Hardcoded);
@@ -251,6 +281,30 @@ pub(crate) fn reported(
     );
     report.push("checked", "What was checked", Finding::ok(said));
     report
+}
+
+/// What a finding says of the keys `asked` for in one file that no catalog
+/// has, or that perhaps none has where it is not `sure`.
+fn unknown(asked: &[Asked], sure: bool) -> String {
+    let each = asked.iter().map(|asked| {
+        let lines: Vec<String> = asked.lines.iter().map(ToString::to_string).collect();
+        let named = if lines.len() == 1 { "line" } else { "lines" };
+        format!("`{}` ({named} {})", asked.key, lines.join(", "))
+    });
+    let each: Vec<String> = each.collect();
+    let each = each.join(", ");
+    if sure {
+        format!("no catalog has {each}")
+    } else {
+        format!("{} that perhaps no catalog has: {each}", asked.len())
+    }
+}
+
+/// The first line of the file at `path` that asks for one of `asked`, each of
+/// which has one.
+fn first(path: String, asked: &[Asked]) -> Location {
+    let lines = asked.iter().flat_map(|asked| &asked.lines);
+    Location::at_line(path, lines.min().copied().unwrap_or(1))
 }
 
 /// What a finding of `check` says of `keys`, in `locale`.

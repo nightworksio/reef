@@ -4,7 +4,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use reef_model::Key;
 
-use crate::{Mention, Pattern, Problem, Scanned, Settings, Usage, Written};
+use crate::{Confidence, Mention, Pattern, Problem, Scanned, Settings, Usage, Written};
+
+/// What asks whether there is a text, and shows none.
+const ASKS: [&str; 4] = ["has", "hasForLocale", "te", "$te"];
 
 /// The keys of a project's catalogs, as code would ask for them: `auth.failed`,
 /// `tax::page.title`, `common:save`, or the source text of Laravel's JSON.
@@ -38,10 +41,34 @@ impl Keys {
         exact.into_iter().chain(below)
     }
 
+    /// Whether one of them has the namespace of `target`: what is before `::`,
+    /// or the `:` of i18next. What has none is the project's own.
+    fn have_namespace(&self, target: &Pattern) -> bool {
+        let Some((namespace, _)) = target.prefix().split_once(':') else {
+            return true;
+        };
+        let start = format!("{namespace}:");
+        let mut from = self.keys.range(Key::new(start.clone())..);
+        from.next()
+            .is_some_and(|key| key.as_str().starts_with(&start))
+    }
+
     /// Every key.
     pub fn iter(&self) -> impl Iterator<Item = &Key> {
         self.keys.iter()
     }
+}
+
+/// Code that asks for a key no catalog has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unknown<'i> {
+    /// Where, and for which.
+    pub usage: &'i Usage,
+    /// Whether that is certain. It is not where the code builds the key, where
+    /// the key may be meant as the text itself, where the call says what is
+    /// shown in its place or may be another than the framework's, or where no key of the project has its namespace,
+    /// which may be a package's.
+    pub sure: bool,
 }
 
 /// Every usage of a project, with what could not be read.
@@ -154,16 +181,62 @@ impl Index {
     /// [`Usage::is_text`] says which it looks like.
     #[must_use]
     pub fn missing<'i>(&'i self, keys: &Keys) -> Vec<&'i Usage> {
-        let missing = |usage: &&Usage| {
-            let local = self.local.get(&usage.file);
-            let here = |target: &Pattern| {
-                let key = target.as_literal().unwrap_or_default();
-                local.is_some_and(|local| local.contains(key))
-            };
-            matches!(usage.key, Written::Literal(_))
-                && !(usage.targets.iter())
-                    .any(|target| here(target) || keys.matching(target).next().is_some())
-        };
+        let missing =
+            |usage: &&Usage| matches!(usage.key, Written::Literal(_)) && !self.finds(keys, usage);
         self.usages.iter().filter(missing).collect()
+    }
+
+    /// Whether `keys`, or the messages the component of `usage` keeps for
+    /// itself, have one that it may be.
+    fn finds(&self, keys: &Keys, usage: &Usage) -> bool {
+        let local = self.local.get(&usage.file);
+        let here = |target: &Pattern| {
+            let mut local = local.into_iter().flatten();
+            local.any(|key| target.matches(key))
+        };
+        let mut targets = usage.targets.iter();
+        targets.any(|target| here(target) || keys.matching(target).next().is_some())
+    }
+
+    /// The usages that show a key no catalog has, in their order: whoever uses
+    /// the app sees the key.
+    ///
+    /// One whose key is built of nothing that is written out is not among
+    /// them, nor one that only asks whether there is a text, nor one that is
+    /// declared: the framework's own keys, and those `dynamic` of `[scan]`
+    /// names, are somewhere else.
+    #[must_use]
+    pub fn unknown<'i>(&'i self, keys: &Keys) -> Vec<Unknown<'i>> {
+        let shows = |usage: &&Usage| {
+            let call = usage.call.rsplit(['.', ':']).next().unwrap_or_default();
+            !ASKS.contains(&call) && usage.key != Written::Unknown
+        };
+        let declared = |usage: &&Usage| {
+            let mut targets = usage.targets.iter();
+            targets.any(|target| self.declared.iter().any(|named| meet(named, target)))
+        };
+        let unknown = self.usages.iter().filter(shows);
+        let unknown = unknown.filter(|usage| !declared(usage) && !self.finds(keys, usage));
+        let unknown = unknown.map(|usage| Unknown {
+            usage,
+            sure: usage.confidence == Confidence::High
+                && !usage.is_text()
+                && !usage.fallback
+                && usage
+                    .targets
+                    .iter()
+                    .any(|target| keys.have_namespace(target)),
+        });
+        unknown.collect()
+    }
+}
+
+/// Whether the keys `declared` stands for may be some of those of `target`.
+fn meet(declared: &Pattern, target: &Pattern) -> bool {
+    let (one, other) = (declared.prefix(), target.prefix());
+    match (declared.as_literal(), target.as_literal()) {
+        (_, Some(key)) => declared.matches(key),
+        (Some(key), None) => target.matches(key),
+        (None, None) => one.starts_with(other) || other.starts_with(one),
     }
 }

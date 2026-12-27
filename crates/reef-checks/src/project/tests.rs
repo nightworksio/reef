@@ -94,6 +94,7 @@ pub(crate) fn project() -> Project {
         sources: vec![Source {
             path: "lang/en/app.php".to_owned(),
             format: FormatId::LaravelPhp,
+            kept: Vec::new(),
             catalog: english,
         }],
         targets: vec![
@@ -153,17 +154,28 @@ pub(crate) fn said(report: &Report) -> Vec<String> {
 }
 
 fn used(keys: &[&str]) -> Usages {
-    Usages::Scanned(keys.iter().map(|key| Key::new(*key)).collect())
+    Usages::Scanned(Used {
+        keys: keys.iter().map(|key| Key::new(*key)).collect(),
+        unknown: Vec::new(),
+    })
 }
 
 #[test]
-fn the_code_is_read_where_unused_is_checked_and_a_framework_says_how_it_asks() {
+fn the_code_is_read_where_its_keys_are_checked_and_a_framework_says_how_it_asks() {
     let unread = |more: &str| match Usages::unread(&config(more)) {
         Some(Usages::Unscanned(why)) => why,
         other => format!("{other:?}"),
     };
     assert_eq!(unread(""), "None");
-    assert_eq!(unread("[checks]\nunused = \"off\"\n"), "`unused` is off");
+    for one in ["unused = \"off\"", "unknown = \"off\""] {
+        assert_eq!(unread(&format!("[checks]\n{one}\n")), "None");
+    }
+    let perhaps = "unused = \"off\"\nunknown = { default = \"off\", unsure = \"warn\" }";
+    assert_eq!(unread(&format!("[checks]\n{perhaps}\n")), "None");
+    assert_eq!(
+        unread("[checks]\nunused = \"off\"\nunknown = \"off\"\n"),
+        "`unused` and `unknown` are off"
+    );
     let why = unread("[scan]\nframeworks = []\n");
     assert!(why.starts_with("no framework is named"), "{why}");
 }
@@ -207,7 +219,7 @@ fn a_project_is_held_to_every_check_in_each_language() {
 fn each_check_is_as_serious_as_checks_makes_it_in_each_language() {
     let config = config(
         "[checks]\nmissing = { default = \"error\", locale = { de = \"off\" } }\n\
-         placeholders = \"warn\"\nunused = \"off\"\norphans = \"off\"\noutdated = \"error\"\n\
+         placeholders = \"warn\"\nunused = \"off\"\nunknown = \"off\"\norphans = \"off\"\noutdated = \"error\"\n\
          hardcoded = \"off\"\n",
     );
     let report = check(&project(), &config, &used(&[]));
@@ -262,12 +274,13 @@ fn a_check_that_cannot_run_says_why() {
         said(&report),
         [
             "skip unused: nothing says how the code asks for a key",
+            "skip unknown: nothing says how the code asks for a key",
             "ok checked: 0 messages in 0 catalogs of the source language, held to 0 languages",
         ]
     );
     let quiet = check(
         &Project::default(),
-        &config("[checks]\nunused = \"off\"\nhardcoded = \"off\"\n"),
+        &config("[checks]\nunused = \"off\"\nunknown = \"off\"\nhardcoded = \"off\"\n"),
         &Usages::Unscanned("unread".to_owned()),
     );
     assert_eq!(said(&quiet).len(), 1);
@@ -298,6 +311,7 @@ fn a_source_text_that_does_not_read_fails_the_syntax_in_its_own_language() {
         sources: vec![Source {
             path: "messages/en.json".to_owned(),
             format: FormatId::IcuJson,
+            kept: Vec::new(),
             catalog: english,
         }],
         // A target whose source is not there is passed over.
@@ -423,6 +437,7 @@ fn a_wrong_condition_does_not_hide_behind_missing() {
         sources: vec![Source {
             path: "lang/en.json".to_owned(),
             format: FormatId::LaravelJson,
+            kept: Vec::new(),
             catalog: english,
         }],
         targets: vec![Target {
@@ -434,7 +449,9 @@ fn a_wrong_condition_does_not_hide_behind_missing() {
         }],
         ..Project::default()
     };
-    let config = config("[checks]\nmissing = \"warn\"\nunused = \"off\"\nhardcoded = \"off\"\n");
+    let config = config(
+        "[checks]\nmissing = \"warn\"\nunused = \"off\"\nunknown = \"off\"\nhardcoded = \"off\"\n",
+    );
     let report = check(&project, &config, &Usages::Unscanned(String::new()));
     assert_eq!(
         said(&report),
@@ -452,7 +469,7 @@ fn a_wrong_condition_does_not_hide_behind_missing() {
 #[test]
 fn a_file_the_gate_cannot_read_fails_it_whatever_the_checks_are_set_to() {
     let quiet = config(
-        "[checks]\nmissing = \"off\"\nunused = \"off\"\norphans = \"off\"\noutdated = \"off\"\n\
+        "[checks]\nmissing = \"off\"\nunused = \"off\"\nunknown = \"off\"\norphans = \"off\"\noutdated = \"off\"\n\
          placeholders = \"off\"\nmarkup = \"off\"\nsyntax = \"off\"\nplurals = \"off\"\n\
          glossary = \"off\"\nformality = \"off\"\nlength = \"off\"\nhardcoded = \"off\"\n",
     );
@@ -533,6 +550,7 @@ fn a_language_that_splits_its_counts_otherwise_passes_the_gate() {
         sources: vec![Source {
             path: "lang/en/auth.php".to_owned(),
             format: FormatId::LaravelPhp,
+            kept: Vec::new(),
             catalog: catalog(
                 "lang/en/auth.php",
                 "en",
@@ -548,7 +566,7 @@ fn a_language_that_splits_its_counts_otherwise_passes_the_gate() {
         }],
         ..Project::default()
     };
-    let text = "[project]\nsource = \"en\"\nlocales = [\"pl\"]\n[checks]\nunused = \"off\"\n\
+    let text = "[project]\nsource = \"en\"\nlocales = [\"pl\"]\n[checks]\nunused = \"off\"\nunknown = \"off\"\n\
                 hardcoded = \"off\"\n";
     let config = reef_config::read("reef.toml", text).unwrap();
     let report = check(&project, &config, &Usages::Unscanned(String::new()));
@@ -557,4 +575,81 @@ fn a_language_that_splits_its_counts_otherwise_passes_the_gate() {
         ["ok checked: 1 messages in 1 catalogs of the source language, held to 1 languages"]
     );
     assert_eq!(report.exit_code(ExitCodes::FAILURES), 0);
+}
+
+/// What is said of code that asks for keys that are not there, with `more` in
+/// `reef.toml`: each finding with its line.
+fn asked(more: &str, passed: Vec<Note>) -> Vec<String> {
+    let one = |key: &str, path: &str, line: u32, sure: bool| Unknown {
+        key: key.to_owned(),
+        path: path.to_owned(),
+        line,
+        sure,
+    };
+    let usages = Usages::Scanned(Used {
+        keys: BTreeSet::new(),
+        unknown: vec![
+            one("auth.typo", "app/B.php", 9, true),
+            one("auth.typo", "app/B.php", 4, true),
+            one("Save", "app/B.php", 7, false),
+            one("gone.*", "app/B.php", 2, false),
+            one("a.b", "app/A.php", 3, true),
+        ],
+    });
+    let project = Project {
+        passed,
+        ..Project::default()
+    };
+    let config = config(&format!(
+        "[scan]\nhardcoded = {{ enabled = false }}\n{more}"
+    ));
+    let report = check(&project, &config, &usages);
+    let findings = report.checks().iter().filter(|one| one.id() == "unknown");
+    let findings = findings.map(|checked| {
+        let finding = checked.finding();
+        let at = finding.location().unwrap();
+        let (file, line) = (at.file(), at.line().unwrap());
+        format!(
+            "{} {file}:{line} {}",
+            finding.status().as_str(),
+            finding.what()
+        )
+    });
+    findings.collect()
+}
+
+#[test]
+fn a_key_that_is_not_there_fails_where_that_is_certain_and_is_named_where_it_is_not() {
+    let certain = [
+        "fail app/A.php:3 no catalog has `a.b` (line 3)",
+        "fail app/B.php:4 no catalog has `auth.typo` (lines 4, 9)",
+    ];
+    let perhaps =
+        "warn app/B.php:2 2 that perhaps no catalog has: `Save` (line 7), `gone.*` (line 2)";
+    let mut preset = asked("", Vec::new());
+    preset.sort();
+    assert_eq!(preset, [certain[0], certain[1], perhaps]);
+    let quiet = asked("[checks]\nunknown = { unsure = \"off\" }\n", Vec::new());
+    assert_eq!(quiet, certain);
+    let only = "[checks]\nunknown = { default = \"off\", unsure = \"warn\" }\n";
+    assert_eq!(asked(only, Vec::new()), [perhaps]);
+    assert_eq!(asked("[checks]\nunknown = \"off\"\n", Vec::new()), [""; 0]);
+    let strict = asked("[checks]\nunknown = { unsure = \"error\" }\n", Vec::new());
+    assert!(
+        strict.iter().all(|said| said.starts_with("fail")),
+        "{strict:?}"
+    );
+    // A catalog that was passed over may have every one of them.
+    let passed = vec![Note {
+        path: "lang/en/auth.php".to_owned(),
+        what: "it cannot be read".to_owned(),
+    }];
+    assert_eq!(
+        asked("", passed),
+        [
+            "warn app/A.php:3 1 that perhaps no catalog has: `a.b` (line 3)",
+            "warn app/B.php:2 3 that perhaps no catalog has: `Save` (line 7), `auth.typo` \
+             (lines 4, 9), `gone.*` (line 2)",
+        ]
+    );
 }

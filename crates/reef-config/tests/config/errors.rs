@@ -88,7 +88,7 @@ fn a_setting_written_short_or_in_full() {
     );
     refused(
         "[checks]\nplurals = { min = 5 }\n",
-        "reef.toml:8:13: unknown field `min`; write one of `default`, `locale`, `max_ratio`, `min_source`",
+        "reef.toml:8:13: unknown field `min`; write one of `default`, `locale`, `max_ratio`, `min_source`, `unsure`",
     );
     refused(
         "[route]\nnl = 5\n",

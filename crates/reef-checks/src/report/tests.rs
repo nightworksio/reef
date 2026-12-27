@@ -5,7 +5,7 @@ use reef_model::FormatId;
 
 use super::*;
 use crate::project::tests::{catalog, config, plain, project, said};
-use crate::project::{Note, Source, Target, check};
+use crate::project::{Note, Source, Target, Used, check};
 use crate::text::tests::locale;
 
 #[test]
@@ -38,6 +38,7 @@ fn each_check_has_a_title_and_says_what_it_means_and_what_to_do() {
         [
             "Missing translations",
             "Unused keys",
+            "Unknown keys",
             "Orphan keys",
             "Outdated translations",
             "Placeholders",
@@ -54,8 +55,8 @@ fn each_check_has_a_title_and_says_what_it_means_and_what_to_do() {
         ]
     );
     let codes: Vec<&str> = explained().map(|about| about.code).collect();
-    assert_eq!(codes[..2], ["missing", "unused"]);
-    assert_eq!(codes[11..], ["hardcoded", "read", "state", "conflict"]);
+    assert_eq!(codes[..3], ["missing", "unused", "unknown"]);
+    assert_eq!(codes[12..], ["hardcoded", "read", "state", "conflict"]);
     for about in explained() {
         assert!(
             !about.means.is_empty() && !about.todo.is_empty(),
@@ -74,7 +75,10 @@ fn each_check_has_a_title_and_says_what_it_means_and_what_to_do() {
 
 #[test]
 fn a_report_reads_as_lines_for_a_person() {
-    let usages = Usages::Scanned(["app.hello", "app.files"].map(Key::new).into());
+    let usages = Usages::Scanned(Used {
+        keys: ["app.hello", "app.files"].map(Key::new).into(),
+        unknown: Vec::new(),
+    });
     let report = check(
         &project(),
         &config("[checks]\nhardcoded = \"off\"\n"),
@@ -139,6 +143,7 @@ fn hostile() -> crate::project::Project {
         sources: vec![Source {
             path: "lang/en.json".to_owned(),
             format: FormatId::LaravelJson,
+            kept: Vec::new(),
             catalog: english,
         }],
         targets: vec![Target {
@@ -208,6 +213,7 @@ fn no_key_or_text_of_a_catalog_can_write_a_workflow_command() {
                  is no placeholder of the message{placeholders}"
             ),
             "::notice title=reef check%3A Unused keys::not%0A::set-output name=x::y".to_owned(),
+            "::notice title=reef check%3A Unknown keys::not%0A::set-output name=x::y".to_owned(),
             "::notice title=reef check%3A Hard-coded text::text written in code is not looked for \
              yet: the check waits for R2.2, which finds it"
                 .to_owned(),
@@ -224,7 +230,7 @@ fn no_key_or_text_of_a_catalog_can_write_a_workflow_command() {
 
 #[test]
 fn a_report_is_written_for_each_reader() {
-    let report = check(&hostile(), &config(""), &Usages::Scanned(BTreeSet::new()));
+    let report = check(&hostile(), &config(""), &Usages::Scanned(Used::default()));
     let json = report.json().to_string();
     assert!(json.starts_with("{\"version\":"), "{json}");
     assert!(json.contains("\"name\":\"reef check\""), "{json}");
@@ -235,4 +241,30 @@ fn a_report_is_written_for_each_reader() {
     assert!(sarif.contains("\"version\":\"2.1.0\""), "{sarif}");
     let names: Vec<String> = said(&report);
     assert_eq!(names.len(), 9, "{names:#?}");
+}
+
+#[test]
+fn nothing_code_is_written_with_can_write_a_workflow_command() {
+    let unknown = |sure: bool| crate::Unknown {
+        key: "a\n::add-mask::b".to_owned(),
+        path: "app/\n::error::x.php".to_owned(),
+        line: 7,
+        sure,
+    };
+    let usages = Usages::Scanned(Used {
+        keys: BTreeSet::new(),
+        unknown: vec![unknown(true), unknown(false)],
+    });
+    let config = config("[checks]\nhardcoded = \"off\"\n");
+    let report = check(&crate::Project::default(), &config, &usages);
+    let annotations = report.github().to_string();
+    let lines: Vec<&str> = annotations.lines().collect();
+    assert_eq!(lines.len(), 2, "{annotations}");
+    let file = "file=app/%0A%3A%3Aerror%3A%3Ax.php,line=7";
+    for (line, starts) in lines.iter().zip([
+        format!("::warning title=reef check%3A Unknown keys,{file}::1 that perhaps no catalog has: `a%0A::add-mask::b` (line 7)"),
+        format!("::error title=reef check%3A Unknown keys,{file}::no catalog has `a%0A::add-mask::b` (line 7)"),
+    ]) {
+        assert!(line.starts_with(&starts), "{line}");
+    }
 }

@@ -43,7 +43,7 @@ mod when;
 
 pub use original::{Original, Said};
 pub use problem::Problem;
-pub use project::{Note, Project, Source, Target, Usages, check, message, said};
+pub use project::{Note, Project, Source, Target, Unknown, Usages, Used, check, message, said};
 pub use report::{Explained, NAME, explained};
 pub use rules::{Guides, guided};
 pub use text::{too_long, validate, validate_written};

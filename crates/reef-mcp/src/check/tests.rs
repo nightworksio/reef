@@ -94,10 +94,12 @@ fn findings_are_answered_a_page_at_a_time_the_failures_first() {
 }
 
 #[test]
-fn the_code_is_read_only_where_unused_is_checked() {
-    let off = "[checks]\nunused = \"off\"\nhardcoded = \"off\"\n";
+fn the_code_is_read_only_where_its_keys_are_checked() {
+    let off = "[checks]\nunused = \"off\"\nunknown = \"off\"\n";
     let (found, ..) = codes(off, json!({ "locales": ["nl"] }));
-    assert_eq!(found, ["placeholders", "missing"]);
+    assert_eq!(found, ["placeholders", "missing", "hardcoded"]);
+    let (found, ..) = codes(off, json!({ "locales": ["nl"], "keys": ["auth.wait"] }));
+    assert_eq!(found, ["hardcoded"]);
 }
 
 #[test]
@@ -110,4 +112,48 @@ fn more_than_one_failure_is_counted() {
         "{}",
         told.words
     );
+}
+
+/// What each finding of an answer says.
+fn what(data: &Value) -> Vec<&Value> {
+    each(&data["findings"], "what")
+}
+
+#[test]
+fn a_key_the_code_asks_for_in_vain_is_said_and_can_be_asked_about() {
+    let code = "<?php\n__('auth.typo');\n__('page.gone');\n";
+    let reef = reef("", &files(&[("app/More.php", code)]));
+    let told = call(&reef, "check", json!({ "code": "unknown" }));
+    assert_eq!(
+        what(&told.data),
+        [
+            "no catalog has `auth.typo` (line 2)",
+            "no catalog has `page.gone` (line 3)"
+        ]
+    );
+    assert_eq!(told.data["findings"][0]["path"], "app/More.php");
+    assert_eq!(told.data["about"]["title"], "Unknown keys");
+    let asked = json!({ "code": "unknown", "keys": ["page.gone"] });
+    let told = call(&reef, "check", asked);
+    assert_eq!(what(&told.data), ["no catalog has `page.gone` (line 3)"]);
+    // One that is there is not lost with those that were not asked about.
+    let asked = json!({ "code": "unknown", "keys": ["auth.wait"] });
+    assert_eq!(what(&call(&reef, "check", asked).data), [""; 0]);
+}
+
+#[test]
+fn a_text_reef_keeps_as_it_is_is_there_for_the_code_that_asks_for_it() {
+    let joined = "<?php\n\nreturn [\n    'long' => 'One. '\n        .'Two.',\n];\n";
+    let reef = reef(
+        "",
+        &files(&[
+            ("lang/en/mail.php", joined),
+            (
+                "app/More.php",
+                "<?php\n__('mail.long');\n__('mail.gone');\n",
+            ),
+        ]),
+    );
+    let told = call(&reef, "check", json!({ "code": "unknown" }));
+    assert_eq!(what(&told.data), ["no catalog has `mail.gone` (line 3)"]);
 }

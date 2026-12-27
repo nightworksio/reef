@@ -49,4 +49,5 @@ mod translate;
 #[cfg(test)]
 mod testing;
 
+pub use code::used;
 pub use reef::{Engines, Listing, Reef};

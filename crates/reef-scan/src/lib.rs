@@ -33,7 +33,7 @@
 //! calls (see [`Settings`]), and `[[scan.call]]` adds more.
 //!
 //! [`Index`] holds the usages of a project and matches them with the keys of
-//! its catalogs, for the checks of unused and missing keys.
+//! its catalogs, for the checks of unused and unknown keys.
 
 #![forbid(unsafe_code)]
 
@@ -51,7 +51,7 @@ mod usage;
 
 use lunarlight_facts::{blade as template, php, rust};
 
-pub use index::{Index, Keys};
+pub use index::{Index, Keys, Unknown};
 /// Where something is in a file: its bytes, line and column.
 pub use lunarlight_facts::Location;
 pub use pattern::Pattern;

@@ -145,9 +145,9 @@ async fn run(root: &Path, options: &Options, text: &str) -> Result<Stop, Stop> {
     Ok((report.exit_code(ExitCodes::FAILURES), written))
 }
 
-/// The keys the code of the project at `root` uses, among those of
-/// `gathered`'s catalogs. The code is read only where `unused` is checked,
-/// and only where `[scan]` names the frameworks that say how it asks for a
+/// What the code of the project at `root` uses of the keys of `gathered`'s
+/// catalogs, and asks for beside them. The code is read only where `unused` or
+/// `unknown` is checked, and only where `[scan]` names the frameworks that say how it asks for a
 /// key.
 fn usages(
     root: &Path,
@@ -159,12 +159,7 @@ fn usages(
         return unread;
     }
     let (index, _) = index(root, config, paths);
-    let sources = gathered.sources.iter();
-    let keys: reef_scan::Keys = sources
-        .flat_map(|source| source.catalog.entries.iter().map(|entry| entry.key.clone()))
-        .collect();
-    let used = index.used(&keys).into_iter().cloned().collect();
-    Usages::Scanned(used)
+    Usages::Scanned(reef_mcp::used(&index, gathered))
 }
 
 #[cfg(test)]

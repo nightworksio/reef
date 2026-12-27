@@ -528,6 +528,7 @@ fn every_check_has_the_name_it_is_set_by() {
     let names = [
         "missing",
         "unused",
+        "unknown",
         "orphans",
         "outdated",
         "placeholders",
@@ -708,4 +709,38 @@ fn the_store_and_publishing_have_presets_and_take_what_is_written() {
             title: "i18n".to_owned(),
         }
     );
+}
+
+#[test]
+fn a_key_that_is_perhaps_unknown_is_no_more_serious_than_one_that_is() {
+    let set = |more: &str| {
+        let checks = config(&format!("{LEAST}{more}")).checks;
+        (
+            checks.severity(Check::Unknown, &locale("en")),
+            checks.unsure,
+        )
+    };
+    let (off, warn, error) = (Severity::Off, Severity::Warn, Severity::Error);
+    for (more, expected) in [
+        ("", (error, warn)),
+        ("[checks]\nunknown = \"error\"\n", (error, warn)),
+        ("[checks]\nunknown = \"warn\"\n", (warn, warn)),
+        ("[checks]\nunknown = \"off\"\n", (off, off)),
+        (
+            "[checks]\nunknown = { unsure = \"error\" }\n",
+            (error, error),
+        ),
+        ("[checks]\nunknown = { unsure = \"off\" }\n", (error, off)),
+        (
+            "[checks]\nunknown = { default = \"off\", unsure = \"warn\" }\n",
+            (off, warn),
+        ),
+        ("[checks]\nmissing = \"off\"\n", (error, warn)),
+    ] {
+        assert_eq!(set(more), expected, "{more}");
+    }
+    let text = format!("{LEAST}[checks]\nunused = {{ unsure = \"warn\" }}\n");
+    let errors = reef_config::read("reef.toml", &text).unwrap_err();
+    assert_eq!(errors.mistakes[0].what, "`unused` has no `unsure`");
+    assert_eq!(errors.mistakes[0].fix, "set it on `unknown`");
 }

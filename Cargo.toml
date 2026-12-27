@@ -21,6 +21,7 @@ reef-config = { path = "crates/reef-config" }
 reef-context = { path = "crates/reef-context" }
 reef-engines = { path = "crates/reef-engines" }
 reef-formats = { path = "crates/reef-formats" }
+reef-mcp = { path = "crates/reef-mcp" }
 reef-memory = { path = "crates/reef-memory" }
 reef-model = { path = "crates/reef-model" }
 reef-scan = { path = "crates/reef-scan" }
@@ -58,8 +59,12 @@ lunarlight-http = { path = "../lunarlight/crates/lunarlight-http" }
 lunarlight-llm = { path = "../lunarlight/crates/lunarlight-llm" }
 # Where in a file a mistake is, as a line and a column.
 lunarlight-lines = { path = "../lunarlight/crates/lunarlight-lines" }
+# An async lock with no runtime: one change of `reef mcp` is written at a time.
+lunarlight-lock = { path = "../lunarlight/crates/lunarlight-lock" }
 lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
 lunarlight-markdown = { path = "../lunarlight/crates/lunarlight-markdown" }
+# The Model Context Protocol, as sessions that do no I/O of their own.
+lunarlight-mcp = { path = "../lunarlight/crates/lunarlight-mcp" }
 lunarlight-messageformat = { path = "../lunarlight/crates/lunarlight-messageformat" }
 # What an outside engine is sent passes it first (AGENTS.md, rule 2).
 lunarlight-redact = { path = "../lunarlight/crates/lunarlight-redact" }

@@ -9,5 +9,34 @@ repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[dependencies]
+# Now, for the record of a translation an engine made.
+lunarlight-clock.workspace = true
+# What the checks found, as the report `reef check` writes.
+lunarlight-doctor.workspace = true
+# The project's files, read and written through the port the host hands over.
+lunarlight-files.workspace = true
+# One change at a time is written: an async lock that needs no runtime.
+lunarlight-lock.workspace = true
+# The protocol: what a server offers, and how its sessions are answered.
+lunarlight-mcp.workspace = true
+# Everything an engine is sent passes it first, and so does every answer.
+lunarlight-redact.workspace = true
+reef-checks.workspace = true
+reef-config.workspace = true
+reef-context.workspace = true
+# A project read, a key added and a translation made into its files.
+reef-engines.workspace = true
+reef-model.workspace = true
+# Where the code uses a key.
+reef-scan.workspace = true
+reef-workflow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+lunarlight-secret.workspace = true
+lunarlight-testkit = { workspace = true, features = ["clock", "files"] }
+
 [lints]
 workspace = true

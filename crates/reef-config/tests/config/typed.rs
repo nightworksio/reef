@@ -95,6 +95,8 @@ fn a_class_is_where_laravel_loads_it_from() {
     let named = php("[typed.php]\nclass = 'Acme\\Keys'\nstub = \"phpstan/keys.stub\"\n");
     assert_eq!(named.out, "Acme/Keys.php");
     assert_eq!(named.stub, "phpstan/keys.stub");
+    let named = php("[typed.php]\nclass = '_App\\My_Keys2'\n");
+    assert_eq!(named.class, "_App\\My_Keys2");
     let named = php("[typed.php]\nout = \"src/Keys.php\"\n");
     assert_eq!(
         (named.out.as_str(), named.class.as_str()),
@@ -150,4 +152,14 @@ fn a_language_is_named_as_reef_toml_names_it() {
         assert_eq!(TypedLanguage::named(language.name()), Some(language));
     }
     assert_eq!(TypedLanguage::named("go"), None);
+}
+
+#[test]
+fn a_class_s_name_holds_letters_digits_and_underscores_alone() {
+    for class in ["App\\My-Keys", "App\\Kéys", "App\\", "App Keys"] {
+        let more = format!("[typed.php]\nclass = '{class}'\n");
+        let found = mistakes(&project(&["laravel-php"], &more));
+        let what = format!("7: `{class}` is no name of a PHP class; ");
+        assert!(found.len() == 1 && found[0].starts_with(&what), "{found:?}");
+    }
 }

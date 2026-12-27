@@ -5,7 +5,8 @@ use std::panic::Location;
 
 use js_sys::{Array, Date, Function, Object, Promise, Reflect};
 use leptos::prelude::{
-    LocalStorage, StoredValue, WithValue as _, document, request_animation_frame, window,
+    LocalStorage, SetValue as _, StoredValue, WithValue as _, document, request_animation_frame,
+    window,
 };
 use lunarlight_parts::{Dialog, Plan};
 use reef_editor::route::Route;
@@ -140,25 +141,34 @@ fn copying(text: &str) -> Result<Promise, JsValue> {
     write.call1(&clipboard, &text.into())?.dyn_into()
 }
 
-/// Where the focus was as somebody came to a page, whose content is still to come.
+/// Where the focus was as somebody went to the page they are at, whose
+/// content may still be to come.
 #[derive(Clone, Copy)]
 pub struct Arrival(StoredValue<Option<Element>, LocalStorage>);
 
 impl Arrival {
-    /// Of the page they come to now.
+    /// At the page that is opened now.
     pub fn now() -> Self {
         Self(StoredValue::new_local(document().active_element()))
     }
 
+    /// They go to another page now.
+    pub fn go(self) {
+        self.0.set_value(document().active_element());
+    }
+
     /// The focus on the element `id`, once what was just drawn is there:
-    /// unless somebody put it elsewhere while the content was awaited.
+    /// unless they put it elsewhere since they went.
     pub fn focus(self, id: String) {
-        let at = document().active_element();
-        let nowhere = at.is_none() || at == document().body().map(Element::from);
-        let stayed = self.0.try_with_value(|was| *was == at);
-        if nowhere || stayed == Some(true) {
-            focus(id);
-        }
+        // Looked at as it is moved: a frame is time enough to go elsewhere.
+        request_animation_frame(move || {
+            let at = document().active_element();
+            let nowhere = at.is_none() || at == document().body().map(Element::from);
+            let stayed = self.0.try_with_value(|was| *was == at);
+            if nowhere || stayed == Some(true) {
+                focus_now(&id);
+            }
+        });
     }
 }
 

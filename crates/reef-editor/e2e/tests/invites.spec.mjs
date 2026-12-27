@@ -325,8 +325,11 @@ test("a page whose messages come late leaves the focus where somebody put it", a
   const [running, mail] = await served();
   await named(page, running, mail, "ada");
   const out = page.getByRole("button", { name: "Sign out" });
+  const queue = [`${running.url}/queue/nl`, page.getByRole("searchbox", { name: "Find" })];
   for (const [api, path, there] of [
-    ["**/api/queue?**", `${running.url}/queue/nl`, page.getByRole("searchbox", { name: "Find" })],
+    // Before there is any page below the bar, and before what is in it.
+    ["**/api/project", ...queue],
+    ["**/api/queue?**", ...queue],
     ["**/api/message?**", message(running.url, "nl", "lang/nl.json", "Bye"), page.getByRole("textbox", { name: "Translation" })],
   ]) {
     let answer;

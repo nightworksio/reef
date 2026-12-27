@@ -10,7 +10,7 @@ use reef_editor::queue::Narrowed;
 use reef_editor::route::Route;
 use reef_editor::words;
 
-use super::{Page, ask, browser, message, queue, sign};
+use super::{Page, ask, browser, invites, message, queue, sign};
 
 /// The question asked before drafts are discarded with a session.
 const LEAVING: &str = "leaving";
@@ -18,14 +18,12 @@ const LEAVING: &str = "leaving";
 /// The whole page.
 pub fn frame(page: Page) -> impl IntoView {
     move || {
-        let sign_in = page
-            .route
-            .with(|route| matches!(route, Route::SignIn | Route::Followed { .. }));
+        let sign_in = page.route.with(Route::signs_in);
         match page.who.get() {
             None => waiting().into_any(),
             Some(Ok(who)) if !sign_in => view! {
-                {bar(page, who)}
-                <main>{move || within(page)}</main>
+                {bar(page, who.clone())}
+                <main>{move || within(page, &who)}</main>
             }
             .into_any(),
             Some(Err(trouble)) if !trouble.signed_out && !sign_in => {
@@ -77,7 +75,11 @@ pub fn followed(page: Page, route: Route) -> impl Fn(MouseEvent) + Clone + 'stat
 }
 
 /// The page somebody is at, once the project came.
-fn within(page: Page) -> AnyView {
+fn within(page: Page, who: &Who) -> AnyView {
+    // It holds nothing of the project's messages, so it waits for none.
+    if matches!(*page.route.read(), Route::Invites) {
+        return invites::invites(who);
+    }
     let project = match page.project.get() {
         None => return waiting().into_any(),
         Some(Err(trouble)) => return troubled(&trouble).into_any(),
@@ -93,7 +95,9 @@ fn within(page: Page) -> AnyView {
         Route::Queue { locale, narrowed } => queue::queue(page, &project, locale, narrowed),
         Route::Message { place, narrowed } => message::message(page, &project, place, narrowed),
         Route::Nowhere => nowhere(page, "There is no such page.").into_any(),
-        Route::Home | Route::SignIn | Route::Followed { .. } => home(page, &project),
+        Route::Home | Route::SignIn | Route::Followed { .. } | Route::Invites => {
+            home(page, &project)
+        }
     }
 }
 
@@ -139,9 +143,26 @@ fn bar(page: Page, who: Who) -> impl IntoView {
             {move || languages(page)}
             {match who {
                 Who::Here => ().into_any(),
-                Who::Signed(somebody) => leaving(page, somebody.id).into_any(),
+                Who::Signed(somebody) => {
+                    let called = words::called(&somebody);
+                    view! {
+                        {somebody.invites.is_some().then(|| inviting(page))}
+                        {leaving(page, called)}
+                    }
+                        .into_any()
+                }
             }}
         </header>
+    }
+}
+
+/// The way to the invites, for whoever may make one.
+fn inviting(page: Page) -> impl IntoView {
+    let here = move || matches!(*page.route.read(), Route::Invites).then_some("page");
+    view! {
+        <a href=Route::Invites.href() aria-current=here on:click=followed(page, Route::Invites)>
+            "Invites"
+        </a>
     }
 }
 
@@ -159,22 +180,36 @@ fn languages(page: Page) -> impl IntoView {
         let value = locale.clone();
         let chosen = move || page.route.read().locale() == Some(locale.as_str());
         view! {
-            <option value=value selected=chosen>
+            <option value=value prop:selected=chosen>
                 {name}
             </option>
         }
     });
+    // At a page of no language none is chosen, so that each can be.
+    let none = move || {
+        let within = page.route.read().locale().is_some();
+        (!within).then(|| {
+            view! {
+                <option value="" disabled prop:selected=true>
+                    "Choose one"
+                </option>
+            }
+        })
+    };
     Some(view! {
         <label class="language">
             <span>"Language"</span>
-            <select on:change=choose>{options.collect_view()}</select>
+            <select on:change=choose>
+                {none}
+                {options.collect_view()}
+            </select>
         </label>
     })
 }
 
 /// Who is signed in, and the button that signs them out: asked first where
 /// that discards something they typed.
-fn leaving(page: Page, id: String) -> impl IntoView {
+fn leaving(page: Page, called: String) -> impl IntoView {
     let trouble = RwSignal::new(None::<Trouble>);
     let out = move || {
         spawn_local(async move {
@@ -213,7 +248,7 @@ fn leaving(page: Page, id: String) -> impl IntoView {
     };
     view! {
         <div class="who">
-            <span>{id}</span>
+            <span dir="auto">{called}</span>
             <button type="button" on:click=ask>
                 "Sign out"
             </button>

@@ -56,7 +56,7 @@ in or not, as signing in is one of them, and hold nothing of the project.
 
 | Path | What it answers |
 |---|---|
-| `/`, `/sign-in`, `/invite`, `/queue/{locale}`, `/message/{locale}` | the one page of the app, asked for again each time (`no-cache`) by its `ETag` |
+| `/`, `/sign-in`, `/invite`, `/invites`, `/queue/{locale}`, `/message/{locale}` | the one page of the app, asked for again each time (`no-cache`) by its `ETag` |
 | `/assets/…` | each file of the app at a route of its own, named by a hash of its content and kept for good |
 
 Any other path is not found (404), one below `/api` or `/auth` and a file there
@@ -156,6 +156,12 @@ a conditional write, so that two people who comment at once keep both. They
 are kept in every truth mode, as the serverless and container layers keep
 drafts and reviews in the store when the files are the truth. A server
 without a store, as `reef edit` on this machine, keeps neither (501).
+
+Each comment and event says who by their id (`by`), and what they are called
+(`name`) where the host knows another name than the id, as the sign-in does of
+whom an invite let in ([sign-in](sign-in.md)); so does each choice of a
+conflict. An id that has no such name, and one whose name could not be looked
+up, is answered without: no answer fails for want of a name.
 
 History is kept once the files are written: a person's save or move, or a
 conflict they settled, by `person:<id>`, and each translation a job wrote, by `engine:<id>`, with

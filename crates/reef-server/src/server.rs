@@ -22,6 +22,7 @@ use reef_workflow::Person;
 
 use crate::assist::Retranslate;
 use crate::hook::Pushed;
+use crate::names::Names;
 
 /// The path of every file of the project, from its root, as its host lists
 /// them: the files port reads and writes a path, and lists none.
@@ -69,6 +70,9 @@ pub struct Server {
     /// What people said of each message and what was done to it, in the
     /// store, where the layer has one.
     pub notes: Option<Notes<Store>>,
+    /// What people are called, where somebody signs in: nobody but one uses
+    /// `reef edit`.
+    pub names: Option<Names>,
     /// Held from an edit's read of the files to its write, so that two
     /// edits at once are made one after the other.
     pub writing: Writing,

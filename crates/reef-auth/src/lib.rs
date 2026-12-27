@@ -29,7 +29,7 @@ pub mod routes;
 #[cfg(test)]
 mod testing;
 
-pub use gate::{Gate, Ports, Unready};
+pub use gate::{Gate, Naming, Ports, Unready};
 pub use invite::{INVITE_PURPOSE, Invite, MOST_DAYS};
-pub use make::Wanted;
+pub use make::{Gives, Wanted};
 pub use problem::Refused;

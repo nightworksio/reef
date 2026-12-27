@@ -9,8 +9,8 @@ use lunarlight_problem::Problem;
 use lunarlight_secret::Secret;
 use reef_config::SignIn;
 use reef_model::{Locale, Role};
-use reef_workflow::Person;
-use serde::Deserialize;
+use reef_workflow::{Person, Roles};
+use serde::{Deserialize, Serialize};
 
 use crate::gate::{self, Gate};
 use crate::invite::{Invite, Kept, MOST_DAYS, named};
@@ -50,6 +50,21 @@ impl Wanted {
 
 const fn month() -> u16 {
     Wanted::DAYS
+}
+
+/// What somebody may give by an invite, for the page they make one on: the
+/// server decides again as one is made.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Gives {
+    /// The roles in every language.
+    pub roles: Vec<String>,
+    /// The roles in one language, by its tag: each language they may invite
+    /// somebody to.
+    pub locales: BTreeMap<String, Vec<String>>,
+    /// The days an invite stands unless its maker says.
+    pub days: u16,
+    /// The most days one may.
+    pub most: u16,
 }
 
 /// Who makes an invite.
@@ -114,6 +129,43 @@ pub(crate) fn offered(gate: &Gate, way: SignIn) -> Result<(), Problem> {
         Ok(())
     } else {
         Err(problem::unoffered(way.name()))
+    }
+}
+
+impl Gate {
+    /// What `person` may give by an invite, where the project offers invites
+    /// and one of theirs would be made: by the same rules that make it.
+    pub(crate) fn gives_by_invite(&self, person: &Person) -> Option<Gives> {
+        let roles = |locale: Option<&Locale>| -> Vec<String> {
+            let mut given = Vec::new();
+            for role in self.roles() {
+                let roles = match locale {
+                    None => Roles {
+                        everywhere: vec![role.clone()],
+                        ..Roles::default()
+                    },
+                    Some(locale) => Roles {
+                        locales: [(locale.clone(), vec![role.clone()])].into(),
+                        ..Roles::default()
+                    },
+                };
+                let id = String::new();
+                if self.maker(person, &Person { id, roles }).is_some() {
+                    given.push(role.to_string());
+                }
+            }
+            given
+        };
+        let locales = self.locales().iter();
+        let locales = locales.map(|locale| (locale.to_string(), roles(Some(locale))));
+        let gives = Gives {
+            roles: roles(None),
+            locales: locales.filter(|(_, roles)| !roles.is_empty()).collect(),
+            days: Wanted::DAYS,
+            most: MOST_DAYS,
+        };
+        let any = !(gives.roles.is_empty() && gives.locales.is_empty());
+        (any && self.offers(SignIn::Invite)).then_some(gives)
     }
 }
 

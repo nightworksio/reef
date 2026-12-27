@@ -28,6 +28,7 @@ use reef_workflow::{
 use serde::{Deserialize, Serialize};
 
 use crate::api::{language, surveyed};
+use crate::names::{name, names};
 use crate::{Asker, Server, notes, problem};
 
 /// A key in conflict.
@@ -52,6 +53,9 @@ pub struct Offered {
     pub state: String,
     /// Who made the move, where a record says.
     pub by: Option<String>,
+    /// What they are called, where that is another than their id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// When.
     pub at: Option<Timestamp>,
     /// Whether it is what the catalog's own file says, which no record does.
@@ -70,8 +74,15 @@ pub(crate) async fn conflicts(
     let tag = query.get("locale").ok().flatten().unwrap_or_default();
     let locale = language(&server, tag)?;
     let survey = surveyed(&server, &locale).await?;
-    let found = Found::all(&survey);
-    Ok(Json(found.map(|found| found.listed()).collect()))
+    let mut listed: Vec<_> = Found::all(&survey).map(|found| found.listed()).collect();
+    let choices = listed.iter().flat_map(|listed| &listed.choices);
+    let names = names(&server, choices.filter_map(|choice| choice.by.as_deref())).await;
+    let choices = listed.iter_mut().flat_map(|listed| &mut listed.choices);
+    for choice in choices {
+        let by = choice.by.as_deref();
+        choice.name = by.and_then(|by| name(&names, by));
+    }
+    Ok(Json(listed))
 }
 
 /// A conflict as it was found, with what its catalog and its source say.
@@ -115,6 +126,7 @@ impl<'s> Found<'s> {
                 id: self.id(choice),
                 state: choice.state().to_string(),
                 by: given.and_then(|given| given.by.as_ref().map(ToString::to_string)),
+                name: None,
                 at: given.and_then(|given| given.at),
                 file: given.is_none(),
                 current: given.is_none_or(|given| self.text.is_some() && given.text == self.text),

@@ -25,6 +25,8 @@
 //!   reviewer.
 //! - [`notes`] is what people said of each message and what was done to
 //!   it: its comments and its history, kept in the store.
+//! - [`Names`] is what people are called: an answer that says who did
+//!   something says their name beside their id, where a host knows one.
 //! - [`Pages`] is the editor itself: the files of its app, which a host hands
 //!   over, answered to anybody, as signing in is one of its pages.
 //! - [`hook`] takes a forge's push, checked before its handler runs, and
@@ -40,6 +42,7 @@ pub mod api;
 pub mod assist;
 pub mod hook;
 pub mod message;
+pub mod names;
 pub mod notes;
 pub mod pages;
 mod person;
@@ -50,6 +53,7 @@ pub mod settle;
 mod testing;
 
 pub use api::app;
+pub use names::Names;
 pub use pages::Pages;
 pub use person::{Asker, Local, local, loopback};
 pub use server::{Listing, Server, Store, Writing};

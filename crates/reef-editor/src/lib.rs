@@ -19,6 +19,8 @@
 //! - [`beside`]: which translation from beside a message a key takes up.
 //! - [`picked`]: the messages of a queue somebody selected, and what came of
 //!   each.
+//! - [`invites`]: what an admin may give by an invite, a form as it is filled
+//!   in, and who has no page of invites.
 //! - [`words`]: how a state, a condition and a role are said to somebody who
 //!   is no developer.
 //!
@@ -35,6 +37,7 @@
 pub mod api;
 pub mod beside;
 pub mod draft;
+pub mod invites;
 pub mod kept;
 pub mod keys;
 pub mod latest;

@@ -233,7 +233,18 @@ fn who_uses_the_editor_is_whoever_signed_in_or_whoever_is_here() {
     assert!(!answer(503, "").who().unwrap_err().signed_out);
     let eve = r#"{"name":"Eve","roles":[],"locales":{},"until":"2026-12-28T00:00:00Z"}"#;
     let eve: Somebody = answer(200, eve).read().unwrap();
-    assert_eq!((eve.id.as_str(), eve.until.is_some()), ("Eve", true));
+    assert_eq!(eve.name.as_deref(), Some("Eve"));
+    assert!(eve.until.is_some() && eve.invites.is_none());
+    // Whom an invite let in has an id and a name, and an admin what they give.
+    let eve = r#"{"id":"invite-1","name":"Eve","roles":[],"locales":{},"invites":{"roles":[],"locales":{"nl":["admin"]},"days":30,"most":365}}"#;
+    let Who::Signed(eve) = answer(200, eve).who().unwrap() else {
+        panic!("she signed in");
+    };
+    assert_eq!(
+        (eve.id.as_str(), eve.name.as_deref()),
+        ("invite-1", Some("Eve"))
+    );
+    assert_eq!(eve.invites.unwrap().most, 365);
 }
 
 #[test]
@@ -303,10 +314,11 @@ fn what_an_engine_what_people_and_what_many_came_to_is_read() {
     };
     assert_eq!(silent[0].why, "it did not answer");
 
-    let comments: Vec<Comment> = answer(200, r#"[{"by":"ada","at":"t","text":"Hm"}]"#)
+    let comments: Vec<Comment> = answer(200, r#"[{"by":"ada","at":"t","text":"Hm","name":"Ada"}]"#)
         .read()
         .unwrap();
-    assert_eq!(comments[0].text, "Hm");
+    let said = (comments[0].text.as_str(), comments[0].name.as_deref());
+    assert_eq!(said, ("Hm", Some("Ada")));
     let history: Vec<Event> = answer(
         200,
         r#"[{"by":"person:ada","at":"t","state":"machine","wrote":true}]"#,
@@ -321,4 +333,10 @@ fn what_an_engine_what_people_and_what_many_came_to_is_read() {
     let done = r#"{"outcomes":[{"path":"a","key":"b","outcome":"written","state":"approved","warnings":[]},{"path":"a","key":"c","outcome":"refused","why":"stale","what":"x","todo":"y"}]}"#;
     let done: Done = answer(200, done).read().unwrap();
     assert!(!done.outcomes[0].outcome.stale() && done.outcomes[1].outcome.stale());
+}
+
+#[test]
+fn an_answer_that_is_logged_says_its_status_and_not_the_link_in_it() {
+    let made = answer(201, r#"{"link":"https://reef.example/invite#a-link"}"#);
+    assert_eq!(format!("{made:?}"), "answered 201");
 }

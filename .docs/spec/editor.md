@@ -10,13 +10,14 @@ people who are no developers.
 |---|---|
 | `/queue/{locale}?state=&find=` | the messages of a language, narrowed to a state and to words in a text, a key or a path; keys in conflict and records that do not read are named above them |
 | `/message/{locale}?path=&key=` | a message: its source, its translation by plural and condition, what the checks say as somebody types, a save, the states it may be moved to, and what is beside it |
+| `/invites` | the invites: who was let in, by whom and until when; one made, and one revoked |
 | `/sign-in` | a link asked for by email, and with `?token=` whom a mailed link signs in |
 | `/invite#…` | whom an invite signs in |
 
 `/` leads to the first language there is. The address says what is shown, so a
 link to a message or to a narrowed queue is one to send.
 
-The screenshot, an admin's invites and the Worker are to come (TODO R5.3).
+The screenshot and the Worker are to come (TODO R5.3).
 
 ## Beside a message
 
@@ -65,6 +66,35 @@ Each choice names the state, who made the move and when, or that the file says
 so. One said of another text than the one there now says what choosing it
 comes to: that text stands as a new translation. Anybody else is told that the
 message waits, and whom to tell.
+
+## Invites
+
+The way to the page is shown to whoever may invite: an admin `reef.toml` names,
+where the project offers invites ([sign-in](sign-in.md)). Anybody else who opens
+its address is told which of these it is that they are not, or that nobody signs
+in here, as with `reef edit`.
+
+- The list is the server's, the latest first: whom each is for, its roles and
+  languages, who made it, until when, and whether it stands.
+- The form offers the roles and languages the server says are that admin's to
+  give, and its days. In several languages it offers the roles that are theirs
+  in each. One invite gives the same roles in every language chosen; one that
+  differs by language is made with `reef invite`. It is sent as it is filled
+  in, and what is wrong with it is said by the server's words.
+- The link of one just made is shown once, with a button that copies it. The
+  page holds it until its maker is done with it or leaves, in no address, no
+  storage and no log. A browser that does not let a page copy has it selected
+  instead.
+- Revoking asks once, in the page, and says what it does.
+
+## Who did something
+
+A comment, the history, a conflict's choices and who is signed in say a name:
+the id of somebody `reef.toml` names, and what an invite calls whom it let in,
+which the server answers beside the id. That name stays once the invite was
+revoked or ran out. Of an invite that is gone, or could not be read, the page
+says "somebody who was invited" and the first of its id, so that two of them
+are told apart. The form tells an admin that everybody sees the name.
 
 ## Coming back
 

@@ -25,8 +25,8 @@
 //! - [`words`]: how a state, a condition and a role are said to somebody who
 //!   is no developer.
 //!
-//! What any editor would need, and Lunarlight's crates replace as they land
-//! (LUNARLIGHT-ADDITIONS, R5.3), names nothing of the above:
+//! What any editor would need, and Lunarlight's crates have no counterpart of
+//! yet (LUNARLIGHT-ADDITIONS, R5.3), names nothing of the above:
 //!
 //! - [`walk`]: a list walked with the keyboard.
 //! - [`steps`]: what was replaced, put back.

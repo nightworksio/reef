@@ -3,6 +3,22 @@
 What belongs in Lunarlight is never built in Reef (AGENTS.md, rule 7). This is
 what is asked for, and what Reef does itself until it lands.
 
+## Asked for on 2026-12-27, for R2.3
+
+From the [first scan](.docs/first-scan.md) of real apps. Both are written, and
+land with a later set.
+
+| Component | What | Until then |
+|---|---|---|
+| `facts` | A Blade directive in an element's attribute, as `x-text="@js(__('a.b'))"`, read as Blade compiles it | such a key is said to be used by no code |
+| `messageformat` | Laravel's placeholders compared by the keys the app passes, which alone say that `:nmin` is `:n` and a unit. Only where the scan read every key at every use | `reef check` says that `:nm` is missing beside `:nmin` |
+
+For the invites of the editor (R5.3), and not asked for yet:
+
+| Component | What | Until then |
+|---|---|---|
+| the browser client | Text copied to the clipboard, or selected where the browser does not let the page | `copy`, `select` and `select_now` in `reef-editor/src/page/browser.rs` |
+
 ## Asked for on 2026-12-27, for R6.2
 
 For `reef mcp`. The protocol is `lunarlight-mcp`'s already, and the lock its

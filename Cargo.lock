@@ -678,6 +678,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "des"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "916a94e407b54f9034d71dd748234cd1e516ced6284009906ae246f177eafe5a"
+dependencies = [
+ "cipher",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1897,6 +1906,7 @@ dependencies = [
  "blake2",
  "chacha20poly1305",
  "curve25519-dalek",
+ "des",
  "ecdsa",
  "ed25519-dalek",
  "hkdf",
@@ -1910,8 +1920,10 @@ dependencies = [
  "p384",
  "pbkdf2",
  "poly1305",
+ "rc2",
  "rsa",
  "salsa20",
+ "sha1",
  "sha2 0.11.3",
  "subtle",
  "zeroize",
@@ -2334,6 +2346,7 @@ dependencies = [
  "lunarlight-crypto",
  "lunarlight-http",
  "lunarlight-json",
+ "lunarlight-lock",
  "lunarlight-rand",
  "lunarlight-secret",
  "sha2 0.11.3",
@@ -2386,11 +2399,14 @@ dependencies = [
  "aho-corasick",
  "jiff",
  "lunarlight-clock",
+ "lunarlight-crypto",
  "lunarlight-encoding",
  "lunarlight-http",
  "lunarlight-ident",
  "lunarlight-json",
+ "lunarlight-lines",
  "lunarlight-named",
+ "lunarlight-rand",
  "lunarlight-secret",
  "regex",
  "serde",
@@ -2446,6 +2462,7 @@ name = "lunarlight-shown"
 version = "0.0.0"
 dependencies = [
  "lunarlight-lines",
+ "lunarlight-unicode",
 ]
 
 [[package]]
@@ -2555,6 +2572,7 @@ dependencies = [
  "lunarlight-encoding",
  "lunarlight-rand",
  "lunarlight-secret",
+ "serde_json",
 ]
 
 [[package]]
@@ -3497,6 +3515,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "60aa6af80be32871323012e02e6e65f8a7cc7890931ae421d217ad8fe0df2ccf"
 dependencies = [
  "rand_core",
+]
+
+[[package]]
+name = "rc2"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ceda21af1ae61033b63175653a1af86cae399d79cd03ca80ba347eb3a6c4a7fe"
+dependencies = [
+ "cipher",
 ]
 
 [[package]]

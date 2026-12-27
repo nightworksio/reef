@@ -1,8 +1,8 @@
 //! Where the record of each translation's state is kept, and who is believed
 //! about it.
 
-use reef_config::{Authority, UnknownAuthor};
-use reef_model::{FormatId, State};
+use reef_config::{Authority, OpenTo, UnknownAuthor};
+use reef_model::{FormatId, Role, State};
 
 use crate::errors::refused;
 use crate::{LEAST, config, locale};
@@ -146,5 +146,39 @@ fn an_author_reef_cannot_name_is_nobody_unless_the_workflow_is_strict() {
     refused(
         "[workflow]\nunknown_author = \"someone\"\n",
         "reef.toml:8:18: unknown variant `someone`; write `nobody` or `anyone`",
+    );
+}
+
+#[test]
+fn a_transition_without_a_role_is_open_to_translators_unless_the_project_says_anyone() {
+    let workflow = |more: &str| config(&format!("{LEAST}{more}")).workflow;
+    for preset in ["simple", "standard", "strict"] {
+        let preset = workflow(&format!("[workflow]\npreset = \"{preset}\"\n"));
+        assert_eq!(preset.default.open_to, OpenTo::Translators);
+    }
+    let set = workflow(
+        "[workflow]\nopen_to = \"anyone\"\n\
+         [workflow.locale.nl]\nopen_to = \"translators\"\n",
+    );
+    assert_eq!(set.default.open_to, OpenTo::Anyone);
+    assert_eq!(set.get(&locale("nl")).open_to, OpenTo::Translators);
+    assert_eq!(set.get(&locale("fr")).open_to, OpenTo::Anyone);
+    // The role a move asks of a person: its own, or as it is open.
+    let needs = |open: bool, from: &str, to: &str| {
+        let tag = if open { "fr" } else { "nl" };
+        let workflow = set.get(&locale(tag));
+        let way = workflow.transition(&State::new(from), &State::new(to));
+        workflow.needs(way.unwrap())
+    };
+    let translator = Some(Role::new(Role::TRANSLATOR));
+    assert_eq!(needs(false, "missing", "machine"), translator);
+    assert_eq!(needs(true, "missing", "machine"), None);
+    for open in [false, true] {
+        let reviewer = Some(Role::new(Role::REVIEWER));
+        assert_eq!(needs(open, "machine", "reviewed"), reviewer);
+    }
+    refused(
+        "[workflow]\nopen_to = \"everyone\"\n",
+        "reef.toml:8:11: unknown variant `everyone`; write `translators` or `anyone`",
     );
 }

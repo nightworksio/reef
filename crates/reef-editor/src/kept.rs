@@ -8,6 +8,8 @@
 //! again: beside the text there is now, and into its place only when they
 //! say so.
 //!
+//! A comment somebody began is held by the page as well, and by it alone.
+//!
 //! In the storage is a draft and nothing else, under the id of who typed it,
 //! the language, the catalog and the key: its texts, and the version of the
 //! message they were typed against, which is a hash. It goes when a save of
@@ -48,6 +50,9 @@ pub struct Shelf {
     typed: BTreeMap<String, Typed>,
     /// The names of those the browser's storage has.
     stored: BTreeSet<String>,
+    /// The comments begun and not sent, by the name of their message's
+    /// draft. The page holds them, and the storage does not.
+    begun: BTreeMap<String, String>,
 }
 
 /// What a message is opened with.
@@ -81,8 +86,8 @@ impl Shelf {
         let theirs = format!("{MARK}/{}/", escaped(who));
         let names = names.into_iter().filter(|name| name.starts_with(&theirs));
         Self {
-            typed: BTreeMap::new(),
             stored: names.collect(),
+            ..Self::default()
         }
     }
 
@@ -90,13 +95,9 @@ impl Shelf {
     /// that is not saved.
     pub fn put(&mut self, name: &str, draft: &Draft) {
         if draft.changed() {
-            let texts = draft.fields.iter().map(|field| Text {
-                when: field.when.clone(),
-                text: field.text.clone(),
-            });
             let typed = Typed {
                 seen: draft.seen.clone(),
-                texts: texts.collect(),
+                texts: draft.typed(),
             };
             self.typed.insert(name.to_owned(), typed);
         } else {
@@ -134,6 +135,35 @@ impl Shelf {
         }
         self.discard(name);
         true
+    }
+
+    /// `text` typed as a comment on the message whose draft has the name
+    /// `name`, or none any more where it says nothing.
+    pub fn begin(&mut self, name: &str, text: String) {
+        if text.trim().is_empty() {
+            self.begun.remove(name);
+        } else {
+            self.begun.insert(name.to_owned(), text);
+        }
+    }
+
+    /// The comment begun on the message whose draft has the name `name`.
+    #[must_use]
+    pub fn begun(&self, name: &str) -> &str {
+        self.begun.get(name).map_or("", String::as_str)
+    }
+
+    /// The comment `sent`, gone, unless something else was typed since.
+    pub fn sent(&mut self, name: &str, sent: &str) {
+        if self.begun(name) == sent {
+            self.begun.remove(name);
+        }
+    }
+
+    /// How many comments are begun and not sent.
+    #[must_use]
+    pub fn unsent(&self) -> usize {
+        self.begun.len()
     }
 
     /// The names of every draft there is.

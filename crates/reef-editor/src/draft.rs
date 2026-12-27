@@ -82,6 +82,33 @@ impl Draft {
         }
     }
 
+    /// Every text as it is typed, those left empty too: what is put back is
+    /// what there was.
+    #[must_use]
+    pub fn typed(&self) -> Vec<Text> {
+        let fields = self.fields.iter();
+        let typed = fields.map(|field| Text {
+            when: field.when.clone(),
+            text: field.text.clone(),
+        });
+        typed.collect()
+    }
+
+    /// Whether any of `texts` has a field here to be put into.
+    #[must_use]
+    pub fn takes(&self, texts: &[Text]) -> bool {
+        let has = |text: &Text| self.fields.iter().any(|field| field.when == text.when);
+        texts.iter().any(has)
+    }
+
+    /// Each of `texts` put into the field of its condition. A field none of
+    /// them is for stays as it is.
+    pub fn put(&mut self, texts: &[Text]) {
+        for text in texts {
+            self.write(&text.when, text.text.clone());
+        }
+    }
+
     /// Whether it says anything else than what is there now.
     #[must_use]
     pub fn changed(&self) -> bool {

@@ -1,6 +1,6 @@
 // What somebody typed and did not save, kept in their browser.
 
-import { Project, edit, expect, kept, message, test } from "../support.mjs";
+import { Project, edit, expect, kept, message, standing, test } from "../support.mjs";
 
 const translation = (page) => page.getByRole("textbox", { name: "Translation" });
 const offer = (page) => page.getByRole("region", { name: "You typed something here before" });
@@ -34,7 +34,7 @@ test("a draft of a page that was closed is offered back until it is saved", asyn
   await expect(translation(page)).toHaveValue("Doei");
   await expect(translation(page)).toBeFocused();
   await page.keyboard.press("Control+Enter");
-  await expect(page.getByRole("status")).toContainText("Saved.");
+  await expect(standing(page)).toContainText("Saved.");
   expect(project.read("lang/nl.json").Bye).toBe("Doei");
   expect(await kept(page)).toEqual([]);
   await page.reload();
@@ -87,7 +87,7 @@ test("a browser that keeps nothing says so once, and the text stays", async ({ p
   await translation(page).fill("Doei");
   await expect(page.getByText("This browser keeps no drafts")).toHaveCount(1);
   await translation(page).fill("Doei!");
-  await expect(page.getByRole("status")).toContainText("Not saved yet.");
+  await expect(standing(page)).toContainText("Not saved yet.");
   await expect(page.getByText("This browser keeps no drafts")).toHaveCount(1);
   await expect(page.getByRole("alert")).toHaveCount(0);
   await page.keyboard.press("Alt+ArrowUp");

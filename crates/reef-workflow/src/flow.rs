@@ -40,7 +40,9 @@ impl<'w> Flow<'w> {
     ///
     /// Why they may not: there is no such transition, it needs a role they
     /// do not hold, or it needs someone other than who made the move before
-    /// or wrote the translation.
+    /// or wrote the translation. One without a role needs the translator's
+    /// of a person, unless the workflow is open to anyone, and none of an
+    /// engine.
     pub fn may(
         &self,
         standing: &Standing,
@@ -54,16 +56,14 @@ impl<'w> Flow<'w> {
                 from: standing.state.clone(),
                 to: to.clone(),
             })?;
-        if let Some(needed) = &way.role {
-            let held: &[Role] = match actor {
-                Actor::Person { roles, .. } => roles,
-                Actor::Engine(_) => &[],
-            };
-            if !held.iter().any(|role| self.workflow.holds(role, needed)) {
-                return Err(Refusal::Role {
-                    needed: needed.clone(),
-                });
-            }
+        let (held, needed): (&[Role], _) = match actor {
+            Actor::Person { roles, .. } => (roles, self.workflow.needs(way)),
+            Actor::Engine(_) => (&[], way.role.clone()),
+        };
+        if let Some(needed) = needed
+            && !held.iter().any(|role| self.workflow.holds(role, &needed))
+        {
+            return Err(Refusal::Role { needed });
         }
         let by = actor.by();
         if way.someone_else && (standing.by.as_ref() == Some(&by) || standing.writer() == Some(&by))

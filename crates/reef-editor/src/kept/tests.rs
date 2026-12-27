@@ -119,3 +119,22 @@ fn the_drafts_of_a_person_are_theirs_alone() {
         BTreeSet::from([other.as_str()])
     );
 }
+
+#[test]
+fn a_comment_that_was_begun_stands_until_it_is_sent() {
+    let mut shelf = Shelf::default();
+    assert_eq!(shelf.begun(NAME), "");
+    shelf.begin(NAME, "Is this".to_owned());
+    shelf.begin("other", "Hm".to_owned());
+    assert_eq!((shelf.begun(NAME), shelf.unsent()), ("Is this", 2));
+    // It is no draft of a translation, and the storage gets none of it.
+    assert_eq!(shelf.names(), BTreeSet::new());
+    assert_eq!(shelf.stored(NAME), None);
+    // Something else was typed while it was sent.
+    shelf.sent(NAME, "Is");
+    assert_eq!(shelf.begun(NAME), "Is this");
+    shelf.sent(NAME, "Is this");
+    assert_eq!((shelf.begun(NAME), shelf.unsent()), ("", 1));
+    shelf.begin("other", "  ".to_owned());
+    assert_eq!(shelf.unsent(), 0);
+}

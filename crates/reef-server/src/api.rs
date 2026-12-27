@@ -2,7 +2,7 @@
 //!
 //! | Route | What it answers |
 //! | --- | --- |
-//! | `GET /api/project` | the source language, and each language with its workflow's states, each with the way it is written |
+//! | `GET /api/project` | the source language, and each language with its workflow's states, each with the way it is written and what whoever asks may do in it |
 //! | `GET /api/queue?locale=&state=` | each message of a language, where it stands, and the records that do not read or are in conflict |
 //! | `GET /api/message?locale=&path=&key=` | a message: its source, its translation, where it stands and may be moved to, its version and what the checks say ([`message`]) |
 //! | `PUT /api/message` | a person's translation, held to the checks before it is written |
@@ -36,7 +36,7 @@ use reef_config::Severity;
 use reef_engines::project::{
     self, Asked, Edit, Edited, Project, Refused, Survey, Uncommitted, Wanted,
 };
-use reef_model::{Key, Locale, State};
+use reef_model::{Key, Locale, Role, State};
 use reef_store::Mode;
 use reef_workflow::{Person, Standing};
 use serde::{Deserialize, Serialize};
@@ -98,10 +98,28 @@ pub struct Language {
     pub direction: &'static str,
     /// The states of its workflow, in their order.
     pub states: Vec<String>,
+    /// What whoever asks may do in it, whatever the message.
+    pub may: May,
+}
+
+/// What somebody may do in a language, by the roles they hold there: what a
+/// page offers them. Each route holds them to it again, and a message may
+/// keep them from more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct May {
+    /// Whether they may have a translation checked, and the engines asked: a
+    /// translator's.
+    pub translate: bool,
+    /// Whether they may settle a conflict, and mark a translation outdated: a
+    /// reviewer's.
+    pub review: bool,
+    /// Whether some move into the workflow's last state is theirs to make,
+    /// which approving is.
+    pub approve: bool,
 }
 
 /// The project's languages and their workflows.
-async fn described(server: Arc<Server>, _: Asker) -> Json<Described> {
+async fn described(server: Arc<Server>, Asker(person): Asker) -> Json<Described> {
     let config = &server.config;
     let locales = config.project.locales.iter().map(|locale| Language {
         locale: locale.to_string(),
@@ -113,6 +131,11 @@ async fn described(server: Arc<Server>, _: Asker) -> Json<Described> {
             .iter()
             .map(ToString::to_string)
             .collect(),
+        may: May {
+            translate: server.holds(&person, locale, Role::TRANSLATOR),
+            review: server.holds(&person, locale, Role::REVIEWER),
+            approve: server.approves(&person, locale),
+        },
     });
     Json(Described {
         source: config.project.source.to_string(),

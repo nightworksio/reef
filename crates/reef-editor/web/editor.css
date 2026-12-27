@@ -413,6 +413,54 @@ dialog::backdrop {
   text-decoration: none;
 }
 
+/* A box beside each message, where many may be done something with. */
+.rows li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.rows li > .row:first-child {
+  grid-column: 1 / -1;
+}
+
+.rows input[type="checkbox"] {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0.7rem 0 0 0.9rem;
+  accent-color: var(--main);
+}
+
+.rows .picked {
+  background: var(--hover);
+}
+
+.rows .why {
+  grid-column: 2;
+  padding: 0 0.9rem 0.5rem;
+  color: var(--bad);
+  font-size: 0.9rem;
+}
+
+.picking {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 -0.25rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px 8px 0 0;
+  background: var(--card);
+}
+
+.picking .actions {
+  align-items: center;
+}
+
+.picking .actions > :last-child {
+  margin-inline-start: auto;
+}
+
 .row:hover {
   background: var(--hover);
 }
@@ -483,6 +531,10 @@ header.message p {
 
 .sides {
   display: grid;
+  grid-template-areas:
+    "source translation"
+    "aside translation";
+  grid-template-rows: auto 1fr;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
   align-items: start;
   gap: 1rem;
@@ -497,10 +549,133 @@ header.message p {
   background: var(--card);
 }
 
-/* What is translated stays in sight beside a long list of plurals. */
-.sides > :first-child {
-  position: sticky;
-  top: 1rem;
+/* The source and the translation are the page. What is beside them is under
+   the source where there is room for both, and after the translation where
+   there is not. */
+.source-side {
+  grid-area: source;
+}
+
+.translation-side {
+  grid-area: translation;
+}
+
+.aside {
+  grid-area: aside;
+  display: grid;
+  gap: 0.75rem;
+  padding: 0 0.25rem;
+  font-size: 0.95rem;
+}
+
+.quiet {
+  color: var(--soft);
+  font-size: 0.9rem;
+}
+
+.quiet button {
+  margin-top: 0.3rem;
+}
+
+.plain {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0;
+  list-style: none;
+}
+
+.plain:empty {
+  display: none;
+}
+
+.plain li {
+  overflow-wrap: anywhere;
+}
+
+.part {
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line);
+}
+
+.part > summary {
+  color: var(--soft);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+details.part > :not(summary) {
+  margin-top: 0.6rem;
+}
+
+.suggested {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.suggested h2 {
+  color: var(--soft);
+  font-size: 0.95rem;
+}
+
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.75rem;
+}
+
+.aside .text {
+  font-size: 1rem;
+}
+
+.found-text {
+  display: grid;
+  gap: 0.3rem;
+  justify-items: stretch;
+}
+
+.found-text button,
+.suggested > button,
+.tell button {
+  justify-self: start;
+}
+
+.tell {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.tell textarea {
+  min-height: 3.4rem;
+  font-size: 1rem;
+}
+
+pre {
+  overflow-x: auto;
+  margin: 0.3rem 0 0;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  font: 0.85rem/1.5 var(--letters);
+}
+
+/* A conflict: each way to settle it beside its button. */
+
+.conflict {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.choices li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0.5rem 0.8rem;
+}
+
+.note .plain {
+  padding: 0.5rem 0 0;
 }
 
 .text {
@@ -556,8 +731,20 @@ header.message p {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .sides > :first-child {
-    position: static;
+  .sides {
+    grid-template-areas:
+      "source"
+      "translation"
+      "aside";
+    grid-template-rows: none;
+  }
+
+  .choices li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .choices button {
+    justify-self: start;
   }
 
   main {

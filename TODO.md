@@ -127,10 +127,11 @@ something, change it there first. Don't write a private copy.
       a message with its source, its translation by plural and condition, the
       checks as somebody types, a save and a move; a draft kept in the browser
       until it is saved; the keyboard throughout; embedded in the binary;
-      tested in a browser against `reef edit` and `reef serve`. To come:
-      suggestions, the memory, the glossary and code usage beside a message,
-      the screenshot, comments, history, conflicts settled, bulk actions, the
-      invites an admin makes, and the Worker's embedding (R5.1).
+      tested in a browser against `reef edit` and `reef serve`. Beside a
+      message, the glossary, the memory, code usage, an engine's suggestion,
+      comments and history; conflicts settled; many messages approved or marked
+      outdated. To come: the screenshot, the invites an admin makes, many
+      messages translated again, and the Worker's embedding (R5.1).
 - [ ] **R5.4** `reef edit` (localhost, no auth) and `reef serve`; the
       Worker deployment template; the container image (signed, multi-arch, as
       Herald's).

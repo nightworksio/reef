@@ -26,4 +26,4 @@ pub use layers::{Asked, Feature, asked, served};
 pub use read::{is_reserved, read};
 pub use reef_model::{Errors, Mistake};
 pub use typed::{Typed, TypedLanguage, TypedPhp, TypedRust, TypedTs};
-pub use workflow::{Transition, UnknownAuthor, Workflow};
+pub use workflow::{OpenTo, Transition, UnknownAuthor, Workflow};

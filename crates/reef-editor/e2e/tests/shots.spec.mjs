@@ -1,12 +1,24 @@
 // The pages as somebody sees them, light and dark, for whoever changes how
 // they look: `npm run shots` writes them to shots/, which git leaves out.
 
-import { Project, edit, expect, message, serve, test } from "../support.mjs";
+import { Project, edit, engine, entered, expect, message, serve, test } from "../support.mjs";
 
 const MORE = {
   "lang/nl.json": { Hello: "Hallo", "Paid on :date": "Betaald" },
   ".reef/state/nl/lang/nl.json.jsonl": `${JSON.stringify({ key: "Hello", state: "machine" })}\n${JSON.stringify({ key: "Hello", state: "reviewed" })}\n`,
 };
+
+const remembered = (target) =>
+  `${JSON.stringify({ source: "Bye", target, key: "k", origin: "human", state: "approved", at: "2026-12-01T00:00:00Z" })}\n`;
+
+const BESIDE = {
+  ".reef/glossary.toml": `[[term]]\nsource = "Bye"\nnote = "Said as one goes."\nlocale.nl = { use = "Doei", forbid = ["Later"] }\nlocale.ar = { use = "وداعا" }\n`,
+  ".reef/memory/en-nl.jsonl": remembered("Dag"),
+  ".reef/memory/en-ar.jsonl": remembered("مع السلامة"),
+  "app/Bye.php": "<?php\n\nreturn __('Bye');\n",
+};
+
+const SCAN = '\n[scan]\nroots = ["app"]\nframeworks = ["laravel"]\n';
 
 for (const colorScheme of ["light", "dark"]) {
   test.describe(`${colorScheme} @shots`, () => {
@@ -40,6 +52,52 @@ for (const colorScheme of ["light", "dark"]) {
       await page.goto(link);
       await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
       await shot(page, "invite");
+    });
+
+    test("what is beside a message", async ({ page, serving }) => {
+      const stub = await engine({ Bye: "Tot ziens" });
+      const running = await serving(serve(new Project(BESIDE).configure(SCAN + stub.toml)));
+      await entered(page, running, "--role=reviewer");
+      await page.goto(message(running.url, "nl", "lang/nl.json", "Bye"));
+      await page.getByRole("button", { name: "Suggest a translation" }).click();
+      await expect(page.getByRole("region", { name: "Suggested" })).toContainText("Tot ziens");
+      for (const name of ["In the code", "Comments"]) {
+        await page.locator("details.part summary", { hasText: name }).click();
+      }
+      await page.getByLabel("Add a comment").fill("Is “Dag” too short here?");
+      await page.getByRole("button", { name: "Comment", exact: true }).click();
+      await expect(page.locator(".said-of-it")).toHaveCount(1);
+      await page.keyboard.press("Tab");
+      await page.getByRole("textbox", { name: "Translation" }).focus();
+      await page.keyboard.press("Alt+Enter");
+      await expect(page.locator(".status")).toContainText("Not saved yet.");
+      await shot(page, "beside");
+      await page.setViewportSize({ width: 390, height: 800 });
+      await shot(page, "beside-narrow");
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto(message(running.url, "ar", "lang/ar.json", "Bye"));
+      await expect(page.locator("details.part").first()).toBeVisible();
+      await shot(page, "beside-rtl");
+      stub.close();
+    });
+
+    test("many messages and a conflict", async ({ page, serving }) => {
+      const { url } = await serving(edit(new Project(MORE)));
+      await page.goto(url);
+      await page.getByText("1 in conflict").click();
+      await expect(page.locator(".choices li")).toHaveCount(2);
+      await page.locator("#row-1").focus();
+      await page.keyboard.press("Space");
+      await page.keyboard.press("Shift+ArrowDown");
+      await page.getByRole("button", { name: "Approve", exact: true }).click();
+      await expect(page.locator(".why")).toHaveCount(2);
+      await shot(page, "many");
+      await page.setViewportSize({ width: 390, height: 800 });
+      await shot(page, "many-narrow");
+      await page.goto(message(url, "nl", "lang/nl.json", "Hello"));
+      await expect(page.locator(".choices li")).toHaveCount(2);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await shot(page, "conflict");
     });
   });
 }

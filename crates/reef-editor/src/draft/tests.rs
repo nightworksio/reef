@@ -103,3 +103,31 @@ fn each_text_is_beside_what_is_said_of_it() {
     assert_eq!(about(&problems, "one").len(), 2);
     assert_eq!(besides(&problems, &Draft::of(&now)), [found("two")]);
 }
+
+#[test]
+fn a_text_from_beside_is_put_into_the_field_of_its_condition() {
+    let there = Some(vec![text("other", "dingen")]);
+    let mut draft = Draft::of(&message("1", &["one", "few", "other"], there));
+    draft.write("few", "wat".to_owned());
+    let before = draft.typed();
+    assert_eq!(
+        before,
+        [text("one", ""), text("few", "wat"), text("other", "dingen")]
+    );
+    let found = [text("one", "ding"), text("many", "veel")];
+    assert!(draft.takes(&found));
+    assert!(!draft.takes(&found[1..]));
+    assert!(!draft.takes(&[]));
+    draft.put(&found);
+    assert_eq!(
+        draft.typed(),
+        [
+            text("one", "ding"),
+            text("few", "wat"),
+            text("other", "dingen")
+        ]
+    );
+    // What was there is put back whole, what was empty too.
+    draft.put(&before);
+    assert_eq!(draft.typed(), before);
+}

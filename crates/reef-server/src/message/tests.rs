@@ -137,6 +137,39 @@ fn what_a_person_may_do_with_a_message_is_what_the_workflow_lets_them() {
 }
 
 #[test]
+fn what_a_person_may_do_in_a_language_is_what_their_roles_let_them() {
+    let of = [("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)];
+    let may = |host: &TestHost<Server>| {
+        let (_, body) = ask(host, Method::GET, "/api/project", "", &[]);
+        let project: Value = serde_json::from_str(&body).unwrap();
+        let may = &project["locales"][0]["may"];
+        ["translate", "review", "approve"].map(|what| may[what].as_bool().unwrap())
+    };
+    for (roles, expected) in [
+        (&["admin"][..], [true, true, true]),
+        (&["reviewer"], [true, true, true]),
+        (&["translator"], [true, false, false]),
+        (&[], [false, false, false]),
+    ] {
+        assert_eq!(may(&asked_by(roles, &of)), expected, "{roles:?}");
+    }
+    // Where the last step names no role, it is a translator's, and anybody's
+    // where the project says so.
+    let simple = "[workflow]\npreset = \"simple\"\n";
+    let open = format!("{simple}open_to = \"anyone\"\n");
+    for (more, roles, expected) in [
+        (simple, &["translator"][..], [true, false, true]),
+        (simple, &[], [false, false, false]),
+        (&open, &[], [false, false, true]),
+    ] {
+        let server = server(config(more), &files(&of), &Arc::new(Sent::default()));
+        let app = crate::app(server, None).unwrap();
+        let theirs = host(app.admitting(As(person("bo", roles))));
+        assert_eq!(may(&theirs), expected, "{more} {roles:?}");
+    }
+}
+
+#[test]
 fn a_message_whose_record_is_in_conflict_or_does_not_read_is_not_written() {
     let apart = "{\"key\":\"Hello\",\"state\":\"machine\"}\n\
                  {\"key\":\"Hello\",\"state\":\"reviewed\"}\n";

@@ -135,7 +135,7 @@ async fn the_native_host_serves_it_on_this_machine_alone() {
     assert_eq!(answered.0, "HTTP/1.1 200 OK");
     assert_eq!(
         answered.1,
-        r#"{"source":"en","direction":"ltr","locales":[{"locale":"nl","direction":"ltr","states":["missing","outdated","machine","reviewed","approved"]}]}"#
+        r#"{"source":"en","direction":"ltr","locales":[{"locale":"nl","direction":"ltr","states":["missing","outdated","machine","reviewed","approved"],"may":{"translate":true,"review":true,"approve":true}}]}"#
     );
     assert_eq!(
         rebound,

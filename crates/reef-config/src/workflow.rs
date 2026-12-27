@@ -34,6 +34,22 @@ pub struct Workflow {
     /// in its catalog outside Reef, may be, for a move that needs someone
     /// else.
     pub unknown_author: UnknownAuthor,
+    /// Which people may make a transition without a role.
+    pub open_to: OpenTo,
+}
+
+/// Which people a transition without a role is open to, beside every engine:
+/// `[workflow] open_to`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum OpenTo {
+    /// Whoever holds the translator's role, or one that includes it: whoever
+    /// is let in without a role reads and comments. Every preset.
+    #[default]
+    Translators,
+    /// Whoever is let in, with a role or none, as where a community
+    /// translates.
+    Anyone,
 }
 
 /// Who an author Reef cannot name may be: `[workflow] unknown_author`.
@@ -88,6 +104,16 @@ impl Workflow {
         .contains(needed)
     }
 
+    /// The role a person needs to make the transition `way`: its own, and
+    /// for one without, the translator's unless it is open to anyone. An
+    /// engine holds no role, and makes one without.
+    #[must_use]
+    pub fn needs(&self, way: &Transition) -> Option<Role> {
+        let translator = || Role::new(Role::TRANSLATOR);
+        let closed = self.open_to == OpenTo::Translators;
+        way.role.clone().or_else(|| closed.then(translator))
+    }
+
     /// The transition from `from` to `to`, where there is one.
     #[must_use]
     pub fn transition(&self, from: &State, to: &State) -> Option<&Transition> {
@@ -119,7 +145,8 @@ pub struct Transition {
     pub from: State,
     /// The state it leads to.
     pub to: State,
-    /// Who may make it. Without one anyone may, and so may an engine.
+    /// Who may make it. Without one an engine may, and so may whoever
+    /// [`open_to`](Workflow::open_to) says.
     pub role: Option<Role>,
     /// Whether whoever makes it must be someone other than who made the move
     /// before it: the second pair of eyes.

@@ -314,7 +314,7 @@ fn a_text_written_anew_is_its_writers_and_lands_where_theirs_start() {
 
 #[test]
 fn a_text_with_nowhere_to_land_says_why() {
-    let config = config("");
+    let config = config("[workflow]\nopen_to = \"anyone\"\n");
     let flow = Flow::of(&config, &locale("nl"));
     let source = fingerprint("Save");
     let nobody = person("cy", &[]);
@@ -364,7 +364,7 @@ fn a_text_with_nowhere_to_land_says_why() {
 #[test]
 fn who_holds_no_role_replaces_no_translation_that_is_there() {
     let config = config(
-        "[workflow]\npreset = \"standard\"\n[[workflow.role]]\nid = \"legal\"\n[[workflow.state]]\nid = \"signed\"\n\
+        "[workflow]\npreset = \"standard\"\nopen_to = \"anyone\"\n[[workflow.role]]\nid = \"legal\"\n[[workflow.state]]\nid = \"signed\"\n\
          [[workflow.transition]]\nfrom = \"approved\"\nto = \"signed\"\nrole = \"legal\"\n",
     );
     let flow = Flow::of(&config, &locale("nl"));
@@ -626,4 +626,45 @@ fn a_move_of_one_s_own_text_names_no_author_beside_who_moved_it() {
         (approved.by, approved.author),
         (Some(By::Person("ana".to_owned())), None)
     );
+}
+
+#[test]
+fn a_move_without_a_role_is_an_engine_s_and_a_translator_s_unless_it_is_anyone_s() {
+    let source = fingerprint("Save");
+    let machine = state("machine");
+    let outdated = Standing {
+        state: state("outdated"),
+        fingerprint: Some(source.clone()),
+        by: Some(By::Reef),
+        author: None,
+        text: None,
+        at: Some(at(1)),
+    };
+    let needed = || Refusal::Role {
+        needed: Role::new(Role::TRANSLATOR),
+    };
+    let of = |more: &str| config(&format!("[workflow]\npreset = \"standard\"\n{more}"));
+    let (closed, open) = (of(""), of("open_to = \"anyone\"\n"));
+    let (closed, open) = (
+        Flow::of(&closed, &locale("nl")),
+        Flow::of(&open, &locale("nl")),
+    );
+    let nobody = person("cy", &[]);
+    for standing in [&Standing::missing(), &outdated] {
+        assert_eq!(closed.may(standing, &machine, &nobody), Err(needed()));
+        assert_eq!(closed.moves(standing, &nobody), Vec::<&State>::new());
+        assert!(open.may(standing, &machine, &nobody).is_ok());
+        for role in ["translator", "reviewer", "admin"] {
+            let theirs = person("ana", &[role]);
+            assert!(closed.may(standing, &machine, &theirs).is_ok(), "{role}");
+        }
+        assert!(closed.may(standing, &machine, &engine("deepl")).is_ok());
+    }
+    let written = |flow: &Flow<'_>| {
+        let texts = (&source, &text());
+        let written = flow.write(&Standing::missing(), None, &nobody, texts, at(2));
+        written.map(|written| written.state)
+    };
+    assert_eq!(written(&closed), Err(needed()));
+    assert_eq!(written(&open), Ok(machine));
 }

@@ -1,6 +1,6 @@
 // `reef edit`: the editor of a project on this machine, with no sign-in.
 
-import { Project, edit, expect, message, test } from "../support.mjs";
+import { Project, edit, expect, message, standing, test } from "../support.mjs";
 
 const translation = (page) => page.getByRole("textbox", { name: "Translation" });
 
@@ -14,7 +14,7 @@ test("a translation is saved into its file", async ({ page, serving }) => {
   await expect(translation(page)).toBeFocused();
   await translation(page).fill("Doei");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("status")).toHaveText("Saved. It is reviewed now.");
+  await expect(standing(page)).toHaveText("Saved. It is reviewed now.");
   expect(project.read("lang/nl.json")).toEqual({ Hello: "Hallo", Bye: "Doei" });
 
   // The queue says so without being read again.
@@ -31,14 +31,14 @@ test("what the checks find is said before anything is saved", async ({ page, ser
   await translation(page).fill("Betaald");
   await expect(translation(page)).toHaveAccessibleDescription("Put right: `:date` is missing");
   await expect(translation(page)).toHaveAttribute("aria-invalid", "true");
-  await expect(page.getByRole("status")).toHaveText("Not saved yet. 1 problem to put right.");
+  await expect(standing(page)).toHaveText("Not saved yet. 1 problem to put right.");
   expect(project.read("lang/nl.json")).toEqual({ Hello: "Hallo" });
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("status")).toHaveText("Not saved. 1 problem to put right.");
+  await expect(standing(page)).toHaveText("Not saved. 1 problem to put right.");
   expect(project.read("lang/nl.json")).toEqual({ Hello: "Hallo" });
 
   await translation(page).fill("Betaald op :date");
-  await expect(page.getByRole("status")).toHaveText("Not saved yet. The checks find nothing wrong.");
+  await expect(standing(page)).toHaveText("Not saved yet. The checks find nothing wrong.");
   await expect(translation(page)).toHaveAttribute("aria-invalid", "false");
 });
 
@@ -57,7 +57,7 @@ test("a save of what somebody else changed keeps the text and shows both", async
 
   // Saved again, now that both were seen, it is theirs that stands.
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("status")).toContainText("Saved.");
+  await expect(standing(page)).toContainText("Saved.");
   await expect(changed).toHaveCount(0);
   expect(project.read("lang/nl.json")).toEqual({ Hello: "Hoi" });
 });
@@ -81,7 +81,7 @@ test("a message is found, translated and left with the keyboard alone", async ({
   await expect(translation(page)).toBeFocused();
   await page.keyboard.type("Uitloggen");
   await page.keyboard.press("Control+Enter");
-  await expect(page.getByRole("status")).toContainText("Saved.");
+  await expect(standing(page)).toContainText("Saved.");
   await expect(translation(page)).toBeFocused();
   expect(project.read("lang/nl.json")["Sign out"]).toBe("Uitloggen");
 });
@@ -97,7 +97,7 @@ test("the messages before and after are a key away, and what was typed stays", a
   await expect(translation(page)).toBeFocused();
   await page.keyboard.press("Alt+ArrowUp");
   await expect(translation(page)).toHaveValue("Betaald op :date");
-  await expect(page.getByRole("status")).toContainText("Not saved yet.");
+  await expect(standing(page)).toContainText("Not saved yet.");
   // Before it, the queue has none that is missing.
   await expect(page.getByRole("link", { name: "Previous" })).toHaveCount(0);
 
@@ -117,10 +117,10 @@ test("no shortcut acts while an input method is composing", async ({ page, servi
     }, isComposing);
   // Left alone, and so not kept from the field either.
   expect(await pressed(true)).toBe(true);
-  await expect(page.getByRole("status")).toContainText("Not saved yet.");
+  await expect(standing(page)).toContainText("Not saved yet.");
   expect(project.read("lang/nl.json")).toEqual({ Hello: "Hallo" });
   expect(await pressed(false)).toBe(false);
-  await expect(page.getByRole("status")).toContainText("Saved.");
+  await expect(standing(page)).toContainText("Saved.");
 });
 
 test("a language written from right to left reads so, with each of its plurals", async ({ page, serving }) => {
@@ -135,7 +135,7 @@ test("a language written from right to left reads so, with each of its plurals",
   const fields = page.getByRole("textbox");
   await expect(fields).toHaveCount(plurals.length);
   await fields.first().fill("شيء");
-  await expect(page.getByRole("status")).toContainText("5 texts still to write.");
+  await expect(standing(page)).toContainText("5 texts still to write.");
   await expect(fields.last()).toHaveAttribute("aria-invalid", "false");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(fields.last()).toHaveAttribute("aria-invalid", "true");
@@ -149,7 +149,7 @@ test("a language written from right to left reads so, with each of its plurals",
   await expect(page.locator(".text").first()).toHaveAttribute("dir", "ltr");
   await expect(page.locator(".text").first()).toHaveAttribute("lang", "en");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("status")).toContainText("Saved.");
+  await expect(standing(page)).toContainText("Saved.");
   expect(Object.keys(project.read("app/ar.json"))).toHaveLength(plurals.length);
 });
 
@@ -162,7 +162,7 @@ test("a translation is moved to a state the workflow has, once it is saved", asy
   await page.getByRole("button", { name: "Discard changes" }).click();
   await expect(translation(page)).toHaveValue("Hallo");
   await reviewed.click();
-  await expect(page.getByRole("status")).toHaveText("Saved. It is reviewed now.");
+  await expect(standing(page)).toHaveText("Saved. It is reviewed now.");
   await expect(page.getByRole("button", { name: "approved" })).toBeVisible();
 });
 
@@ -194,7 +194,7 @@ test("the queue is narrowed by state and by words, and names what is held back",
   await expect(page.getByText("1 in conflict")).toBeVisible();
   await expect(page.getByText("1 not read")).toBeVisible();
   await page.getByText("1 in conflict").click();
-  await expect(page.getByText("moved on two branches")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Settle it so" })).toHaveCount(2);
 
   const states = page.getByRole("group", { name: "Where they stand" });
   await states.getByRole("button", { name: "missing 4" }).click();
@@ -207,7 +207,7 @@ test("the queue is narrowed by state and by words, and names what is held back",
   await expect(page.locator(".row")).toHaveCount(1);
 
   await page.goto(message(url, "nl", "lang/nl.json", "Hello"));
-  await expect(page.getByText("Two branches moved this message apart, and it waits")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Two branches moved this message apart" })).toBeVisible();
   await expect(translation(page)).not.toBeEditable();
   await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
 });

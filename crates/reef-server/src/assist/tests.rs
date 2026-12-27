@@ -65,7 +65,7 @@ const SCRIPTED: &str = "[[engine]]\nid = \"scripted\"\nkind = \"llm\"\nprovider 
 const CONTEXT: &str = r#"{"glossary":[{"source":"Bye","use":"Doei"}],"memory":[{"score":100,"source":[{"text":"Bye"}],"translation":[{"text":"Dag"}]}],"usages":[{"file":"app/Bye.php","line":3,"call":"__","snippet":{"from":1,"code":"<?php\n\n__('Bye');"}}]}"#;
 
 /// What a suggestion that lost its placeholder comes to.
-const FAILED: &str = r#"{"outcome":"failed","texts":[{"when":"","text":"Betaald"}],"problems":[{"check":"placeholders","severity":"error","when":"","what":"`:date` is missing"}]}"#;
+const FAILED: &str = r#"{"outcome":"failed","texts":[{"when":"","text":"Betaald"}],"problems":[{"check":"placeholders","severity":"error","when":"","what":"`:date` is missing"}],"silent":[]}"#;
 
 /// That the engines' budget is spent.
 fn spent_problem() -> (StatusCode, String) {
@@ -237,25 +237,34 @@ fn a_suggestion_is_held_to_the_checks_and_written_nowhere() {
         suggested("", &["Doei"], bye),
         (StatusCode::OK, r#"{"outcome":"proposed","engine":"scripted","texts":[{"when":"","text":"Doei"}],"warnings":[]}"#.to_owned())
     );
-    // One that lost its placeholder fails, and is there to start from.
+    // One that lost its placeholder, twice, fails, and is there to start from.
     assert_eq!(
-        suggested("", &["Betaald"], paid),
+        suggested("", &["Betaald", "Betaald"], paid),
         (StatusCode::OK, FAILED.to_owned())
     );
     // A person asked after it, the same.
     let human = "nl = [\"scripted\", \"human\"]\n";
     assert_eq!(
-        suggested(human, &["Betaald"], paid),
+        suggested(human, &["Betaald", "Betaald"], paid),
         (StatusCode::OK, FAILED.to_owned())
     );
-    // An engine with nothing to say leaves nothing to start from.
-    assert_eq!(
-        suggested("", &[], bye),
-        (
-            StatusCode::OK,
-            r#"{"outcome":"failed","texts":null,"problems":[]}"#.to_owned()
-        )
+    // Asked again after one that failed, it may decline.
+    let (_, declined) = suggested("", &["Betaald"], paid);
+    assert!(
+        declined.ends_with(
+            r#""silent":[{"engine":"scripted","why":"it declined to translate this"}]}"#
+        ),
+        "{declined}"
     );
+    // An engine with nothing to say leaves nothing to start from, and why it
+    // said nothing is told, also where a person is asked after it.
+    let nothing = r#"{"outcome":"failed","texts":null,"problems":[],"silent":[{"engine":"scripted","why":"it declined to translate this"}]}"#;
+    for more in ["", human] {
+        assert_eq!(
+            suggested(more, &[], bye),
+            (StatusCode::OK, nothing.to_owned())
+        );
+    }
     let person_alone = r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","engine":"human"}"#;
     assert_eq!(
         suggested("", &[], person_alone),
@@ -277,6 +286,44 @@ fn a_suggestion_is_held_to_the_checks_and_written_nowhere() {
         r#"{"locale":"fr","path":"lang/nl.json","key":"Bye"}"#,
     );
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[test]
+fn why_an_engine_proposed_nothing_is_said_without_what_its_service_said() {
+    let said = |what: &str| what.to_owned();
+    let status = EngineError::Status {
+        status: 401,
+        said: said("key of ada@example.test"),
+    };
+    let over = EngineError::OverBudget { size: 2, most: 1 };
+    for (error, why) in [
+        (EngineError::Unanswered(said("x")), "it did not answer"),
+        (status, "its service refused the request"),
+        (
+            EngineError::Malformed(said("x")),
+            "it answered with something that is no translation",
+        ),
+        (
+            EngineError::Refused(said("x")),
+            "it declined to translate this",
+        ),
+        (EngineError::Truncated, "its answer was cut off"),
+        (over, "the message is more than it may be sent at once"),
+        (
+            EngineError::Withheld,
+            "the message holds something that is sent to no engine",
+        ),
+        (
+            EngineError::Unsendable(said("x")),
+            "the message cannot be written the way it reads one",
+        ),
+        (EngineError::Unready(said("x")), "it is not set up"),
+        (EngineError::Queued, "a person is asked in its place"),
+    ] {
+        assert_eq!(super::silence(&error), why);
+    }
+    // No job was made of it.
+    assert_eq!(super::suggestion(None), Ok(super::Suggestion::Unasked));
 }
 
 #[test]

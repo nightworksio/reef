@@ -1589,6 +1589,9 @@ dependencies = [
 [[package]]
 name = "lunarlight-locale"
 version = "0.0.0"
+dependencies = [
+ "lunarlight-unicode",
+]
 
 [[package]]
 name = "lunarlight-lock"
@@ -1599,9 +1602,9 @@ name = "lunarlight-markdown"
 version = "0.0.0"
 dependencies = [
  "lunarlight-lines",
+ "lunarlight-toml",
  "lunarlight-yaml",
  "markdown",
- "toml",
  "unicode-segmentation",
 ]
 
@@ -1957,6 +1960,14 @@ dependencies = [
  "lunarlight-encoding",
  "lunarlight-rand",
  "lunarlight-secret",
+]
+
+[[package]]
+name = "lunarlight-toml"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-calendar",
+ "lunarlight-lines",
 ]
 
 [[package]]

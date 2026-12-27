@@ -4,7 +4,7 @@ use http::{Method, StatusCode};
 use lunarlight_crypto_rustcrypto::RustCrypto;
 use lunarlight_json::{Options, parse_unique};
 use lunarlight_moth::{TestHost, Webhook};
-use lunarlight_moth_queue::Message;
+use lunarlight_queue::Message;
 use lunarlight_secret::Secret;
 use lunarlight_testkit::FakeClock;
 use lunarlight_webhook::{Keys, vendors};
@@ -68,7 +68,7 @@ fn a_push_queues_its_run_and_runs_nothing_itself() {
         [(
             "pushes".to_owned(),
             DELIVERY.to_owned(),
-            r#"{"repository":"acme/app","reference":"refs/heads/main","commit":"0123abcd"}"#
+            r#"{"commit":"0123abcd","reference":"refs/heads/main","repository":"acme/app"}"#
                 .to_owned()
         )]
     );

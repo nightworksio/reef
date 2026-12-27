@@ -111,10 +111,11 @@ test("a mailed link signs in whom reef.toml names, by its button", async ({ page
   project.write("reef.toml", project.text("reef.toml") + people);
   const running = await serving(
     serve(project, {
-      REEF_MAIL_FROM: "Reef <reef@example.test>",
-      REEF_SMTP_HOST: "127.0.0.1",
-      REEF_SMTP_PORT: String(mail.port),
-      REEF_SMTP_TLS: "plain",
+      MAIL_THROUGH: "smtp",
+      MAIL_FROM: "Reef <reef@example.test>",
+      SMTP_HOST: "127.0.0.1",
+      SMTP_PORT: String(mail.port),
+      SMTP_SECURITY: "none",
     }),
   );
   const { url } = running;

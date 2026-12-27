@@ -226,6 +226,48 @@ fn an_assistant_finds_no_key_adds_one_and_the_file_has_that_and_nothing_else() {
 }
 
 #[test]
+fn a_client_of_any_revision_that_greets_is_served_and_one_that_does_not_is_told() {
+    let directory = project("revisions", "");
+    for (asked, spoken) in [
+        ("2025-03-26", "2025-03-26"),
+        ("2025-06-18", "2025-06-18"),
+        ("2025-11-25", "2025-11-25"),
+        // It has no session, and one over a program's input and output is held
+        // in the newest that has.
+        ("2026-07-28", "2025-11-25"),
+    ] {
+        let mut assistant = Assistant::start(&directory, &[], &[]);
+        if asked == "2026-07-28" {
+            // What a client of it asks first, by which it finds out.
+            let meta = json!({
+                "io.modelcontextprotocol/protocolVersion": asked,
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": { "name": "assistant", "version": "1" },
+            });
+            assistant.send(&json!({
+                "jsonrpc": "2.0", "id": 9, "method": "server/discover", "params": { "_meta": meta },
+            }));
+            let reply = assistant.reply();
+            assert_eq!(
+                (&reply["id"], &reply["error"]["code"]),
+                (&json!(9), &json!(-32600))
+            );
+        }
+        let hello = json!({
+            "protocolVersion": asked, "capabilities": {},
+            "clientInfo": { "name": "assistant", "version": "1" },
+        });
+        assistant
+            .send(&json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": hello }));
+        assert_eq!(assistant.reply()["result"]["protocolVersion"], spoken);
+        assistant.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
+        let (_, found) = assistant.call(1, "search", &json!({ "words": "password" }));
+        assert_eq!(found["found"], json!(1), "{asked}");
+        assert_eq!(assistant.end(), NOTHING);
+    }
+}
+
+#[test]
 fn what_is_no_message_is_answered_and_the_session_goes_on() {
     let directory = project("bad", "");
     let mut assistant = Assistant::greeted(&directory, &[]);

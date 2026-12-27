@@ -4,8 +4,8 @@ use http::{Method, StatusCode};
 use lunarlight_moth::TestHost;
 
 use crate::testing::{
-    As, DUTCH, ENGLISH, Sent, UNDONE, Unwritable, ask, config, files, host, person, problem, seen,
-    server, text,
+    As, DUTCH, ENGLISH, Sent, UNDONE, ask, config, files, host, meddled, person, problem, seen,
+    server, text, unwritable,
 };
 use crate::{Server, local};
 
@@ -369,7 +369,7 @@ fn a_move_is_held_to_the_roles_of_who_asks() {
     let files = files(&[("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)]);
     let server = server(config(""), &files, &Arc::new(Sent::default()));
     let app = crate::app(server, None).unwrap();
-    let app = app.admitting(As(person("ana", &["translator"])));
+    let app = app.before(As(person("ana", &["translator"])));
     let host = crate::testing::host(app);
     let moved = r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","to":"reviewed"}"#;
     assert_eq!(
@@ -437,12 +437,8 @@ fn a_project_that_does_not_read_or_files_that_do_not_write_are_problems() {
     assert_eq!(send(&host, Method::PUT, "/api/message", saved), unread);
 
     let fake = files(&[("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)]);
-    let mut server = server(config(""), &fake, &Arc::new(Sent::default()));
-    server.files = Arc::new(Unwritable(Arc::clone(&fake), ""));
-    let host = crate::testing::host(local(
-        crate::app(server, None).unwrap(),
-        crate::testing::PORT,
-    ));
+    unwritable(&fake, ".reef/memory/en-nl.jsonl");
+    let host = over(&fake);
     assert_eq!(
         send(&host, Method::PUT, "/api/message", saved),
         problem(
@@ -455,10 +451,6 @@ fn a_project_that_does_not_read_or_files_that_do_not_write_are_problems() {
         )
     );
     assert_eq!(text(&fake, "lang/nl.json").unwrap(), DUTCH);
-    let below = lunarlight_files::Below::new("lang/nl.json").unwrap();
-    let unwritable = Unwritable(fake, "");
-    let removed = lunarlight_files::Files::remove(&unwritable, &below);
-    assert_eq!(lunarlight_testkit::answered(removed).unwrap(), Ok(true));
 }
 
 #[test]
@@ -503,13 +495,9 @@ fn a_warning_is_said_and_a_listing_its_file_cannot_take_is_refused() {
     );
 }
 
-/// `reef edit`'s API over `files` as `wrapped` reads and writes them.
-fn over(
-    fake: &Arc<lunarlight_testkit::FakeFiles>,
-    wrapped: Arc<dyn lunarlight_files::DynFiles + Send>,
-) -> TestHost<Server> {
-    let mut server = server(config(""), fake, &Arc::new(Sent::default()));
-    server.files = wrapped;
+/// `reef edit`'s API over `files`.
+fn over(files: &Arc<lunarlight_testkit::FakeFiles>) -> TestHost<Server> {
+    let server = server(config(""), files, &Arc::new(Sent::default()));
     crate::testing::host(local(
         crate::app(server, None).unwrap(),
         crate::testing::PORT,
@@ -519,7 +507,8 @@ fn over(
 #[test]
 fn a_record_that_cannot_be_written_leaves_every_file_as_it_was() {
     let fake = files(&[("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)]);
-    let host = over(&fake, Arc::new(Unwritable(Arc::clone(&fake), SIDECAR)));
+    unwritable(&fake, SIDECAR);
+    let host = over(&fake);
     let saved =
         r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","texts":[{"when":"","text":"Doei"}]}"#;
     assert_eq!(
@@ -541,14 +530,12 @@ fn a_record_that_cannot_be_written_leaves_every_file_as_it_was() {
 #[test]
 fn a_save_of_a_file_that_changed_while_it_was_made_is_stale_and_writes_nothing() {
     let fake = files(&[("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)]);
-    let host = over(
-        &fake,
-        Arc::new(crate::testing::Meddled(Arc::clone(&fake), "lang/nl.json")),
-    );
+    let host = over(&fake);
     let saved =
         r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","texts":[{"when":"","text":"Doei"}]}"#;
     // Read before anyone changes it.
-    let saved = &seen(&over(&fake, Arc::clone(&fake) as _), saved);
+    let saved = &seen(&host, saved);
+    meddled(&fake, "lang/nl.json", "{\n    \"Hello\": \"Hoi\"\n}\n");
     assert_eq!(
         send(&host, Method::PUT, "/api/message", saved),
         (
@@ -574,17 +561,11 @@ fn a_save_of_a_file_that_changed_while_it_was_made_is_stale_and_writes_nothing()
         text(&fake, "lang/nl.json").unwrap(),
         "{\n    \"Hello\": \"Hoi\",\n    \"Bye\": \"Doei\"\n}\n"
     );
-    let meddled = crate::testing::Meddled(Arc::clone(&fake), "lang/nl.json");
-    let below = lunarlight_files::Below::new(SIDECAR).unwrap();
-    let removed = lunarlight_files::Files::remove(&meddled, &below);
-    assert_eq!(lunarlight_testkit::answered(removed).unwrap(), Ok(true));
     // A record changed underneath stales the move to be written in it; an
     // edit not to be written says its own.
     let fake = files(&[("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)]);
-    let host = over(
-        &fake,
-        Arc::new(crate::testing::Meddled(Arc::clone(&fake), SIDECAR)),
-    );
+    meddled(&fake, SIDECAR, "{\n    \"Hello\": \"Hoi\"\n}\n");
+    let host = over(&fake);
     let both = r#"{"locale":"nl","action":"outdated","messages":[{"path":"lang/nl.json","key":"Hello"},{"path":"lang/nl.json","key":"Nope"}]}"#;
     assert_eq!(
         send(&host, Method::POST, "/api/bulk", both),
@@ -642,7 +623,7 @@ fn as_one(
     who: reef_workflow::Person,
 ) -> TestHost<Server> {
     let server = server(config(more), files, &Arc::new(Sent::default()));
-    crate::testing::host(crate::app(server, None).unwrap().admitting(As(who)))
+    crate::testing::host(crate::app(server, None).unwrap().before(As(who)))
 }
 
 #[test]
@@ -785,7 +766,7 @@ fn a_project_whose_truth_is_not_its_files_is_not_served_as_if_it_were() {
         let host = crate::testing::host(
             crate::app(server, None)
                 .unwrap()
-                .admitting(As(person("ana", &["admin"]))),
+                .before(As(person("ana", &["admin"]))),
         );
         let untruthful = problem(
             501,

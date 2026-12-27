@@ -1,15 +1,15 @@
 use std::sync::Arc;
 
 use http::{Method, StatusCode};
-use lunarlight_files::{Below, Entry, Files, FilesError, Kept, Place};
+use lunarlight_files::{Below, Files as _, Kept};
 use lunarlight_moth::TestHost;
 use lunarlight_testkit::{FakeFiles, FakeKv, answered};
 use reef_store::{Notes, Space};
 use reef_workflow::Person;
 
 use crate::testing::{
-    As, DUTCH, ENGLISH, NOW, Sent, UNDONE, Unwritable, ask, config, files, host, other_calls_of,
-    person, problem, server, text,
+    As, DUTCH, ENGLISH, NOW, Sent, UNDONE, ask, config, files, host, meddled, person, problem,
+    server, text, unwritable,
 };
 use crate::{Server, Store};
 
@@ -33,7 +33,7 @@ fn project(sidecar: &str) -> Arc<FakeFiles> {
 }
 
 fn hosted(server: Server, who: Person) -> TestHost<Server> {
-    host(crate::app(server, None).unwrap().admitting(As(who)))
+    host(crate::app(server, None).unwrap().before(As(who)))
 }
 
 /// The conflicts `host` lists.
@@ -237,11 +237,11 @@ fn a_conflict_is_a_reviewer_s_to_settle_and_written_over_by_nobody() {
     );
     assert_eq!(text(&files, SIDECAR).unwrap(), twice());
     // A record that cannot be written is said, and kept as it was.
-    let mut unwritable = server(config(""), &files, &Arc::new(Sent::default()));
-    unwritable.files = Arc::new(Unwritable(Arc::clone(&files), SIDECAR));
-    let unwritable = hosted(unwritable, person("bo", &["admin"]));
+    unwritable(&files, SIDECAR);
+    let host = server(config(""), &files, &Arc::new(Sent::default()));
+    let host = hosted(host, person("bo", &["admin"]));
     assert_eq!(
-        settle(&unwritable, &choice(&unwritable, 0)),
+        settle(&host, &choice(&host, 0)),
         problem(
             500,
             5,
@@ -254,54 +254,17 @@ fn a_conflict_is_a_reviewer_s_to_settle_and_written_over_by_nobody() {
     assert_eq!(text(&files, SIDECAR).unwrap(), twice());
 }
 
-/// Files in which someone settles `Hello` themselves, once its record was
-/// read for its conflict and before it is written.
-struct Settling(Arc<FakeFiles>, std::sync::atomic::AtomicBool);
-
-impl Files for Settling {
-    fn read(
-        &self,
-        path: &Below,
-        most: u64,
-    ) -> impl Future<Output = Result<Option<Vec<u8>>, FilesError>> + Send {
-        let read = answered(self.0.read(path, most)).unwrap();
-        if path.as_str() == SIDECAR && !self.1.swap(true, std::sync::atomic::Ordering::SeqCst) {
-            let settled = b"{\"key\":\"Hello\",\"state\":\"approved\",\"by\":\"person:cy\"}\n";
-            answered(self.0.write(path, settled.to_vec(), Kept::SHARED))
-                .unwrap()
-                .unwrap();
-        }
-        std::future::ready(read)
-    }
-
-    fn write(
-        &self,
-        path: &Below,
-        contents: Vec<u8>,
-        kept: Kept,
-    ) -> impl Future<Output = Result<(), FilesError>> + Send {
-        self.0.write(path, contents, kept)
-    }
-
-    fn remove(&self, path: &Below) -> impl Future<Output = Result<bool, FilesError>> + Send {
-        self.0.remove(path)
-    }
-
-    other_calls_of!(0);
-}
-
 #[test]
 fn a_record_that_moved_since_its_conflict_was_read_is_not_written_over() {
     let files = project(&twice());
-    let host = |server| hosted(server, person("bo", &["admin"]));
-    let plain = server(config(""), &files, &Arc::new(Sent::default()));
-    let before = choice(&host(plain), 0);
-    let mut settling = server(config(""), &files, &Arc::new(Sent::default()));
-    settling.files = Arc::new(Settling(
-        Arc::clone(&files),
-        std::sync::atomic::AtomicBool::default(),
-    ));
-    assert_eq!(settle(&host(settling), &before), moved_since());
+    let host = server(config(""), &files, &Arc::new(Sent::default()));
+    let host = hosted(host, person("bo", &["admin"]));
+    let before = choice(&host, 0);
+    // Someone settles it themselves, once its record was read for its conflict
+    // and before it is written.
+    let settled = "{\"key\":\"Hello\",\"state\":\"approved\",\"by\":\"person:cy\"}\n";
+    meddled(&files, SIDECAR, settled);
+    assert_eq!(settle(&host, &before), moved_since());
     assert_eq!(
         text(&files, SIDECAR).unwrap(),
         "{\"key\":\"Hello\",\"state\":\"approved\",\"by\":\"person:cy\"}\n"

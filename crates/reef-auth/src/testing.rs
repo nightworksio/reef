@@ -1,16 +1,16 @@
 //! What the tests share: the sign-in of a project over a store in memory,
 //! and a request answered by it.
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use http::{Method, Request, StatusCode};
 use lunarlight_crypto::SharedKey;
 use lunarlight_crypto_rustcrypto::RustCrypto;
 use lunarlight_moth::{App, Holds, TestHost};
-use lunarlight_moth_auth::{Csrf, LinkMail, Notice, Sender, Unsent};
 use lunarlight_rand::Undrawn;
 use lunarlight_secret::Secret;
-use lunarlight_testkit::{FakeClock, FakeKv, FakeRandom, answered};
+use lunarlight_signin::{Csrf, LinkMail, Notice, Notices, Outbox, Unsent};
+use lunarlight_testkit::{FakeClock, FakeKv, FakeNotices, FakeRandom, answered};
 use lunarlight_token::{Keys, Signing};
 use reef_config::Config;
 use reef_store::Space;
@@ -47,31 +47,33 @@ pub(crate) fn config(more: &str) -> Config {
 
 /// The links the sign-in mailed, each with the address it went to.
 #[derive(Debug, Default)]
-pub(crate) struct Mailed(Mutex<Vec<(String, String)>>);
+pub(crate) struct Mailed(FakeNotices);
 
-impl Sender for Mailed {
-    fn send(&self, notice: Notice) -> impl Future<Output = Result<(), Unsent>> + Send {
-        if let Notice::SignIn {
-            address, letter, ..
-        } = notice
-        {
-            let link = letter.link().expose().clone();
-            self.0.lock().unwrap().push((address, link));
-        }
-        std::future::ready(Ok(()))
+impl Notices for Mailed {
+    async fn send(&self, notice: Notice) -> Result<(), Unsent> {
+        self.0.send(notice).await
     }
 }
 
 impl Mailed {
     /// Whom a link was mailed to, each once more for each.
     pub(crate) fn to(&self) -> Vec<String> {
-        let mailed = self.0.lock().unwrap();
-        mailed.iter().map(|(address, _)| address.clone()).collect()
+        let mailed = self.0.sent();
+        mailed
+            .iter()
+            .map(|notice| notice.address().to_owned())
+            .collect()
     }
 
     /// The token of the last link, as the page it opens reads it.
     pub(crate) fn token(&self) -> String {
-        let link = self.0.lock().unwrap().last().unwrap().1.clone();
+        let sent = self.0.sent();
+        let link = sent
+            .last()
+            .and_then(Notice::letter)
+            .unwrap()
+            .link()
+            .expose();
         let token = link.strip_prefix(&format!("{URL}/sign-in?token="));
         token.unwrap().to_owned()
     }
@@ -118,7 +120,7 @@ impl Ground {
             keys: Keys::new().hmac("k-1", key()).unwrap(),
             signer: Arc::new(RustCrypto::new(Undrawn)),
             verifier: Arc::new(RustCrypto::new(Undrawn)),
-            sender: Arc::clone(&self.mailed) as _,
+            outbox: Outbox::new(Arc::clone(&self.mailed), |_| ()),
             mail: LinkMail::new("Sign in", "Follow {link}").unwrap(),
         }
     }
@@ -150,7 +152,7 @@ pub(crate) struct Told {
 }
 
 impl Told {
-    /// Its status, and the code of its problem or of `lunarlight-moth-auth`'s
+    /// Its status, and the code of its problem or of `lunarlight-signin`'s
     /// refusal, which is answered without one.
     pub(crate) fn refused(&self) -> (u16, &str) {
         let code = self.body["code"].as_str().unwrap_or_default();

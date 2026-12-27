@@ -89,7 +89,7 @@ fn an_argument_no_tool_takes_is_refused_before_the_tool_is_called() {
         let said = reply["result"]["content"][0]["text"].as_str();
         let said = said.unwrap_or_else(|| panic!("{reply}"));
         assert!(
-            said.starts_with("The arguments do not meet the tool's input schema: "),
+            said.starts_with("The arguments do not meet the tool's input schema"),
             "{tool} {arguments}: {said}"
         );
         assert_eq!(reply["result"]["isError"], json!(true));

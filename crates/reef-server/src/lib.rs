@@ -8,7 +8,7 @@
 //! - [`Server`] is what the handlers read: the project's settings and the
 //!   ports a host hands over, its files, the paths it has, its clock, and the
 //!   queue a push's run is sent to.
-//! - [`Asker`] is who asks, as an admission put them beside the request:
+//! - [`Asker`] is who asks, as the host's middleware put them beside it:
 //!   [`Local`] puts `reef edit`'s one person there, an admin of every
 //!   language, and the editor's sign-in (`reef-auth`) puts whoever signed in.
 //! - [`local`] is `reef edit`'s guard: a request whose `Host` or `Origin`

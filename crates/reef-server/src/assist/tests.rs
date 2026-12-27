@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex};
 
 use http::{Method, StatusCode};
 use lunarlight_moth::{App, TestHost};
-use lunarlight_moth_queue::{AppQueues, Delivery, MessageId, QueueName, Verdict};
+use lunarlight_moth_queue::AppQueues;
+use lunarlight_queue::{Delivery, MessageId, QueueName, Verdict};
 use lunarlight_testkit::{FakeFiles, answered};
 use reef_context::Scanned;
 use reef_engines::{Ask, Engine, EngineError, Kind, Proposal, Proposed, Said};
@@ -13,8 +14,8 @@ use reef_workflow::Person;
 
 use crate::Server;
 use crate::testing::{
-    As, DUTCH, ENGLISH, Meddled, Sent, UNDONE, Unwritable, ask, config, files, files as files_of,
-    host, person, problem, server, text,
+    As, DUTCH, ENGLISH, Sent, UNDONE, ask, config, files, files as files_of, host, meddled, person,
+    problem, server, text, unwritable,
 };
 
 /// An engine that answers each ask with the next of its answers, and with
@@ -138,7 +139,7 @@ fn costing(
 
 /// `server` on the test host, asked by `who`.
 fn hosted(server: Server, who: Person) -> TestHost<Server> {
-    host(crate::app(server, None).unwrap().admitting(As(who)))
+    host(crate::app(server, None).unwrap().before(As(who)))
 }
 
 fn post(host: &TestHost<Server>, uri: &str, body: &str) -> (StatusCode, String) {
@@ -315,7 +316,7 @@ fn many_messages_are_translated_again_by_a_job_the_request_queues() {
         [(
             "retranslations".to_owned(),
             "d70d3259-e4e1-4b63-9c66-3cf4d73c4c04".to_owned(),
-            r#"{"locale":"nl","messages":[{"path":"lang/nl.json","key":"Hello"},{"path":"lang/nl.json","key":"Bye"}],"engine":null}"#.to_owned()
+            r#"{"engine":null,"locale":"nl","messages":[{"key":"Hello","path":"lang/nl.json"},{"key":"Bye","path":"lang/nl.json"}]}"#.to_owned()
         )]
     );
     // Nothing is translated while the request waits.
@@ -401,7 +402,11 @@ fn a_job_without_a_random_id_is_not_queued() {
 fn delivered(app: &App<Server>, json: &str) -> Verdict {
     let queues = app.queues().unwrap();
     let name = QueueName::new("retranslations").unwrap();
-    let delivery = Delivery::new(MessageId::new("job-1").unwrap(), json, 1);
+    let event = format!(
+        r#"{{"specversion":"1.0","id":"job-1","source":"/reef/tests","type":"{}","data":{json}}}"#,
+        super::Retranslate::EVENT
+    );
+    let delivery = Delivery::new(MessageId::new("job-1").unwrap(), event, 1);
     answered(queues.deliver(&name, delivery)).unwrap().unwrap()
 }
 
@@ -489,21 +494,16 @@ fn a_job_that_cannot_be_done_now_is_tried_again_and_one_that_never_can_is_set_as
         Verdict::Aside(aside) => format!("aside: {}", aside.reason()),
         other => other.name().to_owned(),
     };
-    let job = |files: Arc<dyn lunarlight_files::DynFiles + Send>, json: &str| {
-        let fake = project();
-        let mut server = served(&fake, "", &["Hoi", "Doei"], &Arc::new(Sent::default()));
-        server.files = files;
+    let job = |files: Arc<FakeFiles>, json: &str| {
+        let server = served(&files, "", &["Hoi", "Doei"], &Arc::new(Sent::default()));
         name(delivered(&crate::app(server, None).unwrap(), json))
     };
-    let fake = project();
-    assert_eq!(
-        job(Arc::new(Meddled(Arc::clone(&fake), "lang/nl.json")), JOB),
-        "again"
-    );
-    assert_eq!(
-        job(Arc::new(Unwritable(project(), "lang/nl.json")), JOB),
-        "again"
-    );
+    let changed = project();
+    meddled(&changed, "lang/nl.json", "{\n    \"Hello\": \"Hoi\"\n}\n");
+    assert_eq!(job(changed, JOB), "again");
+    let refusing = project();
+    unwritable(&refusing, "lang/nl.json");
+    assert_eq!(job(refusing, JOB), "again");
     let unrouted = JOB.replace("null", "\"nope\"");
     assert_eq!(job(project(), &unrouted), "again");
     let elsewhere = JOB.replace("\"nl\"", "\"fr\"");

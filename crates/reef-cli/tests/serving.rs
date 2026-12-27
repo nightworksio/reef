@@ -42,7 +42,13 @@ fn free() -> u16 {
 fn reef(directory: &Path, arguments: &[&str], with: &[(&str, &str)]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_reef"));
     command.args(arguments).current_dir(directory);
-    for name in ["DATABASE_URL", "LISTEN", "PORT"] {
+    for name in [
+        "DATABASE_URL",
+        "LISTEN",
+        "PORT",
+        "TRUSTED_PROXIES",
+        "FORWARDED_HEADER",
+    ] {
         command.env_remove(name);
     }
     command.envs(with.iter().copied());
@@ -291,7 +297,11 @@ fn serve_lets_in_whom_the_command_line_invites_until_it_revokes_them() {
     assert_eq!(status, 204);
     let eve = cookie(&head);
     let signed = [here[0], here[1], eve.as_str()];
-    assert_eq!(running.asked("GET /api/project", &signed, "").0, 200);
+    let (status, head, _) = running.asked("GET /api/project", &signed, "");
+    assert_eq!(status, 200);
+    // What somebody signed in is answered is kept by nobody else.
+    assert!(head.contains("cache-control: private, no-store"), "{head}");
+    assert!(head.contains("content-security-policy: "), "{head}");
 
     let (_, listed, _) = ran(&directory, &["invite", "--list"], &env);
     let id = listed.split(' ').next().unwrap().to_owned();
@@ -362,10 +372,11 @@ fn serve_mails_a_link_that_signs_in_whom_reef_toml_names() {
     let (port, mailed) = mailbox();
     let mut with = environment(&directory);
     with.extend([
-        ("REEF_MAIL_FROM", "Reef <reef@example.test>".to_owned()),
-        ("REEF_SMTP_HOST", "127.0.0.1".to_owned()),
-        ("REEF_SMTP_PORT", port.to_string()),
-        ("REEF_SMTP_TLS", "plain".to_owned()),
+        ("MAIL_THROUGH", "smtp".to_owned()),
+        ("MAIL_FROM", "Reef <reef@example.test>".to_owned()),
+        ("SMTP_HOST", "127.0.0.1".to_owned()),
+        ("SMTP_PORT", port.to_string()),
+        ("SMTP_SECURITY", "none".to_owned()),
     ]);
     let running = serving(&directory, &with);
     let origin = format!("origin: {URL}");
@@ -392,6 +403,51 @@ fn serve_mails_a_link_that_signs_in_whom_reef_toml_names() {
     assert_eq!(running.stop().0, Some(0));
 }
 
+/// How often each client that `X-Forwarded-For` names is answered a link by
+/// `running` before it is told to wait, of the few it may ask for at once and
+/// one more.
+fn answered(running: &Running, clients: &[&str]) -> Vec<usize> {
+    let origin = format!("origin: {URL}");
+    let mut asked = 0;
+    let mut links = |client: &str| {
+        let from = format!("x-forwarded-for: {client}");
+        let here = ["host: translate.example", origin.as_str(), from.as_str()];
+        let took = (0..11).filter(|_| {
+            // An address each, as each is held to a limit of its own too.
+            asked += 1;
+            let body = format!("{{\"email\":\"nobody-{asked}@example.test\"}}");
+            running.asked("POST /auth/link", &here, &body).0 == 202
+        });
+        took.count()
+    };
+    clients.iter().map(|client| links(client)).collect()
+}
+
+#[test]
+fn serve_takes_the_word_of_a_proxy_it_is_told_to_trust_for_who_asks_and_of_nobody_else() {
+    let directory = project("serve-proxy", "[editor]\nauth = [\"magic-link\"]\n");
+    let mut with = environment(&directory);
+    with.extend([
+        ("MAIL_THROUGH", "postmark".to_owned()),
+        ("MAIL_FROM", "reef@example.test".to_owned()),
+        ("POSTMARK_TOKEN", "a-key-of-the-tests".to_owned()),
+    ]);
+    let clients = ["192.0.2.1", "192.0.2.2"];
+    let running = serving(&directory, &with);
+    // All of it is one client's, whatever it says of itself.
+    assert_eq!(answered(&running, &clients), [10, 0]);
+    assert_eq!(running.stop().0, Some(0));
+
+    fs::remove_file(directory.join("reef.db")).unwrap();
+    with.extend([
+        ("TRUSTED_PROXIES", "127.0.0.1".to_owned()),
+        ("FORWARDED_HEADER", "X-Forwarded-For".to_owned()),
+    ]);
+    let running = serving(&directory, &with);
+    assert_eq!(answered(&running, &clients), [10, 10]);
+    assert_eq!(running.stop().0, Some(0));
+}
+
 #[test]
 fn serve_and_invite_say_what_stops_them() {
     let directory = project("serve-stopped", "");
@@ -403,7 +459,7 @@ fn serve_and_invite_say_what_stops_them() {
     let (code, _, err) = ran(&directory, &["serve"], &borrowed(&with[1..]));
     assert_eq!(code, Some(1));
     assert!(
-        err.starts_with("reef serve: DATABASE_URL is not set; "),
+        err.starts_with("reef serve: 1 setting cannot be used: DATABASE_URL is missing. "),
         "{err}"
     );
     let (code, _, err) = ran(&directory, &["invite", "--name", "Eve"], &borrowed(&with));
@@ -435,11 +491,12 @@ fn serve_says_what_it_does_without_and_names_no_address() {
     let directory = project("serve-without", more);
     let mut with = environment(&directory);
     with.extend([
-        ("REEF_MAIL_FROM", "reef@example.test".to_owned()),
-        ("REEF_SMTP_HOST", "127.0.0.1".to_owned()),
+        ("MAIL_THROUGH", "smtp".to_owned()),
+        ("MAIL_FROM", "reef@example.test".to_owned()),
+        ("SMTP_HOST", "127.0.0.1".to_owned()),
         // Nothing listens there.
-        ("REEF_SMTP_PORT", free().to_string()),
-        ("REEF_SMTP_TLS", "plain".to_owned()),
+        ("SMTP_PORT", free().to_string()),
+        ("SMTP_SECURITY", "none".to_owned()),
     ]);
     let mut running = serving(&directory, &with);
     let said = BufReader::new(running.child.stderr.take().unwrap()).lines();

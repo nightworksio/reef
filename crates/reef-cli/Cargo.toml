@@ -27,10 +27,13 @@ lunarlight-crypto.workspace = true
 lunarlight-crypto-rustcrypto.workspace = true
 # The server `reef edit` and `reef serve` run, on a native process.
 lunarlight-moth.workspace = true
-lunarlight-moth-auth.workspace = true
-lunarlight-moth-mail = { workspace = true, features = ["auth"] }
-lunarlight-moth-queue.workspace = true
 lunarlight-moth-tokio.workspace = true
+lunarlight-queue.workspace = true
+# The mail of a sign-in link, and what the environment says of it.
+lunarlight-mailer.workspace = true
+lunarlight-settings.workspace = true
+lunarlight-signin.workspace = true
+lunarlight-signin-mailer.workspace = true
 lunarlight-rand.workspace = true
 lunarlight-store.workspace = true
 lunarlight-token.workspace = true
@@ -40,8 +43,9 @@ reef-store.workspace = true
 lunarlight-forge.workspace = true
 http.workspace = true
 lunarlight-http.workspace = true
-# The protocol `reef mcp` speaks.
-lunarlight-mcp.workspace = true
+# What serves `reef mcp` over its input and output, and stops it.
+lunarlight-mcp-tokio.workspace = true
+lunarlight-stop-tokio.workspace = true
 lunarlight-redact.workspace = true
 lunarlight-secret.workspace = true
 # A project's names, written so that they cannot drive the terminal.
@@ -57,15 +61,14 @@ reef-model.workspace = true
 reef-scan.workspace = true
 reef-typed.workspace = true
 reef-workflow.workspace = true
-# `reef mcp` runs its tools beside the reading of its input, and stops on a
-# signal.
-tokio = { workspace = true, features = ["io-std", "io-util", "macros", "net", "rt", "rt-multi-thread", "signal", "time"] }
+# `reef mcp` runs its tools beside the reading of its input.
+tokio = { workspace = true, features = ["macros", "net", "rt", "rt-multi-thread", "time"] }
 
 [dev-dependencies]
 # The messages of a client of `reef mcp`.
 serde_json.workspace = true
-# What a tool of the tests of the MCP host waits for.
-tokio = { workspace = true, features = ["sync"] }
+# The protocol `reef mcp` speaks, as its tests hold a session of it.
+lunarlight-mcp.workspace = true
 lunarlight-testkit = { workspace = true, features = ["clock", "files", "http", "secret"] }
 
 [lints]

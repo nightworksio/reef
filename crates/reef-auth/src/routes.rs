@@ -30,16 +30,17 @@ use std::sync::Arc;
 use http::header::SET_COOKIE;
 use http::{HeaderMap, HeaderValue, StatusCode};
 use lunarlight_http::SetCookie;
-use lunarlight_moth::{App, Extract, Holds, Incoming, Json, Peer, Response};
-use lunarlight_moth_auth::{AuthRefusal, Csrf, Followed, SameOrigin, Session, Started};
+use lunarlight_moth::{App, Extract, Holds, Incoming, Json, Peer, Response, Wiring};
+use lunarlight_moth_auth::{SameOrigin, Session};
 use lunarlight_problem::Problem;
 use lunarlight_secret::Secret;
+use lunarlight_signin::{Csrf, Followed, SignInRefusal, Started};
 use reef_config::SignIn;
 use reef_model::Role;
 use reef_workflow::Person;
 use serde::{Deserialize, Serialize};
 
-use crate::gate::Gate;
+use crate::gate::{Gate, guarded};
 use crate::invite::{Invite, Kept};
 use crate::make::{self, Gives, HOST_MAKER, Maker, Wanted};
 use crate::problem::{self, Refused};
@@ -64,11 +65,15 @@ where
         .post("/api/invites/revoke", revoke)?)
 }
 
-/// The gate a request passed, which its admission put beside it.
+/// The gate a request passed, which [`Gate::guard`] put beside it.
 struct Passed(Arc<Gate>);
 
 impl<C> Extract<C> for Passed {
     type Refused = Problem;
+
+    fn wiring() -> Wiring {
+        guarded()
+    }
 
     fn extract(incoming: &Incoming, _: &Arc<C>) -> Result<Self, Problem> {
         let gate = incoming.extensions().get::<Arc<Gate>>().cloned();
@@ -81,6 +86,10 @@ struct Signed(Option<Person>);
 
 impl<C> Extract<C> for Signed {
     type Refused = Infallible;
+
+    fn wiring() -> Wiring {
+        guarded()
+    }
 
     fn extract(incoming: &Incoming, _: &Arc<C>) -> Result<Self, Infallible> {
         Ok(Self(incoming.extensions().get::<Person>().cloned()))
@@ -233,8 +242,8 @@ async fn enter(
     Json(carried): Json<Carried>,
 ) -> Result<Response, Refused> {
     make::offered(&gate, SignIn::Invite)?;
-    let invite = gate.invited(&Secret::new(carried.token)).await?;
-    Ok(begun(&gate.enter(&invite, &headers).await?)?)
+    let started = gate.enter(&Secret::new(carried.token), &headers).await?;
+    Ok(begun(&started)?)
 }
 
 async fn out(Passed(gate): Passed, _: SameOrigin, session: Session) -> Result<Response, Refused> {
@@ -324,7 +333,7 @@ async fn revoke(
 }
 
 /// The answer to a sign-in: nothing but the session's cookie.
-fn begun(started: &Started) -> Result<Response, AuthRefusal> {
+fn begun(started: &Started) -> Result<Response, SignInRefusal> {
     let mut response = empty();
     started.set(&mut response)?;
     Ok(response)
@@ -334,7 +343,7 @@ fn begun(started: &Started) -> Result<Response, AuthRefusal> {
 /// from the browser. The session is ended whether or not it does.
 fn ended(cookie: &SetCookie) -> Response {
     let mut response = empty();
-    // A cookie `lunarlight-moth-auth` makes is one a header holds as it is.
+    // A cookie `lunarlight-signin` makes is one a header holds as it is.
     if let Ok(value) = HeaderValue::from_str(&cookie.header().expose()) {
         response.headers_mut().append(SET_COOKIE, value);
     }

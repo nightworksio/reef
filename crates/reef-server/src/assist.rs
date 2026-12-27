@@ -18,10 +18,11 @@ use std::sync::Arc;
 
 use http::StatusCode;
 use lunarlight_json::{New, Node, Step};
-use lunarlight_moth::{Failure, Json, Query};
+use lunarlight_moth::{Json, Query};
 use lunarlight_moth_auth::SameOrigin;
-use lunarlight_moth_queue::{Message, MessageId, Received, Unfit};
+use lunarlight_pace::Failure;
 use lunarlight_problem::Problem;
+use lunarlight_queue::{Message, MessageId, Received, Unfit};
 use reef_config::Config;
 use reef_context::{Code, Place, Remembered, Term};
 use reef_engines::project::{self, Asked, Plan, Project, Uncommitted};
@@ -237,6 +238,11 @@ pub struct Retranslate {
     pub messages: Vec<(String, String)>,
     /// The one engine to ask, where one was named.
     pub engine: Option<String>,
+}
+
+impl Retranslate {
+    /// The type of the event a queue carries one as.
+    pub const EVENT: &'static str = "com.github.nightworksio.reef.retranslate";
 }
 
 impl Message for Retranslate {

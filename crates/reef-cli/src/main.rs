@@ -13,7 +13,6 @@ mod pages;
 mod report;
 mod serve;
 mod server;
-mod stdio;
 mod translate;
 mod typed;
 mod walk;

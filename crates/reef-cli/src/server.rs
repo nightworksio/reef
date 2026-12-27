@@ -8,14 +8,16 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use lunarlight_http::percent::decode;
-use lunarlight_moth_auth::Csrf;
-use lunarlight_moth_queue::{Message, Queue, QueueName};
 use lunarlight_moth_tokio::Host;
+use lunarlight_queue::{Envelope, Message, Queue, QueueName};
 use lunarlight_redact::Redactor;
 use lunarlight_shown::Shown;
+use lunarlight_signin::Csrf;
 use lunarlight_token::Hash;
 use reef_config::Config;
 use reef_engines::DynEngine;
+use reef_server::assist::Retranslate;
+use reef_server::hook::Pushed;
 use reef_server::{Server, Store, Writing};
 use reef_store::{Mode, Notes, Space};
 
@@ -30,8 +32,10 @@ const CONFIG: &str = "reef.toml";
 const OWN: &[&str] = &[
     "DATABASE_URL",
     "REEF_KEY",
-    "REEF_MAIL_KEY",
-    "REEF_SMTP_PASSWORD",
+    "SMTP_PASSWORD",
+    "POSTMARK_TOKEN",
+    "RESEND_API_KEY",
+    "MAILGUN_API_KEY",
     "PGPASSWORD",
     "POSTGRES_PASSWORD",
 ];
@@ -207,13 +211,15 @@ pub(crate) async fn engines(config: &Config, environment: &Environment) -> Resul
     })
 }
 
-/// The queue `name` of the project `space`. A database may serve several, and
-/// a job of one is done by no server of another.
-fn queue<T: Message>(name: &str, space: &Space) -> Result<Queue<T>, Stopped> {
+/// The queue `name` of the project `space`, whose messages are events of the
+/// type `event`. A database may serve several, and a job of one is done by no
+/// server of another.
+fn queue<T: Message>(name: &str, event: &str, space: &Space) -> Result<Queue<T>, Stopped> {
     let hash = Hash::of(space.project()).hex();
     let project: String = hash.chars().take(DIGITS).collect();
     let name = QueueName::new(&format!("{name}-{project}"));
-    name.map(Queue::new).map_err(refused)
+    let envelope = Envelope::new(&format!("/reef/{project}"), event).map_err(refused)?;
+    Ok(Queue::new(name.map_err(refused)?, envelope))
 }
 
 /// The server over the project at `root`, which its store knows as `space`,
@@ -243,8 +249,8 @@ pub(crate) async fn over(
         listing: Arc::new(move || walk::files(&listed)),
         clock: Arc::new(host.clock()),
         csrf,
-        pushes: queue(PUSHES, space)?,
-        retranslations: queue(RETRANSLATIONS, space)?,
+        pushes: queue(PUSHES, Pushed::EVENT, space)?,
+        retranslations: queue(RETRANSLATIONS, Retranslate::EVENT, space)?,
         sender: host.queue(),
         random: Arc::new(host.random()),
         engines: engines.built,

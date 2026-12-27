@@ -4,10 +4,10 @@
 use std::sync::{Arc, Mutex};
 
 use http::{Method, Request, StatusCode};
-use lunarlight_files::{Below, Entry, Files, FilesError, FilesErrorKind, Kept, Place};
+use lunarlight_files::{Below, Files as _, FilesError, FilesErrorKind, Kept};
 use lunarlight_moth::{App, TestHost};
-use lunarlight_moth_queue::{Outgoing, Queue, QueueName, Sender, SenderError};
-use lunarlight_testkit::{FakeClock, FakeFiles, answered};
+use lunarlight_queue::{Envelope, Message, Outgoing, Queue, QueueName, Sender, SenderError};
+use lunarlight_testkit::{Fails, FakeClock, FakeFiles, answered};
 use reef_config::Config;
 
 use crate::Server;
@@ -78,6 +78,18 @@ pub(crate) struct Sent {
     pub(crate) refused: bool,
 }
 
+/// What `message` holds, as JSON whose members are in the order of their names.
+fn data(message: &Outgoing) -> String {
+    let event: serde_json::Value = serde_json::from_str(&message.envelope()).unwrap();
+    event["data"].to_string()
+}
+
+/// The queue `name`, whose messages are events of the type `event`.
+fn queue<T: Message>(name: &str, event: &str) -> Queue<T> {
+    let envelope = Envelope::new("/reef/tests", event).unwrap();
+    Queue::new(QueueName::new(name).unwrap(), envelope)
+}
+
 impl Sender for Sent {
     fn send(
         &self,
@@ -90,7 +102,7 @@ impl Sender for Sent {
             let mut sent = self.sent.lock().unwrap();
             for message in messages {
                 let id = message.id().as_str().to_owned();
-                sent.push((queue.as_str().to_owned(), id, message.json().to_owned()));
+                sent.push((queue.as_str().to_owned(), id, data(&message)));
             }
             Ok(())
         };
@@ -134,8 +146,8 @@ pub(crate) fn server(config: Config, files: &Arc<FakeFiles>, sent: &Arc<Sent>) -
         listing: Arc::new(move || listed.paths()),
         clock: Arc::new(FakeClock::at(NOW.parse().unwrap())),
         csrf: crate::loopback(PORT).unwrap(),
-        pushes: Queue::new(QueueName::new("pushes").unwrap()),
-        retranslations: Queue::new(QueueName::new("retranslations").unwrap()),
+        pushes: queue("pushes", crate::hook::Pushed::EVENT),
+        retranslations: queue("retranslations", crate::assist::Retranslate::EVENT),
         sender: Arc::clone(sent) as _,
         random: Arc::new(lunarlight_testkit::FakeRandom::seeded(7)),
         engines: std::collections::BTreeMap::new(),
@@ -210,148 +222,34 @@ pub(crate) fn seen(host: &TestHost<Server>, body: &str) -> String {
     edit.to_string()
 }
 
-/// Every call of the files port but a read, a write and a removal, as the
-/// files in the field `$inner` answer it.
-macro_rules! other_calls_of {
-    ($inner:tt) => {
-        fn create(
-            &self,
-            path: &Below,
-            contents: Vec<u8>,
-            kept: Kept,
-        ) -> impl Future<Output = Result<bool, FilesError>> + Send {
-            self.$inner.create(path, contents, kept)
-        }
-
-        fn rename(
-            &self,
-            from: &Below,
-            to: &Below,
-            kept: Kept,
-        ) -> impl Future<Output = Result<bool, FilesError>> + Send {
-            self.$inner.rename(from, to, kept)
-        }
-
-        fn exists(&self, path: &Below) -> impl Future<Output = Result<bool, FilesError>> + Send {
-            self.$inner.exists(path)
-        }
-
-        fn make_directory(
-            &self,
-            path: &Below,
-            kept: Kept,
-        ) -> impl Future<Output = Result<bool, FilesError>> + Send {
-            self.$inner.make_directory(path, kept)
-        }
-
-        fn list(
-            &self,
-            directory: Place<'_>,
-            most: usize,
-        ) -> impl Future<Output = Result<Option<Vec<Entry>>, FilesError>> + Send {
-            self.$inner.list(directory, most)
-        }
-
-        fn modified(
-            &self,
-            path: &Below,
-        ) -> impl Future<Output = Result<Option<std::time::SystemTime>, FilesError>> + Send {
-            self.$inner.modified(path)
-        }
-
-        fn walk(
-            &self,
-            directory: Place<'_>,
-            walk: lunarlight_files::Walk,
-            after: &lunarlight_files::Cursor,
-        ) -> impl Future<Output = Result<Option<lunarlight_files::Walked>, FilesError>> + Send {
-            self.$inner.walk(directory, walk, after)
-        }
-    };
+/// Has `files` refuse to write the file at `path`, and no other call.
+pub(crate) fn unwritable(files: &FakeFiles, path: &str) {
+    let path = Below::new(path).unwrap();
+    let refused = FilesError::new(FilesErrorKind::Refused, &path, "read-only");
+    files.fail_writes(&path, Fails::Always, refused);
 }
 
-pub(crate) use other_calls_of;
-
-/// Files that read as `files` do, and refuse to write the file at the path
-/// it names, or any for an empty one.
-pub(crate) struct Unwritable(pub(crate) Arc<FakeFiles>, pub(crate) &'static str);
-
-impl Files for Unwritable {
-    fn read(
-        &self,
-        path: &Below,
-        most: u64,
-    ) -> impl Future<Output = Result<Option<Vec<u8>>, FilesError>> + Send {
-        self.0.read(path, most)
-    }
-
-    fn write(
-        &self,
-        path: &Below,
-        contents: Vec<u8>,
-        kept: Kept,
-    ) -> impl Future<Output = Result<(), FilesError>> + Send {
-        let refused = self.1.is_empty() || path.as_str() == self.1;
-        let refused = refused.then(|| FilesError::new(FilesErrorKind::Refused, path, "read-only"));
-        let written = refused.map_or_else(
-            || answered(self.0.write(path, contents, kept)).unwrap(),
-            Err,
-        );
-        std::future::ready(written)
-    }
-
-    fn remove(&self, path: &Below) -> impl Future<Output = Result<bool, FilesError>> + Send {
-        self.0.remove(path)
-    }
-
-    other_calls_of!(0);
-}
-
-/// Files that read as `files` do, but that someone changes the file at the
-/// path it names in, once it was read: as an editor or git changes one while
-/// a save is made.
-pub(crate) struct Meddled(pub(crate) Arc<FakeFiles>, pub(crate) &'static str);
-
-impl Files for Meddled {
-    fn read(
-        &self,
-        path: &Below,
-        most: u64,
-    ) -> impl Future<Output = Result<Option<Vec<u8>>, FilesError>> + Send {
-        let read = answered(self.0.read(path, most)).unwrap();
-        if path.as_str() == self.1 {
-            let meddled = b"{\n    \"Hello\": \"Hoi\"\n}\n".to_vec();
-            answered(self.0.write(path, meddled, Kept::SHARED))
-                .unwrap()
-                .unwrap();
-        }
-        std::future::ready(read)
-    }
-
-    fn write(
-        &self,
-        path: &Below,
-        contents: Vec<u8>,
-        kept: Kept,
-    ) -> impl Future<Output = Result<(), FilesError>> + Send {
-        self.0.write(path, contents, kept)
-    }
-
-    fn remove(&self, path: &Below) -> impl Future<Output = Result<bool, FilesError>> + Send {
-        self.0.remove(path)
-    }
-
-    other_calls_of!(0);
+/// Has someone write `text` at `path` once the file there was read next: as an
+/// editor or git changes one while a save is made.
+pub(crate) fn meddled(files: &FakeFiles, path: &str, text: &'static str) {
+    let path = Below::new(path).unwrap();
+    let at = path.clone();
+    files.after_read(&path, move |files| {
+        files.hold_file(&at, text.as_bytes(), Kept::SHARED).unwrap();
+    });
 }
 
 /// A person holding `roles` in every language, admitted to every request.
 #[derive(Debug, Clone)]
 pub(crate) struct As(pub(crate) reef_workflow::Person);
 
-impl lunarlight_moth::Admission for As {
-    fn admit(&self, request: &mut http::request::Parts) -> impl Future<Output = ()> + Send {
+impl lunarlight_moth::Before for As {
+    fn before(
+        &self,
+        request: &mut http::request::Parts,
+    ) -> impl Future<Output = Result<(), lunarlight_moth::Answered>> + Send {
         request.extensions.insert(self.0.clone());
-        std::future::ready(())
+        std::future::ready(Ok(()))
     }
 }
 
@@ -387,25 +285,3 @@ pub(crate) fn problem(
 }
 
 pub(crate) const UNDONE: &str = "Nothing was done.";
-
-#[test]
-fn a_double_answers_every_other_call_as_its_files_do() {
-    let double = Unwritable(files(&[("lang/en.json", ENGLISH)]), "");
-    let below = |path: &str| Below::new(path).unwrap();
-    let (en, nl, lang) = (below("lang/en.json"), below("lang/nl.json"), below("lang"));
-    let shared = Kept::SHARED;
-    let create = answered(double.create(&nl, Vec::new(), shared));
-    assert_eq!(create.unwrap(), Ok(true));
-    assert_eq!(answered(double.remove(&nl)).unwrap(), Ok(true));
-    assert_eq!(answered(double.rename(&en, &nl, shared)).unwrap(), Ok(true));
-    assert_eq!(answered(double.exists(&en)).unwrap(), Ok(false));
-    let made = answered(double.make_directory(&lang, shared));
-    assert_eq!(made.unwrap(), Ok(false));
-    let listed = answered(double.list(Place::from(&lang), 9)).unwrap();
-    assert_eq!(listed.unwrap().unwrap().len(), 1);
-    let start = lunarlight_files::Cursor::start();
-    let walked = answered(double.walk(Place::from(&lang), lunarlight_files::Walk::deep(), &start));
-    assert_eq!(walked.unwrap().unwrap().unwrap().found().len(), 1);
-    let modified = answered(double.modified(&nl)).unwrap();
-    assert!(modified.unwrap().is_some());
-}

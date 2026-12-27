@@ -62,8 +62,11 @@ fn the_server_s_own_secrets_are_no_engine_s_under_any_name() {
         ("DATABASE_URL", "postgres://reef:s3cret%2Fof-the-db@db/reef"),
         ("REEF_KEY", "key-1"),
         ("REEF_OLD_KEYS", "key-2, key-3,a-long-key"),
-        ("REEF_MAIL_KEY", "mail"),
-        ("REEF_SMTP_PASSWORD", "smtp"),
+        ("SMTP_PASSWORD", "smtp"),
+        ("POSTMARK_TOKEN", "postmark"),
+        ("RESEND_API_KEY", "resend"),
+        ("MAILGUN_API_KEY", "mailgun"),
+        ("SMTP_USERNAME", "somebody"),
         ("REEF_URL", "https://translate.example"),
         ("PGPASSWORD", "pg-password"),
         ("POSTGRES_PASSWORD", "postgres-password"),
@@ -73,8 +76,10 @@ fn the_server_s_own_secrets_are_no_engine_s_under_any_name() {
     let expected = [
         database,
         "key-1",
-        "mail",
         "smtp",
+        "postmark",
+        "resend",
+        "mailgun",
         "pg-password",
         "postgres-password",
         "key-2",
@@ -90,7 +95,7 @@ fn the_server_s_own_secrets_are_no_engine_s_under_any_name() {
              provider = \"anthropic\"\nmodel = \"m\"\nsecret = \"{variable}\"\n"
         )
     };
-    for name in ["DATABASE_URL", "REEF_KEY", "REEF_ANYTHING"] {
+    for name in ["DATABASE_URL", "REEF_KEY", "REEF_ANYTHING", "SMTP_PASSWORD"] {
         assert!(
             reef_config::read("reef.toml", &engine(name)).is_err(),
             "{name}"
@@ -119,8 +124,15 @@ fn the_server_s_own_secrets_are_no_engine_s_under_any_name() {
 #[test]
 fn a_project_s_queue_is_no_other_project_s() {
     let named = |project: &str| {
-        let queue: Queue<reef_server::hook::Pushed> = queue(PUSHES, &Space::new(project)).unwrap();
-        queue.name().as_str().to_owned()
+        let queue: Queue<reef_server::hook::Pushed> =
+            queue(PUSHES, "of.a.test", &Space::new(project)).unwrap();
+        let name = queue.name().as_str().to_owned();
+        let source = queue.envelope().source().replace("/reef/", "pushes-");
+        assert_eq!(
+            (source, queue.envelope().event_type()),
+            (name.clone(), "of.a.test")
+        );
+        name
     };
     assert_eq!(named("App one/é"), named("App one/é"));
     assert_ne!(named("a"), named("b"));

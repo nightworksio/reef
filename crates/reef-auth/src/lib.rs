@@ -2,13 +2,13 @@
 //! locale.
 //!
 //! Sessions, sign-in links and the check that a request is the editor's own
-//! are `lunarlight-moth-auth`'s. What is here is who may sign in, and as
-//! whom:
+//! are `lunarlight-signin`'s, which `lunarlight-moth-auth` joins to an
+//! application. What is here is who may sign in, and as whom:
 //!
 //! - [`Gate`] is the sign-in of one project: the ways `[editor] auth` offers,
 //!   the people `[editor.people]` names and the invites the store keeps.
-//! - [`Gate::guard`] mounts it on an application: the [`routes`], and an
-//!   admission that puts whoever signed in beside each request, as a
+//! - [`Gate::guard`] mounts it on an application: the [`routes`], and
+//!   middleware that puts whoever signed in beside each request, as a
 //!   [`Person`](reef_workflow::Person), for `reef-server`'s handlers to read.
 //! - [`Invite`] is a person let in by a link: a name, the roles they hold and
 //!   until when. Its link signs them in as often as they follow it, until its

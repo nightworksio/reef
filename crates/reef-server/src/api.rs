@@ -29,8 +29,9 @@ use std::sync::Arc;
 use http::StatusCode;
 use lunarlight_moth::{App, Json, Query, Webhook};
 use lunarlight_moth_auth::SameOrigin;
-use lunarlight_moth_queue::{AppQueues, Consumer};
+use lunarlight_moth_queue::AppQueues;
 use lunarlight_problem::Problem;
+use lunarlight_queue::Consumer;
 use reef_checks::Said;
 use reef_config::Severity;
 use reef_engines::project::{

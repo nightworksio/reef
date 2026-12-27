@@ -22,7 +22,8 @@ lunarlight-crypto.workspace = true
 lunarlight-http.workspace = true
 # The routes, and the admission that puts who asks beside each request.
 lunarlight-moth.workspace = true
-# Sessions, sign-in links, and a request from another site refused.
+# What the application gains of the sign-in: a session found, a request from
+# another site refused, and a mail sent once its request was answered.
 lunarlight-moth-auth.workspace = true
 # Each error answered as a problem document.
 lunarlight-problem.workspace = true
@@ -30,6 +31,8 @@ lunarlight-problem.workspace = true
 lunarlight-rand.workspace = true
 # A link, held so that nothing prints it.
 lunarlight-secret.workspace = true
+# Sessions and sign-in links.
+lunarlight-signin.workspace = true
 # Where invites and sessions are kept.
 lunarlight-store.workspace = true
 # An invite's link, signed for that purpose alone.
@@ -50,10 +53,8 @@ serde_json.workspace = true
 [dev-dependencies]
 # Links signed and checked in the tests.
 lunarlight-crypto-rustcrypto.workspace = true
-# A session begun for a test.
-lunarlight-moth-auth = { workspace = true, features = ["testing"] }
 # A store, a clock and random bytes, without a host.
-lunarlight-testkit = { workspace = true, features = ["clock", "rand", "store"] }
+lunarlight-testkit = { workspace = true, features = ["clock", "rand", "signin", "store"] }
 
 [lints]
 workspace = true

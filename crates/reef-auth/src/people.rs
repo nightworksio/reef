@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use lunarlight_moth_auth::{Addresses, Unkept};
+use lunarlight_signin::{Addresses, Unkept};
 use lunarlight_token::Hash;
 use reef_config::Member;
 use reef_workflow::{Person, Roles};

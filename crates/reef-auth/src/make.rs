@@ -4,9 +4,9 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use lunarlight_moth_auth::AuthRefusal;
 use lunarlight_problem::Problem;
 use lunarlight_secret::Secret;
+use lunarlight_signin::SignInRefusal;
 use reef_config::SignIn;
 use reef_model::{Locale, Role};
 use reef_workflow::{Person, Roles};
@@ -118,7 +118,7 @@ pub(crate) async fn invite(
     let link = gate.link(&invite, lasts).await?;
     let kept = Kept { maker, invite };
     if !gate.invites().add(&kept).await? {
-        return Err(AuthRefusal::Unrandom.into());
+        return Err(SignInRefusal::Unrandom.into());
     }
     Ok((kept.invite, link))
 }

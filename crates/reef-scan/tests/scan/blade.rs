@@ -166,6 +166,23 @@ fn a_component_takes_php_in_its_bound_attributes() {
 }
 
 #[test]
+fn a_directive_in_an_attribute_of_an_element_uses_the_key_it_is_given() {
+    let (found, problems) = keys(
+        "<p x-text=\"@js(__('a.b'))\" title='@lang(\"a.title\")'></p>\n\
+         <a x-on:click=\"say(@js(__('a.said')))\"></a>\n\
+         <i class=\"a @if($b) {{ __('a.class') }} @endif\"></i>",
+    );
+    assert_eq!(
+        found,
+        ["__ a.b", "@lang a.title", "__ a.said", "__ a.class"]
+    );
+    assert_eq!(problems, Vec::<String>::new());
+    // Blade writes one in a component's out as the text it is.
+    let (found, problems) = keys("<x-a x-text=\"@js(__('a.b'))\" />");
+    assert_eq!((found.len(), problems.len()), (0, 0));
+}
+
+#[test]
 fn the_text_of_a_page_mentions_no_key() {
     let found = view("<a>example.com</a>\n{{ $a['cart.title'] }}\n<x-a name=\"cart.pay\" />");
     let mentions = found.mentions.iter().map(|mention| mention.key.pattern());

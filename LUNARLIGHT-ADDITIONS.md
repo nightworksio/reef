@@ -5,12 +5,11 @@ what is asked for, and what Reef does itself until it lands.
 
 ## Asked for on 2026-12-27, for R2.3
 
-From the [first scan](.docs/first-scan.md) of real apps. Both are written, and
-land with a later set.
+From the [first scan](.docs/first-scan.md) of real apps. A Blade directive in an
+element's attribute, as `x-text="@js(__('a.b'))"`, has landed in `facts`.
 
 | Component | What | Until then |
 |---|---|---|
-| `facts` | A Blade directive in an element's attribute, as `x-text="@js(__('a.b'))"`, read as Blade compiles it | such a key is said to be used by no code |
 | `messageformat` | Laravel's placeholders compared by the keys the app passes, which alone say that `:nmin` is `:n` and a unit. Only where the scan read every key at every use | `reef check` says that `:nm` is missing beside `:nmin` |
 
 For the invites of the editor (R5.3), and not asked for yet:
@@ -21,40 +20,38 @@ For the invites of the editor (R5.3), and not asked for yet:
 
 ## Asked for on 2026-12-27, for R6.2
 
-For `reef mcp`. The protocol is `lunarlight-mcp`'s already, and the lock its
-writes take is `lunarlight-lock`'s.
+For `reef mcp`. `lunarlight-mcp-tokio` has landed and serves it. What is left:
 
 | Component | What | Until then |
 |---|---|---|
-| `mcp-tokio`, new | A `Server` served over a process's standard input and output on Tokio: several requests at once within its limits, reading while they run, a cancellation that stops one, a panic that fails one, what waits to be written bounded, and an end with a grace | `reef-cli/src/stdio.rs`, under the names agreed (`Serve`, `Ended`, `Note`, `ServeError`, `Caller`) and with nothing of Reef's in it |
-| `mcp-tokio` | A tool telling how far it has come (`Caller::progress`) | nothing: `translate` answers when it is done |
+| `mcp-tokio` | A grace for a stop apart from the one for the end of the input | `reef-cli/src/mcp.rs` listens for the signals too, and lets go of what is served |
+| `mcp`, `mcp-tokio` | A client on standard input and output that speaks `2026-07-28` alone, with no session | it is refused what it asks before it greets, and one that greets is held in `2025-11-25` |
+
+`Caller::progress`, a tool telling how far it has come, has landed too, and
+`translate` does not use it yet.
 
 ## Asked for on 2026-12-26, for R5.3
 
-For the editor. What any app in a browser needs is Lunarlight's, and all but
-the last are being built there. Until they land, what is general is kept
-apart from what is Reef's, in the files named here, and goes with them.
+For the editor. What any app in a browser needs is Lunarlight's. **All of it has
+landed**, in the components named here, and Reef does not use it yet: the files
+beside them go as it does.
 
 | Component | What | Until then |
 |---|---|---|
-| new | A built app served: its files by the hash of their content and kept for good, its one page at each path of its own, its headers and its `ETag` | `reef-server/src/pages.rs` |
-| new | A typed client of a server's API over a browser's `fetch`, with a problem document read as what is wrong and what to do | `reef-editor/src/page/ask.rs`, and `Answer` in `reef-editor/src/api.rs` |
-| new | Accessible parts: a dialog, a list walked with the keyboard, a field with what is wrong with it | the browser's own elements, `reef-editor/src/walk.rs` and `reef-editor/src/page/browser.rs` |
-| new | Shortcuts that hold a key down and leave an input method alone, and a wait for a pause | `reef-editor/src/keys.rs` and `reef-editor/src/latest.rs` |
-| new | An app built: its wasm, its glue and its sheet named by their hashes and put into its page | `.github/scripts/editor.sh`, and `reef-cli/build.rs` that embeds them |
+| `spa`, `moth-spa` | A built app served: its files by the hash of their content and kept for good, its one page at each path of its own, its headers and its `ETag` | `reef-server/src/pages.rs` |
+| `client` | A typed client of a server's API over a browser's `fetch`, with a problem document read as what is wrong and what to do | `reef-editor/src/page/ask.rs`, and `Answer` in `reef-editor/src/api.rs` |
+| `parts`, `dom`, `leptos` | Accessible parts: a dialog, a list walked with the keyboard, a field with what is wrong with it | the browser's own elements, `reef-editor/src/walk.rs` and `reef-editor/src/page/browser.rs` |
+| `shortcuts`, `dom` | Shortcuts that hold a key down and leave an input method alone, and a wait for a pause | `reef-editor/src/keys.rs` and `reef-editor/src/latest.rs` |
+| `bundle` | An app built: its wasm, its glue and its sheet named by their hashes and put into its page | `.github/scripts/editor.sh`, and `reef-cli/build.rs` that embeds them |
 | `moth` | Headers of a handler's own on a `File`, as its `Cache-Control` and a `Content-Security-Policy` are: an `Answered` lets nothing be added | `reef-server/src/pages.rs` compares `If-None-Match` itself and answers no `Range` |
 
 ## Asked for on 2026-12-26, for R5.4
 
 For `reef edit` and `reef serve`. The user decided the split: what any server
-needs is Lunarlight's.
-
-| Component | What | Until then |
-|---|---|---|
-| `moth-tokio` | The client behind a proxy it trusts, by `http`'s `proxy::client`, as the request's `Peer` | everybody behind the proxy is one client, as [serve](.docs/spec/serve.md) says |
-| `moth-auth` or `moth-tokio` | A `Sender` over another that answers at once and sends after, within the host's grace | `Later` in `reef-cli/src/serve.rs`, on tokio's spawn, which a stop cuts off |
-| new | A loopback page opened in the person's browser, through no shell | `reef edit` prints its address |
-| `moth-mail` | A mailer read from the environment, as a `Config` is | `reef-cli/src/serve/mail.rs` reads its own variables |
+needs is Lunarlight's. **All four have landed.** `reef serve` uses three: the
+client behind a proxy it trusts, a mail sent once its request was answered
+(`signin`'s `Outbox`), and a mailer read from the environment. The fourth,
+`lunarlight-open`, is for `reef edit`, which still prints its address.
 
 ## Asked for on 2026-12-26, for R5.2
 
@@ -67,15 +64,17 @@ For the sign-in. Neither is built in Reef.
 
 ## Asked for on 2026-12-26
 
-For R5.1, the server: the user wants Lunarlight's own lock.
+For R5.1, the server: the user wants Lunarlight's own lock. It has landed, and
+`reef mcp` uses it; the server does not yet.
 
 | Component | What | Until then |
 |---|---|---|
-| new, runtime-free | A fair, cancel-safe async mutex that needs no runtime and builds for wasm32, and a lock keyed per name (one per project) | `tokio::sync::Mutex` with the `sync` feature alone, in `reef_server::Writing` |
+| `lock` | A fair, cancel-safe async mutex that needs no runtime and builds for wasm32, and a lock keyed per name (one per project) | `tokio::sync::Mutex` with the `sync` feature alone, in `reef_server::Writing` |
 
 ## Asked for on 2026-12-25
 
-For R5.1, the server. Neither is built in Reef; the user sent both.
+For R5.1, the server. Both have landed, as `Files::walk` and in `forge`'s
+`report`, and Reef uses neither yet.
 
 | Component | What | Until then |
 |---|---|---|

@@ -295,6 +295,11 @@ fn a_name_the_runner_keeps_for_itself_is_no_engines_key() {
         "GH_ENTERPRISE_TOKEN",
         "DATABASE_URL",
         "REEF_KEY",
+        "MAIL_FROM",
+        "SMTP_PASSWORD",
+        "POSTMARK_TOKEN",
+        "RESEND_API_KEY",
+        "MAILGUN_API_KEY",
         "PGPASSWORD",
         "POSTGRES_PASSWORD",
     ] {

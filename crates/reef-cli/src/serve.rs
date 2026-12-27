@@ -8,11 +8,12 @@ use std::sync::Arc;
 
 use lunarlight_crypto::SharedKey;
 use lunarlight_crypto_rustcrypto::RustCrypto;
-use lunarlight_moth_auth::{DynSender, LINK_MARK, LinkMail, Notice, Sender, Unsent};
 use lunarlight_moth_tokio::{Backend, Config as Process, Host};
 use lunarlight_rand::SystemRandom;
-use lunarlight_secret::Secret;
+use lunarlight_secret::{EnvSecrets, Secret};
+use lunarlight_settings::Reader;
 use lunarlight_shown::Shown;
+use lunarlight_signin::{LINK_MARK, LinkMail, Notice, Notices, Outbox, Unsent};
 use lunarlight_token::{Hash, Keys, Signing};
 use reef_auth::{Gate, Ports};
 use reef_config::{Backend as Kept, Config, Layer, SignIn};
@@ -27,6 +28,9 @@ mod mail;
 
 /// How it is used.
 pub(crate) const USAGE: &str = "reef serve [--config <file>]";
+
+/// Where what the environment holds is written up.
+const SETTINGS: &str = "https://github.com/nightworksio/reef/blob/main/.docs/spec/serve.md";
 
 /// The origin people reach it at.
 const URL: &str = "REEF_URL";
@@ -89,16 +93,9 @@ pub(crate) async fn opened(
     config: &Config,
     environment: &Environment,
 ) -> Result<(Host, Gate), Stopped> {
-    let read = |name: &str| environment.get(name).map(str::to_owned);
-    let process = Process::from_environment(read).map_err(|error| {
-        refused(format!(
-            "{error}; the store is named by DATABASE_URL, such as `sqlite:/data/reef.db` or \
-             `postgres://…`"
-        ))
-    })?;
+    let (process, outbox) = told(config, environment).await?;
     agreed(config, &process.backend)?;
     let (signing, keys) = keys(environment)?;
-    let sender = sender(config, environment)?;
     let host = Host::open(process).await.map_err(refused)?;
     let ports = Ports {
         url: required(environment, URL, "the origin people reach the editor at")?.to_owned(),
@@ -110,7 +107,7 @@ pub(crate) async fn opened(
         keys,
         signer: Arc::new(RustCrypto::new(SystemRandom)),
         verifier: Arc::new(RustCrypto::new(SystemRandom)),
-        sender,
+        outbox: outbox.unwrap_or_else(|| Outbox::new(Unasked, |_| ())),
         mail: words()?,
     };
     let gate = Gate::new(config, ports).map_err(refused)?;
@@ -191,40 +188,31 @@ fn words() -> Result<LinkMail, Stopped> {
     LinkMail::new("Sign in to the translations", &text).map_err(refused)
 }
 
-/// What sends that mail: the one `environment` names, where `[editor] auth`
-/// offers `magic-link`, and else one that is never asked.
-fn sender(
+/// What a process of `environment` is told of itself and, where `[editor]
+/// auth` offers `magic-link`, of its mail, each setting that is missing or
+/// wrong named at once.
+async fn told(
     config: &Config,
     environment: &Environment,
-) -> Result<Arc<dyn DynSender + Send>, Stopped> {
-    if !config.auth.contains(&SignIn::MagicLink) {
-        return Ok(Arc::new(Unasked));
-    }
-    Ok(Arc::new(Later(mail::notifier(environment)?)))
+) -> Result<(Process, Option<Outbox>), Stopped> {
+    let secrets = EnvSecrets::from_vars(environment.vars.clone());
+    let mut from = Reader::new(&secrets);
+    let process = Process::read(&mut from).await;
+    let outbox = if config.auth.contains(&SignIn::MagicLink) {
+        mail::outbox(mail::ways()?, &mut from).await.map(Some)
+    } else {
+        Ok(None)
+    };
+    let settings = from.finish(|| Ok((process?, outbox?)));
+    settings.map_err(|error| refused(format!("{error}. What each is: {SETTINGS}")))
 }
 
 /// The sender of a project that mails nobody.
 struct Unasked;
 
-impl Sender for Unasked {
+impl Notices for Unasked {
     fn send(&self, _: Notice) -> impl Future<Output = Result<(), Unsent>> + Send {
         std::future::ready(Err(Unsent))
-    }
-}
-
-/// A sender that answers at once and sends after, so that how long a request
-/// takes says nothing of whether an address signs anybody in. A notice whose
-/// process stops meanwhile is not sent: its person asks again.
-struct Later(Arc<dyn DynSender + Send>);
-
-impl Sender for Later {
-    fn send(&self, notice: Notice) -> impl Future<Output = Result<(), Unsent>> + Send {
-        let sender = Arc::clone(&self.0);
-        tokio::spawn(async move {
-            // Why one was not sent is said by the sender itself.
-            let _ = sender.send(notice).await;
-        });
-        std::future::ready(Ok(()))
     }
 }
 

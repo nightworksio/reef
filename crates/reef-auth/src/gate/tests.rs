@@ -3,7 +3,6 @@
 use std::sync::Arc;
 
 use lunarlight_crypto::{Algorithm, CryptoError, SharedKey, Verifier, VerifyingKey};
-use lunarlight_moth_auth::AuthRefusal;
 use lunarlight_secret::Secret;
 use lunarlight_store::StoreError;
 use lunarlight_testkit::answered;
@@ -207,7 +206,7 @@ fn a_store_that_does_not_answer_lets_nobody_in_and_says_so() {
 
 #[test]
 fn a_refusal_of_the_sign_in_s_own_is_kept_whole() {
-    let refusal = AuthRefusal::Unrandom;
+    let refusal = SignInRefusal::Unrandom;
     assert_eq!(Unready::from(refusal.clone()), Unready::Setting(refusal));
 }
 
@@ -314,6 +313,6 @@ fn whoever_runs_the_server_invites_where_nobody_is_named() {
         unknown.to_string(),
         "REEF-AUTH-5: The project has no such invite."
     );
-    let refused = crate::Refused::from(AuthRefusal::Unrandom);
-    assert_eq!(refused.to_string(), AuthRefusal::Unrandom.to_string());
+    let refused = crate::Refused::from(SignInRefusal::Unrandom);
+    assert_eq!(refused.to_string(), SignInRefusal::Unrandom.to_string());
 }

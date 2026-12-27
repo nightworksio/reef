@@ -263,10 +263,11 @@ locales = { nl = ["translator"] }
 
 // What `reef serve` mails through `mail` by.
 export const mailing = (mail) => ({
-  REEF_MAIL_FROM: "Reef <reef@example.test>",
-  REEF_SMTP_HOST: "127.0.0.1",
-  REEF_SMTP_PORT: String(mail.port),
-  REEF_SMTP_TLS: "plain",
+  MAIL_THROUGH: "smtp",
+  MAIL_FROM: "Reef <reef@example.test>",
+  SMTP_HOST: "127.0.0.1",
+  SMTP_PORT: String(mail.port),
+  SMTP_SECURITY: "none",
 });
 
 // The page once `who`, whom reef.toml names, signed in by a link `mail` took.

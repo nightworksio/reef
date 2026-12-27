@@ -24,7 +24,7 @@ fn edit(of: &[(&str, &str)]) -> (TestHost<Server>, Arc<FakeFiles>) {
 fn asked_by(roles: &[&str], of: &[(&str, &str)]) -> TestHost<Server> {
     let server = server(config(""), &files(of), &Arc::new(Sent::default()));
     let app = crate::app(server, None).unwrap();
-    host(app.admitting(As(person("ana", roles))))
+    host(app.before(As(person("ana", roles))))
 }
 
 /// The message `key` as `host` answers it, its version left out.
@@ -164,7 +164,7 @@ fn what_a_person_may_do_in_a_language_is_what_their_roles_let_them() {
     ] {
         let server = server(config(more), &files(&of), &Arc::new(Sent::default()));
         let app = crate::app(server, None).unwrap();
-        let theirs = host(app.admitting(As(person("bo", roles))));
+        let theirs = host(app.before(As(person("bo", roles))));
         assert_eq!(may(&theirs), expected, "{more} {roles:?}");
     }
 }

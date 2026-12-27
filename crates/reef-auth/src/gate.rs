@@ -12,13 +12,14 @@ use http::request::Parts;
 use lunarlight_clock::Clock;
 use lunarlight_crypto::{DynSigner, DynVerifier};
 use lunarlight_http::SetCookie;
-use lunarlight_moth::{Admission, App, Holds, Peer};
-use lunarlight_moth_auth::{
-    AppAuth as _, AuthRefusal, Csrf, DynSender, Followed, LinkMail, LinkPorts, MagicLinks, Session,
-    Sessions, Started, Unusable,
-};
+use lunarlight_moth::{Answered, App, Before, Extract, Holds, Need, Peer, Wiring};
+use lunarlight_moth_auth::{AppAuth as _, Session};
 use lunarlight_rand::Random;
 use lunarlight_secret::Secret;
+use lunarlight_signin::{
+    Csrf, Followed, LinkMail, LinkPorts, MagicLinks, Outbox, Sessions, SignInRefusal, Started,
+    Unusable,
+};
 use lunarlight_store::{DynKv, RecordError};
 use lunarlight_token::{Expect, Keys, Kind, Mint, Signing, Token};
 use reef_config::{Config, Member, SignIn, Workflow};
@@ -65,10 +66,9 @@ pub struct Ports {
     pub signer: Arc<dyn DynSigner + Send>,
     /// What checks one.
     pub verifier: Arc<dyn DynVerifier + Send>,
-    /// What sends a sign-in link's mail. One that hands it to a queue and
-    /// answers at once tells nobody, by how long it takes, whether an
-    /// address signs anybody in.
-    pub sender: Arc<dyn DynSender + Send>,
+    /// Where a sign-in link's mail waits until its request was answered, over
+    /// what sends it.
+    pub outbox: Outbox,
     /// What that mail says.
     pub mail: LinkMail,
 }
@@ -92,7 +92,7 @@ pub enum Unready {
     /// `[editor] auth` offers a way that is not built yet.
     Unbuilt(SignIn),
     /// A setting the host handed over is none a sign-in is made with.
-    Setting(AuthRefusal),
+    Setting(SignInRefusal),
 }
 
 impl fmt::Display for Unready {
@@ -110,8 +110,8 @@ impl fmt::Display for Unready {
 
 impl Error for Unready {}
 
-impl From<AuthRefusal> for Unready {
-    fn from(refusal: AuthRefusal) -> Self {
+impl From<SignInRefusal> for Unready {
+    fn from(refusal: SignInRefusal) -> Self {
         Self::Setting(refusal)
     }
 }
@@ -182,8 +182,9 @@ impl Gate {
         self.csrf.clone()
     }
 
-    /// `app`, signing people in: the [`routes`], and whoever signed in put
-    /// beside each request, as `reef-server`'s handlers read them.
+    /// `app`, signing people in: the [`routes`], whoever signed in put beside
+    /// each request, as `reef-server`'s handlers read them, and a link's mail
+    /// sent once whoever asked for it was answered.
     ///
     /// # Errors
     ///
@@ -196,7 +197,8 @@ impl Gate {
         let (kv, clock) = (Arc::clone(&self.ports.kv), Arc::clone(&self.ports.clock));
         let app = app
             .sessions(sessions, kv, clock)
-            .admitting(Admitting(Arc::new(self)));
+            .outbox(self.ports.outbox.clone())
+            .before(Admitting(Arc::new(self)));
         routes::on(app)
     }
 
@@ -327,7 +329,11 @@ impl Gate {
 
     /// A sign-in link sent to `address` where somebody signs in by it, and
     /// the same answer where nobody does.
-    pub(crate) async fn send(&self, address: &str, peer: Option<Peer>) -> Result<(), AuthRefusal> {
+    pub(crate) async fn send(
+        &self,
+        address: &str,
+        peer: Option<Peer>,
+    ) -> Result<(), SignInRefusal> {
         let ports = LinkPorts {
             addresses: &self.people,
             kv: &*self.ports.kv,
@@ -335,8 +341,11 @@ impl Gate {
             random: &*self.ports.random,
             clock: &*self.ports.clock,
         };
-        let sender = &*self.ports.sender;
-        self.links.ask(&ports, sender, address, peer).await
+        let client = peer.map(Peer::subject);
+        let outbox = &self.ports.outbox;
+        self.links
+            .ask(&ports, outbox, address, client.as_deref())
+            .await
     }
 
     /// The ports a followed sign-in link is read and spent through.
@@ -351,7 +360,7 @@ impl Gate {
     }
 
     /// Whom the sign-in link `followed` carries signs in, with nothing spent.
-    pub(crate) async fn check(&self, followed: &Followed) -> Result<Person, AuthRefusal> {
+    pub(crate) async fn check(&self, followed: &Followed) -> Result<Person, SignInRefusal> {
         let ports = self.followed();
         let subject = self.links.check(&ports, &self.sessions, followed).await?;
         self.people
@@ -362,15 +371,15 @@ impl Gate {
 
     /// A session of whoever the sign-in link `followed` carries signs in, the
     /// link spent.
-    pub(crate) async fn open(&self, followed: &Followed) -> Result<Started, AuthRefusal> {
+    pub(crate) async fn open(&self, followed: &Followed) -> Result<Started, SignInRefusal> {
         self.check(followed).await?;
         let ports = self.followed();
         self.links.open(&ports, &self.sessions, followed).await
     }
 
     /// The id of an invite, drawn at random.
-    pub(crate) fn drawn(&self) -> Result<String, AuthRefusal> {
-        let token = Token::random(&*self.ports.random).map_err(|_| AuthRefusal::Unrandom)?;
+    pub(crate) fn drawn(&self) -> Result<String, SignInRefusal> {
+        let token = Token::random(&*self.ports.random).map_err(|_| SignInRefusal::Unrandom)?;
         let digits: String = token.hash().hex().chars().take(DIGITS).collect();
         Ok(format!("{}{digits}", Member::INVITED))
     }
@@ -383,7 +392,7 @@ impl Gate {
         &self,
         invite: &Invite,
         lasts: Duration,
-    ) -> Result<Secret<String>, AuthRefusal> {
+    ) -> Result<Secret<String>, SignInRefusal> {
         let Ports {
             signing,
             signer,
@@ -394,13 +403,18 @@ impl Gate {
         } = &self.ports;
         let mint = Mint::new(INVITE_PURPOSE, lasts).subject(&invite.id);
         let minted = signing.mint(&**signer, &**random, &**clock, &mint).await;
-        let minted = minted.map_err(|_| AuthRefusal::Setting { what: SIGNING })?;
+        let minted = minted.map_err(|_| SignInRefusal::Setting { what: SIGNING })?;
         let token = minted.token().expose();
         Ok(Secret::new(format!("{url}{INVITED}#{token}")))
     }
 
     /// The invite `token` is of, where it stands.
     pub(crate) async fn invited(&self, token: &Secret<String>) -> Result<Invite, Shut> {
+        self.standing(&self.claimed(token).await?).await
+    }
+
+    /// The id of the invite `token` was signed for, whether or not it stands.
+    async fn claimed(&self, token: &Secret<String>) -> Result<String, Shut> {
         let expect = Expect::new(INVITE_PURPOSE);
         let (verifier, clock) = (&*self.ports.verifier, &*self.ports.clock);
         let read = self
@@ -408,9 +422,14 @@ impl Gate {
             .keys
             .read(verifier, clock, token.expose(), &expect);
         let claims = read.await.map_err(|error| unread(error.reason()))?;
-        let nobody = || unusable(Unusable::Nobody);
-        let kept = self.invites.get(claims.subject().ok_or_else(nobody)?);
-        let kept = kept.await?.ok_or_else(nobody)?;
+        let subject = claims.subject().map(str::to_owned);
+        Ok(subject.ok_or(unusable(Unusable::Nobody))?)
+    }
+
+    /// The invite `id`, where it stands.
+    async fn standing(&self, id: &str) -> Result<Invite, Shut> {
+        let kept = self.invites.get(id).await?;
+        let kept = kept.ok_or(unusable(Unusable::Nobody))?;
         if self.stands(&kept) {
             Ok(kept.invite)
         } else {
@@ -418,19 +437,26 @@ impl Gate {
         }
     }
 
-    /// A session of the person `invite` lets in, in the browser that sent
-    /// `headers`.
+    /// A session of the person the invite of `token` lets in, in the browser
+    /// that sent `headers`.
     pub(crate) async fn enter(
         &self,
-        invite: &Invite,
+        token: &Secret<String>,
         headers: &HeaderMap,
-    ) -> Result<Started, AuthRefusal> {
+    ) -> Result<Started, Shut> {
         let Ports {
             kv, random, clock, ..
         } = &self.ports;
-        self.sessions
-            .start(&**kv, &**random, &**clock, headers, &invite.id)
-            .await
+        let id = self.claimed(token).await?;
+        // Read before the invite is judged, so that whatever ends its person's
+        // sessions meanwhile ends this one too.
+        let proving = self.sessions.proving(&**kv, &id).await?;
+        self.standing(&id).await?;
+        let proven = proving.held();
+        let started = self
+            .sessions
+            .start(&**kv, &**random, &**clock, headers, &proven);
+        Ok(started.await?)
     }
 
     /// `session` ended, and with `everywhere` every other of whoever it is:
@@ -439,7 +465,7 @@ impl Gate {
         &self,
         session: &Session,
         everywhere: bool,
-    ) -> Result<SetCookie, AuthRefusal> {
+    ) -> Result<SetCookie, SignInRefusal> {
         let kv = &*self.ports.kv;
         if everywhere {
             let clock = &*self.ports.clock;
@@ -451,13 +477,13 @@ impl Gate {
 
 /// `url` as an origin, which a page's path is written after: a `/` it ends
 /// with left out, and one with a path of its own refused.
-fn origin(mut url: String) -> Result<String, AuthRefusal> {
+fn origin(mut url: String) -> Result<String, SignInRefusal> {
     if url.ends_with('/') {
         url.pop();
     }
     let host = url.split_once("://").map_or(url.as_str(), |(_, host)| host);
     if host.contains(['/', '?', '#', '@']) {
-        return Err(AuthRefusal::Setting { what: ORIGIN });
+        return Err(SignInRefusal::Setting { what: ORIGIN });
     }
     Ok(url)
 }
@@ -493,13 +519,13 @@ const KEYS: &str = "invite's keys";
 #[derive(Debug)]
 pub(crate) enum Shut {
     /// It can no longer be used, or could not be checked.
-    Refused(AuthRefusal),
+    Refused(SignInRefusal),
     /// The store did not answer, or what it holds does not read.
     Unkept(RecordError),
 }
 
-impl From<AuthRefusal> for Shut {
-    fn from(refusal: AuthRefusal) -> Self {
+impl From<SignInRefusal> for Shut {
+    fn from(refusal: SignInRefusal) -> Self {
         Self::Refused(refusal)
     }
 }
@@ -512,37 +538,50 @@ impl From<RecordError> for Shut {
 
 /// The refusal of a link that can no longer be used: whoever followed it is
 /// told the same whatever `reason` says to the log.
-const fn unusable(reason: Unusable) -> AuthRefusal {
-    AuthRefusal::Link { reason }
+const fn unusable(reason: Unusable) -> SignInRefusal {
+    SignInRefusal::Link { reason }
 }
 
 /// An invite's token that was not taken, as a refusal: the link's own, or
 /// the host's where its keys could not check one.
-const fn unread(reason: Kind) -> AuthRefusal {
+const fn unread(reason: Kind) -> SignInRefusal {
     if reason.refused() {
         unusable(Unusable::Refused(reason))
     } else {
-        AuthRefusal::Setting { what: KEYS }
+        SignInRefusal::Setting { what: KEYS }
     }
 }
 
-/// The admission of whoever signed in: the gate beside each request, for the
-/// routes here, and the person, where the session is of one.
+/// What puts whoever signed in beside each request: the gate, for the routes
+/// here, and the person, where the session is of one.
 ///
-/// It runs after the one that finds the session. A store that does not
-/// answer admits nobody: `GET /auth/me` says so where another route says
-/// only that nobody is signed in.
+/// It refuses nobody, and reads the session, which is found for every request
+/// it is asked of. A store that does not answer lets in nobody: `GET /auth/me`
+/// says so where another route says only that nobody is signed in.
 struct Admitting(Arc<Gate>);
 
-impl Admission for Admitting {
-    async fn admit(&self, request: &mut Parts) {
+impl Before for Admitting {
+    async fn before(&self, request: &mut Parts) -> Result<(), Answered> {
         request.extensions.insert(Arc::clone(&self.0));
         if let Ok(session) = Session::admitted(&request.extensions)
             && let Ok(Some(person)) = self.0.person(session.subject()).await
         {
             request.extensions.insert(person);
         }
+        Ok(())
     }
+
+    fn wiring(&self) -> Wiring {
+        <Session as Extract<()>>::wiring()
+    }
+}
+
+/// What a route takes that reads what [`Gate::guard`] puts beside a request.
+pub(crate) fn guarded() -> Wiring {
+    Wiring::of(Need::middleware::<Admitting>(
+        "the sign-in",
+        "`Gate::guard`",
+    ))
 }
 
 #[cfg(test)]

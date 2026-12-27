@@ -16,13 +16,13 @@ fn edit() -> TestHost<Server> {
 }
 
 /// What a request whose `Host` names another host is answered.
-const MISDIRECTED: &str = r#"{"type":"about:blank","title":"Misdirected Request","status":421,"detail":"the request's Host names no host the application answers as","kind":"misdirected"}"#;
+const MISDIRECTED: &str = r#"{"type":"about:blank","title":"Misdirected Request","status":421,"detail":"the request's Host names no host the application answers as","kind":"misdirected","message":{"title":{"id":"moth.title.misdirected_request","arguments":{}},"detail":{"id":"moth.refused.misdirected","arguments":{}}}}"#;
 
 /// What a request from a page of another origin is answered.
-const CROSS_ORIGIN: &str = r#"{"type":"about:blank","title":"Forbidden","status":403,"detail":"the request's Origin is neither the application's own nor one it lets in","kind":"cross_origin"}"#;
+const CROSS_ORIGIN: &str = r#"{"type":"about:blank","title":"Forbidden","status":403,"detail":"the request's Origin is neither the application's own nor one it lets in","kind":"cross_origin","message":{"title":{"id":"moth.title.forbidden","arguments":{}},"detail":{"id":"moth.refused.cross_origin","arguments":{}}}}"#;
 
 /// What a change sent from another site without an `Origin` is answered.
-const CROSS_SITE: &str = r#"{"type":"about:blank","title":"Forbidden","status":403,"detail":"the request was sent from another site","kind":"cross_origin"}"#;
+const CROSS_SITE: &str = r#"{"type":"about:blank","title":"Forbidden","status":403,"detail":"the request was sent from another site","kind":"cross_origin","message":{"title":{"id":"moth.title.forbidden","arguments":{}},"detail":{"id":"signin.refused.cross_origin","arguments":{}}}}"#;
 
 #[test]
 fn a_request_that_names_another_host_reaches_nothing() {

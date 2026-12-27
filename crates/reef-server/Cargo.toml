@@ -27,15 +27,19 @@ lunarlight-json.workspace = true
 lunarlight-moth.workspace = true
 # A state-changing request from another site refused.
 lunarlight-moth-auth.workspace = true
-# The queue a push's run and a translation again are sent to, and the
-# consumer of the latter.
+# The queue a push's run and a translation again are sent to, the consumer of
+# the latter, and whether its job is tried again.
 lunarlight-moth-queue.workspace = true
+lunarlight-pace.workspace = true
+lunarlight-queue.workspace = true
 # A job's id, drawn at random, and the waits its consumer chooses.
 lunarlight-rand.workspace = true
 # Everything an engine is sent passes it first.
 lunarlight-redact.workspace = true
 # Each error answered as a problem document.
 lunarlight-problem.workspace = true
+# The origins a change is taken from.
+lunarlight-signin.workspace = true
 # A forge's delivery, as its check proved it.
 lunarlight-webhook.workspace = true
 # The checks of a message, as the gate holds it to them.

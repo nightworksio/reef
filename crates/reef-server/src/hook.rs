@@ -10,8 +10,8 @@ use std::sync::Arc;
 use http::{HeaderMap, StatusCode};
 use lunarlight_json::{New, Node, Step};
 use lunarlight_moth::{Body, Json};
-use lunarlight_moth_queue::{Message, MessageId, Unfit};
 use lunarlight_problem::Problem;
+use lunarlight_queue::{Message, MessageId, Unfit};
 use lunarlight_webhook::Verified;
 use serde::{Deserialize, Serialize};
 
@@ -27,6 +27,11 @@ pub struct Pushed {
     pub reference: String,
     /// The commit it moved to.
     pub commit: String,
+}
+
+impl Pushed {
+    /// The type of the event a queue carries one as.
+    pub const EVENT: &str = "com.github.nightworksio.reef.pushed";
 }
 
 impl Message for Pushed {

@@ -78,6 +78,15 @@ fn the_glossary_is_told_for_no_more_than_five_languages() {
 }
 
 #[test]
+fn the_glossary_is_told_whatever_the_project_tells_its_engines() {
+    let files = files(&[(".reef/glossary.toml", GLOSSARY)]);
+    let reef = reef("[context]\nlevel = 0\n", &files);
+    let told = call(&reef, "show", json!({ "key": "auth.failed" }));
+    let glossary = &translation(&told.data, "nl")["glossary"];
+    assert_eq!(glossary[0]["use"], "gegevens");
+}
+
+#[test]
 fn only_the_languages_and_the_catalog_asked_for_are_shown() {
     let config = "[project]\nsource = \"en\"\nlocales = [\"nl\", \"de\"]\n\
                   [[catalog]]\nformat = \"i18next\"\npath = \"web/{locale}.json\"\n\

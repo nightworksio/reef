@@ -7,7 +7,7 @@ use std::task::Poll;
 use lunarlight_files::{Below, Files};
 use reef_context::Scanned;
 use reef_model::Key;
-use reef_scan::{Confidence, Index, Keys, Settings};
+use reef_scan::{Index, Keys, Settings};
 use serde_json::{Value, json};
 
 use crate::Reef;
@@ -81,11 +81,12 @@ async fn yielded() {
 /// call that may ask for it, and each text that has its shape.
 pub(crate) fn places(index: &Index, key: &Key) -> (Vec<Value>, usize) {
     let keys: Keys = [key.clone()].into_iter().collect();
-    let usages = index.usages().iter();
     // A call whose key is built of nothing that is written out may ask for
-    // any key, which says nothing of this one.
-    let usages = usages.filter(|usage| usage.confidence > Confidence::Low);
-    let usages = usages.filter(|usage| !index.found(&keys, usage).is_empty());
+    // any key, says nothing of this one, and is not found.
+    let usages = index
+        .usages()
+        .iter()
+        .filter(|usage| !index.found(&keys, usage).is_empty());
     let calls = usages.map(|usage| {
         json!({
             "path": usage.file,

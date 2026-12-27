@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use reef_checks::{Guides, Original, Source, Target};
 use reef_engines::project::{self, Asked, Project, Survey};
-use reef_model::{ContextLevel, Entry, Key, Locale, State};
+use reef_model::{ContextLevel, Entry, Key, State};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -69,7 +69,7 @@ impl Reef {
             locales.len()
         };
         let told = if every <= TOLD {
-            self.told(&paths, &survey, &key, locales).await?
+            self.told(&paths, &survey, &key).await?
         } else {
             Told::new()
         };
@@ -165,18 +165,11 @@ impl Reef {
         found(&problems)
     }
 
-    /// What the glossary and the memory have for `key` in each of `locales`,
-    /// as an engine is told it, and no engine asked.
-    async fn told(
-        &self,
-        paths: &[String],
-        survey: &Survey,
-        key: &Key,
-        locales: Vec<Locale>,
-    ) -> Result<Told, Answer> {
+    /// What the glossary and the memory have for `key` in each language of
+    /// `survey`, as an engine is told it, and no engine asked.
+    async fn told(&self, paths: &[String], survey: &Survey, key: &Key) -> Result<Told, Answer> {
         let targets = survey.project.targets.iter();
         let asked = Asked {
-            locales,
             engine: Some("human".to_owned()),
             level: Some(ContextLevel::Memory),
             messages: targets

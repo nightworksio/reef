@@ -172,6 +172,8 @@ fn original(payload: &Payload) -> Original {
         values: values.collect(),
         plurals: message.plurals.clone(),
         ordinals: message.ordinals.clone(),
+        // An engine answers each form it is asked for.
+        one_for_all: false,
         limit,
     }
 }

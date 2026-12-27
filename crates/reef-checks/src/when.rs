@@ -4,7 +4,7 @@
 //! engine answers with them, and the checks compare by them.
 
 use lunarlight_messageformat as mf;
-use reef_model::When;
+use reef_model::{Locale, When};
 
 /// The conditions of a variant, as one text.
 #[must_use]
@@ -73,6 +73,23 @@ pub(crate) fn form(part: &str) -> Option<Form> {
             .filter(|name| category(name))
             .map(|_| Form::Ordinal)
     }
+}
+
+/// Whether `when` holds for one whole number alone in `locale`: `=1`, and
+/// `one` in a language whose `one` is 1 and no other.
+pub(crate) fn only(when: &str, locale: &Locale) -> bool {
+    conditions(when).iter().any(|when| match when {
+        When::Count { from, to } => from.is_some() && from == to,
+        When::Plural(category) => {
+            let mut samples = mf::PluralRules::cardinal(locale).samples();
+            let own = samples.find(|(of, _)| of.name() == category);
+            own.is_some_and(|(_, numbers)| {
+                let one = |sample: &mf::Sample| sample.first == sample.last;
+                !numbers.more_integers && matches!(numbers.integers.as_slice(), [s] if one(s))
+            })
+        }
+        When::Ordinal(_) | When::Is { .. } => false,
+    })
 }
 
 /// A condition, as a problem names it.

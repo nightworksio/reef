@@ -140,12 +140,12 @@ fn copying(text: &str) -> Result<Promise, JsValue> {
     write.call1(&clipboard, &text.into())?.dyn_into()
 }
 
-/// Where the focus was as a page was opened, whose content is still to come.
+/// Where the focus was as somebody came to a page, whose content is still to come.
 #[derive(Clone, Copy)]
-pub struct Opened(StoredValue<Option<Element>, LocalStorage>);
+pub struct Arrival(StoredValue<Option<Element>, LocalStorage>);
 
-impl Opened {
-    /// The page that is opened now.
+impl Arrival {
+    /// Of the page they come to now.
     pub fn now() -> Self {
         Self(StoredValue::new_local(document().active_element()))
     }

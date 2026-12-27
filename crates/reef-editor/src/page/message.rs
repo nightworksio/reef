@@ -147,9 +147,9 @@ pub fn message(page: Page, project: &Project, place: Place, narrowed: Narrowed) 
             page.keep(&name);
         }
     });
-    let opened = browser::Opened::now();
+    let arrival = browser::Arrival::now();
     spawn_local(async move {
-        open.read(Some(opened)).await;
+        open.read(Some(arrival)).await;
         if open.here() && open.message.read_untracked().is_some() {
             open.look_beside();
         }
@@ -252,8 +252,8 @@ impl Open {
     }
 
     /// Reads the message, and what was typed of it: with the focus in its
-    /// first text where its page was just `opened`.
-    async fn read(self, opened: Option<browser::Opened>) {
+    /// first text where its page was just come to, by an `arrival`.
+    async fn read(self, arrival: Option<browser::Arrival>) {
         let Some(request) = self.at.try_with_value(|at| Request::message(&at.place)) else {
             return;
         };
@@ -301,8 +301,8 @@ impl Open {
         if checks {
             self.check(0);
         }
-        if let (Some(opened), Some(id)) = (opened, first) {
-            opened.focus(id);
+        if let (Some(arrival), Some(id)) = (arrival, first) {
+            arrival.focus(id);
         }
     }
 
@@ -494,7 +494,7 @@ impl Open {
         self.page.look(&self.place().locale);
         self.read_history();
         spawn_local(async move {
-            self.read(Some(browser::Opened::now())).await;
+            self.read(Some(browser::Arrival::now())).await;
             if self.here() {
                 self.read_context();
             }

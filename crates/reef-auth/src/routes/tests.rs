@@ -71,9 +71,13 @@ fn a_sign_in_link_says_whom_it_is_of_and_opens_once() {
         (StatusCode::NO_CONTENT, &Value::Null)
     );
     let me = host.ask("/auth/me", None, &opened.cookie.unwrap());
+    let gives = json!({
+        "roles": [], "locales": {"nl": ["admin", "reviewer", "translator"]}, "days": 30,
+        "most": 365,
+    });
     assert_eq!(
         me.body,
-        json!({"id": "bo", "roles": [], "locales": {"nl": ["admin"]}})
+        json!({"id": "bo", "roles": [], "locales": {"nl": ["admin"]}, "invites": gives})
     );
     for path in ["/auth/link/open", "/auth/link/check"] {
         let again = host.ask(path, Some(token(&link)), "");
@@ -109,7 +113,7 @@ fn an_invite_lets_its_person_in_with_its_roles_until_its_time_is_up() {
     let me = host.ask("/auth/me", None, &second);
     assert_eq!(
         me.body,
-        json!({"id": id, "roles": [], "locales": {"nl": ["translator"]}})
+        json!({"id": id, "name": "Eve", "roles": [], "locales": {"nl": ["translator"]}})
     );
 
     ground.clock.advance(Duration::from_hours(47));
@@ -133,6 +137,7 @@ fn an_invite_stands_thirty_days_unless_its_maker_says() {
         json!([{
             "id": id, "name": "Eve", "roles": ["translator"], "locales": {}, "by": "ada",
             "at": NOW, "until": "2027-01-25T10:00:00Z", "revoked": null, "stands": true,
+            "host": false,
         }])
     );
 }
@@ -471,4 +476,86 @@ fn a_route_with_no_gate_before_it_knows_nobody() {
         host.ask("/auth/ways", None, "").refused(),
         (401, "REEF-AUTH-1")
     );
+}
+
+/// What whoever signs in by `email` to a project with `more` in its
+/// `reef.toml` is told they may give by an invite.
+fn gives(more: &str, email: &str) -> Value {
+    let ground = Ground::new();
+    let host = ground.host(more);
+    let cookie = host.sign_in(&ground, email);
+    host.ask("/auth/me", None, &cookie).body["invites"].clone()
+}
+
+#[test]
+fn an_admin_is_told_what_they_may_give_and_everybody_else_nothing() {
+    let all = json!(["admin", "reviewer", "translator"]);
+    assert_eq!(
+        gives(PEOPLE, "ada@example.test"),
+        json!({"roles": all, "locales": {"nl": all, "de": all}, "days": 30, "most": 365})
+    );
+    for email in ["cy@example.test", "di@example.test"] {
+        assert_eq!(gives(PEOPLE, email), Value::Null, "{email}");
+    }
+    // A role the admin does not hold is not theirs to give, but where they do.
+    let legal = format!(
+        "{PEOPLE}[[workflow.role]]\nid = \"legal\"\n[[workflow.transition]]\nfrom = \"approved\"\nto = \"machine\"\nrole = \"legal\"\n"
+    )
+    .replace(
+        "locales = { nl = [\"admin\"] }",
+        "roles = [\"legal\"]\nlocales = { nl = [\"admin\"] }",
+    );
+    assert_eq!(gives(&legal, "ada@example.test")["roles"], all);
+    let bo = gives(&legal, "bo@example.test");
+    assert_eq!(bo["roles"], json!([]));
+    let held = json!({"nl": ["admin", "legal", "reviewer", "translator"]});
+    assert_eq!(bo["locales"], held);
+    // Nobody makes one where the project offers none.
+    let links = PEOPLE.replace("[\"magic-link\", \"invite\"]", "[\"magic-link\"]");
+    assert_eq!(gives(&links, "ada@example.test"), Value::Null);
+}
+
+#[test]
+fn an_admin_who_was_invited_is_told_of_no_invite_they_may_make() {
+    let (_, host, ada) = ada();
+    let (_, link) = host.invite(json!({"name": "Eve", "roles": ["admin"]}), &ada);
+    let eve = host.ask("/auth/invite/open", Some(token(&link)), "");
+    let me = host.ask("/auth/me", None, &eve.cookie.unwrap()).body;
+    assert_eq!((&me["name"], &me["invites"]), (&json!("Eve"), &Value::Null));
+}
+
+#[test]
+fn what_an_invite_calls_somebody_is_known_after_it_ended_and_of_nobody_else() {
+    let (ground, host, ada) = ada();
+    let (id, _) = host.invite(json!({"name": "Eve", "roles": ["reviewer"]}), &ada);
+    host.ask("/api/invites/revoke", Some(json!({ "id": id })), &ada);
+    let gate = Gate::new(&crate::testing::config(PEOPLE), ground.ports()).unwrap();
+    let names = gate.names();
+    let ids = [id.as_str(), "ada", "invite-gone"].map(str::to_owned);
+    let known = answered(names(ids.clone().into())).unwrap();
+    assert_eq!(known, [(id, "Eve".to_owned())].into());
+    // A store that does not answer names nobody.
+    let down = || StoreError::unavailable("it is down");
+    ground.kv.fail_next(down());
+    let [eve, ..] = ids;
+    assert_eq!(answered(names([eve].into())).unwrap(), [].into());
+}
+
+#[test]
+fn an_invite_of_whoever_runs_the_server_is_told_from_one_of_somebody_with_that_id() {
+    let ground = Ground::new();
+    let people = PEOPLE.replace("people.ada", "people.host");
+    let gate = Gate::new(&crate::testing::config(&people), ground.ports()).unwrap();
+    let wanted = |name: &str| json!({"name": name, "roles": ["reviewer"]});
+    let theirs = serde_json::from_value(wanted("Eve")).unwrap();
+    answered(gate.host_invites(theirs)).unwrap().unwrap();
+    ground.clock.advance(DAY);
+    let host = ground.host(&people);
+    let named = host.sign_in(&ground, "ada@example.test");
+    host.invite(wanted("Fay"), &named);
+    let listed = host.ask("/api/invites", None, &named).body;
+    let made = |at: usize| (&listed[at]["by"], &listed[at]["host"]);
+    let by = json!("host");
+    assert_eq!(made(0), (&by, &json!(false)));
+    assert_eq!(made(1), (&by, &json!(true)));
 }

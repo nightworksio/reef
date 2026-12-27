@@ -245,6 +245,42 @@ export async function entered(page, running, ...options) {
   await expect(page).toHaveURL(`${running.url}/queue/nl`);
 }
 
+// The people reef.toml names: Ada runs every language, Bo the Dutch, and Cy
+// translates it.
+export const PEOPLE = `
+[editor]
+auth = ["magic-link", "invite"]
+[editor.people.ada]
+email = "ada@example.test"
+roles = ["admin"]
+[editor.people.bo]
+email = "bo@example.test"
+locales = { nl = ["admin"] }
+[editor.people.cy]
+email = "cy@example.test"
+locales = { nl = ["translator"] }
+`;
+
+// What `reef serve` mails through `mail` by.
+export const mailing = (mail) => ({
+  REEF_MAIL_FROM: "Reef <reef@example.test>",
+  REEF_SMTP_HOST: "127.0.0.1",
+  REEF_SMTP_PORT: String(mail.port),
+  REEF_SMTP_TLS: "plain",
+});
+
+// The page once `who`, whom reef.toml names, signed in by a link `mail` took.
+export async function named(page, running, mail, who) {
+  const before = mail.mails.length;
+  await page.goto(running.url);
+  await page.getByLabel("Your email address").fill(`${who}@example.test`);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => mail.mails.length).toBe(before + 1);
+  await page.goto(mail.mails[before].match(/http:\/\/localhost:\d+\/sign-in\?token=\S+/)[0]);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(`${running.url}/queue/nl`);
+}
+
 export const message = (url, locale, path, key) =>
   `${url}/message/${locale}?path=${encodeURIComponent(path)}&key=${encodeURIComponent(key)}`;
 

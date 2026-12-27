@@ -68,7 +68,8 @@ pub(crate) fn serve(
             gate.csrf(),
             Some(notes),
         );
-        let (server, unbuilt) = made.await?;
+        let (mut server, unbuilt) = made.await?;
+        server.names = Some(Arc::new(gate.names()));
         for why in unbuilt {
             log(&why);
         }

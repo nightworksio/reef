@@ -13,6 +13,8 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::invites::Gives;
+
 /// The project, as `GET /api/project` answers it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Project {
@@ -294,8 +296,11 @@ pub struct Silent {
 /// What somebody said of a message.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Comment {
-    /// Who.
+    /// Who, by their id.
     pub by: String,
+    /// What they are called, where the server knows another name than the id.
+    #[serde(default)]
+    pub name: Option<String>,
     /// When.
     pub at: String,
     /// What.
@@ -307,6 +312,9 @@ pub struct Comment {
 pub struct Event {
     /// Who did it: `person:<id>` or `engine:<id>`.
     pub by: String,
+    /// What they are called, where the server knows another name than the id.
+    #[serde(default)]
+    pub name: Option<String>,
     /// When.
     pub at: String,
     /// Where it stood after.
@@ -335,6 +343,9 @@ pub struct Choice {
     pub state: String,
     /// Who made the move, where a record says.
     pub by: Option<String>,
+    /// What they are called, where the server knows another name than the id.
+    #[serde(default)]
+    pub name: Option<String>,
     /// When.
     pub at: Option<String>,
     /// Whether it is what the catalog's own file says.
@@ -411,13 +422,16 @@ impl Ways {
 }
 
 /// Somebody, and the roles they hold: whoever is signed in, or whom a link
-/// signs in. An invite says who it is for by a `name`, and anything else by
-/// an `id`.
+/// signs in. An invite says who it is for by a `name` alone, whoever it let
+/// in has an `id` too, and anybody else an `id` alone.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Somebody {
-    /// Who they are.
-    #[serde(alias = "name")]
+    /// The id what they do is recorded by.
+    #[serde(default)]
     pub id: String,
+    /// What their invite calls them.
+    #[serde(default)]
+    pub name: Option<String>,
     /// The roles they hold in every language.
     pub roles: Vec<String>,
     /// The roles they hold in one language besides.
@@ -425,6 +439,9 @@ pub struct Somebody {
     /// Until when an invite lets them in, where one does.
     #[serde(default)]
     pub until: Option<String>,
+    /// What they may give by an invite, where they may make one.
+    #[serde(default)]
+    pub invites: Option<Gives>,
 }
 
 /// Who uses the editor.
@@ -493,7 +510,7 @@ pub(crate) fn escaped(text: &str) -> String {
 }
 
 impl Request {
-    fn get(path: &str) -> Self {
+    pub(crate) fn get(path: &str) -> Self {
         Self {
             method: "GET",
             path: path.to_owned(),
@@ -501,7 +518,7 @@ impl Request {
         }
     }
 
-    fn sent(method: &'static str, path: &str, body: &serde_json::Value) -> Self {
+    pub(crate) fn sent(method: &'static str, path: &str, body: &serde_json::Value) -> Self {
         Self {
             method,
             path: path.to_owned(),
@@ -674,13 +691,20 @@ impl Request {
     }
 }
 
-/// An answer, as it came: its status and its body.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// An answer, as it came: its status and its body. It shows no body, as that
+/// of an invite just made has its link.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Answer {
     /// The status.
     pub status: u16,
     /// The body.
     pub body: String,
+}
+
+impl std::fmt::Debug for Answer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "answered {}", self.status)
+    }
 }
 
 /// What a problem document says to a person.

@@ -30,7 +30,7 @@ test("an invite signs in whom it names, by its button and nothing else", async (
   expect(await status(page, "/auth/me")).toBe(401);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(`${url}/queue/nl`);
-  await expect(page.getByText("Eve")).toHaveCount(0);
+  await expect(page.getByRole("banner")).toContainText("Eve");
   expect(await status(page, "/auth/me")).toBe(200);
 
   await page.getByRole("link", { name: /^Bye/ }).click();

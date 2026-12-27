@@ -130,8 +130,9 @@ something, change it there first. Don't write a private copy.
       tested in a browser against `reef edit` and `reef serve`. Beside a
       message, the glossary, the memory, code usage, an engine's suggestion,
       comments and history; conflicts settled; many messages approved or marked
-      outdated. To come: the screenshot, the invites an admin makes, many
-      messages translated again, and the Worker's embedding (R5.1).
+      outdated; the invites an admin sees, makes and revokes, and people by
+      their names. To come: the screenshot, many messages translated again,
+      and the Worker's embedding (R5.1).
 - [ ] **R5.4** `reef edit` (localhost, no auth) and `reef serve`; the
       Worker deployment template; the container image (signed, multi-arch, as
       Herald's).

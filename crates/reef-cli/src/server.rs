@@ -253,6 +253,7 @@ pub(crate) async fn over(
         cache: reef_engines::InMemory::default(),
         code: Some(Arc::new(code)),
         notes,
+        names: None,
         writing: Writing::default(),
         config,
     };

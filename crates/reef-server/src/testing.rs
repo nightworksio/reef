@@ -143,6 +143,7 @@ pub(crate) fn server(config: Config, files: &Arc<FakeFiles>, sent: &Arc<Sent>) -
         spent: reef_engines::Spent::default(),
         cache: reef_engines::InMemory::default(),
         notes: None,
+        names: None,
         code: None,
         writing: crate::Writing::default(),
     }

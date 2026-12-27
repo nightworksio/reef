@@ -248,6 +248,45 @@ label {
   gap: 0.6rem;
 }
 
+fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  margin-bottom: 0.3rem;
+  padding: 0;
+  font-weight: 600;
+}
+
+.tick {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 400;
+}
+
+.tick input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--main);
+}
+
+input.days {
+  width: 6rem;
+}
+
+input.link {
+  font-family: var(--letters);
+  font-size: 0.9rem;
+}
+
 /* What is said. */
 
 .note {
@@ -501,6 +540,46 @@ dialog::backdrop {
   font-size: 0.85rem;
 }
 
+/* The invites: a form as wide as what is typed in it, and whom it let in. */
+
+form.card,
+section.card {
+  max-width: 44rem;
+}
+
+/* It takes no room, and is never away, or what is put in it is not read out. */
+.said:empty {
+  position: absolute;
+}
+
+.invites {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.rows .invite {
+  grid-template-columns: minmax(0, 1fr) auto 6rem;
+  align-items: start;
+  gap: 0.3rem 1.25rem;
+  padding: 0.7rem 0.9rem;
+}
+
+.invite h3 {
+  color: inherit;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.invite button {
+  justify-self: end;
+}
+
+.bar a[aria-current="page"] {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+
 /* A message. */
 
 .steps {
@@ -743,8 +822,13 @@ pre {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .choices button {
+  .choices button,
+  .invite button {
     justify-self: start;
+  }
+
+  .rows .invite {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   main {

@@ -1,7 +1,9 @@
 //! The sign-in of one project: who is let in, and as whom.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -80,6 +82,9 @@ impl fmt::Debug for Ports {
     }
 }
 
+/// The names being looked up of several people, by their ids.
+pub type Naming = Pin<Box<dyn Future<Output = BTreeMap<String, String>> + Send>>;
+
 /// Why a project's sign-in could not be put together.
 #[derive(Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -117,7 +122,7 @@ pub struct Gate {
     workflow: Workflow,
     locales: Vec<Locale>,
     people: People,
-    invites: Invites<Arc<dyn DynKv + Send>>,
+    invites: Arc<Invites<Arc<dyn DynKv + Send>>>,
     sessions: Sessions,
     links: MagicLinks,
     csrf: Csrf,
@@ -159,7 +164,7 @@ impl Gate {
             workflow: config.workflow.default.clone(),
             locales: config.project.locales.clone(),
             people: People::of(&config.people),
-            invites: Invites::new(Arc::clone(&ports.kv), ports.space.clone()),
+            invites: Arc::new(Invites::new(Arc::clone(&ports.kv), ports.space.clone())),
             sessions: Sessions::new()
                 .prefix(&prefix)
                 .idle(days(config.session.idle))
@@ -195,6 +200,28 @@ impl Gate {
         routes::on(app)
     }
 
+    /// What people are called, by their ids: what the host hands
+    /// `reef-server`, so that what somebody did is shown by their name.
+    ///
+    /// Whoever was invited is called what their invite calls them, whether or
+    /// not it still stands. One whose invite is gone, or could not be read, is
+    /// left out, and so is everybody `reef.toml` names, whose id is their name.
+    pub fn names(&self) -> impl Fn(BTreeSet<String>) -> Naming + Send + Sync + use<> {
+        let invites = Arc::clone(&self.invites);
+        move |ids| {
+            let invites = Arc::clone(&invites);
+            Box::pin(async move {
+                let mut names = BTreeMap::new();
+                for id in ids.into_iter().filter(|id| is_invited(id)) {
+                    if let Ok(Some(kept)) = invites.get(&id).await {
+                        names.insert(id, kept.invite.name);
+                    }
+                }
+                names
+            })
+        }
+    }
+
     /// The ways to sign in, in the order `reef.toml` offers them.
     pub(crate) fn ways(&self) -> &[SignIn] {
         &self.ways
@@ -208,7 +235,7 @@ impl Gate {
         self.ports.clock.now()
     }
 
-    pub(crate) const fn invites(&self) -> &Invites<Arc<dyn DynKv + Send>> {
+    pub(crate) fn invites(&self) -> &Invites<Arc<dyn DynKv + Send>> {
         &self.invites
     }
 
@@ -266,6 +293,16 @@ impl Gate {
     /// `reef.toml` spells it.
     pub(crate) fn translates(&self, locale: &Locale) -> bool {
         self.locales.contains(locale)
+    }
+
+    /// The languages the project is translated into.
+    pub(crate) fn locales(&self) -> &[Locale] {
+        &self.locales
+    }
+
+    /// The workflow's roles.
+    pub(crate) fn roles(&self) -> impl Iterator<Item = &Role> {
+        self.workflow.roles.keys()
     }
 
     /// Whether the workflow has `role`.

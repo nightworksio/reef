@@ -87,15 +87,31 @@ is trusted with that: every invite names who made it. A project that does not
 trust its admins so offers no `invite`.
 
 An admin sees and revokes the invites they could have made, each with whether
-it `stands`. The link is shown
+it `stands`, and whether whoever runs the server made it (`host`), as somebody's
+id may be `host` too. The link is shown
 once, as the invite is made; the store holds no link.
+
+`GET /auth/me` tells an admin what they may give by an invite (`invites`): the
+roles in every language and in each, and the days one stands unless they say
+and at most. It is worked out by the rules an invite is made by, and is left
+out for whoever may make none, and where the project offers no `invite`. It
+promises nothing: `POST /api/invites` decides.
+
+## What people are called
+
+Whom an invite let in is called what the invite calls them, beside the id Reef
+records them by. `GET /auth/me` tells them so (`name`), and the host hands
+`reef-server` the lookup (`Gate::names`), so that everybody who may read a
+message reads the name of whoever did something to it ([server](server.md)). It
+says nothing else of the invite, and is known as long as the store has the
+invite, revoked or not. Whoever `reef.toml` names is called by their id.
 
 ## Routes
 
 | Route | Who | What it answers |
 |---|---|---|
 | `GET /auth/ways` | anybody | `ways`, in the order they are offered |
-| `GET /auth/me` | whoever is signed in | `id`, `roles`, and `locales` with the roles held in each |
+| `GET /auth/me` | whoever is signed in | `id`, `roles`, and `locales` with the roles held in each; `name` for whom an invite let in, and `invites` for whoever may make one |
 | `POST /auth/link` | anybody | takes `email`; 202, whoever the address is of |
 | `POST /auth/link/check` | who holds the link | takes `token`; whom it signs in, with nothing spent |
 | `POST /auth/link/open` | who holds the link | takes `token`; the session's cookie, once |

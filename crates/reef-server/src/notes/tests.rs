@@ -1,8 +1,9 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use http::{Method, StatusCode};
 use lunarlight_moth::TestHost;
-use lunarlight_store::Kv as _;
+use lunarlight_store::{Kv, Pair, Stamped, StoreError, Versionstamp};
 use lunarlight_testkit::{FakeKv, answered};
 use reef_store::{Notes, Space};
 use reef_workflow::Person;
@@ -252,4 +253,63 @@ fn whoever_did_something_is_named_where_the_sign_in_knows_their_name() {
     // By the id alone, however the record says it.
     let one = std::collections::BTreeSet::from(["invite-1".to_owned()]);
     assert!(asked.lock().unwrap().iter().all(|of| *of == one));
+}
+
+/// A store that goes away as it is handed something to keep.
+#[derive(Default)]
+struct Leaving {
+    kv: FakeKv,
+    left: AtomicBool,
+}
+
+impl Leaving {
+    fn there(&self) -> Result<&FakeKv, StoreError> {
+        if self.left.load(Ordering::Relaxed) {
+            return Err(StoreError::unavailable("no answer"));
+        }
+        Ok(&self.kv)
+    }
+}
+
+impl Kv for Leaving {
+    async fn get(&self, key: &[String]) -> Result<Option<Stamped>, StoreError> {
+        self.there()?.get(key).await
+    }
+
+    async fn set_if(
+        &self,
+        key: &[String],
+        value: Vec<u8>,
+        expected: Option<Versionstamp>,
+    ) -> Result<Option<Versionstamp>, StoreError> {
+        self.left.store(true, Ordering::Relaxed);
+        self.there()?.set_if(key, value, expected).await
+    }
+
+    async fn delete_if(&self, key: &[String], expected: Versionstamp) -> Result<bool, StoreError> {
+        self.there()?.delete_if(key, expected).await
+    }
+
+    async fn list(&self, prefix: &[String]) -> Result<Vec<Pair>, StoreError> {
+        self.there()?.list(prefix).await
+    }
+}
+
+#[test]
+fn a_comment_the_store_may_have_kept_is_not_said_to_be_lost() {
+    let mut server = served(None);
+    server.notes = Some(Notes::new(Arc::new(Leaving::default()), Space::new("app")));
+    let host = hosted(server, person("ana", &["admin"]));
+    let said = r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","text":"Hm"}"#;
+    assert_eq!(
+        ask(&host, Method::POST, "/api/message/comments", said, &[]),
+        problem(
+            503,
+            14,
+            "The store failed",
+            "The store did not say whether it kept the comment.",
+            "The comment may be there.",
+            "Read the comments again, and send it only where it is not among them.",
+        )
+    );
 }

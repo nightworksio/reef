@@ -14,6 +14,7 @@ use lunarlight_secret::{EnvSecrets, Secret};
 use lunarlight_settings::Reader;
 use lunarlight_shown::Shown;
 use lunarlight_signin::{LINK_MARK, LinkMail, Notice, Notices, Outbox, Unsent};
+use lunarlight_store::{Current, CurrentKv, Kv};
 use lunarlight_token::{Hash, Keys, Signing};
 use reef_auth::{Gate, Ports};
 use reef_config::{Backend as Kept, Config, Layer, SignIn};
@@ -62,7 +63,7 @@ pub(crate) fn serve(
     server::blocking(async {
         let (host, gate) = opened(&config, environment).await?;
         let space = space(environment);
-        let notes = Notes::new(store(&host).await?, space.clone());
+        let notes = Notes::new(Arc::new(store(&host).await?) as Store, space.clone());
         let project = (root, &space);
         let made = server::over(
             project,
@@ -100,7 +101,7 @@ pub(crate) async fn opened(
     let ports = Ports {
         url: required(environment, URL, "the origin people reach the editor at")?.to_owned(),
         space: space(environment),
-        kv: store(&host).await?,
+        kv: Arc::new(CurrentKv::new(store(&host).await?)),
         clock: Arc::new(host.clock()),
         random: Arc::new(host.random()),
         signing,
@@ -116,10 +117,10 @@ pub(crate) async fn opened(
 
 /// The store the sign-in, the comments and the history are kept in, its
 /// table made where there is none.
-async fn store(host: &Host) -> Result<Store, Stopped> {
+async fn store(host: &Host) -> Result<impl Kv + Current + Send + use<>, Stopped> {
     let kv = host.kv("reef");
     kv.lay_out().await.map_err(refused)?;
-    Ok(Arc::new(kv))
+    Ok(kv)
 }
 
 /// The variable `name`, which says `what`.

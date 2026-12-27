@@ -21,6 +21,7 @@ use http::StatusCode;
 use lunarlight_moth::{Json, Query};
 use lunarlight_moth_auth::SameOrigin;
 use lunarlight_problem::Problem;
+use lunarlight_store::RecordError;
 use reef_engines::project::{Came, Edit, Edited, Reported};
 use reef_model::{Key, State};
 use reef_store::{Comment, Event, Notes};
@@ -80,7 +81,10 @@ pub(crate) async fn comment(
         text: said.text,
     };
     let comments = notes.comment(&sheet, &key, comment).await;
-    let comments = comments.map_err(|_| problem::unstored())?;
+    let comments = comments.map_err(|error| match error {
+        RecordError::Unsettled(_) => problem::unanswered(),
+        _ => problem::unstored(),
+    })?;
     let comments = called(&server, comments, |said| &said.by).await;
     Ok((StatusCode::CREATED, Json(comments)))
 }

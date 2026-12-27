@@ -20,7 +20,7 @@ use lunarlight_signin::{
     Csrf, Followed, LinkMail, LinkPorts, MagicLinks, Outbox, Sessions, SignInRefusal, Started,
     Unusable,
 };
-use lunarlight_store::{DynKv, RecordError};
+use lunarlight_store::{CurrentKv, RecordError};
 use lunarlight_token::{Expect, Keys, Kind, Mint, Signing, Token};
 use reef_config::{Config, Member, SignIn, Workflow};
 use reef_model::{Locale, Role};
@@ -51,8 +51,9 @@ pub struct Ports {
     /// The project, whose sessions and invites are its own in a store that
     /// serves several.
     pub space: Space,
-    /// Where sessions, spent links and invites are kept.
-    pub kv: Arc<dyn DynKv + Send>,
+    /// Where sessions, spent links and invites are kept: a store whose reads
+    /// are never old, or whoever signed out would be let in.
+    pub kv: Arc<CurrentKv>,
     /// Now.
     pub clock: Arc<dyn Clock + Send>,
     /// Where an id is drawn from.
@@ -122,7 +123,7 @@ pub struct Gate {
     workflow: Workflow,
     locales: Vec<Locale>,
     people: People,
-    invites: Arc<Invites<Arc<dyn DynKv + Send>>>,
+    invites: Arc<Invites<Arc<CurrentKv>>>,
     sessions: Sessions,
     links: MagicLinks,
     csrf: Csrf,
@@ -237,7 +238,7 @@ impl Gate {
         self.ports.clock.now()
     }
 
-    pub(crate) fn invites(&self) -> &Invites<Arc<dyn DynKv + Send>> {
+    pub(crate) fn invites(&self) -> &Invites<Arc<CurrentKv>> {
         &self.invites
     }
 
@@ -500,14 +501,8 @@ pub(crate) fn days(count: u16) -> Duration {
 }
 
 /// The ports a followed link is read through.
-type Following<'g> = LinkPorts<
-    'g,
-    People,
-    dyn DynKv + Send,
-    dyn DynVerifier + Send,
-    dyn Random + Send,
-    dyn Clock + Send,
->;
+type Following<'g> =
+    LinkPorts<'g, People, CurrentKv, dyn DynVerifier + Send, dyn Random + Send, dyn Clock + Send>;
 
 /// What setting the refusal of an invite that could not be signed names.
 const SIGNING: &str = "invite's signing";

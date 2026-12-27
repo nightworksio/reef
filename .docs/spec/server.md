@@ -290,7 +290,8 @@ Nothing said: a comment says something (400).
 ### REEF-SERVER-14
 
 The store failed: it did not answer, or what it holds for the message does
-not read (503). Nothing it holds is written over.
+not read (503). Nothing it holds is written over. A comment it was handed may
+be kept where it did not say so, and the answer tells which it is.
 
 ### REEF-SERVER-15
 

@@ -1952,6 +1952,7 @@ dependencies = [
  "lunarlight-parts",
  "lunarlight-shortcuts",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 

@@ -50,6 +50,20 @@ nwidart's may keep them in `Lang`, which its service provider then loads.
   is what `dynamic` of `[scan]` is for. So it is for the texts an iPhone asks
   permission with, which the build of the app reads and no code of Laravel's.
 
+## Text written in code
+
+[`hardcoded`](spec/hardcoded.md) was built after this scan and tried on Beatrax
+the same day, set up as `reef init` does. It said 45 things in 25 files, and not
+one was a text to translate. It says none now.
+
+| What it said | Why it was wrong | Now |
+|---|---|---|
+| `Beatrax`, `Gmail`, `Microsoft 365`, `Mijn ICS` | names | a name the project's own translations keep is none |
+| `account:`, `esc`, `true`, `NULL`, `CSV`, `Ctrl+K`, `XXXX-XXXX` | what somebody types or presses, a value, a format | one word has to be written as a label is |
+| `php artisan`, `SELECT * FROM users` | code, in an element of the class `font-mono` | what is in one is passed over |
+| `const CACHE_NAME = …` | a service worker written as a Blade template | a template that is no page is passed over |
+| `class="text-xl …">` | the rest of a tag whose name the page writes | a text with an attribute in it is none |
+
 ## What no check said
 
 - **Code that asks for a key that is not there.** Laravel then shows the key to

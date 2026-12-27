@@ -44,17 +44,16 @@ something, change it there first. Don't write a private copy.
 - [x] **R2.1** Key usages via `lunarlight-facts` for Laravel, vue-i18n,
       i18next and Rust; Blade and Vue SFC template scanning; dynamic keys and
       declared patterns.
-- [ ] **R2.2** Hard-coded string detection with configurable heuristics,
-      ignore globs and `reef-ignore`.
+- [x] **R2.2** Hard-coded string detection with configurable heuristics,
+      ignore globs and `reef-ignore`: [hardcoded](.docs/spec/hardcoded.md).
 - [ ] **R2.3** `reef-checks`: structure, plurals/locale rules (via
       `lunarlight-messageformat` + CLDR), glossary/style, hard-coded, all per
       locale, in the doctor format; `reef check` + GitHub annotations.
       Built: `reef-checks`, whose text rules `reef translate` validates with
-      too; every check but `hardcoded`, per locale; `reef check` in each
-      doctor format, and in the Action with its `locales`. Waits on
-      `lunarlight-markdown` for Markdown links in `markup`, on Lunarlight's
-      grapheme count for `length`, and on R2.2 for `hardcoded`, which is
-      skipped and says so.
+      too; every check, per locale; `reef check` in each doctor format, and in
+      the Action with its `locales`. Left: Markdown links in `markup`, and
+      `length` counted in graphemes. What both waited for has landed:
+      `lunarlight_markdown::links` and `lunarlight_unicode::grapheme::count`.
 - [x] **R2.4** Run scan + check on Beatrax, Happklaar and OpinionsBox (read
       only). Report in `.docs/first-scan.md`: false positives, and what was
       tuned because of them.

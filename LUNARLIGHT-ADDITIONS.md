@@ -91,8 +91,8 @@ come from a run of the checks on real catalogs.
 
 | Component | What | Until then |
 |---|---|---|
-| `markdown` | The links of a message (`[text](url)`, with what each points to), read as `lunarlight-markdown` reads them, so that `markup` holds a translation to its source's links | `markup` compares tags alone |
-| new or in `named` | The length of a text in what a reader sees as one character, Unicode's extended grapheme clusters (UAX #29) | `length` counts Rust's `char`s |
+| `markdown` | The links of a message (`[text](url)`, with what each points to), read as `lunarlight-markdown` reads them, so that `markup` holds a translation to its source's links | landed as `links`; `markup` does not use it yet, and compares tags alone |
+| new or in `named` | The length of a text in what a reader sees as one character, Unicode's extended grapheme clusters (UAX #29) | landed as `grapheme::count` in `unicode`; `length` does not use it yet, and counts Rust's `char`s |
 | `messageformat` | Laravel's placeholders followed by letters, compared by prefix: `:nmin` is `:n` followed by `min` | such a placeholder is a placeholder failure |
 | `messageformat` | Explicit counts in a plain Laravel text (`{1}`, `[2,4]`, `[5,*]`) credited to the plural categories they cover, fully or in part | a category such counts cover is still asked for |
 | `messageformat` | Laravel's own plural forms per locale (`MessageSelector::getPluralIndex`), beside the gettext mapping | `reef-formats/src/laravel.rs`, which goes once it lands |
@@ -122,17 +122,17 @@ come from a run of the checks on real catalogs.
 
 ## Asked for on 2026-12-22
 
-For R2.2, text written in code instead of going through translation. The user
-decided which parts are Lunarlight's. Reef keeps which attributes and calls
-show text, per framework, with their presets, the `reef-ignore` directive and
-the findings. Nothing of R2.2 is built until these land.
+For R2.2, text written in code instead of going through translation. **All of
+it has landed**, in `facts`, `prose` and `directive`, and
+[`hardcoded`](.docs/spec/hardcoded.md) uses it. What it met, and is not asked
+for yet:
 
 | Component | What | Until then |
 |---|---|---|
-| `facts` | The comments of every reader, with where each one is | R2.2 waits |
-| `facts` | The HTML of a Blade view or of PHP's inline HTML, read as elements, attributes and text | R2.2 waits |
-| new, working name `prose` | Whether a text is prose, or a URL, path, identifier, CSS classes, number or the like | R2.2 waits |
-| new or in `facts` | A directive in a comment that suppresses a rule for a line, an element or a file | R2.2 waits |
+| `facts` | Where an element ends, or which one a text is in: a closing tag is nothing | `reef-scan/src/phrases.rs` reads the page again from the opening tag with `lunarlight-xml` |
+| `facts` | A tag whose name an echo writes, `<{{ $level }} class="a">`, whose attributes are text now | a text with `="` in it is passed over |
+| `facts` | The HTML in `@verbatim`, which is one text now, its tags in it | a text with a closing tag or `{{` in it is passed over |
+| `facts` | A comment of JSX alone on its line: the `{` before it counts as code, so `reef-ignore` there covers its own line | `reef-ignore-next-line` |
 
 For R6.1, typed keys. The user decided the split: Reef says which keys there
 are, what each message is given and the shape each framework expects;

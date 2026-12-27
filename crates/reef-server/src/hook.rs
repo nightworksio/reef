@@ -31,7 +31,7 @@ pub struct Pushed {
 
 impl Pushed {
     /// The type of the event a queue carries one as.
-    pub const EVENT: &'static str = "com.github.nightworksio.reef.pushed";
+    pub const EVENT: &str = "com.github.nightworksio.reef.pushed";
 }
 
 impl Message for Pushed {

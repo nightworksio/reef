@@ -81,7 +81,7 @@ fn mail_is_set_up_only_where_a_link_is_mailed_and_what_is_wrong_is_said_at_once(
     let store = ("DATABASE_URL", "sqlite::memory:");
     assert!(told("", &[store]).unwrap().1.is_none());
     let unasked = runtime.block_on(Unasked.send(Notice::Taken {
-        address: "ada@example.test".to_owned(),
+        to: "ada@example.test".into(),
     }));
     assert_eq!(unasked, Err(Unsent));
 

@@ -151,6 +151,7 @@ impl Reader<'_> {
             people,
             session,
             typed,
+            mcp: file.mcp,
         }
     }
 

@@ -4,6 +4,10 @@ use lunarlight_doctor::{Report, Status};
 
 use crate::LEAST;
 
+/// What is said of the tools a coding assistant is given, by the preset.
+const MCP: &str = "ok  `reef mcp` opens search, show, check, add to a coding assistant, over its \
+                   input and output; over HTTP it is the container layer's, and to come";
+
 /// Each finding, as its status, place and first sentence.
 fn found(text: &str) -> (bool, Vec<String>) {
     let mut report = Report::new("reef doctor");
@@ -23,7 +27,10 @@ fn found(text: &str) -> (bool, Vec<String>) {
 fn a_config_that_can_be_read_holds() {
     assert_eq!(
         found(LEAST),
-        (true, vec!["ok  reef.toml can be read".to_owned()])
+        (
+            true,
+            vec!["ok  reef.toml can be read".to_owned(), MCP.to_owned()]
+        )
     );
 }
 
@@ -47,6 +54,7 @@ fn what_leaves_nothing_to_do_is_a_warning() {
         "warn reef.toml the project has no locale but its source",
         "warn reef.toml no route leads to the engine `b`",
         "ok  reef.toml can be read",
+        MCP,
     ];
     assert_eq!(found(&text), (true, warnings.map(str::to_owned).to_vec()));
     let mut report = Report::new("reef doctor");
@@ -67,11 +75,43 @@ fn an_engine_whose_translations_have_no_state_is_a_warning() {
         );
         assert_eq!(
             found(&text),
-            (true, vec![warning, "ok  reef.toml can be read".to_owned()])
+            (
+                true,
+                vec![
+                    warning,
+                    "ok  reef.toml can be read".to_owned(),
+                    MCP.to_owned()
+                ]
+            )
         );
     };
     stranded("", "`nl`, `de`");
     stranded("[route]\nnl = \"human\"\n", "`de`");
     let set = format!("{LEAST}{own}[workflow]\nmachine = \"done\"\n");
-    assert_eq!(found(&set).1, ["ok  reef.toml can be read"]);
+    assert_eq!(found(&set).1, ["ok  reef.toml can be read", MCP]);
+}
+
+#[test]
+fn the_tools_an_assistant_is_given_are_named_and_one_that_can_do_nothing_is_a_warning() {
+    let said = |more: &str| found(&format!("{LEAST}[mcp]\n{more}")).1;
+    let open = |tools: &str| MCP.replace("search, show, check, add", tools);
+    assert_eq!(
+        said("translate = true\n"),
+        [
+            "warn reef.toml `translate` is open in `[mcp]`, and the project has no engine",
+            "ok  reef.toml can be read",
+            &open("search, show, check, add, translate"),
+        ]
+    );
+    let engine = "translate = true\nadd = false\n\
+                  [[engine]]\nid = \"a\"\nkind = \"deepl\"\nsecret = \"KEY\"\n";
+    assert_eq!(
+        said(engine),
+        [
+            "ok  reef.toml can be read",
+            &open("search, show, check, translate")
+        ]
+    );
+    let none = "search = false\nshow = false\ncheck = false\nadd = false\n";
+    assert_eq!(said(none), ["ok  reef.toml can be read", &open("nothing")]);
 }

@@ -472,6 +472,12 @@ const EVERY_LAYER: &[&str] = &[
     "publish.branch",
     "publish.base",
     "publish.title",
+    "mcp",
+    "mcp.search",
+    "mcp.show",
+    "mcp.check",
+    "mcp.add",
+    "mcp.translate",
 ];
 
 /// The keys each table of `reef.toml` takes, as the reader names them when
@@ -507,6 +513,7 @@ const TABLES: &[(&str, &str)] = &[
     ("typed.ts", "[typed.ts]\nzzz = 1\n"),
     ("typed.php", "[typed.php]\nzzz = 1\n"),
     ("typed.rust", "[typed.rust]\nzzz = 1\n"),
+    ("mcp", "[mcp]\nzzz = true\n"),
 ];
 
 /// Tables whose keys are the project's own, such as a locale or an

@@ -98,7 +98,7 @@ fn a_delivery_that_is_not_signed_reaches_no_handler() {
         deliver(&host, "push", PUSH, &forged),
         (
             StatusCode::FORBIDDEN,
-            r#"{"type":"about:blank","title":"Forbidden","status":403,"detail":"the request is not a delivery the route's webhook verifies","kind":"unverified"}"#
+            r#"{"type":"about:blank","title":"Forbidden","status":403,"detail":"the request is not a delivery the route's webhook verifies","kind":"unverified","message":{"title":{"id":"moth.title.forbidden","arguments":{}},"detail":{"id":"moth.refused.unverified","arguments":{}}}}"#
                 .to_owned()
         )
     );

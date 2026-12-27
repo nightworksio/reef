@@ -242,7 +242,7 @@ pub struct Retranslate {
 
 impl Retranslate {
     /// The type of the event a queue carries one as.
-    pub const EVENT: &'static str = "com.github.nightworksio.reef.retranslate";
+    pub const EVENT: &str = "com.github.nightworksio.reef.retranslate";
 }
 
 impl Message for Retranslate {

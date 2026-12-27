@@ -2087,6 +2087,7 @@ dependencies = [
  "lunarlight-ip",
  "lunarlight-named",
  "lunarlight-port",
+ "lunarlight-said",
  "lunarlight-secret",
  "lunarlight-units",
 ]
@@ -2102,6 +2103,7 @@ dependencies = [
 name = "lunarlight-idna"
 version = "0.0.0"
 dependencies = [
+ "lunarlight-said",
  "lunarlight-unicode",
 ]
 
@@ -2114,6 +2116,7 @@ name = "lunarlight-json"
 version = "0.0.0"
 dependencies = [
  "lunarlight-lines",
+ "lunarlight-said",
  "lunarlight-units",
  "serde",
  "serde_json",
@@ -2124,6 +2127,7 @@ dependencies = [
 name = "lunarlight-lines"
 version = "0.0.0"
 dependencies = [
+ "lunarlight-said",
  "unicode-segmentation",
 ]
 
@@ -2147,6 +2151,7 @@ name = "lunarlight-locale"
 version = "0.0.0"
 dependencies = [
  "lunarlight-named",
+ "lunarlight-said",
  "lunarlight-unicode",
 ]
 
@@ -2246,6 +2251,7 @@ dependencies = [
  "lunarlight-problem",
  "lunarlight-rand",
  "lunarlight-redact",
+ "lunarlight-said",
  "lunarlight-schedule",
  "lunarlight-secret",
  "lunarlight-shown",
@@ -2368,6 +2374,7 @@ version = "0.0.0"
 dependencies = [
  "lunarlight-backoff",
  "lunarlight-lines",
+ "lunarlight-said",
  "lunarlight-secret",
  "serde",
  "serde_json",
@@ -2425,6 +2432,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-said"
+version = "0.0.0"
+
+[[package]]
 name = "lunarlight-schedule"
 version = "0.0.0"
 dependencies = [
@@ -2451,6 +2462,7 @@ dependencies = [
  "lunarlight-idna",
  "lunarlight-ip",
  "lunarlight-port",
+ "lunarlight-said",
  "lunarlight-unicode",
  "serde",
  "zeroize",
@@ -2494,9 +2506,11 @@ dependencies = [
  "lunarlight-encoding",
  "lunarlight-http",
  "lunarlight-json",
+ "lunarlight-locale",
  "lunarlight-port",
  "lunarlight-problem",
  "lunarlight-rand",
+ "lunarlight-said",
  "lunarlight-secret",
  "lunarlight-session",
  "lunarlight-store",
@@ -2508,6 +2522,7 @@ name = "lunarlight-signin-mailer"
 version = "0.0.0"
 dependencies = [
  "lunarlight-clock",
+ "lunarlight-locale",
  "lunarlight-mailer",
  "lunarlight-rand",
  "lunarlight-signin",
@@ -2688,6 +2703,7 @@ dependencies = [
  "lunarlight-json",
  "lunarlight-named",
  "lunarlight-port",
+ "lunarlight-said",
  "lunarlight-secret",
  "serde_json",
  "sha1",

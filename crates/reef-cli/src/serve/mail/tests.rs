@@ -96,13 +96,13 @@ fn a_mail_that_had_no_time_or_no_place_is_told_as_one_the_mailer_failed_is() {
     let outbox = outbox.unwrap();
     // No sign-in link: the notifier words no other, and sends nothing.
     outbox.put(Notice::Taken {
-        address: "ada@example.test".to_owned(),
+        to: "ada@example.test".into(),
     });
     runtime.block_on(outbox.finish().unwrap());
     assert!(outbox.finish().is_none());
     // One that waits as the process ends is said on its way out.
     outbox.put(Notice::Taken {
-        address: "ada@example.test".to_owned(),
+        to: "ada@example.test".into(),
     });
     drop(outbox);
 }

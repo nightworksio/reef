@@ -334,3 +334,9 @@ fn what_an_engine_what_people_and_what_many_came_to_is_read() {
     let done: Done = answer(200, done).read().unwrap();
     assert!(!done.outcomes[0].outcome.stale() && done.outcomes[1].outcome.stale());
 }
+
+#[test]
+fn an_answer_that_is_logged_says_its_status_and_not_the_link_in_it() {
+    let made = answer(201, r#"{"link":"https://reef.example/invite#a-link"}"#);
+    assert_eq!(format!("{made:?}"), "answered 201");
+}

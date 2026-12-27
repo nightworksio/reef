@@ -8,10 +8,12 @@ mod edit;
 mod forge;
 mod init;
 mod invite;
+mod mcp;
 mod pages;
 mod report;
 mod serve;
 mod server;
+mod stdio;
 mod translate;
 mod typed;
 mod walk;
@@ -48,9 +50,10 @@ fn run(arguments: &[&str]) -> (u8, String, String) {
         let translate = translate::USAGE.trim_start_matches("usage: ");
         let typed = typed::USAGE;
         let (edit, serve, invite) = (edit::USAGE, serve::USAGE, invite::USAGE);
+        let mcp = mcp::USAGE;
         let said = format!(
             "{USAGE}\n       {check}\n       {translate}\n       {typed}\n       {edit}\n       \
-             {serve}\n       {invite}"
+             {serve}\n       {invite}\n       {mcp}"
         );
         (2, String::new(), said)
     };
@@ -116,6 +119,8 @@ fn run(arguments: &[&str]) -> (u8, String, String) {
             "invite",
             invite::invite(".".as_ref(), options, &variables()),
         ),
+        // The protocol alone goes to the standard output, as it runs.
+        ["mcp", options @ ..] => ended("mcp", mcp::mcp(".".as_ref(), options, &variables())),
         ["--version"] => (
             0,
             format!("reef {}", env!("CARGO_PKG_VERSION")),

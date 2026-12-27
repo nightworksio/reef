@@ -3623,6 +3623,7 @@ dependencies = [
  "lunarlight-files-std",
  "lunarlight-forge",
  "lunarlight-http",
+ "lunarlight-mcp",
  "lunarlight-moth",
  "lunarlight-moth-auth",
  "lunarlight-moth-mail",
@@ -3640,12 +3641,14 @@ dependencies = [
  "reef-config",
  "reef-context",
  "reef-engines",
+ "reef-mcp",
  "reef-model",
  "reef-scan",
  "reef-server",
  "reef-store",
  "reef-typed",
  "reef-workflow",
+ "serde_json",
  "tokio",
 ]
 

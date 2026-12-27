@@ -39,6 +39,8 @@ reef-server.workspace = true
 reef-store.workspace = true
 lunarlight-forge.workspace = true
 lunarlight-http.workspace = true
+# The protocol `reef mcp` speaks.
+lunarlight-mcp.workspace = true
 lunarlight-redact.workspace = true
 lunarlight-secret.workspace = true
 # A project's names, written so that they cannot drive the terminal.
@@ -48,13 +50,21 @@ reef-checks.workspace = true
 reef-config.workspace = true
 reef-context.workspace = true
 reef-engines.workspace = true
+# The tools a coding assistant calls.
+reef-mcp.workspace = true
 reef-model.workspace = true
 reef-scan.workspace = true
 reef-typed.workspace = true
 reef-workflow.workspace = true
-tokio = { workspace = true, features = ["rt", "net", "time"] }
+# `reef mcp` runs its tools beside the reading of its input, and stops on a
+# signal.
+tokio = { workspace = true, features = ["io-std", "io-util", "macros", "net", "rt", "rt-multi-thread", "signal", "time"] }
 
 [dev-dependencies]
+# The messages of a client of `reef mcp`.
+serde_json.workspace = true
+# What a tool of the tests of the MCP host waits for.
+tokio = { workspace = true, features = ["sync"] }
 lunarlight-testkit = { workspace = true, features = ["clock", "files", "http", "secret"] }
 
 [lints]

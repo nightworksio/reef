@@ -73,10 +73,12 @@ fn what_the_checks_found_is_summed_up() {
 #[test]
 fn the_roles_of_somebody_are_said_where_they_hold_them() {
     let mut eve = Somebody {
-        id: "Eve".to_owned(),
+        id: "invite-0123456789".to_owned(),
+        name: None,
         roles: Vec::new(),
         locales: BTreeMap::new(),
         until: None,
+        invites: None,
     };
     assert_eq!(roles(&eve), ["no role in any language"]);
     eve.roles = vec!["reviewer".to_owned()];
@@ -84,6 +86,51 @@ fn the_roles_of_somebody_are_said_where_they_hold_them() {
     eve.locales.insert("nl".to_owned(), own);
     let said = ["reviewer in every language", "translator, admin in nl"];
     assert_eq!(roles(&eve), said);
+    let dutch = held(&[], &eve.locales, |locale| format!("{locale}!"));
+    assert_eq!(dutch, ["translator, admin in nl!"]);
+    // An invite that is gone leaves them without a name.
+    assert_eq!(called(&eve), "somebody who was invited (0123)");
+    eve.name = Some("Eve".to_owned());
+    assert_eq!(called(&eve), "Eve");
+}
+
+#[test]
+fn an_invite_is_said_for_what_it_is() {
+    let of = |stands, revoked: Option<&str>| Invite {
+        id: "invite-1".to_owned(),
+        name: "Eve".to_owned(),
+        roles: Vec::new(),
+        locales: BTreeMap::new(),
+        by: "host".to_owned(),
+        host: false,
+        at: String::new(),
+        until: String::new(),
+        revoked: revoked.map(str::to_owned),
+        stands,
+    };
+    let now = [of(true, None), of(false, Some("t")), of(false, None)];
+    let said = now.each_ref().map(super::stands);
+    assert_eq!(said, ["Stands", "Revoked", "Stands no more"]);
+    let ended = now.each_ref().map(|invite| ended(invite).is_some());
+    assert_eq!(ended, [false, false, true]);
+    let [theirs, ..] = now;
+    assert_eq!(maker(&theirs), "host");
+    let host = Invite {
+        host: true,
+        ..theirs
+    };
+    assert_eq!(maker(&host), "whoever runs Reef here");
+    assert!(made("Eve").contains("Eve is made"));
+    assert!(revoked("Eve").contains("Eve is revoked"));
+}
+
+#[test]
+fn why_there_is_no_page_of_invites_is_said_with_what_to_do() {
+    let said = [Barred::Here, Barred::Unoffered, Barred::Theirs].map(barred);
+    let [here, unoffered, theirs] = said.map(|[why, todo]| format!("{why} {todo}"));
+    assert!(here.contains("nobody signs in") && here.contains("reef serve"));
+    assert!(unoffered.contains("add `invite` to `auth`"));
+    assert!(theirs.contains("You may not invite") && theirs.contains("Ask one"));
 }
 
 #[test]
@@ -110,6 +157,7 @@ fn a_day_a_direction_and_a_language_are_said_as_a_page_writes_them() {
 fn what_was_done_is_said_of_whoever_did_it() {
     let event = |by: &str, wrote| Event {
         by: by.to_owned(),
+        name: None,
         at: String::new(),
         state: "source_changed".to_owned(),
         wrote,
@@ -131,6 +179,16 @@ fn what_was_done_is_said_of_whoever_did_it() {
     ] {
         assert_eq!(did(&event(by, wrote)), said);
     }
+    let eve = Event {
+        name: Some("Eve".to_owned()),
+        ..event("person:invite-0123456789", true)
+    };
+    assert_eq!(did(&eve), "Eve wrote it, and it was source changed");
+    let gone = Event { name: None, ..eve };
+    assert_eq!(
+        did(&gone),
+        "somebody who was invited (0123) wrote it, and it was source changed"
+    );
     assert_eq!(alike(100), "The same text");
     assert_eq!(alike(99), "99% alike");
 }
@@ -141,6 +199,7 @@ fn a_choice_is_said_for_what_it_is() {
         id: "1".to_owned(),
         state: "approved".to_owned(),
         by: by.map(str::to_owned),
+        name: None,
         at: None,
         file,
         current,
@@ -148,6 +207,11 @@ fn a_choice_is_said_for_what_it_is() {
     let ada = of(Some("person:ada"), false, true);
     assert_eq!(choice(&ada), "approved, by ada");
     assert_eq!(choice_means(&ada), None);
+    let eve = Choice {
+        name: Some("Eve".to_owned()),
+        ..of(Some("person:invite-1"), false, true)
+    };
+    assert_eq!(choice(&eve), "approved, by Eve");
     assert_eq!(choice(&of(None, true, true)), "approved, as its file says");
     let other = of(None, false, false);
     assert_eq!(choice(&other), "approved, and nobody is named for it");

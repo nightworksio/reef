@@ -1,7 +1,20 @@
 // The pages as somebody sees them, light and dark, for whoever changes how
 // they look: `npm run shots` writes them to shots/, which git leaves out.
 
-import { Project, edit, engine, entered, expect, message, serve, test } from "../support.mjs";
+import {
+  PEOPLE,
+  Project,
+  edit,
+  engine,
+  entered,
+  expect,
+  mailbox,
+  mailing,
+  message,
+  named,
+  serve,
+  test,
+} from "../support.mjs";
 
 const MORE = {
   "lang/nl.json": { Hello: "Hallo", "Paid on :date": "Betaald" },
@@ -52,6 +65,30 @@ for (const colorScheme of ["light", "dark"]) {
       await page.goto(link);
       await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
       await shot(page, "invite");
+    });
+
+    test("the invites", async ({ page, serving }) => {
+      const mail = await mailbox();
+      const running = await serving(serve(new Project().configure(PEOPLE), mailing(mail)));
+      running.invite("--name", "Fay", "--role=translator", "--days=90");
+      const [, gone] = running.invite("--name", "Gil", "--locale", "ar=reviewer").match(/as (invite-\w+)/);
+      running.invite("--revoke", gone);
+      await named(page, running, mail, "ada");
+      mail.close();
+      await page.getByRole("link", { name: "Invites" }).click();
+      await expect(page.locator(".invite")).toHaveCount(2);
+      await shot(page, "invites");
+      await page.setViewportSize({ width: 390, height: 800 });
+      await shot(page, "invites-narrow");
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.getByLabel("Name").fill("Eve");
+      await page.getByRole("checkbox", { name: "Dutch" }).check();
+      await page.getByRole("checkbox", { name: "translator" }).check();
+      await page.getByRole("button", { name: "Make the invite" }).click();
+      await expect(page.locator(".invite")).toHaveCount(3);
+      await shot(page, "invites-made");
+      await page.getByRole("button", { name: "Revoke the invite of Fay" }).click();
+      await shot(page, "invites-revoke");
     });
 
     test("what is beside a message", async ({ page, serving }) => {

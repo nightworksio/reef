@@ -22,6 +22,8 @@ pub enum Route {
         /// Its token, or none where the address has it no more.
         token: Option<Secret<String>>,
     },
+    /// The invites an admin sees, makes and revokes.
+    Invites,
     /// The messages of a language.
     Queue {
         /// The language.
@@ -74,6 +76,7 @@ impl Route {
                 link: Link::Invite,
                 token: token(Some(fragment.trim_start_matches('#').to_owned())).map(Secret::new),
             },
+            ("invites", None) => Self::Invites,
             ("queue", Some(locale)) => Self::Queue {
                 locale,
                 narrowed: narrowed(),
@@ -102,6 +105,7 @@ impl Route {
             Self::Followed {
                 link: Link::Invite, ..
             } => "/invite".to_owned(),
+            Self::Invites => "/invites".to_owned(),
             Self::Queue { locale, narrowed } => {
                 queried(&format!("/queue/{}", escaped(locale)), &[], narrowed)
             }
@@ -117,6 +121,12 @@ impl Route {
     #[must_use]
     pub const fn carries(&self) -> bool {
         matches!(self, Self::Followed { token: Some(_), .. })
+    }
+
+    /// Whether it is where somebody signs in.
+    #[must_use]
+    pub const fn signs_in(&self) -> bool {
+        matches!(self, Self::SignIn | Self::Followed { .. })
     }
 
     /// The language it is in, where it is in one.

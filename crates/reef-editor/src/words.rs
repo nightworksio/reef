@@ -1,8 +1,11 @@
 //! How a state, a condition, a role and what the checks found are said to
 //! somebody who is no developer.
 
+use std::collections::BTreeMap;
+
 use crate::api::{Act, Choice, Event, Found, Project, Somebody};
 use crate::draft::Draft;
+use crate::invites::{Barred, Invite};
 use crate::picked::Sum;
 use crate::queue::CONFLICT;
 
@@ -101,10 +104,22 @@ pub fn summed(problems: &[Found], draft: &Draft) -> String {
 /// The roles `somebody` holds, a line for each place they hold them in.
 #[must_use]
 pub fn roles(somebody: &Somebody) -> Vec<String> {
-    let everywhere = Some(&somebody.roles).filter(|roles| !roles.is_empty());
+    held(&somebody.roles, &somebody.locales, str::to_owned)
+}
+
+/// The same of `everywhere`, held in every language, and `locales`, each held
+/// in one that is `called` so.
+#[must_use]
+pub fn held(
+    everywhere: &[String],
+    locales: &BTreeMap<String, Vec<String>>,
+    called: impl Fn(&str) -> String,
+) -> Vec<String> {
+    let everywhere = Some(everywhere).filter(|roles| !roles.is_empty());
     let everywhere = everywhere.map(|roles| format!("{} in every language", roles.join(", ")));
-    let locales = somebody.locales.iter();
-    let locales = locales.map(|(locale, roles)| format!("{} in {locale}", roles.join(", ")));
+    let locales = locales.iter();
+    let locales =
+        locales.map(|(locale, roles)| format!("{} in {}", roles.join(", "), called(locale)));
     let said: Vec<String> = everywhere.into_iter().chain(locales).collect();
     if said.is_empty() {
         vec!["no role in any language".to_owned()]
@@ -123,12 +138,39 @@ pub fn alike(score: u8) -> String {
     }
 }
 
-/// Who `by` is, as a record names them: a person by their id, an engine, or
-/// Reef itself.
+/// What the id of whoever an invite let in begins with.
+const INVITED: &str = "invite-";
+
+/// How much of such an id tells two people apart who have no name.
+const TOLD: usize = 4;
+
+/// What somebody with the id `id` is called: their `name`, where the server
+/// knows one; else their id, which is a name unless an invite gave it. Of an
+/// invite that is gone, or could not be read, it is said that there was one.
 #[must_use]
-pub fn whose(by: &str) -> String {
+pub fn person(id: &str, name: Option<&str>) -> String {
+    match (name, id.strip_prefix(INVITED)) {
+        (Some(name), _) => name.to_owned(),
+        (None, Some(drawn)) => {
+            let drawn: String = drawn.chars().take(TOLD).collect();
+            format!("somebody who was invited ({drawn})")
+        }
+        (None, None) => id.to_owned(),
+    }
+}
+
+/// What `somebody` is called.
+#[must_use]
+pub fn called(somebody: &Somebody) -> String {
+    person(&somebody.id, somebody.name.as_deref())
+}
+
+/// Who `by` is, as a record names them: a person, who may have a `name`, an
+/// engine, or Reef itself.
+#[must_use]
+pub fn whose(by: &str, name: Option<&str>) -> String {
     match by.split_once(':') {
-        Some(("person", id)) => id.to_owned(),
+        Some(("person", id)) => person(id, name),
         Some(("engine", id)) => format!("the engine {id}"),
         _ if by == "reef" => "Reef".to_owned(),
         _ => by.to_owned(),
@@ -138,7 +180,8 @@ pub fn whose(by: &str) -> String {
 /// What was done to a message, in one sentence.
 #[must_use]
 pub fn did(event: &Event) -> String {
-    let (who, at) = (whose(&event.by), state(&event.state));
+    let who = whose(&event.by, event.name.as_deref());
+    let at = state(&event.state);
     if event.wrote {
         format!("{who} wrote it, and it was {at}")
     } else {
@@ -152,7 +195,7 @@ pub fn choice(choice: &Choice) -> String {
     let named = state(&choice.state);
     match &choice.by {
         _ if choice.file => format!("{named}, as its file says"),
-        Some(by) => format!("{named}, by {}", whose(by)),
+        Some(by) => format!("{named}, by {}", whose(by, choice.name.as_deref())),
         None => format!("{named}, and nobody is named for it"),
     }
 }
@@ -208,6 +251,69 @@ pub fn unsaved(drafts: usize, comments: usize) -> String {
     let comments = counted(comments, "comment", "comments");
     let said: Vec<String> = drafts.into_iter().chain(comments).collect();
     format!("You typed {} and did not save it.", said.join(" and "))
+}
+
+/// Who made `invite`.
+#[must_use]
+pub fn maker(invite: &Invite) -> String {
+    if invite.host {
+        "whoever runs Reef here".to_owned()
+    } else {
+        person(&invite.by, None)
+    }
+}
+
+/// Whether `invite` stands, in a word or three.
+#[must_use]
+pub const fn stands(invite: &Invite) -> &'static str {
+    if invite.revoked.is_some() {
+        "Revoked"
+    } else if invite.stands {
+        "Stands"
+    } else {
+        "Stands no more"
+    }
+}
+
+/// Why `invite` stands no more, where nobody revoked it.
+#[must_use]
+pub const fn ended(invite: &Invite) -> Option<&'static str> {
+    if invite.stands || invite.revoked.is_some() {
+        return None;
+    }
+    Some("Its time is up, or whoever made it may no longer give what it gives.")
+}
+
+/// What came of revoking the invite of `name`.
+#[must_use]
+pub fn revoked(name: &str) -> String {
+    format!("The invite of {name} is revoked. It lets nobody in from now on.")
+}
+
+/// That the invite of `name` is made.
+#[must_use]
+pub fn made(name: &str) -> String {
+    format!("The invite of {name} is made.")
+}
+
+/// Why somebody has no page of invites, and what to do.
+#[must_use]
+pub const fn barred(barred: Barred) -> [&'static str; 2] {
+    match barred {
+        Barred::Here => [
+            "There is nobody to invite here: Reef serves this machine alone, and nobody signs in.",
+            "Invites are made where the project is served to others, with `reef serve`.",
+        ],
+        Barred::Unoffered => [
+            "This project lets nobody in by an invite.",
+            "Whoever looks after it can add `invite` to `auth` in `reef.toml`.",
+        ],
+        Barred::Theirs => [
+            "You may not invite anybody.",
+            "Only an admin whom the project's `reef.toml` names does, and nobody who was invited \
+             themselves. Ask one of them.",
+        ],
+    }
 }
 
 /// The day of a time as a server writes it, `2026-12-26T10:00:00Z`.

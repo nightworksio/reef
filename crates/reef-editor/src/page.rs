@@ -9,6 +9,7 @@ mod ask;
 mod browser;
 mod conflict;
 mod frame;
+mod invites;
 mod message;
 mod queue;
 mod sign;
@@ -95,7 +96,7 @@ impl Page {
                 let drafts = Shelf::of(who.id(), browser::names());
                 self.shelf.set(drafts);
             }
-            if matches!(who, Ok(Who::Here)) && self.route.read_untracked().locale().is_none() {
+            if matches!(who, Ok(Who::Here)) && self.route.read_untracked().signs_in() {
                 // Nobody signs in here, so there is no page to sign in on.
                 self.replace(Route::Home);
             }

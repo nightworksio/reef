@@ -341,9 +341,10 @@ fn when(at: &str) -> impl IntoView + use<> {
 }
 
 fn comment(comment: &Comment) -> impl IntoView + use<> {
+    let who = words::person(&comment.by, comment.name.as_deref());
     view! {
         <li>
-            <p class="hint"><b>{comment.by.clone()}</b> ", " {when(&comment.at)}</p>
+            <p class="hint"><b>{who}</b> ", " {when(&comment.at)}</p>
             <p class="text said-of-it" dir="auto">{comment.text.clone()}</p>
         </li>
     }

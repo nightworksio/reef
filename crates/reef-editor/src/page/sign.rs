@@ -161,7 +161,7 @@ fn followed(link: Link, token: StoredValue<Secret<String>>) -> impl IntoView {
                 let roles = roles.map(|roles| view! { <li>{roles}</li> }).collect_view();
                 let until = somebody.until.as_deref().map(|until| words::day(until).to_owned());
                 view! {
-                    <h1>"Sign in as " {somebody.id} "?"</h1>
+                    <h1>"Sign in as " {words::called(&somebody)} "?"</h1>
                     <ul class="roles">{roles}</ul>
                     {until.map(|until| view! { <p>"The invite stands until " {until} "."</p> })}
                     <p>"If that is not you, close this page."</p>

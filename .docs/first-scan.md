@@ -35,7 +35,7 @@ it taught of Reef.
 | `o plată\|:count plăți` lacks `:count` in `one` | "a payment" says it | a text for one number alone may leave the count out: `=0`, and `one` where a language's `one` is 1 and no other, as it is in Romanian and not in French. A text with a placeholder the message has not is still told that it misses the count, as that may be it, written wrong |
 | `:hoursh` is missing beside `:hoursгод` | `h` is a unit written against `:hours`, and is translated | Laravel's placeholders are compared as Laravel replaces them, by Lunarlight's `compare_laravel` |
 | `:Attribute` is no placeholder beside `:attribute` | it is the same value with a capital | so it is, also where only a scan finds the placeholder, as in a Vue app's copy of Laravel's texts |
-| A key used in `@js(…)` within an attribute is used by no code (Beatrax, 21 of the 27 keys it is told of) | a directive there was not read | `lunarlight-facts` reads one, which landed after this scan. The apps were not scanned again |
+| A key used in `@js(…)` within an attribute is used by no code (Beatrax, 21 of the 27 keys it is told of) | a directive there was not read | `lunarlight-facts` reads one, which landed after this scan. Scanned again, Beatrax is told of 6 |
 | A module's keys are used by no code, where a catalog of its own names its namespace beside `Modules/*/…` | its files were read twice, under two namespaces, and would have been translated twice | a file two catalogs lead to is of the one that says more of its path |
 
 `reef init` also finds catalogs in a directory of any case now: a module of

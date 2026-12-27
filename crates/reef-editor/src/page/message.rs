@@ -147,8 +147,9 @@ pub fn message(page: Page, project: &Project, place: Place, narrowed: Narrowed) 
             page.keep(&name);
         }
     });
+    let opened = browser::Opened::now();
     spawn_local(async move {
-        open.read(true).await;
+        open.read(Some(opened)).await;
         if open.here() && open.message.read_untracked().is_some() {
             open.look_beside();
         }
@@ -251,8 +252,8 @@ impl Open {
     }
 
     /// Reads the message, and what was typed of it: with the focus in its
-    /// first text where it is just come to.
-    async fn read(self, arriving: bool) {
+    /// first text where its page was just `opened`.
+    async fn read(self, opened: Option<browser::Opened>) {
         let Some(request) = self.at.try_with_value(|at| Request::message(&at.place)) else {
             return;
         };
@@ -285,10 +286,10 @@ impl Open {
             }
             Opened::Offered { draft, moved } => offered = Some(Beside { draft, moved }),
         }
-        let focus = match (arriving, &offered, message.writable) {
-            (true, Some(_), _) => Some(TAKE.to_owned()),
-            (true, None, true) => Some(format!("{FIELD}0")),
-            _ => None,
+        let first = match (&offered, message.writable) {
+            (Some(_), _) => Some(TAKE.to_owned()),
+            (None, true) => Some(format!("{FIELD}0")),
+            (None, false) => None,
         };
         let checks = draft.changed();
         self.problems.set(message.problems.clone());
@@ -300,8 +301,8 @@ impl Open {
         if checks {
             self.check(0);
         }
-        if let Some(id) = focus {
-            browser::focus(id);
+        if let (Some(opened), Some(id)) = (opened, first) {
+            opened.focus(id);
         }
     }
 
@@ -434,7 +435,7 @@ impl Open {
         }
         match came {
             Ok(Outcome::Written { state, .. }) => {
-                self.read(false).await;
+                self.read(None).await;
                 if self.here() {
                     self.said.set(Said::Saved(state));
                     self.aside().settled();
@@ -446,7 +447,7 @@ impl Open {
                 self.said.set(Said::Unsaved);
             }
             Ok(outcome) if outcome.stale() => {
-                self.read(false).await;
+                self.read(None).await;
                 if self.here() {
                     self.said.set(Said::Stale);
                 }
@@ -493,7 +494,7 @@ impl Open {
         self.page.look(&self.place().locale);
         self.read_history();
         spawn_local(async move {
-            self.read(true).await;
+            self.read(Some(browser::Opened::now())).await;
             if self.here() {
                 self.read_context();
             }

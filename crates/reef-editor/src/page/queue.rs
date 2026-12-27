@@ -202,6 +202,7 @@ pub fn queue(page: Page, project: &Project, locale: String, narrowed: Narrowed) 
         acting: RwSignal::new(false),
         acted: RwSignal::new(None),
     };
+    let opened = browser::Opened::now();
     let came = Memo::new(move |_| match &page.read.read().queue {
         None => None,
         Some(Ok(_)) => Some(Ok(())),
@@ -219,7 +220,7 @@ pub fn queue(page: Page, project: &Project, locale: String, narrowed: Narrowed) 
         {move || match came.get() {
             None => waiting().into_any(),
             Some(Err(trouble)) => troubled(&trouble).into_any(),
-            Some(Ok(())) => list(look, source.clone(), target.clone()).into_any(),
+            Some(Ok(())) => list(look, opened, source.clone(), target.clone()).into_any(),
         }}
     }
     .into_any()
@@ -228,9 +229,9 @@ pub fn queue(page: Page, project: &Project, locale: String, narrowed: Narrowed) 
 /// How a text is written: its language and its direction.
 type Written = (String, String);
 
-fn list(look: Look, source: Written, target: Written) -> impl IntoView {
+fn list(look: Look, opened: browser::Opened, source: Written, target: Written) -> impl IntoView {
     // Somebody who comes back from a message goes on where it was, however
-    // far down.
+    // far down, unless they are elsewhere by now.
     let back = look.page.last.get_untracked().and_then(|(path, key)| {
         let read = look.page.read.read_untracked();
         let queue = read.queue.as_ref()?.as_ref().ok()?;
@@ -238,7 +239,7 @@ fn list(look: Look, source: Written, target: Written) -> impl IntoView {
     });
     look.most.set(drawn(back, MOST));
     look.current.set(back.unwrap_or_default());
-    browser::focus(back.map_or_else(|| FIND.to_owned(), |at| format!("{ROW}{at}")));
+    opened.focus(back.map_or_else(|| FIND.to_owned(), |at| format!("{ROW}{at}")));
     let find = move |event| {
         let find = event_target_value(&event);
         look.narrow(|narrowed| narrowed.find = find);

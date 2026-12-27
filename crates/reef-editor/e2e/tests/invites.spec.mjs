@@ -320,3 +320,30 @@ test("a revocation that is refused is said, and revokes nothing", async ({ page,
   await expect(page.getByText("The invite of Eve is revoked.")).toHaveCount(0);
   expect(running.invite("--list")).toContain("stands until");
 });
+
+test("a page whose messages come late leaves the focus where somebody put it", async ({ page, served }) => {
+  const [running, mail] = await served();
+  await named(page, running, mail, "ada");
+  const out = page.getByRole("button", { name: "Sign out" });
+  for (const [api, path, there] of [
+    ["**/api/queue?**", `${running.url}/queue/nl`, page.getByRole("searchbox", { name: "Find" })],
+    ["**/api/message?**", message(running.url, "nl", "lang/nl.json", "Bye"), page.getByRole("textbox", { name: "Translation" })],
+  ]) {
+    let answer;
+    const held = new Promise((resolve) => (answer = resolve));
+    await page.route(api, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(path);
+    await out.focus();
+    answer();
+    await expect(there).toBeVisible();
+    // The focus would move as the next frame is drawn.
+    await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+    await expect(out).toBeFocused();
+    await page.unroute(api);
+    await page.reload();
+    await expect(there).toBeFocused();
+  }
+});

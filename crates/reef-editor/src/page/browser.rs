@@ -4,12 +4,14 @@
 use std::panic::Location;
 
 use js_sys::{Array, Date, Function, Object, Promise, Reflect};
-use leptos::prelude::{document, request_animation_frame, window};
+use leptos::prelude::{
+    LocalStorage, StoredValue, WithValue as _, document, request_animation_frame, window,
+};
 use lunarlight_parts::{Dialog, Plan};
 use reef_editor::route::Route;
 use wasm_bindgen::{JsCast as _, JsValue};
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{HtmlDialogElement, HtmlInputElement, HtmlSelectElement, Storage};
+use web_sys::{Element, HtmlDialogElement, HtmlInputElement, HtmlSelectElement, Storage};
 
 /// The page the address bar names.
 pub fn here() -> Route {
@@ -136,6 +138,28 @@ fn copying(text: &str) -> Result<Promise, JsValue> {
     let clipboard = Reflect::get(&window().navigator(), &"clipboard".into())?;
     let write: Function = Reflect::get(&clipboard, &"writeText".into())?.dyn_into()?;
     write.call1(&clipboard, &text.into())?.dyn_into()
+}
+
+/// Where the focus was as a page was opened, whose content is still to come.
+#[derive(Clone, Copy)]
+pub struct Opened(StoredValue<Option<Element>, LocalStorage>);
+
+impl Opened {
+    /// The page that is opened now.
+    pub fn now() -> Self {
+        Self(StoredValue::new_local(document().active_element()))
+    }
+
+    /// The focus on the element `id`, once what was just drawn is there:
+    /// unless somebody put it elsewhere while the content was awaited.
+    pub fn focus(self, id: String) {
+        let at = document().active_element();
+        let nowhere = at.is_none() || at == document().body().map(Element::from);
+        let stayed = self.0.try_with_value(|was| *was == at);
+        if nowhere || stayed == Some(true) {
+            focus(id);
+        }
+    }
 }
 
 /// The id of what has the focus.

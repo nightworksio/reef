@@ -38,6 +38,7 @@ reef-auth.workspace = true
 reef-server.workspace = true
 reef-store.workspace = true
 lunarlight-forge.workspace = true
+http.workspace = true
 lunarlight-http.workspace = true
 # The protocol `reef mcp` speaks.
 lunarlight-mcp.workspace = true

@@ -3612,6 +3612,7 @@ dependencies = [
 name = "reef-cli"
 version = "0.0.0"
 dependencies = [
+ "http",
  "lunarlight-clock",
  "lunarlight-crypto",
  "lunarlight-crypto-rustcrypto",

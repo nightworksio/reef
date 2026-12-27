@@ -41,6 +41,16 @@ fn searched(
     more: &str,
     vars: &[(&str, &str)],
 ) -> Result<(String, Vec<String>), Stopped> {
+    trusting(test, more, vars, &[])
+}
+
+/// The same, with the hosts `trusted`.
+fn trusting(
+    test: &str,
+    more: &str,
+    vars: &[(&str, &str)],
+    trusted: &[&str],
+) -> Result<(String, Vec<String>), Stopped> {
     let root = std::env::temp_dir().join(format!("reef-mcp-{test}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("lang")).unwrap();
@@ -52,7 +62,7 @@ fn searched(
     fs::write(root.join("lang/en.json"), english).unwrap();
     let config = reef_config::read("reef.toml", &format!("{PROJECT}{more}")).unwrap();
     let answered = server::blocking(async {
-        let (reef, unbuilt) = reef(&root, config, &environment(vars)).await?;
+        let (reef, unbuilt) = reef(&root, config, &environment(vars), trusted).await?;
         Ok((replied(&reef).await, unbuilt))
     });
     fs::remove_dir_all(root).unwrap();
@@ -98,4 +108,64 @@ fn an_engine_is_set_up_only_where_translate_is_open() {
         "{refused}"
     );
     assert!(searched("unasked", "", &same).is_ok());
+}
+
+#[test]
+fn an_engine_where_the_project_says_is_asked_only_where_its_host_is_trusted() {
+    let vars = [
+        ("DEEPL_KEY", "a-key-of-deepl-1"),
+        ("A_SECRET", "a-secret-of-theirs"),
+    ];
+    let own = |url: &str| {
+        format!(
+            "[mcp]\ntranslate = true\n\
+             [[engine]]\nid = \"own\"\nkind = \"llm\"\nprovider = \"openai-compatible\"\n\
+             url = \"{url}\"\nmodel = \"m\"\nsecret = \"A_SECRET\"\n\
+             [[engine]]\nid = \"libre\"\nkind = \"libretranslate\"\nurl = \"{url}\"\n"
+        )
+    };
+    let unbuilt = |url: &str, trusted: &[&str]| {
+        let set_up = trusting("own", &own(url), &vars, trusted);
+        set_up.unwrap().1
+    };
+    let there = "https://engine.example:8443/v1";
+    let why = |id: &str| {
+        format!(
+            "the engine `{id}` cannot be asked: `reef.toml` chooses its address, \
+             `engine.example:8443`; where you trust it, start `reef mcp` with \
+             `--engine-host engine.example:8443`"
+        )
+    };
+    // The one at an address of its own service needs nobody's word.
+    let refused = [why("libre"), why("own")];
+    assert_eq!(unbuilt(there, &[]), refused);
+    for other in ["engine.example", "engine.example:443", "example:8443", ""] {
+        assert_eq!(unbuilt(there, &[other]), refused, "{other}");
+    }
+    for its in ["engine.example:8443", "Engine.Example:8443"] {
+        assert_eq!(unbuilt(there, &["localhost", its]), [""; 0], "{its}");
+    }
+}
+
+#[test]
+fn a_host_is_where_an_address_leads_and_not_what_it_looks_like() {
+    for (url, expected) in [
+        ("http://localhost:11434/v1", Some("localhost:11434")),
+        ("https://engine.example/v1", Some("engine.example")),
+        ("http://[::1]:5000", Some("[::1]:5000")),
+        (
+            "http://localhost:11434@evil.example/v1",
+            Some("evil.example"),
+        ),
+        ("http://evil.example\\@localhost:11434/", None),
+        ("/v1", None),
+        ("", None),
+    ] {
+        assert_eq!(at(url).as_deref(), expected, "{url}");
+    }
+    let unknown = untrusted("own", None);
+    assert!(
+        unknown.ends_with("with `--engine-host <host:port>`"),
+        "{unknown}"
+    );
 }

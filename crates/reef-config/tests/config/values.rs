@@ -354,6 +354,9 @@ url = "http://localhost:5000"
             },
         ]
     );
+    // Only an engine of the project's own is where `reef.toml` says.
+    let urls: Vec<&str> = services.iter().filter_map(|of| of.url()).collect();
+    assert_eq!(urls, ["http://localhost:11434", "http://localhost:5000"]);
     // Without a route, the first engine written translates.
     assert_eq!(config.route.default, [engine("first")]);
 }

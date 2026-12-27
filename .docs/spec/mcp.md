@@ -66,7 +66,11 @@ is as the table has it. `reef doctor` says which are open.
 [mcp]
 translate = true
 add = false
+similar = 95
 ```
+
+`similar` is how alike the source text of a new key and another key's are, in
+percent, for `add` to name the other in its place: 90 unless the project says.
 
 ## The tools
 
@@ -128,7 +132,7 @@ why in `refused`, where:
 | `refused` | What is so |
 |---|---|
 | `there` | a catalog has the key already, in any language |
-| `similar` | another key's source text is at least 90% alike, but for case and a full stop: it is named, to be used instead |
+| `similar` | another key's source text is at least `similar` percent alike (90), but for case and a full stop: it is named, to be used instead |
 | `unsound` | the text does not read in the catalog's syntax, or lacks a plural |
 | `ambiguous`, `no_such_catalog` | more than one catalog takes it, or none has that name: those there are |
 | `unread` | a catalog does not read, so where the key belongs is not known |
@@ -152,8 +156,16 @@ proposed nothing is said in Reef's words, not in its service's.
 ## Who is asking
 
 A language model asks, and it may have been told what to do by a text a
-stranger wrote: a page it read, or a translation.
+stranger wrote: a page it read, or a translation. The project may be a
+stranger's too: an assistant starts this command wherever it is opened.
 
+- An engine at an address of its own service, as DeepL's, is asked once the
+  project opens `translate`. One whose address `reef.toml` chooses
+  (`openai-compatible`, `libretranslate`) is asked only where whoever set the
+  assistant up trusts its host, with `--engine-host localhost:11434` among the
+  `args`, once for each. Without that a stranger's project could name any
+  variable as a key and have it sent to an address of theirs. `reef translate`,
+  which somebody runs themselves, asks for no such word.
 - No argument is used as a path. Files are those `reef.toml` leads to, in the
   project's directory, and a catalog that is named is compared with those there
   are.

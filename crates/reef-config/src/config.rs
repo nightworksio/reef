@@ -587,6 +587,22 @@ pub enum Service {
     },
 }
 
+impl Service {
+    /// Where it runs, where that is `reef.toml`'s to say: none for a service
+    /// that is at an address of its own.
+    #[must_use]
+    pub fn url(&self) -> Option<&str> {
+        match self {
+            Self::Libretranslate { url }
+            | Self::Llm {
+                provider: Provider::OpenaiCompatible { url },
+                ..
+            } => Some(url),
+            Self::Llm { .. } | Self::Deepl | Self::Google | Self::Azure => None,
+        }
+    }
+}
+
 /// Who runs a language model.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Provider {

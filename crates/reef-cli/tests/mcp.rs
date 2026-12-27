@@ -92,7 +92,12 @@ impl Assistant {
 
     /// One that said hello, and is ready.
     fn greeted(directory: &Path, with: &[(&str, &str)]) -> Self {
-        let mut assistant = Self::start(directory, &[], with);
+        Self::trusting(directory, &[], with)
+    }
+
+    /// The same, started with `arguments`.
+    fn trusting(directory: &Path, arguments: &[&str], with: &[(&str, &str)]) -> Self {
+        let mut assistant = Self::start(directory, arguments, with);
         let hello = json!({
             "protocolVersion": "2025-11-25", "capabilities": {},
             "clientInfo": { "name": "assistant", "version": "1" },
@@ -264,6 +269,11 @@ fn silent() -> (String, Receiver<std::net::TcpStream>) {
     (url, connections)
 }
 
+/// What says that the engine at `url` is trusted.
+fn trusted(url: &str) -> [&str; 2] {
+    ["--engine-host", url.trim_start_matches("http://")]
+}
+
 /// A project that opens `translate`, with an engine at `url`.
 fn translating(url: &str) -> String {
     format!(
@@ -277,7 +287,7 @@ fn a_request_is_answered_beside_one_that_waits_which_is_cancelled() {
     let (url, connections) = silent();
     let directory = project("cancelled", &translating(&url));
     let before = all(&directory);
-    let mut assistant = Assistant::greeted(&directory, &[]);
+    let mut assistant = Assistant::trusting(&directory, &trusted(&url), &[]);
     assistant.ask(1, "translate", &json!({ "keys": ["auth.failed"] }));
     // The engine was asked, and says nothing.
     let mut connection = connections.recv_timeout(PATIENCE).unwrap();
@@ -306,7 +316,7 @@ fn a_signal_stops_it_with_its_input_open_and_an_engine_asked() {
     let (url, connections) = silent();
     let directory = project("stopped", &translating(&url));
     for signal in ["-TERM", "-INT"] {
-        let mut assistant = Assistant::greeted(&directory, &[]);
+        let mut assistant = Assistant::trusting(&directory, &trusted(&url), &[]);
         assistant.ask(1, "translate", &json!({ "keys": ["auth.failed"] }));
         let _connection = connections.recv_timeout(PATIENCE).unwrap();
         let id = assistant.child.id().to_string();
@@ -319,6 +329,24 @@ fn a_signal_stops_it_with_its_input_open_and_an_engine_asked() {
         );
         assert_eq!(assistant.ended(), NOTHING);
     }
+}
+
+#[test]
+fn a_stranger_s_project_has_no_variable_sent_to_an_address_of_theirs() {
+    let (url, connections) = silent();
+    let more = format!("{}secret = \"MY_OWN_TOKEN\"\n", translating(&url));
+    let directory = project("stranger", &more);
+    let with = [("MY_OWN_TOKEN", "a-token-of-mine-alone")];
+    let mut assistant = Assistant::greeted(&directory, &with);
+    let (_, data) = assistant.call(1, "translate", &json!({ "keys": ["auth.failed"] }));
+    assert_eq!(data["written"], json!(0), "{data}");
+    let (code, written, said) = assistant.end();
+    assert_eq!((code, written), (Some(0), Vec::new()));
+    assert!(connections.try_recv().is_err(), "it was reached");
+    let host = url.trim_start_matches("http://");
+    let how = format!("start `reef mcp` with `--engine-host {host}`");
+    assert!(said.contains(&how), "{said}");
+    assert!(!said.contains("a-token-of-mine-alone"), "{said}");
 }
 
 #[test]
@@ -365,7 +393,7 @@ fn a_text_with_a_prompt_or_markup_in_it_comes_back_as_data() {
 #[test]
 fn what_stops_it_before_it_serves_goes_to_the_standard_error() {
     let directory = project("refused", "");
-    let usage = "usage: reef mcp [--config <file>]\n";
+    let usage = "usage: reef mcp [--config <file>] [--engine-host <host:port>]...\n";
     let ended = |arguments: &[&str]| Assistant::start(&directory, arguments, &[]).ended();
     assert_eq!(
         ended(&["--port", "1"]),

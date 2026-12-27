@@ -41,6 +41,7 @@ use reef_formats::{Counted, Limit};
 use reef_memory::{Abstracted, Slot, SlotKind};
 use reef_model::{Syntax, When};
 
+use crate::links;
 use crate::original::{Original, Said};
 use crate::problem::Problem;
 use crate::when::{Form, conditions, form, named, only};
@@ -99,6 +100,7 @@ fn validated(original: &Original, texts: &[Said], checks: &Checks, written: bool
     let mut found = Found {
         original,
         checks,
+        written,
         problems: Vec::new(),
     };
     if let [said] = texts
@@ -176,6 +178,8 @@ pub fn too_long(text: &str, limit: Limit) -> Option<String> {
 struct Found<'a> {
     original: &'a Original,
     checks: &'a Checks,
+    /// Whether a person wrote it.
+    written: bool,
     problems: Vec<Problem>,
 }
 
@@ -364,6 +368,9 @@ impl Found<'_> {
                 when,
                 format!("`{tag}` is not in the message"),
             );
+        }
+        for what in links::compared(source, text, self.written) {
+            self.add(Check::Markup, when, what);
         }
     }
 

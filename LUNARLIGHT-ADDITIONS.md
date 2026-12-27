@@ -89,8 +89,6 @@ come from a run of the checks on real catalogs.
 
 | Component | What | Until then |
 |---|---|---|
-| `markdown` | The links of a message (`[text](url)`, with what each points to), read as `lunarlight-markdown` reads them, so that `markup` holds a translation to its source's links | landed as `links`; `markup` does not use it yet, and compares tags alone |
-| new or in `named` | The length of a text in what a reader sees as one character, Unicode's extended grapheme clusters (UAX #29) | landed as `grapheme::count` in `unicode`; `length` does not use it yet, and counts Rust's `char`s |
 | `messageformat` | Laravel's placeholders followed by letters, compared by prefix: `:nmin` is `:n` followed by `min` | such a placeholder is a placeholder failure |
 | `messageformat` | Explicit counts in a plain Laravel text (`{1}`, `[2,4]`, `[5,*]`) credited to the plural categories they cover, fully or in part | a category such counts cover is still asked for |
 | `messageformat` | Laravel's own plural forms per locale (`MessageSelector::getPluralIndex`), beside the gettext mapping | `reef-formats/src/laravel.rs`, which goes once it lands |

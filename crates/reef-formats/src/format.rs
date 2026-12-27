@@ -122,7 +122,8 @@ impl Limit {
 /// What a [`Limit`] counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Counted {
-    /// Characters, as a reader sees them.
+    /// Code points of Unicode. No store says how it counts what a reader sees as
+    /// one and is written with several, so none is counted for less.
     Characters,
     /// Bytes of UTF-8.
     Bytes,

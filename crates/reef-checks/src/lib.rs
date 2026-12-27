@@ -24,15 +24,12 @@
 //! Each problem is as serious as `[checks]` in `reef.toml` makes its check
 //! for the language: `off`, `warn` or `error`.
 //!
-//! What is left: Markdown links are not compared yet (markup is compared by its
-//! tags), and a length is counted in characters as Rust counts them, not in what
-//! a reader sees as one. Lunarlight has what both need.
-//!
 //! Nothing here reads a file, the time or the network, so the crate builds
 //! for wasm32 and a Worker runs it.
 
 #![forbid(unsafe_code)]
 
+mod links;
 mod names;
 mod original;
 mod problem;

@@ -211,3 +211,15 @@ fn a_text_for_a_condition_of_its_own_is_held_to_the_source_it_is_held_to() {
         ["[few] `invoice` is translated as `factuur`, which is not here (glossary)"]
     );
 }
+
+#[test]
+fn a_length_is_of_what_a_reader_sees() {
+    // A family is seven code points and one character.
+    let family = "👨\u{200d}👩\u{200d}👧\u{200d}👦";
+    assert_eq!(too_long_for("ab", &family.repeat(3), 1.5, 1), None);
+    let said = too_long_for("ab", &family.repeat(4), 1.5, 1);
+    assert_eq!(
+        said.as_deref(),
+        Some("the text has 4 characters, more than 1.5 times the 2 of its source")
+    );
+}

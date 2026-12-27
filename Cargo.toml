@@ -63,6 +63,8 @@ lunarlight-lines = { path = "../lunarlight/crates/lunarlight-lines" }
 lunarlight-lock = { path = "../lunarlight/crates/lunarlight-lock" }
 lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
 lunarlight-markdown = { path = "../lunarlight/crates/lunarlight-markdown" }
+# What a reader sees as one character.
+lunarlight-unicode = { path = "../lunarlight/crates/lunarlight-unicode" }
 # The Model Context Protocol, as sessions that do no I/O of their own.
 lunarlight-mcp = { path = "../lunarlight/crates/lunarlight-mcp" }
 # The same, served over a process's standard input and output, and the signals

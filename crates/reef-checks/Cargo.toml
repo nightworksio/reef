@@ -12,6 +12,8 @@ publish.workspace = true
 [dependencies]
 # What the gate found, in the form every report is said in.
 lunarlight-doctor.workspace = true
+# The links of a text written in Markdown.
+lunarlight-markdown.workspace = true
 # Messages read and held to their source: syntax, arguments, markup, and the
 # plural categories of each language.
 lunarlight-messageformat.workspace = true
@@ -19,6 +21,8 @@ lunarlight-messageformat.workspace = true
 lunarlight-redact.workspace = true
 # The marker a redacted text holds, which no translation may.
 lunarlight-secret.workspace = true
+# How long a text is, in what a reader sees as one character.
+lunarlight-unicode.workspace = true
 reef-config.workspace = true
 # How a format writes its placeholders, and how long its places may be.
 reef-formats.workspace = true

@@ -370,8 +370,8 @@ fn a_check_is_as_serious_as_reef_toml_makes_it_for_the_locale() {
         "[checks]\nplurals = { default = \"error\", locale = { pl = \"warn\" } }\nplaceholders = \"off\"\n",
     );
     let texts = [
-        Said::new("one", "Masz fakturę"),
-        Said::new("other", "Masz :count faktury"),
+        Said::new("one", "Masz :count fakturę"),
+        Said::new("other", "Masz faktury"),
     ];
     let warned: Vec<(Check, Severity, bool)> = validate(&po(&count(), "pl"), &texts, &lenient)
         .iter()
@@ -392,9 +392,9 @@ fn a_check_is_as_serious_as_reef_toml_makes_it_for_the_locale() {
     assert_eq!(
         blocking,
         [
-            (Check::Placeholders, true),
             (Check::Plurals, true),
-            (Check::Plurals, true)
+            (Check::Plurals, true),
+            (Check::Placeholders, true)
         ]
     );
 }
@@ -738,6 +738,177 @@ fn a_count_given_more_than_twice_is_said_once_before_what_its_first_text_says() 
             "[5..*] there is more than one text for it (syntax)",
             "[5..*] `:count` is missing (placeholders)",
             "[5..*] `:count` is missing (placeholders)",
+        ]
+    );
+}
+
+/// What is wrong with `texts`, written by a person into a Laravel catalog of
+/// `into`.
+fn in_laravel(message: &Message, into: &str, texts: &[(&str, &str)]) -> Vec<String> {
+    written_in(FormatId::LaravelPhp, message, into, texts)
+}
+
+fn written_in(
+    format: FormatId,
+    message: &Message,
+    into: &str,
+    texts: &[(&str, &str)],
+) -> Vec<String> {
+    let original = Original::of(message, format, &locale(into), None);
+    let texts = texts.iter().map(|(when, text)| Said::new(when, text));
+    let texts: Vec<Said> = texts.collect();
+    let problems = validate_written(&original, &texts, &checks(""));
+    problems.iter().map(ToString::to_string).collect()
+}
+
+#[test]
+fn a_language_with_one_form_takes_one_text_for_every_count() {
+    let digits = counts(&[
+        ((Some(1), Some(1)), ":count digit"),
+        ((Some(2), None), ":count digits"),
+    ]);
+    for message in [count(), digits] {
+        let one = [("", ":count fatura")];
+        assert_eq!(in_laravel(&message, "tr", &one), NONE);
+        // What it says is held to the source all the same.
+        assert_eq!(
+            in_laravel(&message, "tr", &[("", "fatura")]),
+            ["[other] `:count` is missing (placeholders)"]
+        );
+        // A language with more forms than one lacks them.
+        assert_ne!(in_laravel(&message, "nl", &one), NONE);
+        // Another library asks for the plural by itself.
+        assert_ne!(written_in(FormatId::Android, &message, "ja", &one), NONE);
+    }
+    let japanese = [("", "{count}件")];
+    let files = plurals("{count} file", "{count} files");
+    for format in [FormatId::VueI18n, FormatId::LaravelJson] {
+        assert_eq!(written_in(format, &files, "ja", &japanese), NONE);
+    }
+    // A text that is chosen by something else is no count's.
+    let device = Message {
+        syntax: Syntax::Plain,
+        variants: vec![Variant {
+            when: vec![When::Is {
+                what: "device".to_owned(),
+                value: "mac".to_owned(),
+            }],
+            text: "Click".to_owned(),
+        }],
+    };
+    assert_ne!(in_laravel(&device, "tr", &[("", "Tıkla")]), NONE);
+    // Of an engine each form is asked for by its name.
+    let asked = Original::of(&count(), FormatId::LaravelPhp, &locale("tr"), None);
+    assert_ne!(found(&asked, &[("", ":count fatura")], &checks("")), NONE);
+}
+
+#[test]
+fn counts_that_cover_every_number_need_no_plural_beside_them() {
+    let all = [
+        ("=0", "nincs számla"),
+        ("=1", ":count számla"),
+        ("2..*", ":count számla"),
+    ];
+    assert_eq!(in_laravel(&count(), "hu", &all), NONE);
+    let every = [("*..4", ":count számla"), ("3..*", ":count számla")];
+    assert_eq!(in_laravel(&count(), "hu", &every), NONE);
+    let from_one = [("=1", ":count számla"), ("2..*", ":count számla")];
+    assert_eq!(in_laravel(&count(), "hu", &from_one), NONE);
+    for gap in [
+        [("=1", ":count számla"), ("3..*", ":count számla")],
+        [("=0", ":count számla"), ("2..*", ":count számla")],
+        [("=0", ":count számla"), ("1..9", ":count számla")],
+    ] {
+        assert_eq!(
+            in_laravel(&count(), "hu", &gap),
+            [
+                "[one] there is no text for `one` (plurals)",
+                "[other] there is no text for `other` (plurals)",
+            ],
+            "{gap:?}"
+        );
+    }
+}
+
+#[test]
+fn a_text_for_one_number_may_leave_the_count_out() {
+    let romanian = [
+        ("one", "o factură"),
+        ("few", ":count facturi"),
+        ("other", ":count de facturi"),
+    ];
+    assert_eq!(in_laravel(&count(), "ro", &romanian), NONE);
+    let few = [romanian[0], ("few", "facturi"), romanian[2]];
+    assert_eq!(
+        in_laravel(&count(), "ro", &few),
+        ["[few] `:count` is missing (placeholders)"]
+    );
+    // French says `one` of 0 too, and Ukrainian of 21.
+    let missing = ["[one] `:count` is missing (placeholders)"];
+    let french = [("one", "une facture"), ("other", ":count factures")];
+    assert_eq!(in_laravel(&count(), "fr", &french), missing);
+    let dutch = [("one", "een factuur"), ("other", ":count facturen")];
+    assert_eq!(in_laravel(&count(), "nl", &dutch), NONE);
+    // One the message has not may be the count, written wrong.
+    let wrong = [("one", ":aantal factuur"), dutch[1]];
+    assert_eq!(
+        in_laravel(&count(), "nl", &wrong),
+        [
+            "[one] `:count` is missing (placeholders)",
+            "[one] `:aantal` is no placeholder of the message (placeholders)",
+        ]
+    );
+    // No other value may be left out.
+    let named = plurals(":name has :count bill", ":name has :count bills");
+    let texts = [("one", "een factuur"), ("other", ":name heeft er :count")];
+    assert_eq!(
+        in_laravel(&named, "nl", &texts),
+        ["[one] `:name` is missing (placeholders)"]
+    );
+    // So it is where only a scan finds the placeholders.
+    let files = plurals(
+        "{{ count }} file of {{ all }}",
+        "{{ count }} files of {{ all }}",
+    );
+    let texts = [
+        ("one", "een bestand"),
+        ("other", "{{ count }} van {{ all }}"),
+    ];
+    assert_eq!(
+        found(&po(&files, "nl"), &texts, &checks("")),
+        ["[one] `{{ all }}` is missing (placeholders)"]
+    );
+}
+
+#[test]
+fn a_unit_written_against_a_value_is_no_part_of_its_name() {
+    let found = |source: &str, text: &str| {
+        in_laravel(&Message::new(Syntax::Plain, source), "uk", &[("", text)])
+    };
+    assert_eq!(found("Backup is :hoursh old", "Копії :hoursгод"), NONE);
+    assert_eq!(found("Took :nm", "Заняло :nм"), NONE);
+    assert_eq!(
+        found("Backup is :hoursh old", "Копії :годин"),
+        [
+            "`:hoursh` is missing (placeholders)",
+            "`:годин` is no placeholder of the message (placeholders)",
+        ]
+    );
+}
+
+#[test]
+fn a_name_a_scan_finds_is_the_same_in_capitals() {
+    let vue = |text: &str| {
+        let message = Message::new(Syntax::Plain, "The :attribute field is required.");
+        written_in(FormatId::VueI18n, &message, "nl", &[("", text)])
+    };
+    assert_eq!(vue(":Attribute is verplicht."), NONE);
+    assert_eq!(vue(":ATTRIBUTE is verplicht."), NONE);
+    assert_eq!(
+        vue(":Attribuut is verplicht."),
+        [
+            "`:Attribuut` is no placeholder of the message (placeholders)",
+            "`:attribute` is missing (placeholders)",
         ]
     );
 }

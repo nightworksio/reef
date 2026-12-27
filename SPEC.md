@@ -307,8 +307,8 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   the one each provider registers, where the provider's code says it without
   being run (a text, `__DIR__`, Laravel's helpers for paths, `module_path`, a
   property of the provider). It writes a catalog of its own for every module
-  whose namespace is not its directory's, or that it had to guess, and names
-  the guesses, so that their `namespace` is set by hand.
+  whose namespace is not its directory's, or is a guess, which it names. A
+  file two catalogs lead to is of the one that says more of its path.
 - A document (`markdown`, `email`) may name its source's files and a
   `layout` in place of `{locale}`: `directory` (the preset) puts each
   language in a directory after the path's fixed directories

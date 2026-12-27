@@ -187,3 +187,44 @@ fn a_path_no_wildcard_of_this_one_fits_leads_nowhere() {
     let hebrew = "he".parse().expect("it is a tag");
     assert_eq!(places[0].translated(&flat, &hebrew), None);
 }
+
+#[test]
+fn a_file_two_catalogs_lead_to_is_of_the_one_that_says_more_of_its_path() {
+    let named = |path: &str, namespace: &str| CatalogFiles {
+        namespace: Some(namespace.to_owned()),
+        ..catalog(FormatId::LaravelPhp, path)
+    };
+    let every = catalog(FormatId::LaravelPhp, "Modules/*/lang/{locale}/*.php");
+    let dev = named("Modules/DevMode/lang/{locale}/*.php", "dev");
+    let page = named("Modules/DevMode/lang/{locale}/page.php", "page");
+    // As much is left open by this one as by the first, so both have it.
+    let twin = named("Modules/*/lang/{locale}/*.php", "twin");
+    let files = [
+        "Modules/DevMode/lang/en/logs.php",
+        "Modules/DevMode/lang/pt_BR/page.php",
+        "Modules/Tax/lang/en/page.php",
+    ]
+    .map(str::to_owned);
+    let found = |catalog: &CatalogFiles, catalogs: &[&CatalogFiles]| {
+        let project = Project {
+            source: "en".parse().expect("it is a tag"),
+            locales: vec!["pt-BR".parse().expect("it is a tag")],
+            catalogs: catalogs.iter().map(|&catalog| catalog.clone()).collect(),
+            roots: vec![],
+        };
+        written(&places(&project, catalog, &files))
+    };
+    let (logs, own, tax) = (
+        "en Modules/DevMode/lang/en/logs.php",
+        "pt-BR Modules/DevMode/lang/pt_BR/page.php",
+        "en Modules/Tax/lang/en/page.php",
+    );
+    // In whichever order they are written.
+    for all in [[&every, &dev, &page], [&page, &dev, &every]] {
+        assert_eq!(found(&every, &all), [tax]);
+        assert_eq!(found(&dev, &all), [logs]);
+        assert_eq!(found(&page, &all), [own]);
+    }
+    assert_eq!(found(&every, &[&every, &twin]), [logs, own, tax]);
+    assert_eq!(found(&twin, &[&every, &twin]), [logs, own, tax]);
+}

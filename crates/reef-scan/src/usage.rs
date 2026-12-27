@@ -31,6 +31,9 @@ pub struct Usage {
     pub component: Option<String>,
     /// The names of the values it passes into the message.
     pub variables: Vec<String>,
+    /// Whether `variables` are all it passes: false where the code builds the
+    /// list, or a name in it, and for a framework this is not read of.
+    pub whole: bool,
     /// Whether it says what is shown where there is no text, as `t('a.b',
     /// 'Save')` does.
     pub fallback: bool,

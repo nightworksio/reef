@@ -41,6 +41,14 @@ impl Keys {
         exact.into_iter().chain(below)
     }
 
+    /// The keys that `mention` may be.
+    fn mentioned<'k>(&'k self, mention: &'k Mention) -> impl Iterator<Item = &'k Key> {
+        let start = mention.key.pattern().prefix().to_owned();
+        let from = self.keys.range(Key::new(start.clone())..);
+        let near = from.take_while(move |key| key.as_str().starts_with(&start));
+        near.filter(|key| mention.covers(key.as_str()))
+    }
+
     /// Whether one of them has the namespace of `target`: what is before `::`,
     /// or the `:` of i18next. What has none is the project's own.
     fn have_namespace(&self, target: &Pattern) -> bool {
@@ -158,10 +166,7 @@ impl Index {
         let mut used: BTreeSet<&Key> = targets.flat_map(|target| keys.matching(target)).collect();
         let mentions = self.mentions.iter().filter(|_| self.mentioned);
         for mention in mentions {
-            let start = Key::new(mention.key.pattern().prefix());
-            let near = keys.keys.range(start.clone()..);
-            let near = near.take_while(|key| key.as_str().starts_with(start.as_str()));
-            used.extend(near.filter(|key| mention.covers(key.as_str())));
+            used.extend(keys.mentioned(mention));
         }
         used
     }
@@ -196,6 +201,67 @@ impl Index {
         };
         let mut targets = usage.targets.iter();
         targets.any(|target| here(target) || keys.matching(target).next().is_some())
+    }
+
+    /// The names of the values that code passes into the text of each key of
+    /// `keys`, where that is known: every call that may ask for it writes out
+    /// all it passes, those that pass any pass the same, and nothing else in
+    /// the code has the key to hand it on. A key it is not known of is left
+    /// out.
+    #[must_use]
+    pub fn passed<'k>(&'k self, keys: &'k Keys) -> BTreeMap<&'k Key, BTreeSet<&'k str>> {
+        let mut passed: BTreeMap<&Key, Option<BTreeSet<&str>>> = BTreeMap::new();
+        for usage in &self.usages {
+            let known = usage.whole && usage.confidence == Confidence::High;
+            let names: BTreeSet<&str> = usage.variables.iter().map(String::as_str).collect();
+            for target in &usage.targets {
+                for key in keys.matching(target) {
+                    let of = passed.entry(key).or_insert_with(|| Some(BTreeSet::new()));
+                    // Of a group asked for whole, the code may fill in the
+                    // texts itself.
+                    let itself = target.matches(key.as_str());
+                    let same =
+                        |of: &BTreeSet<&str>| names.is_empty() || of.is_empty() || *of == names;
+                    *of = of
+                        .take()
+                        .filter(|of| known && itself && same(of))
+                        .map(|of| if of.is_empty() { names.clone() } else { of });
+                }
+            }
+        }
+        let elsewhere = self.elsewhere(keys);
+        let built = self
+            .usages
+            .iter()
+            .any(|usage| usage.key == Written::Unknown);
+        let known = passed.into_iter().filter(|(key, _)| {
+            // A sentence has no shape to find it by, where a call takes what
+            // it is handed.
+            let shaped = !key.as_str().contains(' ') && key.as_str().contains('.');
+            !elsewhere.contains(key) && (shaped || !built)
+        });
+        known.filter_map(|(key, of)| Some((key, of?))).collect()
+    }
+
+    /// The keys of `keys` that are declared, or that the code has outside a
+    /// call that takes one, as in a list it goes through.
+    fn elsewhere<'k>(&'k self, keys: &'k Keys) -> BTreeSet<&'k Key> {
+        let declared = self.declared.iter();
+        let mut elsewhere: BTreeSet<&Key> = declared
+            .flat_map(|named| keys.iter().filter(|key| named.matches(key.as_str())))
+            .collect();
+        let mut calls: BTreeMap<&str, Vec<&Usage>> = BTreeMap::new();
+        for usage in &self.usages {
+            calls.entry(&usage.file).or_default().push(usage);
+        }
+        let mentions = self.mentions.iter().filter(|mention| {
+            let mut near = calls.get(mention.file.as_str()).into_iter().flatten();
+            !near.any(|usage| usage.at.start <= mention.at.start && mention.at.end <= usage.at.end)
+        });
+        for mention in mentions {
+            elsewhere.extend(keys.mentioned(mention));
+        }
+        elsewhere
     }
 
     /// The usages that show a key no catalog has, in their order: whoever uses

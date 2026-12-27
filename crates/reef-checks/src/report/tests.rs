@@ -77,6 +77,7 @@ fn each_check_has_a_title_and_says_what_it_means_and_what_to_do() {
 fn a_report_reads_as_lines_for_a_person() {
     let usages = Usages::Scanned(Used {
         keys: ["app.hello", "app.files"].map(Key::new).into(),
+        passed: BTreeMap::new(),
         unknown: Vec::new(),
     });
     let report = check(
@@ -253,6 +254,7 @@ fn nothing_code_is_written_with_can_write_a_workflow_command() {
     };
     let usages = Usages::Scanned(Used {
         keys: BTreeSet::new(),
+        passed: BTreeMap::new(),
         unknown: vec![unknown(true), unknown(false)],
     });
     let config = config("[checks]\nhardcoded = \"off\"\n");

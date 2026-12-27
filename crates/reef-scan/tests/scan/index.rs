@@ -237,3 +237,96 @@ fn a_call_that_may_be_another_s_is_never_certain() {
     let (sure, unsure) = unknown("a.ts", "t('a.typo')", &Scan::default(), &["a.b"]);
     assert_eq!((sure.len(), unsure), (0, vec!["a.typo".to_owned()]));
 }
+
+/// The names `code` passes into the texts of the keys `known`, each key that
+/// they are known of as `key: names`.
+fn passed(name: &str, code: &str, scan: &Scan, known: &[&str]) -> Vec<String> {
+    let frameworks = [Framework::Laravel, Framework::Blade, Framework::VueI18n];
+    let settings = Settings::of(&frameworks, scan);
+    let mut index = Index::new(&settings);
+    index.add(name, reef_scan::scan(&settings, name, code).unwrap());
+    let known = keys(known);
+    let each = index.passed(&known).into_iter();
+    let each = each.map(|(key, names)| {
+        let names: Vec<&str> = names.into_iter().collect();
+        format!("{key}: {}", names.join(" "))
+    });
+    each.collect()
+}
+
+#[test]
+fn what_code_passes_is_known_where_all_of_it_is_written_out() {
+    let of = |code: &str| {
+        let code = format!("<?php {code}");
+        passed("a.php", &code, &Scan::default(), &["a.b", "a.c"])
+    };
+    for (code, names) in [
+        ("__('a.b');", ""),
+        ("__('a.b', []);", ""),
+        ("__('a.b', ['n' => $n, 'who' => $who->name]);", "n who"),
+        ("__('a.b', ['n' => $n], 'nl');", "n"),
+        ("trans('a.b', ['n' => 1]);", "n"),
+        ("Lang::get('a.b', ['n' => 1]);", "n"),
+        ("__('a.b', locale: 'nl', replace: ['n' => $n]);", "n"),
+        ("trans_choice('a.b', $n);", "count"),
+        ("trans_choice('a.b', $n, ['who' => $who]);", "count who"),
+        ("trans_choice('a.b', $n, ['count' => 5]);", "count"),
+        ("Lang::choice('a.b', $n, ['who' => $who]);", "count who"),
+        // Those that pass any pass the same.
+        (
+            "__('a.b', ['n' => 1]); __('a.b'); __('a.b', ['n' => 2]);",
+            "n",
+        ),
+        ("__('a.b'); __('a.b', ['n' => 1]);", "n"),
+    ] {
+        assert_eq!(of(code), [format!("a.b: {names}")], "{code}");
+    }
+    for code in [
+        "__('a.b', $all);",
+        "__('a.b', $all + ['n' => 1]);",
+        "__('a.b', ['n' => 1, ...$more]);",
+        "__('a.b', [$name => 1]);",
+        "__('a.b', ['one']);",
+        "__('a.b', ['n' => fn ($text) => $text]);",
+        "__('a.b', ...$rest);",
+        "__('a.b', replace: $all);",
+        "trans_choice('a.b', $n, $all);",
+        // One of two that is not known, or passes others.
+        "__('a.b', ['n' => 1]); __('a.b', $all);",
+        "__('a.b', $all); __('a.b', ['n' => 1]);",
+        "__('a.b', ['n' => 1]); __('a.b', ['name' => 1]);",
+        // The key is handed on somewhere.
+        "__('a.b', ['n' => 1]); $keys = ['a.b'];",
+        "__('a.b', ['n' => 1]); $key = 'a.' . $which;",
+    ] {
+        assert_eq!(of(code), Vec::<String>::new(), "{code}");
+    }
+    // Which key it is is not certain where it is built, and a group is no text.
+    assert_eq!(of("__('a.' . $x, ['n' => 1]);"), Vec::<String>::new());
+    assert_eq!(of("__('a', ['n' => 1]);"), Vec::<String>::new());
+}
+
+#[test]
+fn what_code_passes_is_not_known_of_what_may_be_asked_for_otherwise() {
+    let code = "<?php __('a.b', ['n' => 1]); tr('a.c', ['n' => 1]); __('Took :n', ['n' => 1]);";
+    let known = ["a.b", "a.c", "Took :n"];
+    let scan = |dynamic: &[&str]| Scan {
+        dynamic: dynamic.iter().map(|&key| key.to_owned()).collect(),
+        ..Scan::default()
+    };
+    // A helper that nothing says is one that hands its key on, and what a
+    // helper does with what it is given is its own.
+    let all = passed("a.php", code, &scan(&[]), &known);
+    assert_eq!(all, ["Took :n: n", "a.b: n"]);
+    let declared = passed("a.php", code, &scan(&["a.*"]), &known);
+    assert_eq!(declared, ["Took :n: n"]);
+    // A sentence has no shape to find it by where a call takes any key.
+    let any = format!("{code} __($any, ['name' => 1]);");
+    assert_eq!(passed("a.php", &any, &scan(&[]), &known), ["a.b: n"]);
+    let vue = "import { useI18n } from 'vue-i18n'\nconst { t } = useI18n()\nt('a.b', { n: 1 })";
+    let found = passed("a.ts", vue, &scan(&[]), &known);
+    assert_eq!(found, Vec::<String>::new());
+    let blade = "<p>{{ __('a.b', ['n' => 1]) }} @choice('a.c', $n, ['who' => $who])</p>";
+    let found = passed("resources/views/a.blade.php", blade, &scan(&[]), &known);
+    assert_eq!(found, ["a.b: n", "a.c: count who"]);
+}

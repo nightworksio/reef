@@ -48,6 +48,10 @@ pub struct Original {
     /// The placeholders of its texts, each once, as written: those a scan
     /// finds and those its format writes. A translation has no other.
     pub values: Vec<String>,
+    /// The names of the values the app passes into its texts, where every one
+    /// is known, and none where it is not. Laravel replaces a name wherever it
+    /// stands, so with `n` passed `:nmin` is `:n` and the text `min`.
+    pub passed: Vec<String>,
     /// The plural categories of `into`, where the message has plurals.
     pub plurals: Vec<&'static str>,
     /// The ordinal categories of `into`, where the message has ordinals.
@@ -107,6 +111,7 @@ impl Original {
                 .map(|variant| Said::new(&written(&variant.when), &variant.text))
                 .collect(),
             values,
+            passed: Vec::new(),
             plurals,
             ordinals,
             // Android and gettext keep plurals apart from other texts, and

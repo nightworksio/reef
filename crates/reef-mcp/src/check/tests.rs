@@ -157,3 +157,26 @@ fn a_text_reef_keeps_as_it_is_is_there_for_the_code_that_asks_for_it() {
     let told = call(&reef, "check", json!({ "code": "unknown" }));
     assert_eq!(what(&told.data), ["no catalog has `mail.gone` (line 3)"]);
 }
+
+#[test]
+fn a_placeholder_is_read_by_what_the_code_passes() {
+    let texts = |text: &str| format!("<?php\n\nreturn [\n    'took' => '{text}',\n];\n");
+    let (english, dutch) = (texts("Took :nm"), texts("Duurde :nmin"));
+    for (code, count) in [
+        ("__('time.took', ['n' => $n]);", 0),
+        ("__('time.took', $all);", 2),
+    ] {
+        let code = format!("<?php\n{code}\n");
+        let reef = reef(
+            "",
+            &files(&[
+                ("lang/en/time.php", &english),
+                ("lang/nl/time.php", &dutch),
+                ("app/Time.php", &code),
+            ]),
+        );
+        let asked = json!({ "code": "placeholders", "locales": ["nl"] });
+        let told = call(&reef, "check", asked);
+        assert_eq!(what(&told.data).len(), count, "{code}: {}", told.data);
+    }
+}

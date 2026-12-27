@@ -279,10 +279,11 @@ impl Found<'_> {
             .filter_map(|text| original.writes?.find(text.text.as_str()).ok())
             .flatten()
             .collect();
-        let compare = |asked: &[placeholder::Placeholder]| {
-            original
-                .writes
-                .map_or_else(Vec::new, |style| style.compare(asked, given))
+        let passed: Vec<&str> = original.passed.iter().map(String::as_str).collect();
+        let compare = |asked: &[placeholder::Placeholder]| match original.writes {
+            Some(Style::Laravel) => placeholder::compare_laravel_with(asked, given, &passed),
+            Some(style) => style.compare(asked, given),
+            None => Vec::new(),
         };
         let strange = compare(&known);
         // One the message has not may be the count, written wrong.

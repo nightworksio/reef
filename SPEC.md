@@ -338,7 +338,7 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
 - A check is a severity, or a table with a `default` and a severity per
   `locale`: `plurals = { default = "error", locale = { nl = "warn" } }`. The
   checks are `missing`, `unused`, `unknown`, `orphans`, `outdated`,
-  `placeholders`, `markup`, `syntax`, `plurals`, `glossary`, `formality`,
+  [`placeholders`](.docs/spec/placeholders.md), `markup`, `syntax`, `plurals`, `glossary`, `formality`,
   `length` and `hardcoded`.
 - `[typed.ts]`, `[typed.php]` and `[typed.rust]` say what `reef typed` writes and
   where: [typed](.docs/spec/typed.md).

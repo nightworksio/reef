@@ -77,6 +77,9 @@ pub struct Used {
     pub keys: BTreeSet<Key>,
     /// The keys code asks for that no catalog has, by file and then by line.
     pub unknown: Vec<Unknown>,
+    /// The names of the values code passes into the text of a key, of each
+    /// that every one of them is known of.
+    pub passed: BTreeMap<Key, Vec<String>>,
 }
 
 /// A place in code that asks for a key no catalog has.
@@ -172,7 +175,11 @@ pub fn check(project: &Project, config: &Config, usages: &Usages) -> Report {
             glossary: project.glossary.as_ref(),
             style: project.styles.get(&target.catalog.locale),
         };
-        held(of, target, guides, config, &mut found);
+        let passed = match usages {
+            Usages::Scanned(used) => Some(&used.passed),
+            Usages::Unscanned(_) => None,
+        };
+        held((of, target), passed, guides, config, &mut found);
     }
     let checked = Checked {
         messages: project
@@ -310,8 +317,15 @@ fn texts(found: &mut Vec<Found>, path: &str, locale: &Locale, key: &Key, problem
 }
 
 /// `target` held to its source, `of`: what is missing, what is not in the
-/// source, what is outdated, and each translation, text by text.
-fn held(of: &Source, target: &Target, guides: Guides<'_>, config: &Config, found: &mut Vec<Found>) {
+/// source, what is outdated, and each translation, text by text, by what code
+/// has `passed` into it.
+fn held(
+    (of, target): (&Source, &Target),
+    passed: Option<&BTreeMap<Key, Vec<String>>>,
+    guides: Guides<'_>,
+    config: &Config,
+    found: &mut Vec<Found>,
+) {
     let checks = &config.checks;
     let locale = &target.catalog.locale;
     let path = target.path.as_str();
@@ -353,12 +367,12 @@ fn held(of: &Source, target: &Target, guides: Guides<'_>, config: &Config, found
         let Some(translation) = translated.get(&entry.key) else {
             continue;
         };
-        let original = Original::of(
-            &entry.message,
-            of.format,
-            locale,
-            target.limits.get(&entry.key).copied(),
-        );
+        let limit = target.limits.get(&entry.key).copied();
+        let names = passed.and_then(|passed| passed.get(&entry.key));
+        let original = Original {
+            passed: names.cloned().unwrap_or_default(),
+            ..Original::of(&entry.message, of.format, locale, limit)
+        };
         for problem in message(&original, &said(translation), guides, config) {
             texts(found, path, locale, &entry.key, problem);
         }

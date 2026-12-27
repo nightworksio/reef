@@ -20,8 +20,8 @@ translations. `reef init` runs no code, so it cannot see that `EmailScan` is
 |---|---|---|
 | `syntax` | 140 | 0 |
 | `plurals` | 215 | 0 |
-| `placeholders` | 96 | 54 |
-| All | 451 | 54 |
+| `placeholders` | 96 | 2 |
+| All | 451 | 2 |
 
 Happklaar is not public, so what was found in it is not told here, but for what
 it taught of Reef.
@@ -35,6 +35,7 @@ it taught of Reef.
 | `o plată\|:count plăți` lacks `:count` in `one` | "a payment" says it | a text for one number alone may leave the count out: `=0`, and `one` where a language's `one` is 1 and no other, as it is in Romanian and not in French. A text with a placeholder the message has not is still told that it misses the count, as that may be it, written wrong |
 | `:hoursh` is missing beside `:hoursгод` | `h` is a unit written against `:hours`, and is translated | Laravel's placeholders are compared as Laravel replaces them, by Lunarlight's `compare_laravel` |
 | `:Attribute` is no placeholder beside `:attribute` | it is the same value with a capital | so it is, also where only a scan finds the placeholder, as in a Vue app's copy of Laravel's texts |
+| `:nm` is missing beside `:nmin` (Beatrax, 52) | the code passes `n`, and `m` and `min` are units | a text of Laravel's is compared by the names the code passes, where all are known: [placeholders](spec/placeholders.md) |
 | A key used in `@js(…)` within an attribute is used by no code (Beatrax, 21 of the 27 keys it is told of) | a directive there was not read | `lunarlight-facts` reads one, which landed after this scan. Scanned again, Beatrax is told of 6 |
 | A module's keys are used by no code, where a catalog of its own names its namespace beside `Modules/*/…` | its files were read twice, under two namespaces, and would have been translated twice | a file two catalogs lead to is of the one that says more of its path |
 
@@ -43,10 +44,8 @@ nwidart's may keep them in `Lang`, which its service provider then loads.
 
 ## What is not so, and still said
 
-- **`:nm` is missing beside `:nmin`** (Beatrax, 54). The code passes `n`, and `m`
-  and `min` are units. In letters of ASCII nothing in the texts says so: `:nmin`
-  may as well be a value of its own. The code does say so, and the scan knows
-  which values a call passes, so the check is to be told.
+- **`:hoursh` is missing beside `:hourssa`** (Beatrax, 2, of one text). A helper
+  of the app takes its key too, and what that does with it is not known.
 - **A key the code builds is used by no code**, as `'.snooze_'.$this->value`. That
   is what `dynamic` of `[scan]` is for. So it is for the texts an iPhone asks
   permission with, which the build of the app reads and no code of Laravel's.

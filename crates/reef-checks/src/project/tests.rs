@@ -156,6 +156,7 @@ pub(crate) fn said(report: &Report) -> Vec<String> {
 fn used(keys: &[&str]) -> Usages {
     Usages::Scanned(Used {
         keys: keys.iter().map(|key| Key::new(*key)).collect(),
+        passed: BTreeMap::new(),
         unknown: Vec::new(),
     })
 }
@@ -588,6 +589,7 @@ fn asked(more: &str, passed: Vec<Note>) -> Vec<String> {
     };
     let usages = Usages::Scanned(Used {
         keys: BTreeSet::new(),
+        passed: BTreeMap::new(),
         unknown: vec![
             one("auth.typo", "app/B.php", 9, true),
             one("auth.typo", "app/B.php", 4, true),

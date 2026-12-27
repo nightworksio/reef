@@ -170,6 +170,7 @@ fn original(payload: &Payload) -> Original {
         writes: message.writes,
         texts: texts.collect(),
         values: values.collect(),
+        passed: Vec::new(),
         plurals: message.plurals.clone(),
         ordinals: message.ordinals.clone(),
         // An engine answers each form it is asked for.

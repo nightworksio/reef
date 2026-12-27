@@ -11,11 +11,9 @@ element's attribute, as `x-text="@js(__('a.b'))"`, has landed in `facts`.
 Laravel's placeholders compared by the names the app passes have landed in
 `messageformat`, and `placeholders` uses them.
 
-For the invites of the editor (R5.3), and not asked for yet:
-
-| Component | What | Until then |
-|---|---|---|
-| the browser client | Text copied to the clipboard, or selected where the browser does not let the page | `copy`, `select` and `select_now` in `reef-editor/src/page/browser.rs` |
+For the invites of the editor (R5.3), a text copied to the clipboard, or selected
+where the browser does not let the page, has landed in `dom`, and the editor uses
+it.
 
 ## Asked for on 2026-12-27, for R6.2
 

@@ -84,6 +84,8 @@ lunarlight-moth-spa = { path = "../lunarlight/crates/lunarlight-moth-spa" }
 # The shortcuts of the editor, and what its page is told and does by them.
 lunarlight-shortcuts = { path = "../lunarlight/crates/lunarlight-shortcuts" }
 lunarlight-dom = { path = "../lunarlight/crates/lunarlight-dom" }
+# What a dialog of the editor is called, and where the focus goes as it closes.
+lunarlight-parts = { path = "../lunarlight/crates/lunarlight-parts" }
 # Of several requests of a kind under way, the last alone answered.
 lunarlight-client = { path = "../lunarlight/crates/lunarlight-client" }
 # The editor's sign-in: sessions, links, and a state-changing request from

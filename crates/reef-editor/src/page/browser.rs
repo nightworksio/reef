@@ -5,10 +5,11 @@ use std::panic::Location;
 
 use js_sys::{Array, Date, Function, Object, Promise, Reflect};
 use leptos::prelude::{document, request_animation_frame, window};
+use lunarlight_parts::{Dialog, Plan};
 use reef_editor::route::Route;
 use wasm_bindgen::{JsCast as _, JsValue};
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{HtmlDialogElement, HtmlElement, HtmlInputElement, HtmlSelectElement, Storage};
+use web_sys::{HtmlDialogElement, HtmlInputElement, HtmlSelectElement, Storage};
 
 /// The page the address bar names.
 pub fn here() -> Route {
@@ -100,10 +101,7 @@ pub fn focus(id: String) {
 /// The focus on the element `id`, which is there: before another key is
 /// pressed, as a key held down walks a list faster than it is drawn.
 pub fn focus_now(id: &str) {
-    let found = document().get_element_by_id(id);
-    if let Some(found) = found.and_then(|found| found.dyn_into::<HtmlElement>().ok()) {
-        let _ = found.focus();
-    }
+    let _ = lunarlight_dom::settle(&document(), &Plan::new(id));
 }
 
 /// The field `id` with the focus and all of its text selected, once what was
@@ -153,17 +151,28 @@ pub fn asking() -> bool {
     choosing || matches!(document().query_selector("dialog[open]"), Ok(Some(_)))
 }
 
-/// The question `id`, asked over the page, or no more.
-pub fn question(id: &str, asked: bool) {
-    let found = document().get_element_by_id(id);
-    let found = found.and_then(|found| found.dyn_into::<HtmlDialogElement>().ok());
-    if let Some(dialog) = found {
-        if asked {
-            let _ = dialog.show_modal();
-        } else {
-            dialog.close();
-        }
+/// The question whose element is `id`, asked over the page as `dialog` says.
+pub fn question(id: &str, dialog: &Dialog) {
+    if let Some(element) = asked(id) {
+        let _ = lunarlight_dom::dress(&element, &dialog.attributes());
+        let _ = lunarlight_dom::open(&document(), &element, dialog);
     }
+}
+
+/// The question `id` asked no more.
+pub fn answered(id: &str) {
+    if let Some(element) = asked(id) {
+        element.close();
+    }
+}
+
+fn asked(id: &str) -> Option<HtmlDialogElement> {
+    document().get_element_by_id(id)?.dyn_into().ok()
+}
+
+/// The focus back where `dialog`, which closed, says it goes.
+pub fn back(dialog: &Dialog) {
+    let _ = lunarlight_dom::closed(&document(), dialog);
 }
 
 /// The time `at`, as a server writes one, as the browser's own user writes

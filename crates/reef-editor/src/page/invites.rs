@@ -9,6 +9,7 @@ use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use lunarlight_client::Newest;
+use lunarlight_parts::{Dialog, Name, Plan};
 use reef_editor::api::{Request, Trouble, Ways, Who};
 use reef_editor::invites::{Barred, Form, Gives, Invite, Made, choose};
 use reef_editor::words;
@@ -28,8 +29,19 @@ const LINK: &str = "invite-link";
 /// The question asked before an invite is revoked.
 const REVOKING: &str = "revoking";
 
+/// What the id of each button that asks it starts with, before its invite's.
+const REVOKE: &str = "revoke-";
+
 /// The id of the list, which has the focus once one of it was revoked.
 const LIST: &str = "invites-list";
+
+/// The question of `invite`. It gives the focus back to the button that asked
+/// it, or to the list where that was drawn anew without it.
+fn revoking(invite: &Invite) -> Dialog {
+    let name = Name::By("revoking-title".to_owned());
+    let back = Plan::new(LIST).or(&format!("{REVOKE}{}", invite.id));
+    Dialog::new(REVOKING, name, back).help("revoking-what")
+}
 
 /// What the page is drawn from.
 #[derive(Clone, Copy)]
@@ -153,13 +165,14 @@ impl Inviting {
 
     /// Asks whether `invite` is to be revoked.
     fn ask(self, invite: Invite) {
+        let dialog = revoking(&invite);
         self.asked.set(Some(invite));
-        browser::question(REVOKING, true);
+        browser::question(REVOKING, &dialog);
     }
 
     /// Revokes the one that was asked about.
     fn revoke(self) {
-        browser::question(REVOKING, false);
+        browser::answered(REVOKING);
         let Some(invite) = self.asked.get_untracked() else {
             return;
         };
@@ -465,6 +478,7 @@ fn row(inviting: Inviting, invite: &Invite) -> impl IntoView + use<> {
         view! {
             <button
                 type="button"
+                id=format!("{REVOKE}{}", invite.id)
                 aria-label=format!("Revoke the invite of {}", invite.name)
                 on:click=move |_| inviting.ask(asked.clone())
             >
@@ -499,15 +513,20 @@ fn question(inviting: Inviting) -> impl IntoView {
         let asked = inviting.asked.read();
         asked.as_ref().map(|invite| invite.name.clone())
     };
+    let closed = move |_| {
+        if let Some(invite) = inviting.asked.read_untracked().as_ref() {
+            browser::back(&revoking(invite));
+        }
+    };
     view! {
-        <dialog id=REVOKING aria-labelledby="revoking-title" aria-describedby="revoking-what">
+        <dialog id=REVOKING on:close=closed>
             <h2 id="revoking-title">"Revoke the invite of " {name} "?"</h2>
             <p id="revoking-what">
                 "Whoever it let in is signed out, and its link lets nobody in again. What they \
                  did stays. To let them in later, make another."
             </p>
             <div class="actions">
-                <button type="button" on:click=move |_| browser::question(REVOKING, false)>
+                <button type="button" on:click=move |_| browser::answered(REVOKING)>
                     "Keep it"
                 </button>
                 <button type="button" class="bad" on:click=move |_| inviting.revoke()>

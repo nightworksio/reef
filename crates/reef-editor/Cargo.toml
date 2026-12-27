@@ -33,6 +33,8 @@ leptos.workspace = true
 lunarlight-client.workspace = true
 # The page's key presses, read and answered, and a wait for a pause.
 lunarlight-dom.workspace = true
+# A question asked over the page, and where the focus goes.
+lunarlight-parts.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
 web-sys = { workspace = true, features = [

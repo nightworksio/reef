@@ -125,7 +125,7 @@ browser.
   save after that replaces it.
 - What is typed is held by the page, so that somebody who goes to another
   message and back finds it, and kept in the browser's `localStorage` shortly
-  after they pause and as the page goes away.
+  after they pause, and at once as they go on or the page goes away.
 - A message whose draft a closed page left offers it back beside the text there
   is, and says where the message changed since. It is put in its place when
   they say so, and is saved by nothing but their save.
@@ -166,6 +166,9 @@ storage and no address after that. Neither page signs anybody in as it opens
 No shortcut is a character somebody types, and none acts while an input method
 is composing, a list to choose from has the focus or a question is asked over
 the page.
+
+A question that is answered gives the focus back to the button that asked it,
+also where that was drawn anew in the meantime.
 
 ## How it is built
 

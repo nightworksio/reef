@@ -25,7 +25,7 @@ use lunarlight_problem::Problem;
 use reef_config::Config;
 use reef_context::{Code, Place, Remembered, Term};
 use reef_engines::project::{self, Asked, Plan, Project, Uncommitted};
-use reef_engines::{Done, EngineError, Human, Job, Outcome, Run};
+use reef_engines::{Done, Human, Job, Outcome, Run};
 use reef_model::{ContextLevel, Key, Locale, Role};
 use reef_workflow::Person;
 use serde::{Deserialize, Serialize};
@@ -130,23 +130,6 @@ pub struct Silent {
     pub why: &'static str,
 }
 
-/// Why an engine proposed nothing, as somebody who translates is told it:
-/// what its service said is for whoever runs it, and is left out.
-fn silence(error: &EngineError) -> &'static str {
-    match error {
-        EngineError::Unanswered(_) => "it did not answer",
-        EngineError::Status { .. } => "its service refused the request",
-        EngineError::Malformed(_) => "it answered with something that is no translation",
-        EngineError::Refused(_) => "it declined to translate this",
-        EngineError::Truncated => "its answer was cut off",
-        EngineError::OverBudget { .. } => "the message is more than it may be sent at once",
-        EngineError::Withheld => "the message holds something that is sent to no engine",
-        EngineError::Unsendable(_) => "the message cannot be written the way it reads one",
-        EngineError::Unready(_) => "it is not set up",
-        EngineError::Queued => "a person is asked in its place",
-    }
-}
-
 /// An engine's translation of a message, held to the checks, which the
 /// editor shows for the person to save or not. Only someone who may have
 /// the engines asked for the language asks, within the server's budget.
@@ -195,7 +178,7 @@ fn suggestion(done: Option<Done>) -> Result<Suggestion, Problem> {
     };
     let silent = errors.iter().map(|(engine, error)| Silent {
         engine: engine.clone(),
-        why: silence(error),
+        why: error.plainly(),
     });
     let silent: Vec<Silent> = silent.collect();
     Ok(match outcome {

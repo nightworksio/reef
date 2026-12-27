@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use lunarlight_doctor::{Finding, Location, Report};
 
-use crate::{Config, Proposer, read};
+use crate::{Config, McpTool, Proposer, read};
 
 /// Adds to `report` what there is to say about the config `text`, read from
 /// the file named `file`. Answers the config when it is one, for the checks
@@ -73,6 +73,24 @@ pub fn check(file: &str, text: &str, report: &mut Report) -> Option<Config> {
             "set `machine` in `[workflow]` to the state their translations wait in",
         );
     }
+    if config.mcp.opens(McpTool::Translate) && config.engines.is_empty() {
+        warn(
+            "`translate` is open in `[mcp]`, and the project has no engine".to_owned(),
+            "A coding assistant that calls it gets no translation.",
+            "add an `[[engine]]`, or remove `translate` from `[mcp]`",
+        );
+    }
     add(Finding::ok(format!("{file} can be read")));
+    let open: Vec<&str> = config.mcp.open().map(McpTool::name).collect();
+    let open = if open.is_empty() {
+        "nothing".to_owned()
+    } else {
+        open.join(", ")
+    };
+    let said = format!(
+        "`reef mcp` opens {open} to a coding assistant, over its input and output; over HTTP it is \
+         the container layer's, and to come"
+    );
+    report.push("mcp", "Coding assistants", Finding::ok(said));
     Some(config)
 }

@@ -60,3 +60,30 @@ fn an_unknown_key_may_be_any() {
     assert_eq!(Written::Unknown.pattern(), Pattern::parse("*"));
     assert!(Written::Unknown.pattern().is_open());
 }
+
+#[test]
+fn a_scan_reads_the_files_within_its_roots_that_nothing_passes_over() {
+    let paths = [
+        "app/A.php",
+        "app/README.md",
+        "application/A.php",
+        "app/DevMode/A.php",
+        "web/a.ts",
+        "A.php",
+    ]
+    .map(str::to_owned);
+    let read = |roots: &[&str]| -> Vec<String> {
+        let mut config = reef_config::read("reef.toml", CONFIG).unwrap();
+        config.project.roots = roots.iter().map(|root| (*root).to_owned()).collect();
+        let settings = Settings::new(&config);
+        let read = reef_scan::read_in(&config, &settings, &paths);
+        read.cloned().collect()
+    };
+    assert_eq!(read(&["app"]), ["app/A.php"]);
+    assert_eq!(read(&["./app/", "web"]), ["app/A.php", "web/a.ts"]);
+    let all = ["app/A.php", "application/A.php", "web/a.ts", "A.php"];
+    for root in [".", "", "./"] {
+        assert_eq!(read(&[root]), all, "{root:?}");
+    }
+    assert_eq!(read(&[]), [""; 0]);
+}

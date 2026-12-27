@@ -64,7 +64,9 @@ const CRATES: &[Row<Layer>] = &[
     Row::new("reef-server", Layer::Surfaces, Role::Host),
     Row::new("reef-auth", Layer::Surfaces, Role::Host),
     Row::new("reef-editor", Layer::Surfaces, Role::Host),
-    Row::new("reef-mcp", Layer::Surfaces, Role::Host),
+    // It is served over HTTP from the container too, so its tools do no I/O of
+    // their own: a host hands them the files, the engines and the time.
+    Row::new("reef-mcp", Layer::Surfaces, Role::Core),
     // The application: it owns argv, the environment and the files.
     Row {
         bans: Bans::Own,
@@ -192,7 +194,8 @@ mod tests {
                 "reef-context",
                 "reef-workflow",
                 "reef-engines",
-                "reef-store"
+                "reef-store",
+                "reef-mcp"
             ]
         );
     }

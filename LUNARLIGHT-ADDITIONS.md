@@ -3,6 +3,16 @@
 What belongs in Lunarlight is never built in Reef (AGENTS.md, rule 7). This is
 what is asked for, and what Reef does itself until it lands.
 
+## Asked for on 2026-12-27, for R6.2
+
+For `reef mcp`. The protocol is `lunarlight-mcp`'s already, and the lock its
+writes take is `lunarlight-lock`'s.
+
+| Component | What | Until then |
+|---|---|---|
+| `mcp-tokio`, new | A `Server` served over a process's standard input and output on Tokio: several requests at once within its limits, reading while they run, a cancellation that stops one, a panic that fails one, what waits to be written bounded, and an end with a grace | `reef-cli/src/stdio.rs`, under the names agreed (`Serve`, `Ended`, `Note`, `ServeError`, `Caller`) and with nothing of Reef's in it |
+| `mcp-tokio` | A tool telling how far it has come (`Caller::progress`) | nothing: `translate` answers when it is done |
+
 ## Asked for on 2026-12-26, for R5.3
 
 For the editor. What any app in a browser needs is Lunarlight's, and all but

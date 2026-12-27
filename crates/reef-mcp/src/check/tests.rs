@@ -1,0 +1,113 @@
+use serde_json::{Value, json};
+
+use crate::testing::{call, each, files, reef};
+
+const DUTCH: &str = "<?php\n\nreturn [\n    'failed' => 'Deze gegevens kloppen niet.',\n    'wait' => 'Wacht :seconds seconden.',\n];\n";
+
+/// The codes of the findings `asked` is answered with.
+fn codes(more: &str, asked: Value) -> (Vec<String>, Value, String) {
+    let reef = reef(more, &files(&[("lang/nl/auth.php", DUTCH)]));
+    let told = call(&reef, "check", asked);
+    assert!(!told.failed);
+    let codes = each(&told.data["findings"], "code");
+    let codes = codes
+        .into_iter()
+        .map(|code| code.as_str().unwrap().to_owned());
+    (codes.collect(), told.data, told.words)
+}
+
+#[test]
+fn a_project_is_held_to_its_checks_and_each_finding_says_what_to_do() {
+    let (found, data, words) = codes("", json!({ "locales": ["nl"] }));
+    assert_eq!(
+        found,
+        ["placeholders", "missing", "unused", "unused", "hardcoded"]
+    );
+    assert_eq!(
+        words,
+        "1 failure keeps this from passing the project's gate. What does not fail is worth a look."
+    );
+    assert_eq!((&data["fails"], &data["found"]), (&json!(1), &json!(5)));
+    assert_eq!(
+        data["findings"][0],
+        json!({
+            "code": "placeholders",
+            "status": "fail",
+            "what": "`auth.failed` in nl: `:name` is missing",
+            "means": "the app fills in other values than the source asks for, or shows a placeholder as it is",
+            "todo": "write each placeholder of the source as the source writes it",
+            "path": "lang/nl/auth.php",
+        })
+    );
+    assert_eq!(data["about"], Value::Null);
+}
+
+#[test]
+fn the_keys_and_the_kind_asked_for_are_checked_alone() {
+    let quiet = "[checks]\nhardcoded = \"off\"\n";
+    let (found, data, words) = codes(
+        quiet,
+        json!({ "keys": ["auth.wait", "none"], "locales": ["nl"] }),
+    );
+    assert_eq!(found, ["unused"]);
+    assert_eq!(
+        data["findings"][0]["what"],
+        "1 used by no code: `auth.wait`"
+    );
+    assert_eq!(data["unknown_keys"], json!(["none"]));
+    assert_eq!(
+        words,
+        "Nothing here keeps the project from passing its gate. What does not fail is worth a look."
+    );
+    let (found, ..) = codes(quiet, json!({ "keys": ["auth.failed"], "locales": ["nl"] }));
+    assert_eq!(found, ["placeholders"]);
+    let (found, data, _) = codes(quiet, json!({ "code": "missing" }));
+    assert_eq!(found, ["missing", "missing", "missing"]);
+    assert_eq!(data["about"]["code"], "missing");
+    assert_eq!(data["about"]["title"], "Missing translations");
+    // A code is explained where nothing fails it, too.
+    let (found, data, words) = codes(quiet, json!({ "code": "conflict" }));
+    assert_eq!(found, [""; 0]);
+    assert_eq!(data["about"]["todo"], "choose where it stands");
+    assert_eq!(
+        words,
+        "Nothing here keeps the project from passing its gate."
+    );
+}
+
+#[test]
+fn findings_are_answered_a_page_at_a_time_the_failures_first() {
+    let (found, data, words) = codes("", json!({ "locales": ["nl"], "most": 2 }));
+    assert_eq!(
+        (found.as_slice(), &data["next"]),
+        (
+            ["placeholders", "missing"].map(str::to_owned).as_slice(),
+            &json!(2)
+        )
+    );
+    assert!(
+        words.ends_with("call it again with `from` set to `next`."),
+        "{words}"
+    );
+    let (found, data, _) = codes("", json!({ "locales": ["nl"], "from": 2, "most": 3 }));
+    assert_eq!((found.len(), &data["next"]), (3, &Value::Null));
+}
+
+#[test]
+fn the_code_is_read_only_where_unused_is_checked() {
+    let off = "[checks]\nunused = \"off\"\nhardcoded = \"off\"\n";
+    let (found, ..) = codes(off, json!({ "locales": ["nl"] }));
+    assert_eq!(found, ["placeholders", "missing"]);
+}
+
+#[test]
+fn more_than_one_failure_is_counted() {
+    let dutch = DUTCH.replace(":seconds", "");
+    let reef = reef("", &files(&[("lang/nl/auth.php", &dutch)]));
+    let told = call(&reef, "check", json!({ "locales": ["nl"] }));
+    assert!(
+        told.words.starts_with("2 failures keep this from passing"),
+        "{}",
+        told.words
+    );
+}

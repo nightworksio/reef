@@ -56,8 +56,31 @@ pub use index::{Index, Keys};
 pub use lunarlight_facts::Location;
 pub use pattern::Pattern;
 use read::Reader;
+use reef_config::Config;
 pub use settings::{Language, Settings};
 pub use usage::{Confidence, Mention, Problem, Scanned, Usage, Written};
+
+/// The files of `paths` that a scan of the project reads: those within its
+/// `roots`, in a language of a framework it uses, that no `ignore` passes
+/// over.
+pub fn read_in<'p>(
+    config: &'p Config,
+    settings: &'p Settings,
+    paths: &'p [String],
+) -> impl Iterator<Item = &'p String> {
+    let inside = |path: &str| {
+        config.project.roots.iter().any(|root| {
+            let root = root.trim_start_matches("./").trim_end_matches('/');
+            root.is_empty()
+                || root == "."
+                || path
+                    .strip_prefix(root)
+                    .is_some_and(|rest| rest.starts_with('/'))
+        })
+    };
+    let paths = paths.iter();
+    paths.filter(move |path| inside(path) && settings.language(path).is_some())
+}
 
 /// What code at `path`, whose text is `text`, uses: `None` where the file
 /// is ignored, or is in no language of a framework the project uses.

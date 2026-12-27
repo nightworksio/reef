@@ -6,6 +6,7 @@ mod doctor;
 mod errors;
 mod init;
 mod layers;
+mod mcp;
 mod people;
 mod states;
 mod typed;

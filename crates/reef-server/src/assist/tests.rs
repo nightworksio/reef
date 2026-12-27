@@ -289,40 +289,7 @@ fn a_suggestion_is_held_to_the_checks_and_written_nowhere() {
 }
 
 #[test]
-fn why_an_engine_proposed_nothing_is_said_without_what_its_service_said() {
-    let said = |what: &str| what.to_owned();
-    let status = EngineError::Status {
-        status: 401,
-        said: said("key of ada@example.test"),
-    };
-    let over = EngineError::OverBudget { size: 2, most: 1 };
-    for (error, why) in [
-        (EngineError::Unanswered(said("x")), "it did not answer"),
-        (status, "its service refused the request"),
-        (
-            EngineError::Malformed(said("x")),
-            "it answered with something that is no translation",
-        ),
-        (
-            EngineError::Refused(said("x")),
-            "it declined to translate this",
-        ),
-        (EngineError::Truncated, "its answer was cut off"),
-        (over, "the message is more than it may be sent at once"),
-        (
-            EngineError::Withheld,
-            "the message holds something that is sent to no engine",
-        ),
-        (
-            EngineError::Unsendable(said("x")),
-            "the message cannot be written the way it reads one",
-        ),
-        (EngineError::Unready(said("x")), "it is not set up"),
-        (EngineError::Queued, "a person is asked in its place"),
-    ] {
-        assert_eq!(super::silence(&error), why);
-    }
-    // No job was made of it.
+fn a_message_the_budget_kept_from_every_engine_was_asked_of_none() {
     assert_eq!(super::suggestion(None), Ok(super::Suggestion::Unasked));
 }
 

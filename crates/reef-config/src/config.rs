@@ -49,6 +49,8 @@ pub struct Config {
     pub auth: Vec<SignIn>,
     /// What `reef typed` writes.
     pub typed: crate::Typed,
+    /// What `reef mcp` opens to a coding assistant.
+    pub mcp: crate::Mcp,
     /// Who may sign in to it without an invite, by the id each is known by.
     pub people: BTreeMap<String, Member>,
     /// How long whoever signed in stays signed in.
@@ -583,6 +585,22 @@ pub enum Service {
         /// Where it runs.
         url: String,
     },
+}
+
+impl Service {
+    /// Where it runs, where that is `reef.toml`'s to say: none for a service
+    /// that is at an address of its own.
+    #[must_use]
+    pub fn url(&self) -> Option<&str> {
+        match self {
+            Self::Libretranslate { url }
+            | Self::Llm {
+                provider: Provider::OpenaiCompatible { url },
+                ..
+            } => Some(url),
+            Self::Llm { .. } | Self::Deepl | Self::Google | Self::Azure => None,
+        }
+    }
 }
 
 /// Who runs a language model.

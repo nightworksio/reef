@@ -2172,6 +2172,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-mcp"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-encoding",
+ "lunarlight-http",
+ "lunarlight-json",
+ "lunarlight-named",
+ "lunarlight-rand",
+ "lunarlight-schema",
+ "lunarlight-secret",
+ "lunarlight-sse",
+]
+
+[[package]]
 name = "lunarlight-messageformat"
 version = "0.0.0"
 dependencies = [
@@ -3598,6 +3612,7 @@ dependencies = [
 name = "reef-cli"
 version = "0.0.0"
 dependencies = [
+ "http",
  "lunarlight-clock",
  "lunarlight-crypto",
  "lunarlight-crypto-rustcrypto",
@@ -3609,6 +3624,7 @@ dependencies = [
  "lunarlight-files-std",
  "lunarlight-forge",
  "lunarlight-http",
+ "lunarlight-mcp",
  "lunarlight-moth",
  "lunarlight-moth-auth",
  "lunarlight-moth-mail",
@@ -3626,12 +3642,14 @@ dependencies = [
  "reef-config",
  "reef-context",
  "reef-engines",
+ "reef-mcp",
  "reef-model",
  "reef-scan",
  "reef-server",
  "reef-store",
  "reef-typed",
  "reef-workflow",
+ "serde_json",
  "tokio",
 ]
 
@@ -3730,6 +3748,25 @@ dependencies = [
 [[package]]
 name = "reef-mcp"
 version = "0.0.0"
+dependencies = [
+ "lunarlight-clock",
+ "lunarlight-doctor",
+ "lunarlight-files",
+ "lunarlight-lock",
+ "lunarlight-mcp",
+ "lunarlight-redact",
+ "lunarlight-secret",
+ "lunarlight-testkit",
+ "reef-checks",
+ "reef-config",
+ "reef-context",
+ "reef-engines",
+ "reef-model",
+ "reef-scan",
+ "reef-workflow",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "reef-memory"

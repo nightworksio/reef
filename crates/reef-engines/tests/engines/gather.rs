@@ -307,3 +307,30 @@ fn a_survey_says_where_each_translation_of_each_target_stands() {
         .collect();
     assert_eq!(conflicts, [vec!["Save".to_owned()], Vec::new()]);
 }
+
+#[test]
+fn the_source_alone_is_read_without_a_translation_or_what_stands_in_one() {
+    let config = read(CATALOGS);
+    let files = files(&[
+        ("lang/en.json", "{\"Save\": \"Save\"}\n"),
+        ("lang/de.json", "no JSON"),
+        ("web/en.json", "{"),
+        (".reef/glossary.toml", "[[term]]\nsource = \"Save\"\n"),
+    ]);
+    let paths = files.paths();
+    let whole = project::Project {
+        config: &config,
+        files: &files,
+        paths: &paths,
+        code: None,
+    };
+    let survey = now(project::sources(&whole, &clock())).unwrap();
+    let project = &survey.project;
+    let sources: Vec<&str> = project.sources.iter().map(|s| s.path.as_str()).collect();
+    assert_eq!(sources, ["lang/en.json"]);
+    assert_eq!((project.targets.len(), survey.standings.len()), (0, 0));
+    assert!(project.glossary.is_some());
+    // Only what is wrong with the source is said.
+    let passed: Vec<&str> = project.passed.iter().map(|n| n.path.as_str()).collect();
+    assert_eq!(passed, ["web/en.json"]);
+}

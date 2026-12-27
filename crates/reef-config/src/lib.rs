@@ -8,6 +8,7 @@ mod doctor;
 mod file;
 mod init;
 mod layers;
+mod mcp;
 mod providers;
 mod read;
 mod typed;
@@ -23,6 +24,7 @@ pub use config::{
 pub use doctor::check;
 pub use init::{Init, init};
 pub use layers::{Asked, Feature, asked, served};
+pub use mcp::{Mcp, McpTool};
 pub use read::{is_reserved, read};
 pub use reef_model::{Errors, Mistake};
 pub use typed::{Typed, TypedLanguage, TypedPhp, TypedRust, TypedTs};

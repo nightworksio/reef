@@ -111,6 +111,75 @@ const fn described(check: Check) -> (&'static str, &'static str, &'static str) {
     }
 }
 
+/// What a report says of a file rather than of a check: the code it goes by,
+/// what it is called, what it means and what to do about it.
+const READ: Explained = Explained {
+    code: "read",
+    title: "A file",
+    means: "nothing of it is checked",
+    todo: "put it right, and run again",
+};
+const STATE: Explained = Explained {
+    code: "state",
+    title: "A state sidecar",
+    means: "where each translation of its catalog stands is not known, so `outdated` is not \
+            checked there",
+    todo: "put it right, or remove the line it names, and run again",
+};
+const CONFLICT: Explained = Explained {
+    code: "conflict",
+    title: "A key in conflict",
+    means: "two branches moved where its translation stands apart, and nothing of it is written \
+            until someone chooses",
+    todo: "choose where it stands",
+};
+
+/// Every check, in the order of `[checks]`.
+const CHECKS: [Check; 12] = [
+    Check::Missing,
+    Check::Unused,
+    Check::Orphans,
+    Check::Outdated,
+    Check::Placeholders,
+    Check::Markup,
+    Check::Syntax,
+    Check::Plurals,
+    Check::Glossary,
+    Check::Formality,
+    Check::Length,
+    Check::Hardcoded,
+];
+
+/// What a finding of a report is about, whatever it found: each check of
+/// `[checks]` by its name, and what is said of a file that could not be read
+/// (`read`), of a state sidecar (`state`) and of a key in conflict
+/// (`conflict`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Explained {
+    /// The code of the finding, as the report writes it.
+    pub code: &'static str,
+    /// What it is called.
+    pub title: &'static str,
+    /// What failing it means.
+    pub means: &'static str,
+    /// What to do about it.
+    pub todo: &'static str,
+}
+
+/// Every code a finding of a report may go by, explained.
+pub fn explained() -> impl Iterator<Item = Explained> {
+    let checks = CHECKS.into_iter().map(|check| {
+        let (title, means, todo) = described(check);
+        Explained {
+            code: check.name(),
+            title,
+            means,
+            todo,
+        }
+    });
+    checks.chain([READ, STATE, CONFLICT])
+}
+
 /// The report of `found` in `project`, with what was passed over, the checks
 /// that could not run, and how much was checked.
 pub(crate) fn reported(
@@ -123,43 +192,17 @@ pub(crate) fn reported(
     let mut report = Report::new(NAME);
     // What the gate cannot read, it cannot say passes: whatever its checks
     // are set to, the file fails it.
-    for (notes, status, id, title, before, means, todo) in [
-        (
-            &project.passed,
-            Status::Fail,
-            "read",
-            "A file",
-            "passed over: ",
-            "nothing of it is checked",
-            "put it right, and run again",
-        ),
-        (
-            &project.unkept,
-            Status::Fail,
-            "state",
-            "A state sidecar",
-            "",
-            "where each translation of its catalog stands is not known, so `outdated` is not \
-             checked there",
-            "put it right, or remove the line it names, and run again",
-        ),
-        (
-            &project.conflicts,
-            Status::Warn,
-            "conflict",
-            "A key in conflict",
-            "",
-            "two branches moved where its translation stands apart, and nothing of it is written \
-             until someone chooses",
-            "choose where it stands",
-        ),
+    for (notes, status, about, before) in [
+        (&project.passed, Status::Fail, READ, "passed over: "),
+        (&project.unkept, Status::Fail, STATE, ""),
+        (&project.conflicts, Status::Warn, CONFLICT, ""),
     ] {
         for note in notes {
             let finding = Finding::said(status, format!("{before}{}", note.what))
-                .with_means(means)
-                .with_todo(todo)
+                .with_means(about.means)
+                .with_todo(about.todo)
                 .at(Location::in_file(note.path.clone()));
-            report.push(id, title, finding);
+            report.push(about.code, about.title, finding);
         }
     }
     found.sort_by(|one, other| {

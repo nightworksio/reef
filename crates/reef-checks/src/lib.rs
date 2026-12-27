@@ -44,7 +44,7 @@ mod when;
 pub use original::{Original, Said};
 pub use problem::Problem;
 pub use project::{Note, Project, Source, Target, Usages, check, message, said};
-pub use report::NAME;
+pub use report::{Explained, NAME, explained};
 pub use rules::{Guides, guided};
 pub use text::{too_long, validate, validate_written};
 pub use when::{conditions, written};

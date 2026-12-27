@@ -43,7 +43,8 @@ const USAGE: &str = "usage: reef init\n       reef doctor [--config <file>] \
                      reef edit [--config <file>] [--port <number>]\n       \
                      reef serve [--config <file>]\n       \
                      reef invite [--config <file>] (--name <name> [--role <role>]… \
-                     [--locale <tag>=<role>]… [--days <number>] | --list | --revoke <id>)\n";
+                     [--locale <tag>=<role>]… [--days <number>] | --list | --revoke <id>)\n       \
+                     reef mcp [--config <file>] [--engine-host <host:port>]... [--engine-key <variable>]...\n";
 
 #[test]
 fn without_a_command_it_says_how_it_is_used() {

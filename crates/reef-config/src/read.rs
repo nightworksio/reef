@@ -113,6 +113,20 @@ impl Reader<'_> {
             .push(Mistake::at(self.text, offset, what.into(), fix.into()));
     }
 
+    /// `[mcp]`, its `similar` a percentage that says something.
+    fn mcp(&mut self, written: crate::mcp::WrittenMcp) -> crate::Mcp {
+        let similar = written.similar.unwrap_or(crate::Mcp::SIMILAR);
+        if !(1..=100).contains(&similar) {
+            self.wrong(
+                "mcp/similar",
+                format!("`{similar}` is no percentage of 1 to 100"),
+                "write how alike two texts are, as `similar = 90`; `100` stops a text that is \
+                 the same",
+            );
+        }
+        written.read(similar)
+    }
+
     fn config(&mut self, file: File) -> Config {
         let catalogs = file.catalog.into_iter().enumerate();
         let catalogs = catalogs
@@ -130,6 +144,7 @@ impl Reader<'_> {
         let session = self.session(file.editor.idle_days, file.editor.session_days);
         let people = self.people(file.editor.people, &file.editor.auth, &workflow);
         let typed = self.typed(file.typed, &project.catalogs);
+        let mcp = self.mcp(file.mcp);
         Config {
             project,
             truth: file.project.truth,
@@ -151,6 +166,7 @@ impl Reader<'_> {
             people,
             session,
             typed,
+            mcp,
         }
     }
 

@@ -11,6 +11,7 @@ use lunarlight_http::percent::decode;
 use lunarlight_moth_auth::Csrf;
 use lunarlight_moth_queue::{Message, Queue, QueueName};
 use lunarlight_moth_tokio::Host;
+use lunarlight_redact::Redactor;
 use lunarlight_shown::Shown;
 use lunarlight_token::Hash;
 use reef_config::Config;
@@ -166,6 +167,46 @@ fn own(environment: &Environment) -> impl Iterator<Item = String> {
     single.chain(several).map(str::to_owned).chain(read)
 }
 
+/// Every secret this process was started with that is no engine's: the
+/// forge's and the runner's tokens, and those of `reef serve`.
+pub(crate) fn secrets(environment: &Environment) -> Vec<String> {
+    let mut secrets = translate::tokens(None, environment);
+    secrets.extend(own(environment));
+    secrets
+}
+
+/// The engines of a project, as a process that serves it keeps them.
+pub(crate) struct Ready {
+    /// Each by its id.
+    pub(crate) built: BTreeMap<String, Box<dyn DynEngine + Send>>,
+    /// Why each that could not be set up was not.
+    pub(crate) unbuilt: Vec<String>,
+    /// What everything they are sent passes first.
+    pub(crate) redactor: Redactor,
+}
+
+/// The engines `config` names, with their keys of `environment`.
+///
+/// # Errors
+///
+/// An engine given a key that is not its own, as `reef translate` refuses
+/// one, and rules of redaction that do not build.
+pub(crate) async fn engines(config: &Config, environment: &Environment) -> Result<Ready, Stopped> {
+    let tokens = secrets(environment);
+    let secrets = translate::engine_secrets(config, environment, &tokens).map_err(refused)?;
+    let redactor = translate::redactor(config, &secrets, tokens);
+    let redactor = redactor.await.map_err(refused)?;
+    let client = lunarlight_egress_reqwest::client;
+    let (built, unbuilt) = reef_engines::build(config, &secrets, client).await;
+    let boxed = |engine| Box::new(engine) as Box<dyn DynEngine + Send>;
+    let built = built.into_iter();
+    Ok(Ready {
+        built: built.map(|(id, engine)| (id, boxed(engine))).collect(),
+        unbuilt: unbuilt.iter().map(ToString::to_string).collect(),
+        redactor,
+    })
+}
+
 /// The queue `name` of the project `space`. A database may serve several, and
 /// a job of one is done by no server of another.
 fn queue<T: Message>(name: &str, space: &Space) -> Result<Queue<T>, Stopped> {
@@ -194,18 +235,7 @@ pub(crate) async fn over(
     csrf: Csrf,
     notes: Option<Notes<Store>>,
 ) -> Result<(Server, Vec<String>), Stopped> {
-    let mut tokens = translate::tokens(None, environment);
-    tokens.extend(own(environment));
-    let secrets = translate::engine_secrets(&config, environment, &tokens).map_err(refused)?;
-    let redactor = translate::redactor(&config, &secrets, tokens);
-    let redactor = redactor.await.map_err(refused)?;
-    let client = lunarlight_egress_reqwest::client;
-    let (built, unbuilt) = reef_engines::build(&config, &secrets, client).await;
-    let boxed = |engine| Box::new(engine) as Box<dyn DynEngine + Send>;
-    let engines: BTreeMap<_, _> = built
-        .into_iter()
-        .map(|(id, engine)| (id, boxed(engine)))
-        .collect();
+    let engines = engines(&config, environment).await?;
     let code = translate::scan(root, &config, &walk::files(root));
     let listed = PathBuf::from(root);
     let server = Server {
@@ -217,8 +247,8 @@ pub(crate) async fn over(
         retranslations: queue(RETRANSLATIONS, space)?,
         sender: host.queue(),
         random: Arc::new(host.random()),
-        engines,
-        redactor,
+        engines: engines.built,
+        redactor: engines.redactor,
         spent: reef_engines::Spent::default(),
         cache: reef_engines::InMemory::default(),
         code: Some(Arc::new(code)),
@@ -227,7 +257,7 @@ pub(crate) async fn over(
         writing: Writing::default(),
         config,
     };
-    Ok((server, unbuilt.iter().map(ToString::to_string).collect()))
+    Ok((server, engines.unbuilt))
 }
 
 #[cfg(test)]

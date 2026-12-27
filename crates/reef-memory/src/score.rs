@@ -58,6 +58,12 @@ impl Penalty {
 }
 
 impl Score {
+    /// How alike two texts are, whatever they are texts of.
+    #[must_use]
+    pub fn between(one: &Abstracted, other: &Abstracted) -> Self {
+        Self::of(&[(one, other)])
+    }
+
     /// The score of a query against a source, compared text by text: each
     /// pair is a text of the query and the source's text with the same
     /// conditions.

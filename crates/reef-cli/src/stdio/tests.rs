@@ -504,6 +504,24 @@ fn an_input_or_an_output_that_fails_is_said() {
 }
 
 #[test]
+fn more_is_read_only_where_all_is_taken_and_there_is_room() {
+    let serve = Serve::new(server()).grace(Duration::from_secs(1));
+    assert_eq!(serve.grace, Duration::from_secs(1));
+    let answer = |_, _| async { said("") };
+    let mut client = super::Client::new(serve, answer);
+    let room = |client: &super::Client<_>| (client.has_room(), client.wants_more());
+    assert_eq!(room(&client), (true, true));
+    client.waiting = vec![0; WAITING - 1];
+    assert_eq!(room(&client), (true, true));
+    client.waiting.push(0);
+    assert_eq!(room(&client), (false, false));
+    client.arrived.push_back(Ok(String::new()));
+    assert_eq!(room(&client), (false, false));
+    client.waiting.clear();
+    assert_eq!(room(&client), (true, false));
+}
+
+#[test]
 fn a_note_says_what_happened_and_nothing_of_a_request() {
     let said: Vec<String> = [Note::Panicked, Note::Unanswered("off_schema"), Note::Cut(2)]
         .iter()

@@ -37,7 +37,7 @@ const GRACE: Duration = Duration::from_secs(5);
 const WAITING: usize = 256 * 1024;
 
 /// How many bytes are read at once.
-const CHUNK: usize = 8 * 1024;
+const CHUNK: usize = 8_192;
 
 /// Who calls a tool.
 #[derive(Debug, Clone)]

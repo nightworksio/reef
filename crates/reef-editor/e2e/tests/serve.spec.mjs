@@ -62,7 +62,7 @@ test("drafts go with whoever signs out, once they said so", async ({ page, servi
   await translation(page).fill("Doei");
   await page.getByRole("button", { name: "Sign out" }).click();
   const question = page.getByRole("dialog", { name: "Sign out and discard your drafts?" });
-  await expect(question).toContainText("1 message has text you did not save.");
+  await expect(question).toContainText("You typed 1 translation and did not save it.");
   await question.getByRole("button", { name: "Stay" }).click();
   await expect(translation(page)).toHaveValue("Doei");
   await page.getByRole("button", { name: "Sign out" }).click();

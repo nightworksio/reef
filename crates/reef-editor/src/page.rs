@@ -7,14 +7,17 @@
 
 mod ask;
 mod browser;
+mod conflict;
 mod frame;
 mod message;
 mod queue;
 mod sign;
 
+use std::collections::BTreeSet;
+
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use reef_editor::api::{Project, Queue, Request, Trouble, Who};
+use reef_editor::api::{May, Project, Queue, Request, Trouble, Who};
 use reef_editor::kept::Shelf;
 use reef_editor::latest::Latest;
 use reef_editor::route::Route;
@@ -48,6 +51,10 @@ struct Page {
     shelf: RwSignal<Shelf>,
     /// Whether the browser keeps no drafts.
     unkept: RwSignal<bool>,
+    /// Whether the server keeps no comments and no history.
+    storeless: RwSignal<bool>,
+    /// The parts beside a message that are folded.
+    folded: StoredValue<BTreeSet<&'static str>>,
 }
 
 /// Draws the page, and asks who uses it.
@@ -67,6 +74,8 @@ pub fn start() {
         last: RwSignal::new(None),
         shelf: RwSignal::new(Shelf::default()),
         unkept: RwSignal::new(false),
+        storeless: RwSignal::new(false),
+        folded: StoredValue::new(BTreeSet::from(["code", "comments", "conflicts", "history"])),
     };
     page.listen();
     // What draws the page also sets up what a request waits on.
@@ -103,6 +112,11 @@ impl Page {
     /// came.
     fn look(self, locale: &str) {
         let locale = locale.to_owned();
+        spawn_local(async move { self.reread(locale).await });
+    }
+
+    /// As [`Page::look`] does, done once they came.
+    async fn reread(self, locale: String) {
         if self.read.read_untracked().locale != locale {
             self.read.set(Read {
                 locale: locale.clone(),
@@ -112,13 +126,39 @@ impl Page {
         let Some(started) = self.reading.try_update_value(Latest::start) else {
             return;
         };
-        spawn_local(async move {
-            let queue = ask::ask(&Request::queue(&locale)).await;
-            let queue = Some(queue.and_then(|answer| answer.read()));
-            if self.reading.get_value().is(started) {
-                self.read.set(Read { locale, queue });
-            }
-        });
+        let queue = ask::ask(&Request::queue(&locale)).await;
+        let queue = Some(queue.and_then(|answer| answer.read()));
+        if self.reading.get_value().is(started) {
+            self.read.set(Read { locale, queue });
+        }
+    }
+
+    /// What whoever uses the page may do in `locale`.
+    fn may(self, locale: &str) -> May {
+        let project = self.project.read_untracked();
+        let project = project.as_ref().and_then(|came| came.as_ref().ok());
+        let language = project.and_then(|project| project.language(locale));
+        language.map(|language| language.may).unwrap_or_default()
+    }
+
+    /// Whether the part `name` is open, as somebody left it.
+    fn unfolded(self, name: &str) -> bool {
+        !self.folded.with_value(|folded| folded.contains(name))
+    }
+
+    /// Remembers whether somebody folds the part `name`.
+    fn folds(self, name: &'static str) -> impl Fn(web_sys::Event) + 'static {
+        move |event| {
+            let part = event_target::<web_sys::Element>(&event);
+            let open = part.has_attribute("open");
+            self.folded.update_value(|folded| {
+                if open {
+                    folded.remove(name);
+                } else {
+                    folded.insert(name);
+                }
+            });
+        }
     }
 
     /// Goes to `route`.
@@ -141,10 +181,12 @@ impl Page {
         for goes in ["pagehide", "visibilitychange"] {
             let _ = window_event_listener_untyped(goes, move |_| self.keep_all());
         }
-        // Where the browser keeps no draft, it is asked to ask.
+        // Where the browser keeps no draft, it is asked to ask, and of a
+        // comment that was begun, which only the page keeps.
         let _ = window_event_listener_untyped("beforeunload", move |event| {
-            let typed = !self.shelf.read_untracked().names().is_empty();
-            if typed && self.unkept.get_untracked() {
+            let kept = self.shelf.read_untracked();
+            let typed = !kept.names().is_empty() && self.unkept.get_untracked();
+            if typed || kept.unsent() > 0 {
                 event.prevent_default();
             }
         });

@@ -35,6 +35,14 @@ pub fn stepped(count: usize, at: Option<usize>, step: Step) -> Option<usize> {
     (to < count).then_some(to)
 }
 
+/// How many of a list are drawn where it is drawn `each` at a time, so that
+/// the one at `at` is among them.
+#[must_use]
+pub fn drawn(at: Option<usize>, each: usize) -> usize {
+    let whole = at.and_then(|at| at.checked_div(each)).unwrap_or_default();
+    whole.saturating_add(1).saturating_mul(each)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -60,5 +68,18 @@ mod tests {
         assert_eq!(stepped(2, Some(1), Step::Next), None);
         assert_eq!(stepped(2, Some(1), Step::Previous), Some(0));
         assert_eq!(stepped(2, Some(0), Step::Previous), None);
+    }
+
+    #[test]
+    fn as_many_are_drawn_as_reach_the_one_looked_for() {
+        for (at, count) in [
+            (None, 200),
+            (Some(0), 200),
+            (Some(199), 200),
+            (Some(200), 400),
+            (Some(650), 800),
+        ] {
+            assert_eq!(drawn(at, 200), count, "{at:?}");
+        }
     }
 }

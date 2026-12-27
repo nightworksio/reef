@@ -5,6 +5,7 @@ use leptos::ev::MouseEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use reef_editor::api::{Project, Request, Trouble, Who};
+use reef_editor::kept::Shelf;
 use reef_editor::queue::Narrowed;
 use reef_editor::route::Route;
 use reef_editor::words;
@@ -187,24 +188,28 @@ fn leaving(page: Page, id: String) -> impl IntoView {
                     for name in names {
                         page.discard(&name);
                     }
+                    page.shelf.set(Shelf::default());
                     browser::leave("/sign-in");
                 }
                 Err(why) => trouble.set(Some(why)),
             }
         });
     };
-    let drafts = move || page.shelf.with(|shelf| shelf.names().len());
+    let typed = move || {
+        let shelf = page.shelf.read();
+        (shelf.names().len(), shelf.unsent())
+    };
     let ask = move |_| {
         page.keep_all();
-        if drafts() == 0 {
+        if untrack(typed) == (0, 0) {
             out();
         } else {
             browser::question(LEAVING, true);
         }
     };
-    let unsaved = move || match drafts() {
-        1 => "1 message has text you did not save.".to_owned(),
-        count => format!("{count} messages have text you did not save."),
+    let unsaved = move || {
+        let (drafts, comments) = typed();
+        words::unsaved(drafts, comments)
     };
     view! {
         <div class="who">

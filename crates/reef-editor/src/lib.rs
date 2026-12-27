@@ -16,6 +16,9 @@
 //!   sends.
 //! - [`kept`]: a draft kept in the browser until it is saved: what is kept,
 //!   when it is offered back and when it is dropped.
+//! - [`beside`]: which translation from beside a message a key takes up.
+//! - [`picked`]: the messages of a queue somebody selected, and what came of
+//!   each.
 //! - [`words`]: how a state, a condition and a role are said to somebody who
 //!   is no developer.
 //!
@@ -24,16 +27,20 @@
 //!
 //! - [`walk`]: a list walked with the keyboard.
 //! - [`keys`]: which shortcut a key press is.
+//! - [`steps`]: what was replaced, put back.
 //! - [`latest`]: which of several requests under way is the last.
 
 #![forbid(unsafe_code)]
 
 pub mod api;
+pub mod beside;
 pub mod draft;
 pub mod kept;
 pub mod keys;
 pub mod latest;
+pub mod picked;
 pub mod queue;
 pub mod route;
+pub mod steps;
 pub mod walk;
 pub mod words;

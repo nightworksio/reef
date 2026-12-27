@@ -3,7 +3,7 @@
 
 use std::panic::Location;
 
-use js_sys::{Array, Function, Object, Reflect};
+use js_sys::{Array, Date, Function, Object, Reflect};
 use leptos::prelude::{document, request_animation_frame, window};
 use reef_editor::route::Route;
 use wasm_bindgen::{JsCast as _, JsValue};
@@ -129,6 +129,21 @@ pub fn question(id: &str, asked: bool) {
             dialog.close();
         }
     }
+}
+
+/// The time `at`, as a server writes one, as the browser's own user writes
+/// it, or as it is where it is none.
+pub fn moment(at: &str) -> String {
+    let date = Date::new(&at.into());
+    let kind = Object::new();
+    let _ = Reflect::set(&kind, &"dateStyle".into(), &"medium".into());
+    let _ = Reflect::set(&kind, &"timeStyle".into(), &"short".into());
+    if date.get_time().is_nan() {
+        return at.to_owned();
+    }
+    let language = window().navigator().language();
+    let language = language.unwrap_or_else(|| "en".to_owned());
+    date.to_locale_string(&language, &kind).into()
 }
 
 /// What the language `tag` is called, or its tag where the browser knows no

@@ -7,8 +7,9 @@ use reef_editor::route::Route;
 use reef_editor::walk::Step;
 use reef_editor::words;
 
+use super::super::conflict::settling;
 use super::super::frame::{followed, troubled, waiting};
-use super::{Beside, FIELD, Open, Said, TAKE};
+use super::{Beside, FIELD, Open, Said, TAKE, aside};
 
 /// One text of the translation: its place, its condition and whether the
 /// language needs it.
@@ -87,19 +88,17 @@ fn written(open: Open) -> impl IntoView {
         {move || open.offered.get().map(|beside| offered(open, &beside))}
         {move || open.moved.get().then(|| moved(open))}
         <div class="sides">
-            <section class="card" aria-labelledby="source-title">
+            <section class="card source-side" aria-labelledby="source-title">
                 <h2 id="source-title">"Source"</h2>
                 {move || source(open)}
             </section>
-            // Suggestions, the memory's matches, the glossary's terms, the
-            // places the code uses it, comments and history are to come: each
-            // a section of its own beside these two.
-            <section class="card" aria-labelledby="translation-title">
+            <section class="card translation-side" aria-labelledby="translation-title">
                 <h2 id="translation-title">"Translation"</h2>
                 {fields(open)}
                 {move || said_besides(open)}
                 {actions(open)}
             </section>
+            {aside::aside(open)}
         </div>
     }
 }
@@ -113,7 +112,7 @@ fn source(open: Open) -> impl IntoView {
 }
 
 /// `texts`, each under the condition it is shown on.
-fn listed(texts: &[Text], lang: &str, dir: &str) -> impl IntoView + use<> {
+pub fn listed(texts: &[Text], lang: &str, dir: &str) -> impl IntoView + use<> {
     let texts = texts.iter().map(|text| {
         let when = words::condition(&text.when);
         view! {
@@ -128,19 +127,36 @@ fn listed(texts: &[Text], lang: &str, dir: &str) -> impl IntoView + use<> {
     texts.collect_view()
 }
 
-/// Why nobody writes the message now, where nobody does or they do not.
-fn held(open: Open) -> impl IntoView {
-    let message = open.message.read();
-    let message = message.as_ref().filter(|message| !message.writable)?;
-    // Settling it here is to come.
-    let why = if message.state == reef_editor::queue::CONFLICT {
+/// Why nobody writes the message now, where nobody does or they do not, and
+/// the ways to settle a conflict for whoever may.
+fn held(open: Open) -> AnyView {
+    let conflict = {
+        let message = open.message.read();
+        let Some(message) = message.as_ref().filter(|message| !message.writable) else {
+            return ().into_any();
+        };
+        message.state == reef_editor::queue::CONFLICT
+    };
+    let place = open.place();
+    if conflict && open.page.may(&place.locale).review {
+        let locale = place.locale.clone();
+        return view! {
+            <section class="note warn" aria-labelledby="conflict-title">
+                <h2 id="conflict-title">"Two branches moved this message apart"</h2>
+                <p>"It waits until you choose where its translation, below, stands."</p>
+                {settling(open.page, locale, Some(place), move || open.resettled())}
+            </section>
+        }
+        .into_any();
+    }
+    let why = if conflict {
         "Two branches moved this message apart, and it waits until that is settled. Tell \
          whoever looks after the project."
     } else {
         "You can read this message and not change it. Ask an admin of the language for a role \
          that may."
     };
-    Some(view! { <div class="note warn"><p>{why}</p></div> })
+    view! { <div class="note warn"><p>{why}</p></div> }.into_any()
 }
 
 /// A draft a page that was closed left, beside the text there now.
@@ -282,7 +298,7 @@ fn field(open: Open, (at, when, asked): Row) -> impl IntoView {
 }
 
 /// What the checks found, each in words.
-fn problems(found: &[Found]) -> impl IntoView + use<> {
+pub fn problems(found: &[Found]) -> impl IntoView + use<> {
     let found = found.iter().map(|found| {
         let (class, kind) = if found.blocks() {
             ("bad", "Put right: ")
@@ -330,6 +346,7 @@ fn actions(open: Open) -> impl IntoView {
                         "Discard changes"
                     </button>
                 </Show>
+                {aside::steps(open)}
             </div>
         </Show>
         {move || refused(open)}

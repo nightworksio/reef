@@ -9,15 +9,68 @@ people who are no developers.
 | Page | What it is for |
 |---|---|
 | `/queue/{locale}?state=&find=` | the messages of a language, narrowed to a state and to words in a text, a key or a path; keys in conflict and records that do not read are named above them |
-| `/message/{locale}?path=&key=` | a message: its source, its translation by plural and condition, what the checks say as somebody types, a save, and the states it may be moved to |
+| `/message/{locale}?path=&key=` | a message: its source, its translation by plural and condition, what the checks say as somebody types, a save, the states it may be moved to, and what is beside it |
 | `/sign-in` | a link asked for by email, and with `?token=` whom a mailed link signs in |
 | `/invite#…` | whom an invite signs in |
 
 `/` leads to the first language there is. The address says what is shown, so a
 link to a message or to a narrowed queue is one to send.
 
-Suggestions, the memory, the glossary, code usage, the screenshot, comments,
-history, conflicts settled and bulk actions are to come (TODO R5.3).
+The screenshot, an admin's invites and the Worker are to come (TODO R5.3).
+
+## Beside a message
+
+The source and the translation are the page. What is beside them is quieter,
+folds, and stays folded or open as somebody left it, whichever message they
+are at. It is under the source, or after the translation where the page is
+narrow. The message is drawn first and waits for none of it: each part is asked
+for once the message was looked at for a moment, and says by itself that it is
+loading, or why it did not come.
+
+- **The glossary's terms** in it, **what was translated before** that is like
+  it, and **where the code uses it**: a path and a line, and the lines around,
+  all text.
+- **A suggestion** is asked for by a button and by nothing else, as an engine
+  may cost money, and only a translator is shown the button. It comes with what
+  the checks say of it. One that failed them is there to start from. That no
+  engine is set up, or why one had nothing to propose, is said in words. An
+  answer for a message somebody left is shown nowhere.
+- **Comments and history**, where the server has a store. One without, as
+  `reef edit` is, says so in a line, and is not asked again. A comment that was
+  begun stays with its message as long as the page is open; it is kept by the
+  page alone, and leaving the page or signing out asks first.
+
+A match or a suggestion is put into the fields of the conditions it has texts
+for, by its button or by the key for the best: a suggestion where one was
+asked for, or else the best match. It is a draft from there on, like anything
+typed. What it replaced is put back by "Undo", and by the browser's own key for
+that until something else is typed. No step back or forth drops what was typed
+between, until the translation is saved or discarded, or the message left.
+
+## Many messages
+
+Whoever may approve or review in a language selects messages of its queue. Each
+is selected at the version it was listed at then, which an approval names, so
+that one somebody changed since is refused, also where the list was read again
+in between. A message selected stays so when the list is narrowed, and how many
+the list does not show is said.
+
+Those it was done with are let go. Those refused stay selected, each with why
+beside it, and are seen from then on as they are listed now.
+
+## Conflicts
+
+A reviewer settles a conflict above the queue, or where its message is open.
+Each choice names the state, who made the move and when, or that the file says
+so. One said of another text than the one there now says what choosing it
+comes to: that text stands as a new translation. Anybody else is told that the
+message waits, and whom to tell.
+
+## Coming back
+
+The queue goes on where somebody left it, however far down, with the message
+they were at in sight. Where that message is looked for no more, as one just
+translated is not missing, it is the one after it.
 
 ## Two layers
 
@@ -31,8 +84,9 @@ history, conflicts settled and bulk actions are to come (TODO R5.3).
   browser. The mutation run leaves it out (`.cargo/mutants.toml`), as no
   native test could notice a mutant.
 
-What the workflow lets somebody do is the server's to say (`moves`,
-`writable`), and never worked out in the browser.
+What the workflow lets somebody do is the server's to say (`moves` and
+`writable` of a message, `may` of a language), and never worked out in the
+browser.
 
 ## What is typed is never lost
 
@@ -70,7 +124,13 @@ storage and no address after that. Neither page signs anybody in as it opens
 |---|---|
 | Ctrl or Command with Enter or S | save |
 | Alt with the down or the up arrow | the next or the previous message of the narrowed queue |
+| Alt with Enter | put in the best translation from beside the message |
+| Ctrl or Command with Z, once one was put in | put back what it replaced |
+| Ctrl or Command with Enter, in a comment | send it |
 | the arrows, in the queue | walk its messages |
+| the space bar, in the queue | select the message |
+| Shift with an arrow, in the queue | select it and the next |
+| Tab, in the queue | what is done with the messages selected |
 | Enter, in the queue's search | open the first it found |
 
 No shortcut is a character somebody types, and none acts while an input method

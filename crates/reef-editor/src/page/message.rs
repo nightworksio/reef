@@ -1,6 +1,7 @@
 //! A message: its source, its translation as it is typed, what the checks
 //! say of it, and where it may be moved to.
 
+mod aside;
 mod draw;
 
 use std::time::Duration;
@@ -17,6 +18,7 @@ use reef_editor::route::Route;
 use reef_editor::walk::Step;
 use reef_editor::words;
 
+use self::aside::Aside;
 use super::{Page, ask, browser};
 
 /// How long somebody pauses before what they typed is checked.
@@ -36,9 +38,23 @@ const TAKE: &str = "take";
 enum Does {
     Save,
     Go(Step),
+    /// The best translation from beside the message, put into its fields.
+    Take,
+    /// What that replaced, put back.
+    Undo,
 }
 
-const SHORTCUTS: [Shortcut<Does>; 4] = [
+const SHORTCUTS: [Shortcut<Does>; 6] = [
+    Shortcut {
+        with: With::Alt,
+        key: "Enter",
+        does: Does::Take,
+    },
+    Shortcut {
+        with: With::Command,
+        key: "z",
+        does: Does::Undo,
+    },
     Shortcut {
         with: With::Command,
         key: "Enter",
@@ -98,6 +114,7 @@ struct At {
     target: Written,
     /// The states of its language's workflow.
     states: Vec<String>,
+    aside: Aside,
 }
 
 /// The message somebody is at.
@@ -140,6 +157,7 @@ pub fn message(page: Page, project: &Project, place: Place, narrowed: Narrowed) 
             target: (words::tag(&place.locale), direction),
             states: states.unwrap_or_default(),
             place,
+            aside: Aside::new(),
         }),
         message: RwSignal::new(None),
         trouble: RwSignal::new(None),
@@ -155,6 +173,9 @@ pub fn message(page: Page, project: &Project, place: Place, narrowed: Narrowed) 
     open.listen();
     spawn_local(async move {
         open.read(true).await;
+        if open.here() && open.message.read_untracked().is_some() {
+            open.look_beside();
+        }
     });
     draw::drawn(open)
 }
@@ -168,6 +189,12 @@ impl Open {
 
     fn place(self) -> Place {
         self.at.with_value(|at| at.place.clone())
+    }
+
+    /// How its source and its translation are written.
+    fn written(self) -> (Written, Written) {
+        self.at
+            .with_value(|at| (at.source.clone(), at.target.clone()))
     }
 
     fn name(self) -> String {
@@ -227,12 +254,22 @@ impl Open {
             let Some(does) = keys::does(&SHORTCUTS, press) else {
                 return;
             };
-            if browser::asking() {
+            // In the field of a comment, only what sends it and what leaves it.
+            let commenting = aside::commenting();
+            let elsewhere = match does {
+                Does::Take => commenting,
+                Does::Undo => commenting || !self.undoes(),
+                Does::Save | Does::Go(_) => false,
+            };
+            if browser::asking() || elsewhere {
                 return;
             }
             event.prevent_default();
             match does {
+                Does::Save if commenting => self.tell(),
                 Does::Save => self.save(),
+                Does::Take => self.put_best(),
+                Does::Undo => self.stepped(true),
                 Does::Go(step) => {
                     if let Some(route) = untrack(|| self.to(step)) {
                         self.page.go(route);
@@ -309,6 +346,7 @@ impl Open {
         if self.said.get_untracked() != Said::Nothing {
             self.said.set(Said::Nothing);
         }
+        self.aside().typed();
         self.put();
         self.check(CHECKED);
     }
@@ -442,6 +480,8 @@ impl Open {
                 self.read(false).await;
                 if self.here() {
                     self.said.set(Said::Saved(state));
+                    self.aside().settled();
+                    self.read_history();
                 }
             }
             Ok(Outcome::Failed { problems }) => {
@@ -455,12 +495,7 @@ impl Open {
                 }
             }
             Ok(Outcome::Refused { what, todo, .. }) => {
-                self.said.set(Said::Refused(Trouble {
-                    status: None,
-                    what,
-                    todo,
-                    signed_out: false,
-                }));
+                self.said.set(Said::Refused(Trouble::said(what, todo)));
             }
             Err(trouble) => self.said.set(Said::Refused(trouble)),
         }
@@ -492,6 +527,14 @@ impl Open {
         self.offered.set(None);
         self.moved.set(false);
         self.said.set(Said::Nothing);
+        self.aside().settled();
         browser::focus(format!("{FIELD}0"));
+    }
+
+    /// The conflict it was in is settled: it is read anew, and the queue.
+    fn resettled(self) {
+        self.page.look(&self.place().locale);
+        self.read_history();
+        spawn_local(async move { self.read(true).await });
     }
 }

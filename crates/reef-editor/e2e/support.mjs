@@ -5,6 +5,7 @@
 import { test as base, expect } from "@playwright/test";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -57,6 +58,12 @@ export class Project {
     const file = join(this.directory, path);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, typeof content === "string" ? content : `${JSON.stringify(content, null, 4)}\n`);
+  }
+
+  // `more` at the end of reef.toml.
+  configure(more) {
+    this.write("reef.toml", this.text("reef.toml") + more);
+    return this;
   }
 
   text(path) {
@@ -179,6 +186,29 @@ export async function mailbox() {
   return { port: server.address().port, mails, close: () => server.close() };
 }
 
+// An engine: a LibreTranslate that answers each text as `answers` says, with
+// an error for one it does not name, and counts how often it was asked. It
+// waits for `held` before it answers, where a test holds it back.
+export async function engine(answers) {
+  const stub = { asked: 0, held: Promise.resolve() };
+  const server = createHttpServer((request, response) => {
+    let body = "";
+    request.on("data", (data) => (body += data));
+    request.on("end", async () => {
+      stub.asked += 1;
+      await stub.held;
+      const texts = JSON.parse(body).q.map((text) => answers[text]);
+      const known = texts.every((text) => text !== undefined);
+      response.writeHead(known ? 200 : 500, { "content-type": "application/json" });
+      response.end(JSON.stringify(known ? { translatedText: texts } : { error: "secret of the service" }));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  stub.toml = `\n[[engine]]\nid = "stub"\nkind = "libretranslate"\nurl = "http://127.0.0.1:${server.address().port}"\n`;
+  stub.close = () => server.close();
+  return stub;
+}
+
 // `serving(start)` waits for a server and stops it as the test ends, its
 // project's directory with it.
 export const test = base.extend({
@@ -206,6 +236,14 @@ export const test = base.extend({
 });
 
 export { expect };
+
+// The page once whoever `running` invites with `options` signed in.
+export async function entered(page, running, ...options) {
+  const [link] = running.invite("--name", "Eve", ...options).split("\n");
+  await page.goto(link);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(`${running.url}/queue/nl`);
+}
 
 export const message = (url, locale, path, key) =>
   `${url}/message/${locale}?path=${encodeURIComponent(path)}&key=${encodeURIComponent(key)}`;

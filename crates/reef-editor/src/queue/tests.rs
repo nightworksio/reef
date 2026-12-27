@@ -7,6 +7,7 @@ fn listed(key: &str, translation: Option<&str>, state: &str) -> Listed {
         source: format!("The {key}"),
         translation: translation.map(str::to_owned),
         state: state.to_owned(),
+        version: "1".to_owned(),
     }
 }
 
@@ -96,4 +97,22 @@ fn a_message_that_was_saved_stands_where_the_save_left_it() {
     let before = queue.clone();
     queue.moved(&place("none"), "reviewed", None);
     assert_eq!(queue, before);
+}
+
+#[test]
+fn somebody_who_comes_back_goes_on_where_they_were() {
+    let back = |key, state| queue().back("lang/nl.json", key, &narrowed(state, ""));
+    assert_eq!(back("bye", None), Some(2));
+    assert_eq!(back("paid", Some("missing")), Some(1));
+    // Translated since, it is looked for no more: the next is where it was.
+    assert_eq!(back("bye", Some("missing")), Some(1));
+    assert_eq!(back("save", Some("missing")), Some(0));
+    // After the last, the last.
+    assert_eq!(back("paid", Some("machine")), Some(0));
+    assert_eq!(back("paid", Some("approved")), None);
+    assert_eq!(back("none", None), None);
+    assert_eq!(
+        queue().back("lang/de.json", "bye", &narrowed(None, "")),
+        None
+    );
 }

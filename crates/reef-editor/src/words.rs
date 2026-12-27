@@ -1,8 +1,9 @@
 //! How a state, a condition, a role and what the checks found are said to
 //! somebody who is no developer.
 
-use crate::api::{Found, Project, Somebody};
+use crate::api::{Act, Choice, Event, Found, Project, Somebody};
 use crate::draft::Draft;
+use crate::picked::Sum;
 use crate::queue::CONFLICT;
 
 /// `state` as a page writes it: `source_changed` as `source changed`.
@@ -106,10 +107,107 @@ pub fn roles(somebody: &Somebody) -> Vec<String> {
     let locales = locales.map(|(locale, roles)| format!("{} in {locale}", roles.join(", ")));
     let said: Vec<String> = everywhere.into_iter().chain(locales).collect();
     if said.is_empty() {
-        vec!["no role: they read, and change nothing".to_owned()]
+        vec!["no role in any language".to_owned()]
     } else {
         said
     }
+}
+
+/// How alike a remembered source is to the message's.
+#[must_use]
+pub fn alike(score: u8) -> String {
+    if score >= 100 {
+        "The same text".to_owned()
+    } else {
+        format!("{score}% alike")
+    }
+}
+
+/// Who `by` is, as a record names them: a person by their id, an engine, or
+/// Reef itself.
+#[must_use]
+pub fn whose(by: &str) -> String {
+    match by.split_once(':') {
+        Some(("person", id)) => id.to_owned(),
+        Some(("engine", id)) => format!("the engine {id}"),
+        _ if by == "reef" => "Reef".to_owned(),
+        _ => by.to_owned(),
+    }
+}
+
+/// What was done to a message, in one sentence.
+#[must_use]
+pub fn did(event: &Event) -> String {
+    let (who, at) = (whose(&event.by), state(&event.state));
+    if event.wrote {
+        format!("{who} wrote it, and it was {at}")
+    } else {
+        format!("{who} moved it to {at}")
+    }
+}
+
+/// A way to settle a conflict, by the state it names and who says so.
+#[must_use]
+pub fn choice(choice: &Choice) -> String {
+    let named = state(&choice.state);
+    match &choice.by {
+        _ if choice.file => format!("{named}, as its file says"),
+        Some(by) => format!("{named}, by {}", whose(by)),
+        None => format!("{named}, by nobody the record names"),
+    }
+}
+
+/// What comes of `choice` that its state does not say: where it was made of
+/// another text, the one there now is not taken for what was approved.
+#[must_use]
+pub const fn choice_means(choice: &Choice) -> Option<&'static str> {
+    if choice.current {
+        return None;
+    }
+    Some(
+        "This was said of another text. The translation there now stays, and stands as a new one \
+         that nobody looked at.",
+    )
+}
+
+/// What came of `act` done with many messages.
+#[must_use]
+pub fn came(act: Act, sum: Sum) -> String {
+    let did = match act {
+        Act::Approve => "approved",
+        Act::Outdated => "marked outdated",
+    };
+    let left = match sum.left {
+        0 => return format!("{} {did}.", sum.done),
+        1 => "1 was not, and is still selected".to_owned(),
+        left => format!("{left} were not, and are still selected"),
+    };
+    format!("{} {did}. {left}: why is beside each.", sum.done)
+}
+
+/// How many messages are selected, and how many of them the list does not
+/// show.
+#[must_use]
+pub fn picked(count: usize, unseen: usize) -> String {
+    match unseen {
+        0 => format!("{count} selected"),
+        _ => format!("{count} selected, {unseen} of them not in this list"),
+    }
+}
+
+/// What somebody typed that signing out discards: `drafts` of translations
+/// and `comments` they began.
+#[must_use]
+pub fn unsaved(drafts: usize, comments: usize) -> String {
+    let counted = |count: usize, one: &str, more: &str| match count {
+        0 => None,
+        1 => Some(format!("1 {one}")),
+        _ => Some(format!("{count} {more}")),
+    };
+    let drafts = counted(drafts, "translation", "translations");
+    let comments = counted(comments, "comment", "comments");
+    let said: Vec<String> = drafts.into_iter().chain(comments).collect();
+    format!("You typed {} and did not save it.", said.join(" and "))
 }
 
 /// The day of a time as a server writes it, `2026-12-26T10:00:00Z`.

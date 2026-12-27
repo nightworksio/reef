@@ -33,6 +33,19 @@ pub struct Language {
     pub direction: String,
     /// The states of its workflow, in their order.
     pub states: Vec<String>,
+    /// What whoever asks may do in it.
+    pub may: May,
+}
+
+/// What somebody may do in a language, as the server says it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+pub struct May {
+    /// Whether they may have the engines asked.
+    pub translate: bool,
+    /// Whether they may settle a conflict and mark a translation outdated.
+    pub review: bool,
+    /// Whether they may approve one.
+    pub approve: bool,
 }
 
 impl Project {
@@ -67,6 +80,8 @@ pub struct Listed {
     pub translation: Option<String>,
     /// Where it stands.
     pub state: String,
+    /// What it is as it is listed, for an approval to name as what it saw.
+    pub version: String,
 }
 
 /// What is said of a file.
@@ -82,6 +97,7 @@ pub struct Noted {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Text {
     /// When it is shown.
+    #[serde(default)]
     pub when: String,
     /// The text.
     pub text: String,
@@ -172,6 +188,205 @@ impl Outcome {
     pub fn stale(&self) -> bool {
         matches!(self, Self::Refused { why, .. } if why == "stale")
     }
+}
+
+/// What is shown beside a message, as `GET /api/message/context` answers it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct Context {
+    /// The glossary's terms in it.
+    pub glossary: Vec<Term>,
+    /// Earlier translations of texts like it, best first.
+    pub memory: Vec<Remembered>,
+    /// Where the code uses it.
+    pub usages: Vec<Usage>,
+}
+
+/// A term of the glossary.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Term {
+    /// The term, as the source writes it.
+    pub source: String,
+    /// The translation the text must have.
+    #[serde(default, rename = "use")]
+    pub required: Option<String>,
+    /// Whether it stays as it is.
+    #[serde(default)]
+    pub keep: bool,
+    /// Translations the text must not have.
+    #[serde(default, rename = "forbid")]
+    pub forbidden: Vec<String>,
+    /// What it means.
+    #[serde(default)]
+    pub note: Option<String>,
+    /// What a translator into the language should know of it.
+    #[serde(default)]
+    pub locale_note: Option<String>,
+}
+
+/// An earlier translation of a text like the message.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Remembered {
+    /// How alike the two sources are, from 0 to 100.
+    pub score: u8,
+    /// The source that was translated.
+    pub source: Vec<Text>,
+    /// Its translation, with the message's placeholders put in.
+    pub translation: Vec<Text>,
+}
+
+/// A place in the code that uses the message.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Usage {
+    /// The file.
+    pub file: String,
+    /// The line, counted from one.
+    pub line: u32,
+    /// The component, screen or function it is in.
+    #[serde(default)]
+    pub component: Option<String>,
+    /// The code around it.
+    #[serde(default)]
+    pub snippet: Option<Snippet>,
+}
+
+/// Lines of code.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Snippet {
+    /// The lines.
+    pub code: String,
+}
+
+/// What came of asking the engines for a translation.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "outcome", rename_all = "lowercase")]
+pub enum Suggestion {
+    /// One passed the checks.
+    Proposed {
+        /// Who proposed it.
+        engine: String,
+        /// Its texts.
+        texts: Vec<Text>,
+        /// What the checks warned of.
+        warnings: Vec<Found>,
+    },
+    /// None did.
+    Failed {
+        /// The last there was, to start from.
+        texts: Option<Vec<Text>>,
+        /// What the checks found in it.
+        problems: Vec<Found>,
+        /// Each engine that proposed nothing, and why.
+        silent: Vec<Silent>,
+    },
+    /// No engine is asked for this language.
+    Unasked,
+}
+
+/// An engine that proposed nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Silent {
+    /// The engine, by its id.
+    pub engine: String,
+    /// Why, in words.
+    pub why: String,
+}
+
+/// What somebody said of a message.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Comment {
+    /// Who.
+    pub by: String,
+    /// When.
+    pub at: String,
+    /// What.
+    pub text: String,
+}
+
+/// What was done to a message.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Event {
+    /// Who did it: `person:<id>` or `engine:<id>`.
+    pub by: String,
+    /// When.
+    pub at: String,
+    /// Where it stood after.
+    pub state: String,
+    /// Whether its text was written, and not only moved.
+    pub wrote: bool,
+}
+
+/// A key two branches moved apart, with what it may be settled as.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Conflict {
+    /// The path of its catalog in the language.
+    pub path: String,
+    /// Its key.
+    pub key: String,
+    /// Each way to settle it.
+    pub choices: Vec<Choice>,
+}
+
+/// One way to settle a conflict.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Choice {
+    /// What settling it so names.
+    pub id: String,
+    /// The state it names.
+    pub state: String,
+    /// Who made the move, where a record says.
+    pub by: Option<String>,
+    /// When.
+    pub at: Option<String>,
+    /// Whether it is what the catalog's own file says.
+    pub file: bool,
+    /// Whether it is of the text there now.
+    pub current: bool,
+}
+
+/// Where a key that was in conflict stands.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Settled {
+    /// The state.
+    pub state: String,
+}
+
+/// What to do with many messages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Act {
+    /// Each moved to the last state of the workflow.
+    Approve,
+    /// Each marked outdated.
+    Outdated,
+}
+
+/// One of many messages, as it was seen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Seen {
+    /// The path of its catalog.
+    pub path: String,
+    /// Its key.
+    pub key: String,
+    /// The version it was seen at.
+    pub seen: String,
+}
+
+/// What came of each of many messages.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Done {
+    /// Each, in their order.
+    pub outcomes: Vec<Each>,
+}
+
+/// What came of one of them.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Each {
+    /// The path of its catalog.
+    pub path: String,
+    /// Its key.
+    pub key: String,
+    /// What came of it.
+    #[serde(flatten)]
+    pub outcome: Outcome,
 }
 
 /// The ways to sign in, as `GET /auth/ways` answers them.
@@ -306,15 +521,81 @@ impl Request {
         Self::get(&format!("/api/queue?locale={}", escaped(locale)))
     }
 
-    /// The message at `place`.
-    #[must_use]
-    pub fn message(place: &Place) -> Self {
+    /// What `route` answers of the message at `place`.
+    fn of(route: &str, place: &Place) -> Self {
         Self::get(&format!(
-            "/api/message?locale={}&path={}&key={}",
+            "{route}?locale={}&path={}&key={}",
             escaped(&place.locale),
             escaped(&place.path),
             escaped(&place.key)
         ))
+    }
+
+    /// The message at `place`.
+    #[must_use]
+    pub fn message(place: &Place) -> Self {
+        Self::of("/api/message", place)
+    }
+
+    /// What is shown beside the message at `place`.
+    #[must_use]
+    pub fn context(place: &Place) -> Self {
+        Self::of("/api/message/context", place)
+    }
+
+    /// What was said of the message at `place`.
+    #[must_use]
+    pub fn comments(place: &Place) -> Self {
+        Self::of("/api/message/comments", place)
+    }
+
+    /// What was done to the message at `place`.
+    #[must_use]
+    pub fn history(place: &Place) -> Self {
+        Self::of("/api/message/history", place)
+    }
+
+    /// `text` said of the message at `place`.
+    #[must_use]
+    pub fn comment(place: &Place, text: &str) -> Self {
+        let body = json!({
+            "locale": place.locale, "path": place.path, "key": place.key, "text": text,
+        });
+        Self::sent("POST", "/api/message/comments", &body)
+    }
+
+    /// The engines asked for a translation of the message at `place`, which
+    /// may cost money: only a button of its own sends it.
+    #[must_use]
+    pub fn suggest(place: &Place) -> Self {
+        let body = json!({ "locale": place.locale, "path": place.path, "key": place.key });
+        Self::sent("POST", "/api/message/suggest", &body)
+    }
+
+    /// The conflicts of `locale`.
+    #[must_use]
+    pub fn conflicts(locale: &str) -> Self {
+        Self::get(&format!("/api/conflicts?locale={}", escaped(locale)))
+    }
+
+    /// The conflict of the message at `place` settled as the choice `id`.
+    #[must_use]
+    pub fn settle(place: &Place, id: &str) -> Self {
+        let body = json!({
+            "locale": place.locale, "path": place.path, "key": place.key, "choice": id,
+        });
+        Self::sent("POST", "/api/conflicts/settle", &body)
+    }
+
+    /// `act` done with each of `messages` in `locale`.
+    #[must_use]
+    pub fn bulk(locale: &str, act: Act, messages: &[Seen]) -> Self {
+        let action = match act {
+            Act::Approve => "approve",
+            Act::Outdated => "outdated",
+        };
+        let body = json!({ "locale": locale, "action": action, "messages": messages });
+        Self::sent("POST", "/api/bulk", &body)
     }
 
     /// `texts` checked as the translation of the message at `place`.
@@ -439,18 +720,35 @@ pub struct Trouble {
     pub todo: String,
     /// Whether it is that nobody is signed in.
     pub signed_out: bool,
+    /// Whether it is that the server keeps no store, where comments and
+    /// history are: as `reef edit` is, and no fault of anything.
+    pub storeless: bool,
 }
 
+/// The code that says the server has no store.
+const STORELESS: &str = "REEF-SERVER-12";
+
 impl Trouble {
+    /// `what` stands in the way, and `todo` about it: a refusal that is an
+    /// answer of its own.
+    #[must_use]
+    pub const fn said(what: String, todo: String) -> Self {
+        Self {
+            status: None,
+            what,
+            todo,
+            signed_out: false,
+            storeless: false,
+        }
+    }
+
     /// That nothing answered at all.
     #[must_use]
     pub fn unanswered() -> Self {
-        Self {
-            status: None,
-            what: "Reef does not answer.".to_owned(),
-            todo: "See that it is running and that you are online, and try again.".to_owned(),
-            signed_out: false,
-        }
+        Self::said(
+            "Reef does not answer.".to_owned(),
+            "See that it is running and that you are online, and try again.".to_owned(),
+        )
     }
 }
 
@@ -468,6 +766,7 @@ impl Answer {
             let named = [said.code.as_str(), said.kind.as_str()];
             named.iter().any(|name| SIGNED_OUT.contains(name))
         };
+        let storeless = said.as_ref().is_some_and(|said| said.code == STORELESS);
         let signed_out = self.status == 401 && said.as_ref().is_some_and(nobody);
         let (what, todo) = said.map_or_else(
             || {
@@ -483,6 +782,7 @@ impl Answer {
             what,
             todo,
             signed_out,
+            storeless,
         }
     }
 

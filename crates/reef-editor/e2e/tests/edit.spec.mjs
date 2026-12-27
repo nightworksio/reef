@@ -194,7 +194,7 @@ test("the queue is narrowed by state and by words, and names what is held back",
   await expect(page.getByText("1 in conflict")).toBeVisible();
   await expect(page.getByText("1 not read")).toBeVisible();
   await page.getByText("1 in conflict").click();
-  await expect(page.getByText("moved on two branches")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Settle it so" })).toHaveCount(2);
 
   const states = page.getByRole("group", { name: "Where they stand" });
   await states.getByRole("button", { name: "missing 4" }).click();
@@ -207,7 +207,7 @@ test("the queue is narrowed by state and by words, and names what is held back",
   await expect(page.locator(".row")).toHaveCount(1);
 
   await page.goto(message(url, "nl", "lang/nl.json", "Hello"));
-  await expect(page.getByText("Two branches moved this message apart, and it waits")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Two branches moved this message apart" })).toBeVisible();
   await expect(translation(page)).not.toBeEditable();
   await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
 });

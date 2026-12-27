@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::*;
-use crate::api::Language;
+use crate::api::{Language, May};
 use crate::draft::tests::{message, text};
 
 fn found(severity: &str) -> Found {
@@ -78,7 +78,7 @@ fn the_roles_of_somebody_are_said_where_they_hold_them() {
         locales: BTreeMap::new(),
         until: None,
     };
-    assert_eq!(roles(&eve), ["no role: they read, and change nothing"]);
+    assert_eq!(roles(&eve), ["no role in any language"]);
     eve.roles = vec!["reviewer".to_owned()];
     let own = vec!["translator".to_owned(), "admin".to_owned()];
     eve.locales.insert("nl".to_owned(), own);
@@ -97,10 +97,83 @@ fn a_day_a_direction_and_a_language_are_said_as_a_page_writes_them() {
             locale: "ar".to_owned(),
             direction: "rtl".to_owned(),
             states: Vec::new(),
+            may: May::default(),
         }],
     };
     assert_eq!(direction(Some(&project), "ar"), "rtl");
     assert_eq!(direction(Some(&project), "nl"), "ltr");
     assert_eq!(direction(None, "ar"), "ltr");
     assert_eq!(tag("pt_BR"), "pt-BR");
+}
+
+#[test]
+fn what_was_done_is_said_of_whoever_did_it() {
+    let event = |by: &str, wrote| Event {
+        by: by.to_owned(),
+        at: String::new(),
+        state: "source_changed".to_owned(),
+        wrote,
+    };
+    for (by, wrote, said) in [
+        (
+            "person:ada",
+            true,
+            "ada wrote it, and it was source changed",
+        ),
+        ("person:ada", false, "ada moved it to source changed"),
+        (
+            "engine:deepl",
+            true,
+            "the engine deepl wrote it, and it was source changed",
+        ),
+        ("reef", false, "Reef moved it to source changed"),
+        ("robot:x", false, "robot:x moved it to source changed"),
+    ] {
+        assert_eq!(did(&event(by, wrote)), said);
+    }
+    assert_eq!(alike(100), "The same text");
+    assert_eq!(alike(99), "99% alike");
+}
+
+#[test]
+fn a_choice_is_said_for_what_it_is() {
+    let of = |by: Option<&str>, file, current| Choice {
+        id: "1".to_owned(),
+        state: "approved".to_owned(),
+        by: by.map(str::to_owned),
+        at: None,
+        file,
+        current,
+    };
+    let ada = of(Some("person:ada"), false, true);
+    assert_eq!(choice(&ada), "approved, by ada");
+    assert_eq!(choice_means(&ada), None);
+    assert_eq!(choice(&of(None, true, true)), "approved, as its file says");
+    let other = of(None, false, false);
+    assert_eq!(choice(&other), "approved, by nobody the record names");
+    assert!(choice_means(&other).unwrap().contains("another text"));
+}
+
+#[test]
+fn what_came_of_many_and_what_is_selected_are_counted() {
+    let of = |act, done, left| came(act, Sum { done, left });
+    assert_eq!(of(Act::Approve, 3, 0), "3 approved.");
+    assert_eq!(
+        of(Act::Outdated, 1, 1),
+        "1 marked outdated. 1 was not, and is still selected: why is beside each."
+    );
+    assert_eq!(
+        of(Act::Approve, 0, 2),
+        "0 approved. 2 were not, and are still selected: why is beside each."
+    );
+    assert_eq!(picked(2, 0), "2 selected");
+    assert_eq!(picked(3, 1), "3 selected, 1 of them not in this list");
+    for (drafts, comments, said) in [
+        (1, 0, "1 translation"),
+        (2, 1, "2 translations and 1 comment"),
+        (0, 2, "2 comments"),
+    ] {
+        let said = format!("You typed {said} and did not save it.");
+        assert_eq!(unsaved(drafts, comments), said);
+    }
 }

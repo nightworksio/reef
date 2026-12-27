@@ -106,6 +106,22 @@ impl Queue {
         }
     }
 
+    /// Where in the list `narrowed` looks for the message `key` of the catalog
+    /// at `path` is, or, where it is looked for no more, the one that came
+    /// after it, or the last: where somebody who comes back goes on.
+    #[must_use]
+    pub fn back(&self, path: &str, key: &str, narrowed: &Narrowed) -> Option<usize> {
+        let mut messages = self.messages.iter();
+        let at = messages.position(|listed| listed.path == path && listed.key == key)?;
+        let fitting = |messages: &[Listed]| {
+            let messages = messages.iter();
+            messages.filter(|listed| narrowed.fits(listed)).count()
+        };
+        let before = fitting(self.messages.get(..at)?);
+        let last = fitting(&self.messages).checked_sub(1)?;
+        Some(before.min(last))
+    }
+
     /// The queue with the message at `place` standing in `state`, translated
     /// as `translation`: what a save made of it, before it is read again.
     pub fn moved(&mut self, place: &Place, state: &str, translation: Option<&str>) {

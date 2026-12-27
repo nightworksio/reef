@@ -523,4 +523,10 @@ fn serve_says_what_it_does_without_and_names_no_address() {
     assert!(unsent.starts_with("reef serve: the mail `"), "{unsent}");
     assert!(!unsent.contains("ada"), "{unsent}");
     assert_eq!(running.stop().0, Some(0));
+    // It is said once, and by its reason.
+    let again: Vec<_> = told
+        .iter()
+        .filter(|line| line.contains("not sent"))
+        .collect();
+    assert_eq!(again, [""; 0]);
 }

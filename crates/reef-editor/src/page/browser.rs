@@ -4,11 +4,15 @@
 use std::panic::Location;
 
 use js_sys::{Array, Date, Function, Object, Promise, Reflect};
-use leptos::prelude::{document, request_animation_frame, window};
+use leptos::prelude::{
+    LocalStorage, SetValue as _, StoredValue, WithValue as _, document, request_animation_frame,
+    window,
+};
+use lunarlight_parts::{Dialog, Plan};
 use reef_editor::route::Route;
 use wasm_bindgen::{JsCast as _, JsValue};
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{HtmlDialogElement, HtmlElement, HtmlInputElement, HtmlSelectElement, Storage};
+use web_sys::{Element, HtmlDialogElement, HtmlInputElement, HtmlSelectElement, Storage};
 
 /// The page the address bar names.
 pub fn here() -> Route {
@@ -100,10 +104,7 @@ pub fn focus(id: String) {
 /// The focus on the element `id`, which is there: before another key is
 /// pressed, as a key held down walks a list faster than it is drawn.
 pub fn focus_now(id: &str) {
-    let found = document().get_element_by_id(id);
-    if let Some(found) = found.and_then(|found| found.dyn_into::<HtmlElement>().ok()) {
-        let _ = found.focus();
-    }
+    let _ = lunarlight_dom::settle(&document(), &Plan::new(id));
 }
 
 /// The field `id` with the focus and all of its text selected, once what was
@@ -140,6 +141,37 @@ fn copying(text: &str) -> Result<Promise, JsValue> {
     write.call1(&clipboard, &text.into())?.dyn_into()
 }
 
+/// Where the focus was as somebody went to the page they are at, whose
+/// content may still be to come.
+#[derive(Clone, Copy)]
+pub struct Arrival(StoredValue<Option<Element>, LocalStorage>);
+
+impl Arrival {
+    /// At the page that is opened now.
+    pub fn now() -> Self {
+        Self(StoredValue::new_local(document().active_element()))
+    }
+
+    /// They go to another page now.
+    pub fn go(self) {
+        self.0.set_value(document().active_element());
+    }
+
+    /// The focus on the element `id`, once what was just drawn is there:
+    /// unless they put it elsewhere since they went.
+    pub fn focus(self, id: String) {
+        // Looked at as it is moved: a frame is time enough to go elsewhere.
+        request_animation_frame(move || {
+            let at = document().active_element();
+            let nowhere = at.is_none() || at == document().body().map(Element::from);
+            let stayed = self.0.try_with_value(|was| *was == at);
+            if nowhere || stayed == Some(true) {
+                focus_now(&id);
+            }
+        });
+    }
+}
+
 /// The id of what has the focus.
 pub fn focused() -> Option<String> {
     document().active_element().map(|element| element.id())
@@ -153,17 +185,28 @@ pub fn asking() -> bool {
     choosing || matches!(document().query_selector("dialog[open]"), Ok(Some(_)))
 }
 
-/// The question `id`, asked over the page, or no more.
-pub fn question(id: &str, asked: bool) {
-    let found = document().get_element_by_id(id);
-    let found = found.and_then(|found| found.dyn_into::<HtmlDialogElement>().ok());
-    if let Some(dialog) = found {
-        if asked {
-            let _ = dialog.show_modal();
-        } else {
-            dialog.close();
-        }
+/// The question whose element is `id`, asked over the page as `dialog` says.
+pub fn question(id: &str, dialog: &Dialog) {
+    if let Some(element) = asked(id) {
+        let _ = lunarlight_dom::dress(&element, &dialog.attributes());
+        let _ = lunarlight_dom::open(&document(), &element, dialog);
     }
+}
+
+/// The question `id` asked no more.
+pub fn answered(id: &str) {
+    if let Some(element) = asked(id) {
+        element.close();
+    }
+}
+
+fn asked(id: &str) -> Option<HtmlDialogElement> {
+    document().get_element_by_id(id)?.dyn_into().ok()
+}
+
+/// The focus back where `dialog`, which closed, says it goes.
+pub fn back(dialog: &Dialog) {
+    let _ = lunarlight_dom::closed(&document(), dialog);
 }
 
 /// The time `at`, as a server writes one, as the browser's own user writes

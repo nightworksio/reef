@@ -17,6 +17,7 @@
 //! - [`kept`]: a draft kept in the browser until it is saved: what is kept,
 //!   when it is offered back and when it is dropped.
 //! - [`beside`]: which translation from beside a message a key takes up.
+//! - [`keys`]: the shortcuts of a message's page, and what each does.
 //! - [`picked`]: the messages of a queue somebody selected, and what came of
 //!   each.
 //! - [`invites`]: what an admin may give by an invite, a form as it is filled
@@ -24,13 +25,11 @@
 //! - [`words`]: how a state, a condition and a role are said to somebody who
 //!   is no developer.
 //!
-//! What any editor would need, and Lunarlight's crates replace as they land
-//! (LUNARLIGHT-ADDITIONS, R5.3), names nothing of the above:
+//! What any editor would need, and Lunarlight's crates have no counterpart of
+//! yet (LUNARLIGHT-ADDITIONS, R5.3), names nothing of the above:
 //!
 //! - [`walk`]: a list walked with the keyboard.
-//! - [`keys`]: which shortcut a key press is.
 //! - [`steps`]: what was replaced, put back.
-//! - [`latest`]: which of several requests under way is the last.
 
 #![forbid(unsafe_code)]
 
@@ -40,7 +39,6 @@ pub mod draft;
 pub mod invites;
 pub mod kept;
 pub mod keys;
-pub mod latest;
 pub mod picked;
 pub mod queue;
 pub mod route;

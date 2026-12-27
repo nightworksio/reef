@@ -221,3 +221,15 @@ test("a server that is gone is said in words, and the text stays", async ({ page
   await expect(page.getByRole("alert")).toContainText("Reef does not answer.");
   await expect(translation(page)).toHaveValue("Doei");
 });
+
+test("a project on this machine is translated also where the browser says it is offline", async ({ page, serving }) => {
+  const { url, project } = await serving(edit(new Project()));
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, "onLine", { get: () => false });
+  });
+  await page.goto(message(url, "nl", "lang/nl.json", "Bye"));
+  await translation(page).fill("Doei");
+  await page.keyboard.press("Control+Enter");
+  await expect(standing(page)).toContainText("Saved.");
+  expect(project.read("lang/nl.json").Bye).toBe("Doei");
+});

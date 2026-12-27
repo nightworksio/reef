@@ -18,9 +18,9 @@ use std::collections::BTreeSet;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use lunarlight_client::Newest;
 use reef_editor::api::{May, Project, Queue, Request, Trouble, Who};
 use reef_editor::kept::Shelf;
-use reef_editor::latest::Latest;
 use reef_editor::route::Route;
 
 /// What was asked for: nothing yet, it, or why it did not come.
@@ -38,14 +38,16 @@ struct Read {
 struct Page {
     /// Where somebody is.
     route: RwSignal<Route>,
+    /// Where the focus was as they went there.
+    arrival: browser::Arrival,
     /// Who they are.
     who: RwSignal<Came<Who>>,
     /// The project.
     project: RwSignal<Came<Project>>,
     /// The messages of the language they are in.
     read: RwSignal<Read>,
-    /// Which reading of them is the last.
-    reading: StoredValue<Latest>,
+    /// The readings of them, the last of which alone is shown.
+    reading: StoredValue<Newest>,
     /// The message they were last at, which the queue goes back to.
     last: RwSignal<Option<(String, String)>>,
     /// What they typed and did not save.
@@ -68,10 +70,11 @@ pub fn start() {
     }
     let page = Page {
         route: RwSignal::new(route),
+        arrival: browser::Arrival::now(),
         who: RwSignal::new(None),
         project: RwSignal::new(None),
         read: RwSignal::new(Read::default()),
-        reading: StoredValue::new(Latest::default()),
+        reading: StoredValue::new(Newest::new()),
         last: RwSignal::new(None),
         shelf: RwSignal::new(Shelf::default()),
         unkept: RwSignal::new(false),
@@ -124,12 +127,12 @@ impl Page {
                 queue: None,
             });
         }
-        let Some(started) = self.reading.try_update_value(Latest::start) else {
-            return;
-        };
-        let queue = ask::ask(&Request::queue(&locale)).await;
-        let queue = Some(queue.and_then(|answer| answer.read()));
-        if self.reading.get_value().is(started) {
+        let request = Request::queue(&locale);
+        let asked = async move { ask::ask(&request).await };
+        let asked = self.reading.with_value(|reading| reading.ask(asked));
+        // Nothing where the queue was asked for again since.
+        if let Some(queue) = asked.await {
+            let queue = Some(queue.and_then(|answer| answer.read()));
             self.read.set(Read { locale, queue });
         }
     }
@@ -181,10 +184,12 @@ impl Page {
     /// Goes to `route`.
     fn go(self, route: Route) {
         browser::push(&route.href());
+        self.arrival.go();
         self.route.set(route);
     }
 
-    /// Goes to `route` in the place of where somebody is.
+    /// Goes to `route` in the place of where somebody is, which is no page
+    /// they were at.
     fn replace(self, route: Route) {
         browser::replace(&route.href());
         self.route.set(route);
@@ -193,7 +198,10 @@ impl Page {
     /// Follows the browser's own back and forward, and keeps what was typed
     /// as the page goes away.
     fn listen(self) {
-        let back = move |_| self.route.set(browser::here());
+        let back = move |_| {
+            self.arrival.go();
+            self.route.set(browser::here());
+        };
         let _ = window_event_listener_untyped("popstate", back);
         for goes in ["pagehide", "visibilitychange"] {
             let _ = window_event_listener_untyped(goes, move |_| self.keep_all());

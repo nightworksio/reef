@@ -49,7 +49,7 @@ pub(crate) fn edit(
         let made = server::over((root, &space), config, environment, &host, csrf, None);
         let (server, unbuilt) = made.await?;
         let app = reef_server::app(server, None).map_err(refused)?;
-        let app = pages::pages().on(app).map_err(refused)?;
+        let app = reef_server::pages::on(app, pages::FILES).map_err(refused)?;
         let mut out = std::io::stdout();
         for why in unbuilt {
             let _ = writeln!(out, "{}", Shown(&why));

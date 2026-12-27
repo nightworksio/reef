@@ -4,6 +4,7 @@
 use leptos::ev::MouseEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use lunarlight_parts::{Dialog, Name, Plan};
 use reef_editor::api::{Project, Request, Trouble, Who};
 use reef_editor::kept::Shelf;
 use reef_editor::queue::Narrowed;
@@ -14,6 +15,15 @@ use super::{Page, ask, browser, invites, message, queue, sign};
 
 /// The question asked before drafts are discarded with a session.
 const LEAVING: &str = "leaving";
+
+/// The id of the button that signs somebody out.
+const SIGN_OUT: &str = "sign-out";
+
+/// The question, which gives the focus back to the button that asked it.
+fn question() -> Dialog {
+    let name = Name::By("leaving-title".to_owned());
+    Dialog::new(LEAVING, name, Plan::new(SIGN_OUT))
+}
 
 /// The whole page.
 pub fn frame(page: Page) -> impl IntoView {
@@ -239,7 +249,7 @@ fn leaving(page: Page, called: String) -> impl IntoView {
         if untrack(typed) == (0, 0) {
             out();
         } else {
-            browser::question(LEAVING, true);
+            browser::question(LEAVING, &question());
         }
     };
     let unsaved = move || {
@@ -249,23 +259,23 @@ fn leaving(page: Page, called: String) -> impl IntoView {
     view! {
         <div class="who">
             <span dir="auto">{called}</span>
-            <button type="button" on:click=ask>
+            <button type="button" id=SIGN_OUT on:click=ask>
                 "Sign out"
             </button>
         </div>
-        <dialog id=LEAVING aria-labelledby="leaving-title">
+        <dialog id=LEAVING on:close=move |_| browser::back(&question())>
             <h2 id="leaving-title">"Sign out and discard your drafts?"</h2>
             <p>{unsaved}</p>
             <p>"Signing out removes it from this browser."</p>
             <div class="actions">
-                <button type="button" on:click=move |_| browser::question(LEAVING, false)>
+                <button type="button" on:click=move |_| browser::answered(LEAVING)>
                     "Stay"
                 </button>
                 <button
                     type="button"
                     class="bad"
                     on:click=move |_| {
-                        browser::question(LEAVING, false);
+                        browser::answered(LEAVING);
                         out();
                     }
                 >

@@ -182,6 +182,37 @@ test("an invite is made and revoked by the keyboard alone", async ({ page, serve
   await expect(page.getByRole("combobox", { name: "Language" })).toHaveValue("nl");
 });
 
+test("a question that is answered gives the focus back, also where the list was drawn anew", async ({ page, served }) => {
+  const [running, mail] = await served();
+  await named(page, running, mail, "ada");
+  await page.goto(`${running.url}/invites`);
+  const making = async (name) => {
+    await page.getByLabel("Name").fill(name);
+    await page.getByRole("checkbox", { name: "Every language" }).check();
+    await page.getByRole("checkbox", { name: "translator" }).check();
+    await make(page).click();
+    await page.getByRole("button", { name: "Done" }).click();
+  };
+  await making("Eve");
+  await expect(rows(page)).toHaveCount(1);
+  let answer;
+  const held = new Promise((resolve) => (answer = resolve));
+  await page.route("**/api/invites", async (route) => {
+    if (route.request().method() === "GET") await held;
+    await route.continue();
+  });
+  await making("Bob");
+  const revoke = page.getByRole("button", { name: "Revoke the invite of Eve" });
+  await revoke.click();
+  const question = page.getByRole("dialog", { name: "Revoke the invite of Eve?" });
+  await expect(question).toBeVisible();
+  answer();
+  await expect(rows(page)).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(question).toBeHidden();
+  await expect(revoke).toBeFocused();
+});
+
 test("an admin of one language gives what is theirs there and nothing else", async ({ page, served }) => {
   const [running, mail] = await served();
   running.invite("--name", "Fay", "--locale", "ar=translator");
@@ -288,4 +319,34 @@ test("a revocation that is refused is said, and revokes nothing", async ({ page,
   await expect(page.locator(".invites").getByRole("alert").first()).toContainText("Sign in in another tab");
   await expect(page.getByText("The invite of Eve is revoked.")).toHaveCount(0);
   expect(running.invite("--list")).toContain("stands until");
+});
+
+test("a page whose messages come late leaves the focus where somebody put it", async ({ page, served }) => {
+  const [running, mail] = await served();
+  await named(page, running, mail, "ada");
+  const out = page.getByRole("button", { name: "Sign out" });
+  const queue = [`${running.url}/queue/nl`, page.getByRole("searchbox", { name: "Find" })];
+  for (const [api, path, there] of [
+    // Before there is any page below the bar, and before what is in it.
+    ["**/api/project", ...queue],
+    ["**/api/queue?**", ...queue],
+    ["**/api/message?**", message(running.url, "nl", "lang/nl.json", "Bye"), page.getByRole("textbox", { name: "Translation" })],
+  ]) {
+    let answer;
+    const held = new Promise((resolve) => (answer = resolve));
+    await page.route(api, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(path);
+    await out.focus();
+    answer();
+    await expect(there).toBeVisible();
+    // The focus would move as the next frame is drawn.
+    await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+    await expect(out).toBeFocused();
+    await page.unroute(api);
+    await page.reload();
+    await expect(there).toBeFocused();
+  }
 });

@@ -230,7 +230,7 @@ type Written = (String, String);
 
 fn list(look: Look, source: Written, target: Written) -> impl IntoView {
     // Somebody who comes back from a message goes on where it was, however
-    // far down.
+    // far down, unless they are elsewhere by now.
     let back = look.page.last.get_untracked().and_then(|(path, key)| {
         let read = look.page.read.read_untracked();
         let queue = read.queue.as_ref()?.as_ref().ok()?;
@@ -238,7 +238,9 @@ fn list(look: Look, source: Written, target: Written) -> impl IntoView {
     });
     look.most.set(drawn(back, MOST));
     look.current.set(back.unwrap_or_default());
-    browser::focus(back.map_or_else(|| FIND.to_owned(), |at| format!("{ROW}{at}")));
+    look.page
+        .arrival
+        .focus(back.map_or_else(|| FIND.to_owned(), |at| format!("{ROW}{at}")));
     let find = move |event| {
         let find = event_target_value(&event);
         look.narrow(|narrowed| narrowed.find = find);

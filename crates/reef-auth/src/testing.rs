@@ -10,6 +10,7 @@ use lunarlight_moth::{App, Holds, TestHost};
 use lunarlight_rand::Undrawn;
 use lunarlight_secret::Secret;
 use lunarlight_signin::{Csrf, LinkMail, Notice, Notices, Outbox, Unsent};
+use lunarlight_store::CurrentKv;
 use lunarlight_testkit::{FakeClock, FakeKv, FakeNotices, FakeRandom, answered};
 use lunarlight_token::{Keys, Signing};
 use reef_config::Config;
@@ -113,7 +114,7 @@ impl Ground {
         Ports {
             url: URL.to_owned(),
             space: Space::new("app"),
-            kv: Arc::clone(&self.kv) as _,
+            kv: Arc::new(CurrentKv::new(Arc::clone(&self.kv))),
             clock: Arc::new(self.clock.clone()),
             random: Arc::clone(&self.random) as _,
             signing: Signing::hmac("k-1", key()).unwrap(),

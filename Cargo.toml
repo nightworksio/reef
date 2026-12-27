@@ -77,6 +77,17 @@ lunarlight-rand = { path = "../lunarlight/crates/lunarlight-rand" }
 # The server's application, its routes, extractors and refusals, and the
 # test host it is answered on without a network.
 lunarlight-moth = { path = "../lunarlight/crates/lunarlight-moth", default-features = false, features = ["problem", "webhook"] }
+# The editor's app served: its files, its page at each path of its own, and the
+# headers of both.
+lunarlight-spa = { path = "../lunarlight/crates/lunarlight-spa" }
+lunarlight-moth-spa = { path = "../lunarlight/crates/lunarlight-moth-spa" }
+# The shortcuts of the editor, and what its page is told and does by them.
+lunarlight-shortcuts = { path = "../lunarlight/crates/lunarlight-shortcuts" }
+lunarlight-dom = { path = "../lunarlight/crates/lunarlight-dom" }
+# What a dialog of the editor is called, and where the focus goes as it closes.
+lunarlight-parts = { path = "../lunarlight/crates/lunarlight-parts" }
+# Of several requests of a kind under way, the last alone answered.
+lunarlight-client = { path = "../lunarlight/crates/lunarlight-client" }
 # The editor's sign-in: sessions, links, and a state-changing request from
 # another site refused, by `Sec-Fetch-Site` and `Origin`. Nobody has a password,
 # a passkey or an access key.

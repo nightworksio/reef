@@ -53,6 +53,18 @@ test("a page closed as soon as something is typed keeps it all the same", async 
   await expect(offer(page)).toContainText("Do");
 });
 
+test("a text typed as somebody goes on to another message is kept at once", async ({ page, serving }) => {
+  const { url } = await serving(edit(new Project()));
+  await page.goto(message(url, "nl", "lang/nl.json", "Bye"));
+  // Before any pause is over: none of its waits ends while the clock stands.
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1_000);
+  await translation(page).fill("Doei");
+  expect(await kept(page)).toEqual([]);
+  await page.keyboard.press("Alt+ArrowUp");
+  await expect.poll(async () => (await kept(page)).map(([name]) => name)).toEqual([NAME]);
+});
+
 test("a draft says that its message moved since, and is discarded when they say so", async ({ context, serving }) => {
   const { url, project } = await serving(edit(new Project()));
   const at = message(url, "nl", "lang/nl.json", "Hello");

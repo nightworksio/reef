@@ -1,16 +1,9 @@
 //! The editor's pages, embedded in the binary as it was built.
 
-use reef_server::Pages;
-
 /// Each file of `crates/reef-editor/dist` by its name, as `build.rs` found
-/// them: none in a binary built without the editor.
-const FILES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/editor.rs"));
-
-/// The pages the binary has: the editor, or the one that says how to build
-/// it in.
-pub(crate) fn pages() -> Pages {
-    Pages::new(FILES)
-}
+/// them: none in a binary built without the editor, whose pages say how to
+/// build it in.
+pub(crate) const FILES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/editor.rs"));
 
 #[cfg(test)]
 mod tests {
@@ -38,6 +31,5 @@ mod tests {
         // As this binary may be built with none, one that has a part.
         let part: [(&str, &[u8]); 1] = [("editor-1.css", b"")];
         assert_eq!(parts(&part), [false, false, false, true, false, false]);
-        assert!(format!("{:?}", pages()).starts_with("Pages"));
     }
 }

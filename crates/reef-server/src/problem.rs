@@ -265,6 +265,16 @@ pub(crate) fn unstored() -> Problem {
     )
 }
 
+/// That the store was handed a comment, and did not say whether it kept it.
+pub(crate) fn unanswered() -> Problem {
+    Problem::new(
+        UNSTORED,
+        "The store did not say whether it kept the comment.",
+        "The comment may be there.",
+        "Read the comments again, and send it only where it is not among them.",
+    )
+}
+
 /// That who asks holds no reviewer's role in `locale`.
 pub(crate) fn unreviewed(locale: &reef_model::Locale) -> Problem {
     Problem::new(

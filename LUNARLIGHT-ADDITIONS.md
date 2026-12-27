@@ -32,18 +32,22 @@ For `reef mcp`. `lunarlight-mcp-tokio` has landed and serves it. What is left:
 
 ## Asked for on 2026-12-26, for R5.3
 
-For the editor. What any app in a browser needs is Lunarlight's. **All of it has
-landed**, in the components named here, and Reef does not use it yet: the files
-beside them go as it does.
+For the editor. What any app in a browser needs is Lunarlight's. All that was
+asked for has landed. Reef serves the editor with `spa` and `moth-spa`, has its
+shortcuts from `shortcuts` and `dom`, its waits from `dom`, the last of several
+requests from `client`, and where a question gives the focus back from `parts`
+and `dom`.
+
+What is left waits for these, which are not asked for yet:
 
 | Component | What | Until then |
 |---|---|---|
-| `spa`, `moth-spa` | A built app served: its files by the hash of their content and kept for good, its one page at each path of its own, its headers and its `ETag` | `reef-server/src/pages.rs` |
-| `client` | A typed client of a server's API over a browser's `fetch`, with a problem document read as what is wrong and what to do | `reef-editor/src/page/ask.rs`, and `Answer` in `reef-editor/src/api.rs` |
-| `parts`, `dom`, `leptos` | Accessible parts: a dialog, a list walked with the keyboard, a field with what is wrong with it | the browser's own elements, `reef-editor/src/walk.rs` and `reef-editor/src/page/browser.rs` |
-| `shortcuts`, `dom` | Shortcuts that hold a key down and leave an input method alone, and a wait for a pause | `reef-editor/src/keys.rs` and `reef-editor/src/latest.rs` |
-| `bundle` | An app built: its wasm, its glue and its sheet named by their hashes and put into its page | `.github/scripts/editor.sh`, and `reef-cli/build.rs` that embeds them |
-| `moth` | Headers of a handler's own on a `File`, as its `Cache-Control` and a `Content-Security-Policy` are: an `Answered` lets nothing be added | `reef-server/src/pages.rs` compares `If-None-Match` itself and answers no `Range` |
+| `egress-fetch` | `page` asks a server on this machine also where the browser says it is offline: `reef edit` is used without a network, and `page` refuses each request then. `client` asks through it | `reef-editor/src/page/ask.rs`, and `Answer` in `reef-editor/src/api.rs` |
+| `parts` | A list whose rows are links: `List::row` makes the element with the focus a `listitem`, and a link is a link no more. A step that says it is at the end, where the focus goes on to the field above. A step to the nearest row that fits, from one that does not | `reef-editor/src/walk.rs`, and the marks of a row in `reef-editor/src/page/queue.rs` |
+| `dom` | A key pressed with Shift, which selects as it walks: `pressed` answers none | `Look::pressed` in `reef-editor/src/page/queue.rs` |
+| `shortcuts` | A shortcut that holds in a text and not in a list to choose from, which opens by Alt with an arrow: `takes_text` says the same of both | `asking` in `reef-editor/src/page/browser.rs` |
+| `dom` | The focus on what is drawn next, once it is there; the address bar moved; a value kept in the browser's storage; a time and a language's name in the reader's words | the rest of `reef-editor/src/page/browser.rs` |
+| `bundle` | Files served below a path of their own, as `/assets/`; a script that starts the app in a file of its own, as Reef's pages run none that is written into them; a page that is a crate's binary, beside its library | `.github/scripts/editor.sh`, and `reef-cli/build.rs` that embeds what it built |
 
 ## Asked for on 2026-12-26, for R5.4
 

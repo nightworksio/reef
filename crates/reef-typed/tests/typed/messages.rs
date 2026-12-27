@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 
 use lunarlight_codegen::Language;
-use reef_config::TypedPhp;
+use reef_config::{Framework, TypedPhp, TypedTs};
 use reef_model::{Catalog, Entry, FormatId, Key, Message, Syntax, Variant, When};
-use reef_typed::{Kind, Messages, Naming, Typed, Unreadable, php, rust, sources};
+use reef_typed::{Kind, Messages, Naming, Typed, Unreadable, php, rust, sources, typescript};
 
 use crate::{config, messages};
 
@@ -246,4 +246,85 @@ fn a_catalog_that_does_not_read_is_named() {
     let broken = |_: &str| Ok("{".to_owned());
     let found = sources(&project, &[FormatId::LaravelJson], &files, &broken).unwrap_err();
     assert!(found.why.starts_with("line 1: "), "{found}");
+}
+
+/// The catalog of one plain message `a`, which says `text`.
+fn saying(text: &str) -> Catalog {
+    Catalog {
+        path: "a.json".to_owned(),
+        locale: "en".parse().unwrap(),
+        namespace: None,
+        entries: vec![Entry {
+            key: Key::new("a"),
+            message: Message::new(Syntax::Plain, text),
+            description: None,
+            state: None,
+            references: vec![],
+        }],
+    }
+}
+
+#[test]
+fn a_format_of_the_project_s_own_says_nothing_of_its_value() {
+    // One that ends as a number's conversion does, and one as short as one.
+    let catalog = saying("{{a, padded}} {{b, hex}} {{c, ld}} {{d, uppercase}}");
+    let all = Messages::of([(FormatId::I18next, &catalog)]);
+    let expected = named(&[
+        ("a", Kind::Any),
+        ("b", Kind::Any),
+        ("c", Kind::Number),
+        ("d", Kind::Any),
+    ]);
+    assert_eq!(arguments(&all, "a"), Some(expected));
+}
+
+#[test]
+fn one_library_is_set_apart_as_two_are_and_a_message_of_no_text_is_an_empty_one() {
+    for (framework, module) in [
+        (Framework::VueI18n, "vue-i18n"),
+        (Framework::I18next, "i18next"),
+    ] {
+        let settings = TypedTs {
+            frameworks: vec![framework],
+            ..config().typed.ts
+        };
+        let written = typescript(&keyed(&[("empty", &[])]), &settings);
+        let imported = format!("import \"{module}\";\n\n/**");
+        assert!(written.contains(&imported), "{written}");
+        if framework == Framework::I18next {
+            assert!(written.contains("\"empty\": \"\";"), "{written}");
+        }
+    }
+}
+
+#[test]
+fn a_translation_is_read_only_where_it_holds_the_source_s_text_too() {
+    let text = "[project]\nsource = \"en\"\nlocales = [\"nl\"]\n\
+                [[catalog]]\nformat = \"xliff\"\npath = \"x/{locale}.xlf\"\n\
+                [[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{locale}.json\"\n";
+    let project = reef_config::read("reef.toml", text).unwrap().project;
+    let files = ["lang/en.json", "lang/nl.json", "x/nl.xlf"].map(str::to_owned);
+    let read = |path: &str| match path {
+        "lang/en.json" => Ok("{\"Save\": \"Save\"}".to_owned()),
+        "x/nl.xlf" => Ok("<?xml version=\"1.0\"?>\n\
+             <xliff version=\"1.2\" xmlns=\"urn:oasis:names:tc:xliff:document:1.2\">\
+             <file source-language=\"en\" target-language=\"nl\" datatype=\"plaintext\" \
+             original=\"a\"><body><trans-unit id=\"hello\"><source>Hello</source>\
+             <target>Hallo</target></trans-unit></body></file></xliff>\n"
+            .to_owned()),
+        other => Err(format!("{other} is read")),
+    };
+    let formats = [FormatId::Xliff, FormatId::LaravelJson];
+    let found = sources(&project, &formats, &files, &read).unwrap();
+    let keys: Vec<(FormatId, &str)> = found
+        .iter()
+        .flat_map(|(format, catalog)| {
+            catalog
+                .entries
+                .iter()
+                .map(|one| (*format, one.key.as_str()))
+        })
+        .collect();
+    let expected = [(FormatId::LaravelJson, "Save"), (FormatId::Xliff, "hello")];
+    assert_eq!(keys, expected);
 }

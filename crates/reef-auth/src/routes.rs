@@ -3,7 +3,7 @@
 //! | Route | What it answers |
 //! | --- | --- |
 //! | `GET /auth/ways` | the ways to sign in, to anybody |
-//! | `GET /auth/me` | who is signed in, and the roles they hold |
+//! | `GET /auth/me` | who is signed in, the roles they hold and what they may give by an invite |
 //! | `POST /auth/link` | a sign-in link asked for: the same answer whoever the address is of |
 //! | `POST /auth/link/check` | whom a sign-in link signs in, with nothing spent |
 //! | `POST /auth/link/open` | a session begun, and the link spent |
@@ -41,7 +41,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::gate::Gate;
 use crate::invite::{Invite, Kept};
-use crate::make::{self, Maker, Wanted};
+use crate::make::{self, Gives, HOST_MAKER, Maker, Wanted};
 use crate::problem::{self, Refused};
 
 /// `app`, with the routes above.
@@ -124,11 +124,31 @@ impl From<Person> for Somebody {
     }
 }
 
+/// Whoever is signed in, as they are told of themselves.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Me {
+    /// Who, and the roles they hold.
+    #[serde(flatten)]
+    pub somebody: Somebody,
+    /// What their invite calls them, where one let them in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// What they may give by an invite, where they may make one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invites: Option<Gives>,
+}
+
 /// Who is signed in, asked of the session itself, so that a store that does
 /// not answer is told from nobody.
-async fn me(Passed(gate): Passed, session: Session) -> Result<Json<Somebody>, Refused> {
+async fn me(Passed(gate): Passed, session: Session) -> Result<Json<Me>, Refused> {
     let person = gate.person(session.subject()).await?;
-    Ok(Json(person.ok_or_else(problem::nobody)?.into()))
+    let person = person.ok_or_else(problem::nobody)?;
+    let mut names = gate.names()([person.id.clone()].into()).await;
+    Ok(Json(Me {
+        name: names.remove(&person.id),
+        invites: gate.gives_by_invite(&person),
+        somebody: person.into(),
+    }))
 }
 
 /// Who asks for a sign-in link.
@@ -237,6 +257,9 @@ pub struct Listed {
     pub invite: Invite,
     /// Whether it lets its person in now.
     pub stands: bool,
+    /// Whether whoever runs the server made it, from its command line, and
+    /// nobody `reef.toml` names: its `by` may be somebody's id too.
+    pub host: bool,
 }
 
 /// The invites whoever asks may see: an admin those that give a role in the
@@ -250,6 +273,7 @@ async fn invites(
     invites.retain(|kept| gate.governs(&person, &kept.invite.person()));
     let listed = |kept: Kept| Listed {
         stands: gate.stands(&kept),
+        host: kept.maker == HOST_MAKER,
         invite: kept.invite,
     };
     Ok(Json(invites.into_iter().map(listed).collect()))

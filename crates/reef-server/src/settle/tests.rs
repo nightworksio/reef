@@ -382,3 +382,30 @@ fn a_record_that_disagrees_with_its_file_follows_the_file() {
         )
     );
 }
+
+#[test]
+fn a_choice_names_whoever_made_it_where_the_sign_in_knows_their_name() {
+    let of = |state: &str, by: &str| format!(r#"{{"key":"Hello","state":"{state}","by":"{by}"}}"#);
+    let sidecar = format!(
+        "{}\n{}\n",
+        of("machine", "person:invite-2"),
+        of("reviewed", "person:invite-1")
+    );
+    let files = project(&sidecar);
+    let mut server = server(config(""), &files, &Arc::new(Sent::default()));
+    server.names = Some(Arc::new(|_| {
+        Box::pin(std::future::ready(
+            [("invite-1".to_owned(), "Eve".to_owned())].into(),
+        ))
+    }));
+    let listed = conflicts(&hosted(server, person("bo", &["reviewer"])));
+    let choices = listed[0]["choices"].as_array().unwrap();
+    let named: Vec<_> = choices
+        .iter()
+        .map(|choice| (choice["by"].as_str().unwrap(), choice["name"].as_str()))
+        .collect();
+    assert_eq!(
+        named,
+        [("person:invite-2", None), ("person:invite-1", Some("Eve"))]
+    );
+}

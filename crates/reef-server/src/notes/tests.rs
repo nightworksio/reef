@@ -215,3 +215,41 @@ fn history_is_of_the_project_s_language_and_of_what_changed() {
         format!(r#"[{{"by":"person:ana","at":"{NOW}","state":"reviewed","wrote":true}}]"#)
     );
 }
+
+#[test]
+fn whoever_did_something_is_named_where_the_sign_in_knows_their_name() {
+    let kv = Arc::new(FakeKv::default());
+    let mut server = served(Some(&kv));
+    let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let ids = Arc::clone(&asked);
+    server.names = Some(Arc::new(move |of| {
+        ids.lock().unwrap().push(of);
+        Box::pin(std::future::ready(
+            [("invite-1".to_owned(), "Eve".to_owned())].into(),
+        ))
+    }));
+    let host = hosted(server, person("invite-1", &["admin"]));
+    let comments = format!("/api/message/comments?{HELLO}");
+    // Nobody said anything, so nobody is asked for.
+    let (_, body) = ask(&host, Method::GET, &comments, "", &[]);
+    assert_eq!((body.as_str(), asked.lock().unwrap().len()), ("[]", 0));
+
+    let said = r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","text":"Hm"}"#;
+    let comment = format!(r#"[{{"by":"invite-1","at":"{NOW}","text":"Hm","name":"Eve"}}]"#);
+    let (_, body) = ask(&host, Method::POST, "/api/message/comments", said, &[]);
+    assert_eq!(body, comment);
+    let (_, body) = ask(&host, Method::GET, &comments, "", &[]);
+    assert_eq!(body, comment);
+
+    let saved =
+        r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","texts":[{"when":"","text":"Hoi"}]}"#;
+    ask(&host, Method::PUT, "/api/message", &seen(&host, saved), &[]);
+    let history = format!("/api/message/history?{HELLO}");
+    let (_, body) = ask(&host, Method::GET, &history, "", &[]);
+    let event = r#""state":"reviewed","wrote":true,"name":"Eve""#;
+    let event = format!(r#"[{{"by":"person:invite-1","at":"{NOW}",{event}}}]"#);
+    assert_eq!(body, event);
+    // By the id alone, however the record says it.
+    let one = std::collections::BTreeSet::from(["invite-1".to_owned()]);
+    assert!(asked.lock().unwrap().iter().all(|of| *of == one));
+}

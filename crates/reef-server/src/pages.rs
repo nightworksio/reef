@@ -27,10 +27,11 @@ use lunarlight_crypto::{Framing, Parts};
 use lunarlight_moth::{App, Response};
 
 /// Each path the app has a page of its own at.
-pub const PATHS: [&str; 5] = [
+pub const PATHS: [&str; 6] = [
     "/",
     "/sign-in",
     "/invite",
+    "/invites",
     "/queue/{locale}",
     "/message/{locale}",
 ];

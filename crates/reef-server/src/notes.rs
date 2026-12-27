@@ -8,6 +8,7 @@
 //!
 //! Both are kept in the store ([`reef_store::Notes`]), in every truth mode:
 //! a layer without a store, as `reef edit` on this machine, keeps neither.
+//! Each says who by their id, and by their name where the sign-in knows one.
 //! History is kept once the files are written, a save or a move by a person
 //! and each translation a job wrote; an event the store then fails to keep
 //! is left out, and what was written stands.
@@ -27,6 +28,7 @@ use reef_workflow::{Person, Sheet};
 use serde::Deserialize;
 
 use crate::api::{language, said, surveyed};
+use crate::names::{Called, called};
 use crate::server::Store;
 use crate::{Asker, Server, problem};
 
@@ -35,10 +37,11 @@ pub(crate) async fn comments(
     server: Arc<Server>,
     _: Asker,
     query: Query,
-) -> Result<Json<Vec<Comment>>, Problem> {
+) -> Result<Json<Vec<Called<Comment>>>, Problem> {
     let (notes, sheet, key) = placed(&server, &Named::of(&query)).await?;
     let comments = notes.comments(&sheet, &key).await;
-    comments.map(Json).map_err(|_| problem::unstored())
+    let comments = comments.map_err(|_| problem::unstored())?;
+    Ok(Json(called(&server, comments, |said| &said.by).await))
 }
 
 /// A comment, on a message.
@@ -61,7 +64,7 @@ pub(crate) async fn comment(
     Asker(person): Asker,
     _: SameOrigin,
     Json(said): Json<Commented>,
-) -> Result<(StatusCode, Json<Vec<Comment>>), Problem> {
+) -> Result<(StatusCode, Json<Vec<Called<Comment>>>), Problem> {
     if said.text.trim().is_empty() {
         return Err(problem::unsaid());
     }
@@ -78,6 +81,7 @@ pub(crate) async fn comment(
     };
     let comments = notes.comment(&sheet, &key, comment).await;
     let comments = comments.map_err(|_| problem::unstored())?;
+    let comments = called(&server, comments, |said| &said.by).await;
     Ok((StatusCode::CREATED, Json(comments)))
 }
 
@@ -86,10 +90,11 @@ pub(crate) async fn history(
     server: Arc<Server>,
     _: Asker,
     query: Query,
-) -> Result<Json<Vec<Event>>, Problem> {
+) -> Result<Json<Vec<Called<Event>>>, Problem> {
     let (notes, sheet, key) = placed(&server, &Named::of(&query)).await?;
     let history = notes.history(&sheet, &key).await;
-    history.map(Json).map_err(|_| problem::unstored())
+    let history = history.map_err(|_| problem::unstored())?;
+    Ok(Json(called(&server, history, |done| &done.by).await))
 }
 
 /// What `person`'s edits came to, kept in the history of each that

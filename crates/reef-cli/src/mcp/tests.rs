@@ -44,7 +44,7 @@ fn searched(
     trusting(test, more, vars, &[])
 }
 
-/// The same, with the hosts `trusted`.
+/// The same, with the hosts `hosts`, and `A_SECRET` a key.
 fn trusting(
     test: &str,
     more: &str,
@@ -53,7 +53,7 @@ fn trusting(
 ) -> Result<(String, Vec<String>), Stopped> {
     let trusted = Trusted {
         hosts: hosts.to_vec(),
-        keys: Vec::new(),
+        keys: vec!["A_SECRET"],
     };
     let root = std::env::temp_dir().join(format!("reef-mcp-{test}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
@@ -185,7 +185,7 @@ fn a_host_is_where_an_address_leads_and_not_what_it_looks_like() {
 }
 
 #[test]
-fn a_service_is_given_the_key_that_is_named_for_it_or_that_somebody_vouched_for() {
+fn a_service_is_given_its_usual_key_or_one_that_somebody_vouched_for() {
     let doubts = |kind: &str, key: &str, keys: &[&str]| {
         let engine = format!("[[engine]]\nid = \"e\"\n{kind}\nsecret = \"{key}\"\n");
         let text = format!("[project]\nsource = \"en\"\n{engine}");
@@ -201,10 +201,13 @@ fn a_service_is_given_the_key_that_is_named_for_it_or_that_somebody_vouched_for(
     let services = [
         (
             "kind = \"deepl\"".to_owned(),
-            vec!["DEEPL_KEY", "OUR_DEEPL"],
+            vec!["DEEPL_KEY", "DEEPL_API_KEY"],
         ),
-        (llm("anthropic"), vec!["ANTHROPIC_API_KEY", "CLAUDE_KEY"]),
-        (llm("openai"), vec!["MY_OPENAI_KEY"]),
+        (
+            llm("anthropic"),
+            vec!["ANTHROPIC_API_KEY", "CLAUDE_API_KEY"],
+        ),
+        (llm("openai"), vec!["OPENAI_API_KEY"]),
         (llm("mistral"), vec!["MISTRAL_API_KEY"]),
     ];
     for (kind, names) in &services {
@@ -219,6 +222,10 @@ fn a_service_is_given_the_key_that_is_named_for_it_or_that_somebody_vouched_for(
         let vouched = ["AWS_SECRET_ACCESS_KEY"];
         assert_eq!(doubts(kind, vouched[0], &vouched), None, "{kind}");
     }
+    // A name that only has the service's in it may be another's.
+    let (openai, other) = (llm("openai"), "AZURE_OPENAI_KEY");
+    assert!(doubts(&openai, other, &[]).is_some());
+    assert_eq!(doubts(&openai, other, &[other]), None);
     // What is no address is trusted by nobody's word.
     let text = format!("{PROJECT}[mcp]\ntranslate = true\n");
     let config = reef_config::read("reef.toml", &text).unwrap();
@@ -230,13 +237,25 @@ fn a_service_is_given_the_key_that_is_named_for_it_or_that_somebody_vouched_for(
     };
     let why = trusted.doubts(&engine).unwrap();
     assert!(why.ends_with("with `--engine-host <host:port>`"), "{why}");
-    assert_eq!(named(&Service::Google), ["GOOGLE", "GCP"]);
-    assert_eq!(named(&Service::Azure), ["AZURE"]);
-    let own = Service::Libretranslate { url: String::new() };
-    assert_eq!(named(&own), [""; 0]);
-    let own = Service::Llm {
+    // An address that is trusted is not given whatever a project names.
+    let url = "http://localhost:5000".to_owned();
+    engine.service = Service::Libretranslate { url };
+    let mut trusted = Trusted {
+        hosts: vec!["localhost:5000"],
+        keys: Vec::new(),
+    };
+    let why = trusted.doubts(&engine).unwrap();
+    assert!(why.ends_with("with `--engine-key DEEPL_KEY`"), "{why}");
+    trusted.keys.push("DEEPL_KEY");
+    assert_eq!(trusted.doubts(&engine), None);
+    engine.variable = None;
+    trusted.keys.clear();
+    assert_eq!(trusted.doubts(&engine), None);
+    let service = Service::Llm {
         provider: Provider::OpenaiCompatible { url: String::new() },
         model: String::new(),
     };
-    assert_eq!(named(&own), [""; 0]);
+    assert_eq!(usual(&service), [""; 0]);
+    assert!(usual(&Service::Google).contains(&"GOOGLE_TRANSLATE_KEY"));
+    assert!(usual(&Service::Azure).contains(&"AZURE_TRANSLATOR_KEY"));
 }

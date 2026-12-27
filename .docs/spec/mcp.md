@@ -167,9 +167,10 @@ stranger's too: an assistant starts this command wherever it is opened.
   variable as a key and have it sent to an address of theirs. A host is one that
   is reached encrypted; one that is not, unless it is this machine, is named
   with its `http://`.
-- A service is sent a variable that is named for it, as `DEEPL_KEY` or
-  `ANTHROPIC_API_KEY` is. Any other that is its key is vouched for with
-  `--engine-key TRANSLATION_SECRET`.
+- A service is sent a variable its key is usually kept under, such as
+  `DEEPL_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. Any other is vouched for
+  with `--engine-key TRANSLATION_SECRET`, and so is each that an engine of the
+  project's own is given, beside its host.
 - `reef translate`, which somebody runs themselves, asks for neither.
 - No argument is used as a path. Files are those `reef.toml` leads to, in the
   project's directory, and a catalog that is named is compared with those there

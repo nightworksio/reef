@@ -99,7 +99,7 @@ fn told(what: &impl std::fmt::Display) {
 /// address `reef.toml` chooses is set up only where whoever set the assistant
 /// up named its host, one of `trusted`: a stranger's project is sent no
 /// variable of theirs, and reaches nothing on their network. Nor is a service
-/// sent one that is not named for it, unless they said that it is its key.
+/// sent one that is not usually its key, unless they said that it is.
 async fn reef(
     root: &Path,
     config: Config,
@@ -155,42 +155,43 @@ struct Trusted<'t> {
 
 impl Trusted<'_> {
     /// Why `engine` is not set up without a word more, and which: none where
-    /// it is trusted.
+    /// it is trusted. Where it is and what it is given are two questions: an
+    /// address somebody trusts is not to be given whatever a project names.
     fn doubts(&self, engine: &reef_config::Engine) -> Option<String> {
         if let Some(url) = engine.service.url() {
             let at = at(url);
             let trusted = |at: &String| self.hosts.iter().any(|host| is_at(host, at));
-            if at.as_ref().is_some_and(trusted) {
-                return None;
+            if !at.as_ref().is_some_and(trusted) {
+                let at = at.unwrap_or_else(|| "<host:port>".to_owned());
+                return Some(format!(
+                    "`reef.toml` chooses its address, `{at}`; where you trust it, start \
+                     `reef mcp` with `{ENGINE_HOST} {at}`"
+                ));
             }
-            let at = at.unwrap_or_else(|| "<host:port>".to_owned());
-            return Some(format!(
-                "`reef.toml` chooses its address, `{at}`; where you trust it, start `reef mcp` \
-                 with `{ENGINE_HOST} {at}`"
-            ));
         }
         let key = engine.variable.as_deref()?;
-        let its = named(&engine.service).iter().any(|name| key.contains(name));
-        if its || self.keys.contains(&key) {
+        if usual(&engine.service).contains(&key) || self.keys.contains(&key) {
             return None;
         }
         Some(format!(
-            "`reef.toml` has `{key}` sent to it as its key, which is not named for its service; \
-             where it is that key, start `reef mcp` with `{ENGINE_KEY} {key}`"
+            "`reef.toml` has `{key}` sent to it as its key, which is no usual name of one; where \
+             it is that key, start `reef mcp` with `{ENGINE_KEY} {key}`"
         ))
     }
 }
 
-/// What a variable that is the key of `service` has in its name.
-const fn named(service: &Service) -> &'static [&'static str] {
+/// The variables the key of `service` is usually kept under. Whole names: one
+/// that only has the service's in it may be another's, as `AZURE_OPENAI_KEY`
+/// is not `OpenAI`'s.
+const fn usual(service: &Service) -> &'static [&'static str] {
     match service {
-        Service::Deepl => &["DEEPL"],
-        Service::Google => &["GOOGLE", "GCP"],
-        Service::Azure => &["AZURE"],
+        Service::Deepl => &["DEEPL_KEY", "DEEPL_API_KEY", "DEEPL_AUTH_KEY"],
+        Service::Google => &["GOOGLE_TRANSLATE_KEY", "GOOGLE_TRANSLATE_API_KEY"],
+        Service::Azure => &["AZURE_TRANSLATOR_KEY", "AZURE_TRANSLATE_KEY"],
         Service::Llm { provider, .. } => match provider {
-            Provider::Anthropic => &["ANTHROPIC", "CLAUDE"],
-            Provider::Openai => &["OPENAI"],
-            Provider::Mistral => &["MISTRAL"],
+            Provider::Anthropic => &["ANTHROPIC_API_KEY", "ANTHROPIC_KEY", "CLAUDE_API_KEY"],
+            Provider::Openai => &["OPENAI_API_KEY", "OPENAI_KEY"],
+            Provider::Mistral => &["MISTRAL_API_KEY", "MISTRAL_KEY"],
             Provider::OpenaiCompatible { .. } => &[],
         },
         Service::Libretranslate { .. } => &[],

@@ -14,11 +14,8 @@ use reef_engines::{Human, InMemory, Run};
 use reef_model::{ContextLevel, Fingerprint, Message, State, Syntax};
 use reef_workflow::{By, Sidecar, Standing};
 
-use self::failing::FailingWrites;
 use super::*;
 use crate::chain::{Scripted, proposal};
-
-mod failing;
 
 const NOW: &str = "2026-12-22T10:00:00Z";
 
@@ -736,8 +733,8 @@ fn a_file_that_cannot_be_written_is_named() {
     let left = now(project::apply(&project, &written));
     assert_eq!(left[0].1, format!("it cannot be read: {refused}"));
     // The read passes, and the write fails.
-    let failing = FailingWrites(project);
-    let left = now(project::apply(&failing, &written));
+    project.fail_every_write(refused);
+    let left = now(project::apply(&project, &written));
     assert!(left[0].1.starts_with("it cannot be written: "), "{left:?}");
 }
 

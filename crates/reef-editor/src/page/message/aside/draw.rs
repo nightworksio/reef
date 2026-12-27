@@ -33,7 +33,7 @@ fn part(
 ) -> impl IntoView {
     view! {
         <details class="part" open=open.page.unfolded(name) on:toggle=open.page.folds(name)>
-            <summary>{title}</summary>
+            <summary on:click=open.page.clicks(name)>{title}</summary>
             {content}
         </details>
     }

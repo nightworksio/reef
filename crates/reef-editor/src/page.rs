@@ -150,15 +150,31 @@ impl Page {
     fn folds(self, name: &'static str) -> impl Fn(web_sys::Event) + 'static {
         move |event| {
             let part = event_target::<web_sys::Element>(&event);
-            let open = part.has_attribute("open");
-            self.folded.update_value(|folded| {
-                if open {
-                    folded.remove(name);
-                } else {
-                    folded.insert(name);
-                }
-            });
+            self.fold(name, !part.has_attribute("open"));
         }
+    }
+
+    /// Remembers it as the title of the part is clicked, by a key or a mouse:
+    /// a browser says that a part was opened only a moment after, when
+    /// somebody may be at the next message already.
+    fn clicks(self, name: &'static str) -> impl Fn(web_sys::MouseEvent) + 'static {
+        move |event| {
+            let title = event_target::<web_sys::Element>(&event);
+            // It is opened or folded once this was heard, so it is as it was.
+            if let Ok(Some(part)) = title.closest("details") {
+                self.fold(name, part.has_attribute("open"));
+            }
+        }
+    }
+
+    fn fold(self, name: &'static str, away: bool) {
+        self.folded.update_value(|folded| {
+            if away {
+                folded.insert(name);
+            } else {
+                folded.remove(name);
+            }
+        });
     }
 
     /// Goes to `route`.

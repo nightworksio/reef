@@ -407,8 +407,12 @@ fn an_invite_the_store_cannot_read_or_keep_is_said_to_be() {
 
     let (_, link) = host.invite(json!({"name": "Eve", "roles": ["translator"]}), &ada);
     ground.kv.fail_next(StoreError::unavailable("it is down"));
-    let told = host.ask("/auth/invite/open", Some(token(&link)), "");
+    let told = host.ask("/auth/invite/check", Some(token(&link)), "");
     assert_eq!(told.refused(), (503, "REEF-AUTH-6"));
+    // It is the sessions that are read first where one is begun.
+    ground.kv.fail_next(StoreError::unavailable("it is down"));
+    let told = host.ask("/auth/invite/open", Some(token(&link)), "");
+    assert_eq!((told.status.as_u16(), told.cookie), (503, None));
 }
 
 #[test]
@@ -439,42 +443,35 @@ fn a_time_no_invite_ends_at_is_refused() {
     for (now, status) in [("9999-12-01T00:00:00Z", 422), ("6000-01-01T00:00:00Z", 500)] {
         let ground = Ground::new();
         let host = ground.host(PEOPLE);
-        let gate = Gate::new(&crate::testing::config(PEOPLE), ground.ports()).unwrap();
         ground.clock.set(now.parse().unwrap());
-        let begun = answered(gate.enter(&ada_s(&gate), &HeaderMap::new()))
-            .unwrap()
-            .unwrap();
-        let cookie = begun.cookie();
-        let cookie = format!("{}={}", cookie.name(), cookie.value().expose());
+        let cookie = ada_s(&ground);
         let wanted = json!({"name": "Eve", "roles": ["translator"], "days": 60});
         let made = host.ask("/api/invites", Some(wanted), &cookie);
         assert_eq!(made.status, status, "{now}");
     }
 }
 
-/// An invite that stands for Ada's own subject, to begin a session of hers
-/// at a time no link is signed at.
-fn ada_s(gate: &Gate) -> Invite {
+/// The cookie of a session of Ada's, begun at a time no link is signed at.
+fn ada_s(ground: &Ground) -> String {
     let hash = lunarlight_token::Hash::of("ada@example.test").hex();
-    Invite {
-        id: format!("ada.{}", &hash[..32]),
-        name: String::new(),
-        roles: Vec::new(),
-        locales: BTreeMap::new(),
-        by: String::new(),
-        at: gate.now(),
-        until: gate.now(),
-        revoked: None,
-    }
+    let sessions = lunarlight_signin::Sessions::new().prefix("reef/app/auth");
+    let (kv, subject) = (&*ground.kv, format!("ada.{}", &hash[..32]));
+    let proven = answered(sessions.proving(kv, &subject)).unwrap();
+    let (proven, headers) = (proven.unwrap().held(), HeaderMap::new());
+    let begun = sessions.start(kv, &*ground.random, &ground.clock, &headers, &proven);
+    let begun = answered(begun).unwrap().unwrap();
+    let cookie = begun.cookie();
+    format!("{}={}", cookie.name(), cookie.value().expose())
 }
 
 #[test]
-fn a_route_with_no_gate_before_it_knows_nobody() {
+fn an_application_of_these_routes_with_no_gate_before_them_does_not_start() {
     let app = on(App::new(Context(Csrf::new([URL]).unwrap()))).unwrap();
-    let host = Host(answered(TestHost::start(app)).unwrap().unwrap());
-    assert_eq!(
-        host.ask("/auth/ways", None, "").refused(),
-        (401, "REEF-AUTH-1")
+    let refused = answered(TestHost::start(app)).unwrap().unwrap_err();
+    let said = refused.to_string();
+    assert!(
+        said.contains("GET /auth/ways takes the sign-in, which `Gate::guard` gives"),
+        "{said}"
     );
 }
 

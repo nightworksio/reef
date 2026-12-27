@@ -4,7 +4,7 @@ How people sign in to a deployed editor, and what they may do there
 ([SPEC §4.11](../../SPEC.md)). `reef edit` on this machine signs nobody in.
 
 Sessions, sign-in links and the check that a request is the editor's own are
-`lunarlight-moth-auth`'s. `reef-auth` says who may sign in, and as whom. It is
+`lunarlight-signin`'s. `reef-auth` says who may sign in, and as whom. It is
 mounted on the application `reef-server` makes (`Gate::guard`), and puts
 whoever signed in beside each request, where the server's handlers read them.
 
@@ -130,9 +130,14 @@ sends `open` from its button. So a mail scanner that follows a link spends
 none, and nobody works in another's account without having seen whose it is.
 
 Every `POST` is refused from a page of another site (403). An address and a
-client are each held to a limit of the links they ask for (429). How long
-`POST /auth/link` takes says whether somebody was mailed, unless the host's
-sender hands the mail to a queue.
+client are each held to a limit of the links they ask for (429). A link is
+mailed once `POST /auth/link` was answered, so how long that takes does not say
+whether anybody was mailed.
+
+A mailed link opens for as long as the address it was sent to is that of the
+person it signs in. Once `reef.toml` gives them another address, or names them no
+more, it opens nothing. A link mailed by a Reef from before this rule opens
+nothing either, and its person asks for another. Sessions and invites stand.
 
 A store that does not answer signs nobody in: `GET /auth/me` answers 503 then,
 where a route of the server answers only that nobody is known (401).
@@ -140,7 +145,7 @@ where a route of the server answers only that nobody is known (401).
 ## Errors
 
 Every refusal is a problem document. One of a link that can no longer be used
-is the same whatever the reason, and is `lunarlight-moth-auth`'s, as is one of
+is the same whatever the reason, and is `lunarlight-signin`'s, as is one of
 a limit, of another site and of a session.
 
 ### REEF-AUTH-1

@@ -1,21 +1,42 @@
+use lunarlight_secret::EnvSecrets;
+use lunarlight_signin::Notice;
+
 use super::*;
-use crate::serve::tests::environment;
 
 fn said(of: &[(&str, &str)]) -> String {
-    let mut all = vec![(FROM, "Reef <reef@example.test>")];
+    let mut all = vec![("MAIL_FROM", "Reef <reef@example.test>")];
     all.extend(of);
-    notifier(&environment(&all)).map_or_else(|stopped| stopped.to_string(), |_| "ready".to_owned())
+    let all = all.into_iter();
+    let secrets =
+        EnvSecrets::from_vars(all.map(|(name, value)| (name.to_owned(), value.to_owned())));
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let mut from = Reader::new(&secrets);
+        let outbox = outbox(ways().unwrap(), &mut from).await;
+        from.finish(|| outbox)
+            .map_or_else(|error| error.to_string(), |_| "ready".to_owned())
+    })
 }
+
+const SMTP: (&str, &str) = ("MAIL_THROUGH", "smtp");
+const HOST: (&str, &str) = ("SMTP_HOST", "mail.example");
 
 #[test]
 fn mail_goes_through_a_provider_or_a_server_as_it_is_named() {
     for of in [
-        &[(API, "postmark"), (API_KEY, "k")][..],
-        &[(API, "resend"), (API_KEY, "k")],
-        &[(HOST, "mail.example")],
-        &[(HOST, "mail.example"), (TLS, "tls"), (PORT, "2465")],
-        &[(HOST, "mail.example"), (TLS, "plain")],
-        &[(HOST, "mail.example"), (USER, "reef"), (PASSWORD, "p")],
+        &[("MAIL_THROUGH", "postmark"), ("POSTMARK_TOKEN", "k")][..],
+        &[("MAIL_THROUGH", "resend"), ("RESEND_API_KEY", "k")],
+        &[SMTP, HOST],
+        &[SMTP, HOST, ("SMTP_SECURITY", "none")],
+        &[
+            SMTP,
+            HOST,
+            ("SMTP_USERNAME", "reef"),
+            ("SMTP_PASSWORD", "p"),
+        ],
     ] {
         assert_eq!(said(of), "ready", "{of:?}");
     }
@@ -24,28 +45,64 @@ fn mail_goes_through_a_provider_or_a_server_as_it_is_named() {
 #[test]
 fn what_is_missing_or_wrong_is_named_and_never_its_value() {
     for (of, why) in [
-        (&[(API, "postmark")][..], "REEF_MAIL_KEY is not set: "),
+        (&[][..], "MAIL_THROUGH is missing"),
+        (&[SMTP], "SMTP_HOST is missing"),
+        (&[("MAIL_THROUGH", "postmark")], "POSTMARK_TOKEN is missing"),
         (
-            &[(API, "x"), (API_KEY, "k")],
-            "REEF_MAIL_API is `postmark` or `resend`",
+            &[SMTP, HOST, ("SMTP_USERNAME", "reef")],
+            "SMTP_PASSWORD is missing",
         ),
-        (&[], "REEF_SMTP_HOST is not set: "),
+        // A password goes over no connection that anybody may read.
         (
-            &[(HOST, "mail.example"), (TLS, "ssl")],
-            "REEF_SMTP_TLS is `starttls`, `tls` or `plain`",
+            &[
+                SMTP,
+                HOST,
+                ("SMTP_SECURITY", "none"),
+                ("SMTP_USERNAME", "reef"),
+                ("SMTP_PASSWORD", "s3cret"),
+            ],
+            "SMTP_SECURITY is not tls or starttls, and a password is sent over no other",
         ),
         (
-            &[(HOST, "mail.example"), (PORT, "x")],
-            "REEF_SMTP_PORT is no port",
+            &[SMTP, HOST, ("MAIL_FROM", "s3cret nobody")],
+            "MAIL_FROM is not one address",
         ),
-        (
-            &[(HOST, "mail.example"), (USER, "reef")],
-            "REEF_SMTP_PASSWORD is not set: ",
-        ),
-        (&[(FROM, "s3cret nobody")], "REEF_MAIL_FROM is no address"),
     ] {
         let said = said(of);
-        assert!(said.starts_with(why), "{said}");
+        assert!(
+            said.starts_with(&format!("1 setting cannot be used: {why}")),
+            "{said}"
+        );
         assert!(!said.contains("s3cret"), "{said}");
     }
+}
+
+#[test]
+fn a_mail_that_had_no_time_or_no_place_is_told_as_one_the_mailer_failed_is() {
+    let secrets = EnvSecrets::from_vars(
+        [
+            ("MAIL_THROUGH", "postmark"),
+            ("MAIL_FROM", "reef@example.test"),
+            ("POSTMARK_TOKEN", "k"),
+        ]
+        .map(|(name, value)| (name.to_owned(), value.to_owned())),
+    );
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let mut from = Reader::new(&secrets);
+    let outbox = runtime.block_on(outbox(ways().unwrap(), &mut from));
+    let outbox = outbox.unwrap();
+    // No sign-in link: the notifier words no other, and sends nothing.
+    outbox.put(Notice::Taken {
+        address: "ada@example.test".to_owned(),
+    });
+    runtime.block_on(outbox.finish().unwrap());
+    assert!(outbox.finish().is_none());
+    // One that waits as the process ends is said on its way out.
+    outbox.put(Notice::Taken {
+        address: "ada@example.test".to_owned(),
+    });
+    drop(outbox);
 }

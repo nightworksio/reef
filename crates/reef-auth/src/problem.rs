@@ -1,6 +1,6 @@
 //! What the sign-in answers where it does not answer what was asked: each a
 //! problem document with its code. A link that can no longer be used, a limit
-//! passed and a request from another site are `lunarlight-moth-auth`'s to
+//! passed and a request from another site are `lunarlight-signin`'s to
 //! refuse, and are answered as it says.
 
 use std::fmt;
@@ -8,6 +8,7 @@ use std::fmt;
 use lunarlight_moth::{Answer, Answered};
 use lunarlight_moth_auth::AuthRefusal;
 use lunarlight_problem::Problem;
+use lunarlight_signin::SignInRefusal;
 use lunarlight_store::RecordError;
 
 use crate::gate::Shut;
@@ -117,7 +118,7 @@ fn unkept() -> Problem {
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum Refused {
-    /// By `lunarlight-moth-auth`.
+    /// By `lunarlight-signin`.
     Auth(AuthRefusal),
     /// By the sign-in here.
     Problem(Problem),
@@ -143,9 +144,9 @@ impl Answer for Refused {
     }
 }
 
-impl From<AuthRefusal> for Refused {
-    fn from(refusal: AuthRefusal) -> Self {
-        Self::Auth(refusal)
+impl From<SignInRefusal> for Refused {
+    fn from(refusal: SignInRefusal) -> Self {
+        Self::Auth(refusal.into())
     }
 }
 

@@ -35,6 +35,7 @@ it taught of Reef.
 | `o plată\|:count plăți` lacks `:count` in `one` | "a payment" says it | a text for one number alone may leave the count out: `=0`, and `one` where a language's `one` is 1 and no other, as it is in Romanian and not in French. A text with a placeholder the message has not is still told that it misses the count, as that may be it, written wrong |
 | `:hoursh` is missing beside `:hoursгод` | `h` is a unit written against `:hours`, and is translated | Laravel's placeholders are compared as Laravel replaces them, by Lunarlight's `compare_laravel` |
 | `:Attribute` is no placeholder beside `:attribute` | it is the same value with a capital | so it is, also where only a scan finds the placeholder, as in a Vue app's copy of Laravel's texts |
+| A key used in `@js(…)` within an attribute is used by no code (Beatrax, 21 of the 27 keys it is told of) | a directive there was not read | `lunarlight-facts` reads one, which landed after this scan. The apps were not scanned again |
 | A module's keys are used by no code, where a catalog of its own names its namespace beside `Modules/*/…` | its files were read twice, under two namespaces, and would have been translated twice | a file two catalogs lead to is of the one that says more of its path |
 
 `reef init` also finds catalogs in a directory of any case now: a module of
@@ -46,9 +47,6 @@ nwidart's may keep them in `Lang`, which its service provider then loads.
   and `min` are units. In letters of ASCII nothing in the texts says so: `:nmin`
   may as well be a value of its own. The code does say so, and the scan knows
   which values a call passes, so the check is to be told.
-- **A key used in `@js(…)` within an attribute is used by no code** (Beatrax, 21
-  of the 27 keys it is told of). `lunarlight-facts` does not read a directive there. It is asked
-  for, and being built.
 - **A key the code builds is used by no code**, as `'.snooze_'.$this->value`. That
   is what `dynamic` of `[scan]` is for. So it is for the texts an iPhone asks
   permission with, which the build of the app reads and no code of Laravel's.

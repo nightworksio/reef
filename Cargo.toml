@@ -65,6 +65,10 @@ lunarlight-locale = { path = "../lunarlight/crates/lunarlight-locale" }
 lunarlight-markdown = { path = "../lunarlight/crates/lunarlight-markdown" }
 # The Model Context Protocol, as sessions that do no I/O of their own.
 lunarlight-mcp = { path = "../lunarlight/crates/lunarlight-mcp" }
+# The same, served over a process's standard input and output, and the signals
+# it stops by.
+lunarlight-mcp-tokio = { path = "../lunarlight/crates/lunarlight-mcp-tokio" }
+lunarlight-stop-tokio = { path = "../lunarlight/crates/lunarlight-stop-tokio" }
 lunarlight-messageformat = { path = "../lunarlight/crates/lunarlight-messageformat" }
 # What an outside engine is sent passes it first (AGENTS.md, rule 2).
 lunarlight-redact = { path = "../lunarlight/crates/lunarlight-redact" }
@@ -73,13 +77,24 @@ lunarlight-rand = { path = "../lunarlight/crates/lunarlight-rand" }
 # The server's application, its routes, extractors and refusals, and the
 # test host it is answered on without a network.
 lunarlight-moth = { path = "../lunarlight/crates/lunarlight-moth", default-features = false, features = ["problem", "webhook"] }
-# A state-changing request from another site refused, by `Sec-Fetch-Site`
-# and `Origin`, and, from R5.2, the editor's sign-in.
-lunarlight-moth-auth = { path = "../lunarlight/crates/lunarlight-moth-auth" }
-# The queue a push's run is sent to, so that no request runs it.
-# The mail of a sign-in link, over SMTP or a provider's API.
-lunarlight-moth-mail = { path = "../lunarlight/crates/lunarlight-moth-mail" }
+# The editor's sign-in: sessions, links, and a state-changing request from
+# another site refused, by `Sec-Fetch-Site` and `Origin`. Nobody has a password,
+# a passkey or an access key.
+lunarlight-signin = { path = "../lunarlight/crates/lunarlight-signin", default-features = false, features = ["problem"] }
+# The same, joined to the application.
+lunarlight-moth-auth = { path = "../lunarlight/crates/lunarlight-moth-auth", default-features = false, features = ["problem"] }
+# The mail of a sign-in link, over SMTP or a provider's API, set up by the
+# environment, and what sends a sign-in's notices by it.
+lunarlight-mailer = { path = "../lunarlight/crates/lunarlight-mailer" }
+lunarlight-signin-mailer = { path = "../lunarlight/crates/lunarlight-signin-mailer" }
+# What a process is told, read once, with all that is wrong of it said at once.
+lunarlight-settings = { path = "../lunarlight/crates/lunarlight-settings" }
+# The queue a push's run is sent to, so that no request runs it, and the
+# application's consumers of it.
+lunarlight-queue = { path = "../lunarlight/crates/lunarlight-queue" }
 lunarlight-moth-queue = { path = "../lunarlight/crates/lunarlight-moth-queue" }
+# Whether a job that failed is tried again.
+lunarlight-pace = { path = "../lunarlight/crates/lunarlight-pace" }
 # The native host the server is served on, over hyper, in the tests that
 # serve it over a socket.
 lunarlight-moth-tokio = { path = "../lunarlight/crates/lunarlight-moth-tokio" }

@@ -42,7 +42,11 @@ fn header<'r>(response: &'r Response, name: &str) -> &'r str {
 
 /// What a page or file says of itself, whatever it is.
 fn guarded(response: &Response) {
-    assert_eq!(header(response, "content-security-policy"), POLICY);
+    let policies = response.headers().get_all("content-security-policy");
+    let policies: Vec<_> = policies.iter().collect();
+    // The one, and not the application's beside it.
+    assert_eq!(policies, [POLICY]);
+    assert_eq!(header(response, "x-frame-options"), "DENY");
     assert_eq!(header(response, "x-content-type-options"), "nosniff");
     assert_eq!(header(response, "referrer-policy"), "no-referrer");
 }

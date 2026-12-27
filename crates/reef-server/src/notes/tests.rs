@@ -21,7 +21,7 @@ fn served(kv: Option<&Arc<FakeKv>>) -> Server {
 }
 
 fn hosted(server: Server, who: Person) -> TestHost<Server> {
-    host(crate::app(server, None).unwrap().admitting(As(who)))
+    host(crate::app(server, None).unwrap().before(As(who)))
 }
 
 const HELLO: &str = "locale=nl&path=lang/nl.json&key=Hello";

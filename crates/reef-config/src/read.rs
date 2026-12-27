@@ -816,9 +816,9 @@ fn is_variable(name: &str) -> bool {
 
 /// Whether `name` is one a CI runner sets for itself, or a token of
 /// GitHub's: everything GitHub Actions names its own, and the `gh` CLI's
-/// `GH_TOKEN` and its kin; or one `reef serve` is run with, whose store and
-/// whose links' key are no engine's, or that a Postgres server and its clients
-/// take a password from. No engine's secret may be one.
+/// `GH_TOKEN` and its kin; or one `reef serve` is run with, whose store, whose
+/// links' key and whose mail are no engine's, or that a Postgres server and its
+/// clients take a password from. No engine's secret may be one.
 #[must_use]
 pub fn is_reserved(name: &str) -> bool {
     let kept = [
@@ -827,6 +827,11 @@ pub fn is_reserved(name: &str) -> bool {
         "RUNNER_",
         "GH_",
         "REEF_",
+        "MAIL_",
+        "SMTP_",
+        "POSTMARK_",
+        "RESEND_",
+        "MAILGUN_",
         "POSTGRES_",
     ];
     let named = ["DATABASE_URL", "PGPASSWORD"];

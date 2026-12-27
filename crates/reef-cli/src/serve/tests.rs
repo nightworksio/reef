@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn environment(of: &[(&str, &str)]) -> Environment {
+fn environment(of: &[(&str, &str)]) -> Environment {
     let pairs = of.iter();
     Environment {
         vars: pairs
@@ -71,19 +71,37 @@ fn a_project_is_named_or_the_one_of_its_store() {
 }
 
 #[test]
-fn mail_is_set_up_only_where_a_link_is_mailed() {
+fn mail_is_set_up_only_where_a_link_is_mailed_and_what_is_wrong_is_said_at_once() {
     let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
         .build()
         .unwrap();
-    let nobody = sender(&config(""), &environment(&[])).unwrap();
-    let notice = Notice::Taken {
+    let told =
+        |more: &str, of: &[(&str, &str)]| runtime.block_on(told(&config(more), &environment(of)));
+    let store = ("DATABASE_URL", "sqlite::memory:");
+    assert!(told("", &[store]).unwrap().1.is_none());
+    let unasked = runtime.block_on(Unasked.send(Notice::Taken {
         address: "ada@example.test".to_owned(),
-    };
-    assert_eq!(runtime.block_on(nobody.send(notice)), Err(Unsent));
-    let links = config("[editor]\nauth = [\"magic-link\"]\n");
-    let missing = said(sender(&links, &environment(&[])));
-    assert!(
-        missing.starts_with("REEF_MAIL_FROM is not set: "),
-        "{missing}"
+    }));
+    assert_eq!(unasked, Err(Unsent));
+
+    let links = "[editor]\nauth = [\"magic-link\"]\n";
+    let postmark = [
+        store,
+        ("MAIL_THROUGH", "postmark"),
+        ("MAIL_FROM", "reef@example.test"),
+        ("POSTMARK_TOKEN", "k"),
+    ];
+    assert!(told(links, &postmark).unwrap().1.is_some());
+    assert_eq!(
+        said(told(
+            links,
+            &[("PORT", "x"), ("TRUSTED_PROXIES", "10.0.0.0/8")]
+        )),
+        format!(
+            "5 settings cannot be used: DATABASE_URL is missing; PORT is not a whole number from \
+             0 to 65535; FORWARDED_HEADER is missing; MAIL_THROUGH is missing; MAIL_FROM is \
+             missing. What each is: {SETTINGS}"
+        )
     );
 }

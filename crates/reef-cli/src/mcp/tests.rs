@@ -21,7 +21,7 @@ fn environment(vars: &[(&str, &str)]) -> Environment {
 async fn replied(reef: &Reef) -> String {
     let server = reef.server().unwrap();
     let mut session = Session::resumed(
-        lunarlight_mcp::Revision::LATEST,
+        lunarlight_mcp::Revision::GREETED,
         lunarlight_mcp::Phase::Ready,
     );
     let call = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search","arguments":{"words":"the"}}}"#;

@@ -10,14 +10,15 @@ use std::time::Duration;
 
 use lunarlight_clock::SystemClock;
 use lunarlight_files_std::Directory;
+use lunarlight_mcp_tokio::Serve;
 use lunarlight_redact::{Keys, Redactor};
 use lunarlight_secret::Secret;
 use lunarlight_shown::Shown;
+use lunarlight_stop_tokio::signalled;
 use reef_config::{Config, McpTool, Provider, Service};
 use reef_mcp::{Engines, Reef};
 
 use crate::server::{self, Stopped, refused};
-use crate::stdio::Serve;
 use crate::translate::Environment;
 use crate::walk;
 
@@ -37,6 +38,10 @@ const THREADS: usize = 4;
 /// How long what is under way as the input ends is waited for: an engine that
 /// was asked is paid for.
 const GRACE: Duration = Duration::from_secs(30);
+
+/// How long a tool that was stopped is waited for: until it next waits, so that
+/// a file it is writing is written whole.
+const STOPPING: Duration = Duration::from_secs(5);
 
 /// Serves the project at `root` to whoever started this, until its input ends
 /// or it is told to stop. Nothing but the protocol is written to the standard
@@ -75,13 +80,17 @@ pub(crate) fn mcp(
             async move { reef.answer(&ask).await }
         };
         let serve = Serve::new(server).grace(GRACE).noting(told);
-        let ended = serve.stdio(answer).await;
-        ended.map_err(refused)
+        let stop = signalled().map_err(refused)?;
+        // Told to stop, it gives what is under way no grace: nobody is there
+        // to read its answer.
+        tokio::select! {
+            biased;
+            () = stop => Ok(()),
+            ended = serve.stdio(answer) => ended.map(|_| ()).map_err(refused),
+        }
     });
-    // The thread that reads the standard input waits for a line that may
-    // never come.
-    runtime.shutdown_background();
-    served.map(|_| String::new())
+    runtime.shutdown_timeout(STOPPING);
+    served.map(|()| String::new())
 }
 
 /// Says `what` on the standard error, where nothing of the protocol is.

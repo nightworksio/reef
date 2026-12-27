@@ -324,7 +324,7 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
 - `secret` is the name of an environment variable, never the key, and never
   one a CI runner keeps for itself or a GitHub token goes by (every
   `GITHUB_*`, `ACTIONS_*` and `RUNNER_*`, and the `gh` CLI's `GH_*`), nor one of
-  `reef serve`'s (`DATABASE_URL`, `REEF_*`), so that no engine is sent either's.
+  `reef serve`'s (`DATABASE_URL`, `REEF_*`, its mail's), so that no engine is sent either's.
 - Without a `[route]`, the first engine translates, or people do when there is
   none. A route may start with `tm-exact` and end with `human`; an engine id
   may be neither.

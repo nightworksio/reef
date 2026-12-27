@@ -169,7 +169,7 @@ fn unknown(name: &str, code: &str, scan: &Scan, known: &[&str]) -> (Vec<String>,
     let found = index.unknown(&known);
     let (sure, unsure): (Vec<_>, Vec<_>) = found.into_iter().partition(|one| one.sure);
     let named = |all: Vec<reef_scan::Unknown<'_>>| {
-        let each = all.iter().map(|one| one.usage.targets[0].to_string());
+        let each = all.iter().map(|one| one.usage.key.pattern().to_string());
         each.collect()
     };
     (named(sure), named(unsure))
@@ -204,6 +204,18 @@ fn a_key_no_catalog_has_is_unknown_and_certain_only_where_nothing_else_explains_
     let (sure, unsure) = unknown("a.php", code, &named, &known);
     assert_eq!(sure, ["auth.typo", "tax::page.typo"]);
     assert_eq!(unsure, ["Save changes", "Dashboard"]);
+    // Nor is what the code builds, where either may be a part of the other.
+    let built = "<?php __('a.b.' . $c); __('a.' . $c); __('b.' . $c);";
+    let named = Scan {
+        dynamic: vec!["a.b.*.d".to_owned()],
+        ..Scan::default()
+    };
+    assert_eq!(unknown("a.php", built, &named, &known).1, ["b.*"]);
+    let named = Scan {
+        dynamic: vec!["a.*".to_owned()],
+        ..Scan::default()
+    };
+    assert_eq!(unknown("a.php", built, &named, &known).1, ["b.*"]);
 }
 
 #[test]
@@ -215,6 +227,13 @@ fn a_call_that_may_be_another_s_is_never_certain() {
     let (sure, unsure) = unknown("a.ts", code, &Scan::default(), &["a.b"]);
     assert_eq!(sure, ["a.four", "a.five"]);
     assert_eq!(unsure, ["a.one", "a.two", "a.three"]);
+    // What `<Trans>` holds is shown, and `<i18n-t>` has nothing to show.
+    let code = "import { Trans } from 'react-i18next'\nexport const A = () => <Trans i18nKey=\"a.typo\">Hi</Trans>";
+    let (sure, unsure) = unknown("a.tsx", code, &Scan::default(), &["a.b"]);
+    assert_eq!((sure.len(), unsure), (0, vec!["a.typo".to_owned()]));
+    let code = "<template><i18n-t keypath=\"a.typo\"></i18n-t></template>";
+    let (sure, unsure) = unknown("a.vue", code, &Scan::default(), &["a.b"]);
+    assert_eq!((sure, unsure.len()), (vec!["a.typo".to_owned()], 0));
     let (sure, unsure) = unknown("a.ts", "t('a.typo')", &Scan::default(), &["a.b"]);
     assert_eq!((sure.len(), unsure), (0, vec!["a.typo".to_owned()]));
 }

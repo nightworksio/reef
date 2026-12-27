@@ -94,6 +94,7 @@ pub(crate) fn project() -> Project {
         sources: vec![Source {
             path: "lang/en/app.php".to_owned(),
             format: FormatId::LaravelPhp,
+            kept: Vec::new(),
             catalog: english,
         }],
         targets: vec![
@@ -310,6 +311,7 @@ fn a_source_text_that_does_not_read_fails_the_syntax_in_its_own_language() {
         sources: vec![Source {
             path: "messages/en.json".to_owned(),
             format: FormatId::IcuJson,
+            kept: Vec::new(),
             catalog: english,
         }],
         // A target whose source is not there is passed over.
@@ -435,6 +437,7 @@ fn a_wrong_condition_does_not_hide_behind_missing() {
         sources: vec![Source {
             path: "lang/en.json".to_owned(),
             format: FormatId::LaravelJson,
+            kept: Vec::new(),
             catalog: english,
         }],
         targets: vec![Target {
@@ -547,6 +550,7 @@ fn a_language_that_splits_its_counts_otherwise_passes_the_gate() {
         sources: vec![Source {
             path: "lang/en/auth.php".to_owned(),
             format: FormatId::LaravelPhp,
+            kept: Vec::new(),
             catalog: catalog(
                 "lang/en/auth.php",
                 "en",

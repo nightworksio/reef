@@ -118,14 +118,14 @@ pub(crate) fn places(index: &Index, key: &Key) -> (Vec<Value>, usize) {
 #[must_use]
 pub fn used(index: &Index, project: &reef_checks::Project) -> Used {
     let sources = project.sources.iter();
-    let keys = sources.flat_map(|source| source.catalog.entries.iter().map(|has| has.key.clone()));
-    let keys: Keys = keys.collect();
+    let keys = sources.flat_map(|source| {
+        let messages = source.catalog.entries.iter().map(|entry| &entry.key);
+        messages.chain(&source.kept)
+    });
+    let keys: Keys = keys.cloned().collect();
     let unknown = index.unknown(&keys).into_iter();
     let unknown = unknown.map(|Unknown { usage, sure }| reef_checks::Unknown {
-        key: usage
-            .targets
-            .first()
-            .map_or_else(String::new, ToString::to_string),
+        key: usage.key.pattern().to_string(),
         path: usage.file.clone(),
         line: u32::try_from(usage.at.position.line).unwrap_or(u32::MAX),
         sure,

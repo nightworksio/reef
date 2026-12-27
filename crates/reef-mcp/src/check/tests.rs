@@ -138,3 +138,20 @@ fn a_key_the_code_asks_for_in_vain_is_said_and_can_be_asked_about() {
     let asked = json!({ "code": "unknown", "keys": ["auth.wait"] });
     assert_eq!(what(&call(&reef, "check", asked).data), [""; 0]);
 }
+
+#[test]
+fn a_text_reef_keeps_as_it_is_is_there_for_the_code_that_asks_for_it() {
+    let joined = "<?php\n\nreturn [\n    'long' => 'One. '\n        .'Two.',\n];\n";
+    let reef = reef(
+        "",
+        &files(&[
+            ("lang/en/mail.php", joined),
+            (
+                "app/More.php",
+                "<?php\n__('mail.long');\n__('mail.gone');\n",
+            ),
+        ]),
+    );
+    let told = call(&reef, "check", json!({ "code": "unknown" }));
+    assert_eq!(what(&told.data), ["no catalog has `mail.gone` (line 3)"]);
+}

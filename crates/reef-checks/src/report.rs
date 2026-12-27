@@ -54,7 +54,7 @@ pub(crate) enum Said {
 /// A key some code asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Asked {
-    /// The key, as a catalog would have it.
+    /// The key, as the code writes it.
     pub(crate) key: String,
     /// Each line that does, in order.
     pub(crate) lines: Vec<u32>,

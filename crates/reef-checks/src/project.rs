@@ -29,6 +29,10 @@ pub struct Source {
     pub format: FormatId,
     /// What its file holds.
     pub catalog: Catalog,
+    /// The keys its file has something at that is no message, and that Reef
+    /// keeps as it is, as texts PHP joins. The app shows it, so code that asks
+    /// for one asks for what is there.
+    pub kept: Vec<Key>,
 }
 
 /// The catalog of one language a catalog of the source language is
@@ -78,7 +82,7 @@ pub struct Used {
 /// A place in code that asks for a key no catalog has.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unknown {
-    /// The key as a catalog would have it, with `*` for what the code builds.
+    /// The key as the code writes it, with `*` for what it builds.
     pub key: String,
     /// The file, from the project's root.
     pub path: String,

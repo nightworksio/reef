@@ -143,6 +143,7 @@ fn hostile() -> crate::project::Project {
         sources: vec![Source {
             path: "lang/en.json".to_owned(),
             format: FormatId::LaravelJson,
+            kept: Vec::new(),
             catalog: english,
         }],
         targets: vec![Target {

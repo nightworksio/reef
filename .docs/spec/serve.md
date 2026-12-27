@@ -34,21 +34,32 @@ The editor deployed, with sign-in ([sign-in](sign-in.md)) and a store.
 | `REEF_KEY` | what links are signed with: 32 characters or more, random, as `openssl rand -hex 32` writes |
 | `REEF_OLD_KEYS` | the keys it replaced, with commas between them, whose links still open |
 | `REEF_PROJECT` | the project's name in a store that serves several: `default` |
+| `TRUSTED_PROXIES` | the proxies in front of it, as addresses and networks with commas between them: `10.0.0.0/8, 192.0.2.1` |
+| `FORWARDED_HEADER` | the header they name the client in, `Forwarded` or `X-Forwarded-For`; set with the one above, or neither |
 
 Where `[editor] auth` offers `magic-link`:
 
 | Variable | What it is |
 |---|---|
-| `REEF_MAIL_FROM` | whom the mail is from, as `Reef <reef@example.com>` |
-| `REEF_MAIL_API` | the provider whose API sends it, `postmark` or `resend`, with its key in `REEF_MAIL_KEY` |
-| `REEF_SMTP_HOST` | or else the mail server |
-| `REEF_SMTP_PORT` | its port, where it is not the usual one of `REEF_SMTP_TLS` |
-| `REEF_SMTP_TLS` | how a session is opened: `starttls`, `tls` or `plain` |
-| `REEF_SMTP_USER` | who signs in to it, with `REEF_SMTP_PASSWORD` |
+| `MAIL_THROUGH` | what sends it: `smtp`, `postmark`, `resend` or `mailgun` |
+| `MAIL_FROM` | whom the mail is from, as `Reef <reef@example.com>` |
+| `MAIL_REPLY_TO` | where a reply goes, where that is elsewhere |
+| `MAIL_DOMAIN` | the domain its ids are written at, where it is not that of `MAIL_FROM` |
+| `SMTP_HOST` | the mail server |
+| `SMTP_SECURITY` | how a session is opened: `tls` unless it is set, `starttls` or `none` |
+| `SMTP_PORT` | its port, where it is not the usual one: 465, 587 or 25 |
+| `SMTP_USERNAME` | who signs in to it, with `SMTP_PASSWORD`, and never over `none` |
+| `POSTMARK_TOKEN` | Postmark's token |
+| `RESEND_API_KEY` | Resend's key |
+| `MAILGUN_API_KEY` | Mailgun's key, with `MAILGUN_DOMAIN`, and `MAILGUN_BASE` outside the United States |
+
+These are `lunarlight-mailer`'s names, and took the place of `REEF_MAIL_…` and
+`REEF_SMTP_…`, which are read no more.
 
 What is missing or cannot be read stops it, and is named without its value.
 None of it is an engine's: a `reef.toml` whose engine names `DATABASE_URL`, a
-`REEF_…` variable, `PGPASSWORD` or a `POSTGRES_…` one as its `secret` is
+`REEF_…` variable, one of the mail's (`MAIL_…`, `SMTP_…`, `POSTMARK_…`,
+`RESEND_…`, `MAILGUN_…`), `PGPASSWORD` or a `POSTGRES_…` one as its `secret` is
 refused. So is an engine handed one of the server's secrets under another name,
 or a part of one of 8 characters or more, as the password in `DATABASE_URL` is.
 Reef knows its own secrets and no other program's, so a server is given an
@@ -56,12 +67,15 @@ environment that holds nothing else.
 
 - It speaks plain HTTP. TLS is the proxy's in front of it, and people reach it
   over `https` alone: the session's cookie is sent no other way.
-- Behind a proxy it knows no client from another, so the limit of the links
-  one client asks for is one for everybody. The limit of each address stands.
+- Behind a proxy that `TRUSTED_PROXIES` does not name it knows no client from
+  another, so the limit of the links one client asks for is one for everybody.
+  The limit of each address stands. The header is believed of a proxy it names
+  alone, whoever else sends it.
 - `GET /health` answers `ok` to anybody.
 - `SIGTERM` and ctrl-c stop it once the requests under way are answered.
-- A sign-in link is mailed after its request is answered. One whose process
-  stops meanwhile is not sent, and its person asks again.
+- A sign-in link is mailed after its request is answered, within the time a
+  stop leaves. One that is not sent is said on the standard error, without its
+  address, and its person asks again.
 - One process writes a checkout: two would each hold their own lock of its
   files.
 

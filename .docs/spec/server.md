@@ -65,7 +65,10 @@ app answers a page that says how to build one.
 
 Each answer says what a page may do: run and ask for what is its own site's
 alone, with no script or style written into it; be shown in no other site's
-frame; and send no address of its own to another site.
+frame; and send no address of its own to another site. Every other answer, a
+refusal among them, has a policy too: it runs and loads nothing of another
+site's, and is shown in no frame. What is answered to somebody signed in is kept
+by no cache (`private, no-store`).
 
 ## The truth it serves
 
@@ -206,6 +209,12 @@ route that changes anything refuses a request from another site, by its
 A push's run is sent to a queue under its delivery's id, so that a delivery
 sent twice runs once, and no request runs it. Any other event is answered
 and left. Its consumer, and the check run it opens, come with `reef serve`.
+
+A queue carries each run and each translation again as an event of CloudEvents
+1.0, of the types `com.github.nightworksio.reef.pushed` and
+`com.github.nightworksio.reef.retranslate`. A job queued by a Reef from before
+that is no event: it is set aside, and what it was to translate is asked for
+again.
 
 ## Errors
 

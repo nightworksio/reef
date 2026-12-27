@@ -30,17 +30,24 @@ whose truth is in the store is refused, as `reef edit` refuses it.
 
 Nothing but the protocol is written to the standard output. What there is to
 say besides, as that an engine cannot be set up, goes to the standard error.
-The command ends with exit code 0 when its input ends, once what is under way
+While it serves, whatever else the process prints goes there too, except on
+Windows. The command ends with exit code 0 when its input ends, once what is under way
 is answered (30 seconds at most), and at ctrl-c or SIGTERM, which stop what is
 under way.
 
 ## What is whose
 
 The protocol is Lunarlight's (`lunarlight-mcp`): its revisions, its sessions,
-its limits and what a message may say. So is the loop that serves it over a
-program's input and output, which is asked for
-([LUNARLIGHT-ADDITIONS.md](../../LUNARLIGHT-ADDITIONS.md)). Reef's are the
-tools, what they say, and the settings that open them: `crates/reef-mcp`.
+its limits and what a message may say. So is what serves it over a program's
+input and output (`lunarlight-mcp-tokio`). Reef's are the tools, what they say,
+and the settings that open them: `crates/reef-mcp`.
+
+A client that greets (`initialize`) is served in the revision it asks for:
+`2025-03-26`, `2025-06-18` or `2025-11-25`. `2026-07-28` has no greeting and no
+session, which is served over HTTP alone. So a client that asks for it, or for
+one Reef does not know, is answered with `2025-11-25`, and one that asks
+anything else before it greets, as `server/discover`, is refused (`-32600`).
+One that speaks `2026-07-28` and nothing before it is not served yet.
 
 It is over standard input and output alone for now. Over HTTP it is the
 container layer's (SPEC §3), and to come.

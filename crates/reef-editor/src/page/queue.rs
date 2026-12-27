@@ -500,7 +500,7 @@ fn held(look: Look, unkept: &[Noted], conflicts: &[Noted]) -> AnyView {
                 open=page.unfolded(CONFLICTS)
                 on:toggle=page.folds(CONFLICTS)
             >
-                <summary id=CONFLICTS>
+                <summary id=CONFLICTS on:click=page.clicks(CONFLICTS)>
                     {conflicts.len()}
                     " in conflict: two branches moved them apart, and they wait until you \
                      settle where each stands."

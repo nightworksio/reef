@@ -48,6 +48,17 @@ test("the glossary, the memory and the code are shown beside a message, as text"
   await page.keyboard.press("Alt+ArrowUp");
   await page.keyboard.press("Alt+ArrowDown");
   await expect(code.locator("pre")).toBeVisible();
+  // And where they go on in the moment they fold it, before the browser says
+  // that they did.
+  await code.locator("summary").evaluate((title) => {
+    title.click();
+    const init = { key: "ArrowUp", altKey: true, bubbles: true, cancelable: true };
+    title.dispatchEvent(new KeyboardEvent("keydown", init));
+  });
+  await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("Bye");
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect(code).toHaveCount(1);
+  await expect(code.locator("pre")).toBeHidden();
 
   await page.goto(message(url, "nl", "lang/nl.json", "Paid on :date"));
   await expect(page.getByText("No term of the glossary is in it.")).toBeVisible();

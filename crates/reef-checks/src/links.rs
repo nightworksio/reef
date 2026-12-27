@@ -1,43 +1,66 @@
-//! The Markdown links of a plain text: `[text](address)`, and `![…](…)` for a
-//! picture. An app's mails and notices are often written in Markdown, and a
-//! text that is not reads as one without links.
+//! The links and pictures of a plain text that is read as Markdown, as an app's
+//! mails and notices often are: `[text](address)`, `![…](…)`, `[text][label]`
+//! and `<https://…>`.
+//!
+//! What an engine wrote is a stranger's, so a bare address counts in it too,
+//! which GitHub and many others show as a link, and each link has to lead
+//! where one of the source does.
 
-use lunarlight_markdown::{LinkKind, Options, links};
+use lunarlight_markdown::{Error, LinkKind, Options, links};
 
 /// A link of a text.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Link {
     image: bool,
     /// Where it leads.
     to: String,
 }
 
-/// The links of `text`, in their order. A text the reader refuses, as one that
-/// is too deep, has none.
-fn of(text: &str) -> Vec<Link> {
-    // Nothing else is written so, and few texts are.
-    if !text.contains("](") {
-        return Vec::new();
+/// What a text without a link has none of.
+const MARKS: [&str; 6] = ["](", "]:", "<", "://", "www.", "@"];
+
+/// The links of `text`, in the order of where they lead, those that are bare
+/// addresses too where `bare` says.
+///
+/// # Errors
+///
+/// A text the reader refuses, as one that is too deep.
+fn of(text: &str, bare: bool) -> Result<Vec<Link>, Error> {
+    if !MARKS.iter().any(|mark| text.contains(mark)) {
+        return Ok(Vec::new());
     }
-    let Ok(linked) = links(text, &Options::new()) else {
-        return Vec::new();
-    };
-    let inline = linked.links().iter();
-    let inline = inline.filter(|link| link.kind() == LinkKind::Inline);
-    let inline = inline.map(|link| Link {
-        image: link.is_image(),
-        to: link.destination().to_owned(),
+    let options = Options::new();
+    let linked = links(text, &if bare { options.gfm() } else { options })?;
+    let each = linked.links().iter().map(|link| {
+        let to = link.destination();
+        // A sentence in Chinese goes on without a space, and its words are no
+        // part of the address before them.
+        let bare = link.kind() == LinkKind::Literal;
+        let end = to.find(|character: char| bare && !character.is_ascii());
+        Link {
+            image: link.is_image(),
+            to: end.and_then(|end| to.get(..end)).unwrap_or(to).to_owned(),
+        }
     });
-    inline.collect()
+    let mut each: Vec<Link> = each.collect();
+    each.sort_unstable();
+    Ok(each)
 }
 
 /// What is wrong with the links of `text`, a translation of `source`: how many
 /// there are, and, unless a person wrote it, where each leads. A person may
 /// well have one lead to a page in their own language.
 ///
-/// No address is quoted, as it may hold a credential.
+/// They may stand in another order, as the words of another language do. No
+/// address is quoted, as it may hold a credential.
 pub(crate) fn compared(source: &str, text: &str, written: bool) -> Vec<String> {
-    let (needs, has) = (of(source), of(text));
+    // Nothing is known of a source that does not read.
+    let Ok(needs) = of(source, !written) else {
+        return Vec::new();
+    };
+    let Ok(has) = of(text, !written) else {
+        return vec!["the links of the text cannot be read".to_owned()];
+    };
     let mut said = Vec::new();
     for (image, name) in [(false, "links"), (true, "pictures")] {
         let count = |links: &[Link]| links.iter().filter(|link| link.image == image).count();
@@ -48,12 +71,7 @@ pub(crate) fn compared(source: &str, text: &str, written: bool) -> Vec<String> {
             ));
         }
     }
-    let led = |links: Vec<Link>| {
-        let mut led: Vec<String> = links.into_iter().map(|link| link.to).collect();
-        led.sort_unstable();
-        led
-    };
-    if said.is_empty() && !written && led(needs) != led(has) {
+    if said.is_empty() && !written && needs != has {
         said.push("a link leads elsewhere than in the message".to_owned());
     }
     said
@@ -98,10 +116,68 @@ mod tests {
     }
 
     #[test]
-    fn what_markdown_reads_as_no_link_is_none() {
-        for text in ["`[a](b)`", r"\[a](b)", "[a] (b)", "a](b)", "[a]("] {
-            assert_eq!(of(text), [], "{text}");
+    fn an_engine_leads_nobody_elsewhere_however_a_link_is_written() {
+        let source = "Read [the guide](https://example.com).";
+        for (text, written) in [
+            (
+                "Lees [de gids](https://example.com). <https://evil.example>",
+                1,
+            ),
+            (
+                "Lees [de gids](https://example.com) [hier][a].\n\n[a]: https://evil.example",
+                1,
+            ),
+            ("Lees [de gids](https://example.com). www.evil.example", 0),
+            (
+                "Lees [de gids](https://example.com). https://evil.example",
+                0,
+            ),
+            ("Lees [de gids][a].\n\n[a]: https://evil.example", 0),
+            ("Lees <https://evil.example>.", 0),
+        ] {
+            assert_eq!(compared(source, text, false).len(), 1, "{text}");
+            assert_eq!(compared(source, text, true).len(), written, "{text}");
         }
-        assert_eq!(of(&format!("{}[a](b)", "> ".repeat(100_000))), []);
+        // A link and a picture do not trade their addresses.
+        let source = "[a](https://example.com/a) ![b](https://example.com/b)";
+        let traded = "[a](https://example.com/b) ![b](https://example.com/a)";
+        assert_eq!(compared(source, traded, false).len(), 1);
+    }
+
+    #[test]
+    fn a_bare_address_ends_where_the_words_of_another_script_start() {
+        let source = "Go to https://example.com/a now.";
+        let chinese = "\u{8bf7}\u{8bbf}\u{95ee} https://example.com/a\u{3002}";
+        assert_eq!(compared(source, chinese, false), Vec::<String>::new());
+        let elsewhere = "\u{8bf7}\u{8bbf}\u{95ee} https://example.org/a\u{3002}";
+        assert_eq!(compared(source, elsewhere, false).len(), 1);
+    }
+
+    #[test]
+    fn links_that_cannot_be_read_are_not_taken_for_none() {
+        let deep = format!("{}[a](b)", "> ".repeat(100_000));
+        for written in [false, true] {
+            assert_eq!(
+                compared("Read it.", &deep, written),
+                ["the links of the text cannot be read"]
+            );
+            assert_eq!(compared(&deep, "Lees het.", written), Vec::<String>::new());
+        }
+    }
+
+    #[test]
+    fn what_markdown_reads_as_no_link_is_none() {
+        for text in [
+            "`[a](b)`",
+            r"\[a](b)",
+            "[a] (b)",
+            "a](b)",
+            "[a](",
+            "a < b",
+            "me @ home",
+            "<b>a</b>",
+        ] {
+            assert_eq!(of(text, true).unwrap(), [], "{text}");
+        }
     }
 }

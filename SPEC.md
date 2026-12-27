@@ -545,8 +545,8 @@ What each check reads and says:
   held to the categories the format's library chooses between, where it
   counts its own: Laravel gives Polish three places, `one`, `few` and `many`,
   where CLDR names four.
-- `markup` compares tags, and how many Markdown links and pictures a plain text
-  has. An engine keeps where each leads; a person may choose a page of theirs.
+- `markup` compares tags, and in a plain text how many Markdown links it has, and
+  of an engine's where each leads. Links in ICU and MF2 texts are not compared.
 - `glossary`: a term's `use` is in the text, a `keep` term is there as it is,
   and no `forbid` word is.
 - `formality` uses the words of the language's style guide. A language

@@ -90,8 +90,6 @@ struct Open {
     /// Why what is typed could not be checked.
     unchecked: RwSignal<Option<Trouble>>,
     said: RwSignal<Said>,
-    /// The checks asked for, the last of which alone is shown.
-    checking: StoredValue<Newest>,
     waits: StoredValue<Waits, LocalStorage>,
 }
 
@@ -103,6 +101,8 @@ struct Waits {
     checked: Option<Timer>,
     /// Before it is kept in the browser.
     kept: Option<Timer>,
+    /// The checks asked for, the last of which alone is shown.
+    checking: Newest,
 }
 
 /// The message at `place`, come to from a queue narrowed as `narrowed` says.
@@ -135,7 +135,6 @@ pub fn message(page: Page, project: &Project, place: Place, narrowed: Narrowed) 
         problems: RwSignal::new(Vec::new()),
         unchecked: RwSignal::new(None),
         said: RwSignal::new(Said::Nothing),
-        checking: StoredValue::new(Newest::new()),
         waits: StoredValue::new_local(Waits::default()),
     };
     open.listen();
@@ -147,9 +146,8 @@ pub fn message(page: Page, project: &Project, place: Place, narrowed: Narrowed) 
             page.keep(&name);
         }
     });
-    let arrival = browser::Arrival::now();
     spawn_local(async move {
-        open.read(Some(arrival)).await;
+        open.read(true).await;
         if open.here() && open.message.read_untracked().is_some() {
             open.look_beside();
         }
@@ -252,8 +250,8 @@ impl Open {
     }
 
     /// Reads the message, and what was typed of it: with the focus in its
-    /// first text where its page was just come to, by an `arrival`.
-    async fn read(self, arrival: Option<browser::Arrival>) {
+    /// first text where it is just come to.
+    async fn read(self, arriving: bool) {
         let Some(request) = self.at.try_with_value(|at| Request::message(&at.place)) else {
             return;
         };
@@ -301,8 +299,8 @@ impl Open {
         if checks {
             self.check(0);
         }
-        if let (Some(arrival), Some(id)) = (arrival, first) {
-            arrival.focus(id);
+        if let Some(id) = first.filter(|_| arriving) {
+            self.page.arrival.focus(id);
         }
     }
 
@@ -347,7 +345,7 @@ impl Open {
         };
         let request = Request::check(&self.place(), &texts);
         let asked = async move { ask::ask(&request).await };
-        let asked = self.checking.with_value(|checking| checking.ask(asked));
+        let asked = self.waits.with_value(|waits| waits.checking.ask(asked));
         spawn_local(async move {
             // Nothing where something else was typed since.
             let Some(answer) = asked.await.filter(|_| self.here()) else {
@@ -366,8 +364,10 @@ impl Open {
     /// Whatever the checks were asked, or were about to be, answered to
     /// nobody.
     fn unasked(self) {
-        self.waits.update_value(|waits| waits.checked = None);
-        self.checking.with_value(Newest::forget);
+        self.waits.update_value(|waits| {
+            waits.checked = None;
+            waits.checking.forget();
+        });
     }
 
     /// Saves what is typed.
@@ -435,7 +435,7 @@ impl Open {
         }
         match came {
             Ok(Outcome::Written { state, .. }) => {
-                self.read(None).await;
+                self.read(false).await;
                 if self.here() {
                     self.said.set(Said::Saved(state));
                     self.aside().settled();
@@ -447,7 +447,7 @@ impl Open {
                 self.said.set(Said::Unsaved);
             }
             Ok(outcome) if outcome.stale() => {
-                self.read(None).await;
+                self.read(false).await;
                 if self.here() {
                     self.said.set(Said::Stale);
                 }
@@ -494,7 +494,8 @@ impl Open {
         self.page.look(&self.place().locale);
         self.read_history();
         spawn_local(async move {
-            self.read(Some(browser::Arrival::now())).await;
+            self.page.arrival.go();
+            self.read(true).await;
             if self.here() {
                 self.read_context();
             }

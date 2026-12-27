@@ -38,6 +38,8 @@ struct Read {
 struct Page {
     /// Where somebody is.
     route: RwSignal<Route>,
+    /// Where the focus was as they went there.
+    arrival: browser::Arrival,
     /// Who they are.
     who: RwSignal<Came<Who>>,
     /// The project.
@@ -68,6 +70,7 @@ pub fn start() {
     }
     let page = Page {
         route: RwSignal::new(route),
+        arrival: browser::Arrival::now(),
         who: RwSignal::new(None),
         project: RwSignal::new(None),
         read: RwSignal::new(Read::default()),
@@ -181,10 +184,12 @@ impl Page {
     /// Goes to `route`.
     fn go(self, route: Route) {
         browser::push(&route.href());
+        self.arrival.go();
         self.route.set(route);
     }
 
-    /// Goes to `route` in the place of where somebody is.
+    /// Goes to `route` in the place of where somebody is, which is no page
+    /// they were at.
     fn replace(self, route: Route) {
         browser::replace(&route.href());
         self.route.set(route);
@@ -193,7 +198,10 @@ impl Page {
     /// Follows the browser's own back and forward, and keeps what was typed
     /// as the page goes away.
     fn listen(self) {
-        let back = move |_| self.route.set(browser::here());
+        let back = move |_| {
+            self.arrival.go();
+            self.route.set(browser::here());
+        };
         let _ = window_event_listener_untyped("popstate", back);
         for goes in ["pagehide", "visibilitychange"] {
             let _ = window_event_listener_untyped(goes, move |_| self.keep_all());

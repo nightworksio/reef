@@ -97,14 +97,14 @@ impl Server {
     }
 
     /// Whether some move into the last state of `locale`'s workflow is
-    /// `person`'s to make: one that needs no role, or one they hold.
+    /// `person`'s to make, by the role it needs of them.
     pub(crate) fn approves(&self, person: &Person, locale: &Locale) -> bool {
         let workflow = self.config.workflow.get(locale);
         let last = workflow.states.last();
         let mut ways = workflow.transitions.iter();
         ways.any(|way| {
-            let theirs = |role: &Role| self.holds(person, locale, role.as_str());
-            Some(&way.to) == last && way.role.as_ref().is_none_or(theirs)
+            let theirs = |role: Role| self.holds(person, locale, role.as_str());
+            Some(&way.to) == last && workflow.needs(way).is_none_or(theirs)
         })
     }
 }

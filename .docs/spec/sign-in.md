@@ -31,7 +31,10 @@ whoever signed in beside each request, where the server's handlers read them.
   as, so no address is written there. It is up to 64 lower-case letters,
   digits and `-`; `local`, and one that starts with `invite-`, are Reef's own.
   `roles` are held in every language and `locales` in one besides. Whoever
-  holds none reads and comments.
+  holds none in a language reads and comments there. With `[workflow]
+  open_to = "anyone"` (`"translators"` unless set, and a language's own in
+  `[workflow.locale.<tag>]`) they may also make each move that names no role,
+  as filling in a missing translation is, but replace none that is there.
 
 - **`invite`**, the preset: whoever holds a link an admin made. It gives a
   name, roles in every language or in some, and the days it stands: 30 unless

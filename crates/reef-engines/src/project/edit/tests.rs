@@ -383,19 +383,24 @@ fn a_text_written_anew_lands_where_a_new_translation_of_theirs_starts() {
             })),
         ]
     );
-    // Who holds no role may write a missing translation where an engine's
-    // lands, and replaces none that is there.
+    let role = Edited::Refused(Refused::Moved(Refusal::Role {
+        needed: Role::new("translator"),
+    }));
+    // Who holds no role writes nothing, unless the project says anyone may:
+    // then a missing translation, where an engine's lands, and none that is
+    // there.
     let nobody = named("cy", &[]);
-    let made = edited(&config, &files, &nobody, &[written("Bye", "Doei", None)]);
+    let missing = [written("Bye", "Doei", None)];
+    let made = edited(&config, &files, &nobody, &missing);
+    assert_eq!(made.edits, std::slice::from_ref(&role));
+    let config = self::config("[workflow]\nopen_to = \"anyone\"\n");
+    let made = edited(&config, &files, &nobody, &missing);
     assert_eq!(made.edits, [written_in("machine")]);
     let replaced = [
         written("Hello", "Hoi!", None),
         written("Hello", "Hoi!", Some("machine")),
     ];
     let made = edited(&config, &files, &nobody, &replaced);
-    let role = Edited::Refused(Refused::Moved(Refusal::Role {
-        needed: Role::new("translator"),
-    }));
     assert_eq!(made.edits, [role.clone(), role]);
 }
 

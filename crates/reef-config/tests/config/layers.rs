@@ -417,6 +417,7 @@ const EVERY_LAYER: &[&str] = &[
     "workflow.source_changed",
     "workflow.untracked",
     "workflow.unknown_author",
+    "workflow.open_to",
     "workflow.state",
     "workflow.transition",
     "workflow.role",

@@ -82,6 +82,10 @@ test("somebody with no role reads and changes nothing", async ({ page, serving }
   await expect(page.getByText("You can read this message and not change it.")).toBeVisible();
   await expect(translation(page)).toHaveValue("Hallo");
   await expect(translation(page)).not.toBeEditable();
+  // Nor a translation that is missing.
+  await page.goto(message(url, "nl", "lang/nl.json", "Bye"));
+  await expect(page.getByText("You can read this message and not change it.")).toBeVisible();
+  await expect(translation(page)).not.toBeEditable();
   await page.goto(message(url, "ar", "lang/ar.json", "Hello"));
   await expect(translation(page)).toBeEditable();
 });

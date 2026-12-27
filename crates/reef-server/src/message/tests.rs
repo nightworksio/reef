@@ -153,12 +153,20 @@ fn what_a_person_may_do_in_a_language_is_what_their_roles_let_them() {
     ] {
         assert_eq!(may(&asked_by(roles, &of)), expected, "{roles:?}");
     }
-    // Where the last step needs no role, it is anybody's.
-    let open = "[workflow]\npreset = \"simple\"\n";
-    let server = server(config(open), &files(&of), &Arc::new(Sent::default()));
-    let app = crate::app(server, None).unwrap();
-    let anybody = host(app.admitting(As(person("bo", &[]))));
-    assert_eq!(may(&anybody), [false, false, true]);
+    // Where the last step names no role, it is a translator's, and anybody's
+    // where the project says so.
+    let simple = "[workflow]\npreset = \"simple\"\n";
+    let open = format!("{simple}open_to = \"anyone\"\n");
+    for (more, roles, expected) in [
+        (simple, &["translator"][..], [true, false, true]),
+        (simple, &[], [false, false, false]),
+        (&open, &[], [false, false, true]),
+    ] {
+        let server = server(config(more), &files(&of), &Arc::new(Sent::default()));
+        let app = crate::app(server, None).unwrap();
+        let theirs = host(app.admitting(As(person("bo", roles))));
+        assert_eq!(may(&theirs), expected, "{more} {roles:?}");
+    }
 }
 
 #[test]

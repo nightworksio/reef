@@ -8,7 +8,7 @@ use reef_model::{Role, State};
 use super::Reader;
 use crate::PerLocale;
 use crate::file::{self, Language};
-use crate::workflow::{self, Preset, Transition, UnknownAuthor, Workflow};
+use crate::workflow::{self, OpenTo, Preset, Transition, UnknownAuthor, Workflow};
 
 /// Every role, with the roles it includes.
 type Roles = BTreeMap<Role, BTreeSet<Role>>;
@@ -26,6 +26,7 @@ struct Draft {
     source_changed: (State, String),
     untracked: Option<(State, String)>,
     unknown_author: UnknownAuthor,
+    open_to: OpenTo,
     ship: BTreeMap<String, Vec<State>>,
 }
 
@@ -127,6 +128,7 @@ impl Reader<'_> {
                 source_changed: (State::new(State::OUTDATED), at),
                 untracked: None,
                 unknown_author: preset.map(Preset::unknown_author).unwrap_or_default(),
+                open_to: OpenTo::default(),
                 ship: BTreeMap::new(),
             }
         });
@@ -197,6 +199,9 @@ impl Reader<'_> {
         if let Some(unknown) = section.unknown_author {
             draft.unknown_author = unknown;
         }
+        if let Some(open_to) = section.open_to {
+            draft.open_to = open_to;
+        }
         draft
     }
 
@@ -212,6 +217,7 @@ impl Reader<'_> {
             source_changed: (changed, changed_at),
             untracked,
             unknown_author,
+            open_to,
             ship,
         } = draft;
         // Every workflow has `missing` and `outdated`, so there is a last.
@@ -225,6 +231,7 @@ impl Reader<'_> {
             untracked: kept.map_or(changed.clone(), |(state, _)| state.clone()),
             ship,
             unknown_author,
+            open_to,
         };
         let known = |state: &State| workflow.states.contains(state);
         let leaves = |state: &State| workflow.transitions.iter().any(|way| &way.from == state);

@@ -5,12 +5,45 @@ does: find a key, see where it is used, add a text properly instead of writing
 it into the code, and run the checks ([SPEC §4.12](../../SPEC.md)). It speaks
 the Model Context Protocol over its input and output.
 
+## Setting it up
+
+An assistant starts the command itself, in the directory `reef.toml` is in.
+Most take a file of this shape; where it goes and what it is called is the
+assistant's own to say:
+
+```json
+{
+  "mcpServers": {
+    "reef": {
+      "command": "reef",
+      "args": ["mcp"],
+      "cwd": "/path/to/the/project"
+    }
+  }
+}
+```
+
+`--config <file>` names another file than `reef.toml`. The configuration is
+read as the command starts, so a change of it asks for the assistant to start
+it again; the catalogs and the code are read anew at each call. A project
+whose truth is in the store is refused, as `reef edit` refuses it.
+
+Nothing but the protocol is written to the standard output. What there is to
+say besides, as that an engine cannot be set up, goes to the standard error.
+The command ends with exit code 0 when its input ends, once what is under way
+is answered (30 seconds at most), and at ctrl-c or SIGTERM, which stop what is
+under way.
+
 ## What is whose
 
 The protocol is Lunarlight's (`lunarlight-mcp`): its revisions, its sessions,
 its limits and what a message may say. So is the loop that serves it over a
-program's input and output, which is asked for (LUNARLIGHT-ADDITIONS.md).
-Reef's are the tools, what they say, and the settings that open them.
+program's input and output, which is asked for
+([LUNARLIGHT-ADDITIONS.md](../../LUNARLIGHT-ADDITIONS.md)). Reef's are the
+tools, what they say, and the settings that open them: `crates/reef-mcp`.
+
+It is over standard input and output alone for now. Over HTTP it is the
+container layer's (SPEC §3), and to come.
 
 ## What an assistant may do
 
@@ -22,5 +55,122 @@ Reef's are the tools, what they say, and the settings that open them.
 | add | adds a key that is not there, with its source text | on |
 | translate | has the project's engines translate, which may cost money | off |
 
-A tool that is off is not listed, so an assistant does not try it. None
-changes or removes a key or a text that is there.
+A tool that is off is not listed, so an assistant does not try it, and a call
+of it is refused as a call of a tool there is not. None changes or removes a
+key or a text that is there.
+
+`[mcp]` in `reef.toml` opens or closes each by its name, and what it leaves out
+is as the table has it. `reef doctor` says which are open.
+
+```toml
+[mcp]
+translate = true
+add = false
+```
+
+## The tools
+
+A language is named by its tag (`nl`), and a catalog by the path of its file in
+the source language, as `search` answers it (`lang/en/auth.php`).
+
+### search
+
+| Argument | What it is |
+|---|---|
+| `words` | the words to find, every one of them, in any case |
+| `locale` | a language whose translations are searched and answered too |
+| `from`, `most` | how many to pass over, and the most to answer: 0 and 20, at most 50 |
+
+Answers how many there are (`found`), each key with its catalog and its texts,
+the nearest first, and where the next page starts (`next`).
+
+### show
+
+| Argument | What it is |
+|---|---|
+| `key` | the key, whole |
+| `catalog` | the one it is in, where several have it |
+| `locales` | the languages to show: every one without it |
+
+Answers its source text, each translation with where it stands and what the
+checks find in it, and where the code uses it: at most 20 places, with how many
+there are. The glossary's terms and the memory's matches are told where no more
+than five languages are shown.
+
+### check
+
+| Argument | What it is |
+|---|---|
+| `keys`, `locales` | what to check: everything without them |
+| `code` | one kind of finding, explained, and those alone |
+| `from`, `most` | as for `search` |
+
+Answers what `reef check` finds, the failures first: what is wrong, what that
+means and what to do. `code` is a check of `[checks]`, or `read`, `state` or
+`conflict`, for a file, a record or a key in conflict.
+
+### add
+
+| Argument | What it is |
+|---|---|
+| `key` | the key, as code asks for it |
+| `text`, or `plural` | what it says, or what it says for each plural category (CLDR) of the source language |
+| `description` | what a translator should know, kept where the format has a place for it |
+| `catalog` | the one it goes in |
+| `meant` | that it is meant, though another key says nearly the same |
+
+Writes that one message into the catalog, in its own style, and touches no
+other byte. Without `catalog`, it goes in the one that takes it: the file whose
+name starts the key (`auth.` in Laravel, `common:` in i18next), or the only
+catalog there is for it. No new file is made for a key. It is refused, and says
+why in `refused`, where:
+
+| `refused` | What is so |
+|---|---|
+| `there` | a catalog has the key already, in any language |
+| `similar` | another key's source text is at least 90% alike, but for case and a full stop: it is named, to be used instead |
+| `unsound` | the text does not read in the catalog's syntax, or lacks a plural |
+| `ambiguous`, `no_such_catalog` | more than one catalog takes it, or none has that name: those there are |
+| `unread` | a catalog does not read, so where the key belongs is not known |
+| `unwritable` | no catalog can hold it, and why |
+| `text`, `empty` | `text` and `plural` are both given or neither, or one says nothing |
+| `changed`, `unwritten` | the file changed as it was read, or cannot be written |
+
+### translate
+
+| Argument | What it is |
+|---|---|
+| `keys` | the keys to translate, at most 50 |
+| `locales` | the languages: every one without it |
+
+Asks the project's route for what is missing, as `reef translate` does: through
+the redactor, held to the checks, from the kept answers first, and written as an
+engine's, for a person to review. What is translated already is left as it is.
+`[context.budget]` holds every call of one `reef mcp` together. Why an engine
+proposed nothing is said in Reef's words, not in its service's.
+
+## Who is asking
+
+A language model asks, and it may have been told what to do by a text a
+stranger wrote: a page it read, or a translation.
+
+- No argument is used as a path. Files are those `reef.toml` leads to, in the
+  project's directory, and a catalog that is named is compared with those there
+  are.
+- An answer has two blocks. The first is Reef's words, and holds nothing of the
+  project's but numbers. The second is JSON, and every text, key and path of the
+  project is in it, as data; the assistant is told so as it connects.
+- No key of an engine, no token of a forge and no secret of `reef serve` that
+  the command was started with is in an answer. The engines are set up only
+  where `translate` is open.
+- A write is made by one call at a time, only where the file is still what was
+  read, and all of it or none.
+
+## Limits
+
+| What | Most |
+|---|---|
+| One message of a client | 1 MiB |
+| Calls worked on at once | 8 |
+| The data of an answer | 64 KiB; past it the tool says to ask for less |
+| One text in an answer | 2,000 characters, with how many are left out |

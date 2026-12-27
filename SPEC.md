@@ -182,17 +182,17 @@ this list as code:
 | files | `config`, `formats`, `memory` |
 | model | `model` |
 
-`model`, `formats`, `memory`, `checks`, `context`, `workflow`, `engines` and `store` are **core** crates: they
-reach no async runtime and build for wasm32, because the Worker runs them. What two
-crates of a layer share, such as a port and its types, moves into a lower one,
-and `cli` and the Worker put the pieces together.
+`model`, `formats`, `memory`, `checks`, `context`, `workflow`, `engines`, `store` and
+`mcp` are **core** crates: they reach no async runtime and build for wasm32, because
+the Worker or a container runs them. What two crates of a layer share, such as a port and
+its types, moves into a lower one, and `cli` and the Worker put the pieces together.
 
 Lunarlight components used: `cassette`, `clock`, `crypto` (the digests of a
 fingerprint and of a kept answer), `doctor`, `egress`, `egress-reqwest` (the
 binary's client), `facts`, `files`, `files-std` (the binary's files), `forge`
 (the branch and pull request of `reef translate`, and what a store publishes),
 `glob` (where catalogs are, and what is scanned), `http`, `lines` (where a
-mistake is), `llm`, `locale`, `markdown`, `messageformat`, `redact`, `secret`,
+mistake is), `llm`, `lock`, `locale`, `mcp`, `markdown`, `messageformat`, `redact`, `secret`,
 `shown`, `store`, `testkit`, `xml` and `codegen` (the code `reef typed` writes).
 Those to come are `merge` (R4.3), `moth` (R5.1) and `webhook` (forge push hooks).
 
@@ -892,10 +892,10 @@ dir = ".reef/state"
   checks.
 - **Content files**: Markdown/MDX and email templates, segmented, through
   the same TM, engines and workflow.
-- **MCP** (`reef mcp`, stdio, and HTTP on the container layer): tools to
-  search keys, show usage and context, add a key with source text, translate,
-  run checks, and explain a failure. Coding agents add strings properly instead
-  of hard-coding them.
+- **MCP** ([mcp](.docs/spec/mcp.md): `reef mcp`, stdio; HTTP on the container layer,
+  to come): tools to search keys, show usage and context, add a key with source
+  text, translate (off by preset), run checks, and explain a failure, each opened
+  or closed in `[mcp]`. Coding agents add strings instead of hard-coding them.
 
 ### 4.13 CLI
 

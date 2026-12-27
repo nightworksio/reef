@@ -143,8 +143,8 @@ something, change it there first. Don't write a private copy.
 
 - [x] **R6.1** `reef typed` for TS (.d.ts augmenting vue-i18n/i18next), PHP
       (constants + PHPStan stub), Rust, written with `lunarlight-codegen`.
-- [ ] **R6.2** `reef mcp` (stdio; HTTP on the container layer), over
-      `lunarlight_json::rpc`.
+- [x] **R6.2** `reef mcp` over stdio, on `lunarlight-mcp`:
+      [mcp](.docs/spec/mcp.md). To come: over HTTP on the container layer.
 - [ ] **R6.3** `reef doctor --layer` with the capability table of SPEC §3;
       the GitHub Action (check, and optionally translate into a PR). Built:
       the doctor, the table and the Action. The Action's `check` runs

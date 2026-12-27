@@ -8,9 +8,9 @@
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use lunarlight_client::Newest;
 use reef_editor::api::{Request, Trouble, Ways, Who};
 use reef_editor::invites::{Barred, Form, Gives, Invite, Made, choose};
-use reef_editor::latest::Latest;
 use reef_editor::words;
 
 use super::frame::{troubled, waiting};
@@ -36,8 +36,8 @@ const LIST: &str = "invites-list";
 struct Inviting {
     gives: StoredValue<Gives>,
     came: RwSignal<Came<Vec<Invite>>>,
-    /// Which reading of them is the last.
-    reading: StoredValue<Latest>,
+    /// The readings of them, the last of which alone is shown.
+    reading: StoredValue<Newest>,
     form: RwSignal<Form>,
     /// The one just made, whose link is shown.
     made: RwSignal<Option<Made>>,
@@ -104,18 +104,15 @@ fn barred(who: Who) -> impl IntoView {
 impl Inviting {
     /// Reads the invites, and shows those read before until they came.
     fn read(self) {
-        let Some(started) = self.reading.try_update_value(Latest::start) else {
+        let asked = async { ask::ask(&Request::invites()).await };
+        let asked = self.reading.try_with_value(|reading| reading.ask(asked));
+        // Nothing holds them where somebody went on.
+        let Some(asked) = asked else {
             return;
         };
         spawn_local(async move {
-            let answer = ask::ask(&Request::invites()).await;
-            let came = answer.and_then(|answer| answer.read());
-            // Nothing holds it where somebody went on.
-            if self
-                .reading
-                .try_get_value()
-                .is_some_and(|reading| reading.is(started))
-            {
+            if let Some(answer) = asked.await {
+                let came = answer.and_then(|answer| answer.read());
                 let _ = self.came.try_set(Some(came));
             }
         });
@@ -236,7 +233,7 @@ fn inviting(gives: Gives) -> impl IntoView {
     let inviting = Inviting {
         gives: StoredValue::new(gives),
         came: RwSignal::new(None),
-        reading: StoredValue::new(Latest::default()),
+        reading: StoredValue::new(Newest::new()),
         form: RwSignal::new(form),
         made: RwSignal::new(None),
         busy: RwSignal::new(false),

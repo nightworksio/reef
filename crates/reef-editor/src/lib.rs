@@ -30,7 +30,6 @@
 //!
 //! - [`walk`]: a list walked with the keyboard.
 //! - [`steps`]: what was replaced, put back.
-//! - [`latest`]: which of several requests under way is the last.
 
 #![forbid(unsafe_code)]
 
@@ -40,7 +39,6 @@ pub mod draft;
 pub mod invites;
 pub mod kept;
 pub mod keys;
-pub mod latest;
 pub mod picked;
 pub mod queue;
 pub mod route;

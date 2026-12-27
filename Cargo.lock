@@ -1833,6 +1833,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-client"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-http",
+ "lunarlight-secret",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lunarlight-clock"
 version = "0.0.0"
 dependencies = [
@@ -3822,6 +3832,7 @@ version = "0.0.0"
 dependencies = [
  "js-sys",
  "leptos",
+ "lunarlight-client",
  "lunarlight-dom",
  "lunarlight-http",
  "lunarlight-secret",

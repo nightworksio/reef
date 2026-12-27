@@ -29,7 +29,9 @@ serde_json.workspace = true
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys.workspace = true
 leptos.workspace = true
-# The page's key presses, read and answered.
+# A request given up for a newer one of its kind.
+lunarlight-client.workspace = true
+# The page's key presses, read and answered, and a wait for a pause.
 lunarlight-dom.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true

@@ -4,17 +4,15 @@
 mod aside;
 mod draw;
 
-use std::time::Duration;
-
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use lunarlight_dom::{listen, platform};
+use lunarlight_client::Newest;
+use lunarlight_dom::{Timer, listen, platform};
 use lunarlight_shortcuts::{Answer, Press};
 use reef_editor::api::{Checked, Found, Message, Outcome, Place, Project, Request, Trouble, Who};
 use reef_editor::draft::Draft;
 use reef_editor::kept::{self, Opened};
 use reef_editor::keys::{self, Does};
-use reef_editor::latest::Latest;
 use reef_editor::queue::{Around, Narrowed};
 use reef_editor::route::Route;
 use reef_editor::walk::Step;
@@ -23,11 +21,12 @@ use reef_editor::words;
 use self::aside::Aside;
 use super::{Page, ask, browser};
 
-/// How long somebody pauses before what they typed is checked.
-const CHECKED: Duration = Duration::from_millis(350);
+/// How long somebody pauses before what they typed is checked, in
+/// milliseconds.
+const CHECKED: u64 = 350;
 
 /// How long they pause before it is kept in the browser.
-const KEPT: Duration = Duration::from_millis(500);
+const KEPT: u64 = 500;
 
 /// What the id of each field starts with, before its place.
 const FIELD: &str = "field-";
@@ -91,8 +90,19 @@ struct Open {
     /// Why what is typed could not be checked.
     unchecked: RwSignal<Option<Trouble>>,
     said: RwSignal<Said>,
-    checking: StoredValue<Latest>,
-    keeping: StoredValue<Latest>,
+    /// The checks asked for, the last of which alone is shown.
+    checking: StoredValue<Newest>,
+    waits: StoredValue<Waits, LocalStorage>,
+}
+
+/// What waits for somebody to pause. Each wait ends as another of its kind
+/// begins, and both as somebody goes on.
+#[derive(Default)]
+struct Waits {
+    /// Before what is typed is checked.
+    checked: Option<Timer>,
+    /// Before it is kept in the browser.
+    kept: Option<Timer>,
 }
 
 /// The message at `place`, come to from a queue narrowed as `narrowed` says.
@@ -125,10 +135,18 @@ pub fn message(page: Page, project: &Project, place: Place, narrowed: Narrowed) 
         problems: RwSignal::new(Vec::new()),
         unchecked: RwSignal::new(None),
         said: RwSignal::new(Said::Nothing),
-        checking: StoredValue::new(Latest::default()),
-        keeping: StoredValue::new(Latest::default()),
+        checking: StoredValue::new(Newest::new()),
+        waits: StoredValue::new_local(Waits::default()),
     };
     open.listen();
+    // Somebody who goes on to another message has paused, too.
+    let name = open.name();
+    on_cleanup(move || {
+        let typed = page.shelf.read_untracked().typed();
+        if typed.contains(&name) {
+            page.keep(&name);
+        }
+    });
     spawn_local(async move {
         open.read(true).await;
         if open.here() && open.message.read_untracked().is_some() {
@@ -280,7 +298,7 @@ impl Open {
         self.draft.set(Some(draft));
         self.message.set(Some(message));
         if checks {
-            self.check(Duration::ZERO);
+            self.check(0);
         }
         if let Some(id) = focus {
             browser::focus(id);
@@ -309,59 +327,46 @@ impl Open {
         if let Some(draft) = self.draft.read_untracked().as_ref() {
             page.shelf.update(|shelf| shelf.put(&name, draft));
         }
-        let Some(started) = self.keeping.try_update_value(Latest::start) else {
-            return;
-        };
-        set_timeout(
-            move || {
-                // Somebody who went on to another message has paused, too.
-                let last = self.keeping.try_get_value();
-                if last.is_none_or(|last| last.is(started)) {
-                    page.keep(&name);
-                }
-            },
-            KEPT,
-        );
+        let kept = Timer::new(&window(), KEPT, move || page.keep(&name));
+        self.waits.update_value(|waits| waits.kept = kept.ok());
     }
 
-    /// Has what is typed checked after `pause`, unless something else is
-    /// typed by then.
-    fn check(self, pause: Duration) {
-        let Some(started) = self.checking.try_update_value(Latest::start) else {
+    /// Has what is typed checked after `pause` milliseconds, unless something
+    /// else is typed by then.
+    fn check(self, pause: u64) {
+        self.unasked();
+        let checked = Timer::new(&window(), pause, move || self.ask_checks());
+        self.waits
+            .update_value(|waits| waits.checked = checked.ok());
+    }
+
+    fn ask_checks(self) {
+        let Some(texts) = self.draft.read_untracked().as_ref().map(Draft::texts) else {
             return;
         };
-        let latest = move || {
-            let last = self.checking.try_get_value();
-            last.is_some_and(|last| last.is(started))
-        };
-        let checked = move || {
-            if !latest() {
+        let request = Request::check(&self.place(), &texts);
+        let asked = async move { ask::ask(&request).await };
+        let asked = self.checking.with_value(|checking| checking.ask(asked));
+        spawn_local(async move {
+            // Nothing where something else was typed since.
+            let Some(answer) = asked.await.filter(|_| self.here()) else {
                 return;
+            };
+            match answer.and_then(|answer| answer.read::<Checked>()) {
+                Ok(checked) => {
+                    self.unchecked.set(None);
+                    self.problems.set(checked.problems);
+                }
+                Err(trouble) => self.unchecked.set(Some(trouble)),
             }
-            spawn_local(async move {
-                let Some(texts) = self.draft.read_untracked().as_ref().map(Draft::texts) else {
-                    return;
-                };
-                let request = Request::check(&self.place(), &texts);
-                let answer = ask::ask(&request).await;
-                if !latest() {
-                    return;
-                }
-                match answer.and_then(|answer| answer.read::<Checked>()) {
-                    Ok(checked) => {
-                        self.unchecked.set(None);
-                        self.problems.set(checked.problems);
-                    }
-                    Err(trouble) => self.unchecked.set(Some(trouble)),
-                }
-            });
-        };
-        set_timeout(checked, pause);
+        });
     }
 
-    /// Whatever the checks were asked, answered to nobody.
+    /// Whatever the checks were asked, or were about to be, answered to
+    /// nobody.
     fn unasked(self) {
-        let _ = self.checking.try_update_value(Latest::start);
+        self.waits.update_value(|waits| waits.checked = None);
+        self.checking.with_value(Newest::forget);
     }
 
     /// Saves what is typed.
@@ -462,7 +467,7 @@ impl Open {
         self.moved.set(beside.moved);
         self.offered.set(None);
         self.put();
-        self.check(Duration::ZERO);
+        self.check(0);
         browser::focus(format!("{FIELD}0"));
     }
 

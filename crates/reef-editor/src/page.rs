@@ -18,9 +18,9 @@ use std::collections::BTreeSet;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use lunarlight_client::Newest;
 use reef_editor::api::{May, Project, Queue, Request, Trouble, Who};
 use reef_editor::kept::Shelf;
-use reef_editor::latest::Latest;
 use reef_editor::route::Route;
 
 /// What was asked for: nothing yet, it, or why it did not come.
@@ -44,8 +44,8 @@ struct Page {
     project: RwSignal<Came<Project>>,
     /// The messages of the language they are in.
     read: RwSignal<Read>,
-    /// Which reading of them is the last.
-    reading: StoredValue<Latest>,
+    /// The readings of them, the last of which alone is shown.
+    reading: StoredValue<Newest>,
     /// The message they were last at, which the queue goes back to.
     last: RwSignal<Option<(String, String)>>,
     /// What they typed and did not save.
@@ -71,7 +71,7 @@ pub fn start() {
         who: RwSignal::new(None),
         project: RwSignal::new(None),
         read: RwSignal::new(Read::default()),
-        reading: StoredValue::new(Latest::default()),
+        reading: StoredValue::new(Newest::new()),
         last: RwSignal::new(None),
         shelf: RwSignal::new(Shelf::default()),
         unkept: RwSignal::new(false),
@@ -124,12 +124,12 @@ impl Page {
                 queue: None,
             });
         }
-        let Some(started) = self.reading.try_update_value(Latest::start) else {
-            return;
-        };
-        let queue = ask::ask(&Request::queue(&locale)).await;
-        let queue = Some(queue.and_then(|answer| answer.read()));
-        if self.reading.get_value().is(started) {
+        let request = Request::queue(&locale);
+        let asked = async move { ask::ask(&request).await };
+        let asked = self.reading.with_value(|reading| reading.ask(asked));
+        // Nothing where the queue was asked for again since.
+        if let Some(queue) = asked.await {
+            let queue = Some(queue.and_then(|answer| answer.read()));
             self.read.set(Read { locale, queue });
         }
     }

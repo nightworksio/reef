@@ -239,7 +239,7 @@ impl Open {
         self.draft.set(Some(draft));
         self.said.set(Said::Nothing);
         self.put();
-        self.check(Duration::ZERO);
+        self.check(0);
     }
 
     /// Whether the key for undoing is this page's to answer: where the last

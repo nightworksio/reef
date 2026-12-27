@@ -1,4 +1,4 @@
-//! Finds which keys the code uses.
+//! Finds which keys the code uses, and which texts it shows without one.
 //!
 //! Code is read through `lunarlight-facts`: PHP and Blade for Laravel,
 //! TypeScript, JavaScript and components of Vue for vue-i18n and i18next, and
@@ -34,6 +34,10 @@
 //!
 //! [`Index`] holds the usages of a project and matches them with the keys of
 //! its catalogs, for the checks of unused and unknown keys.
+//!
+//! A [`Phrase`] is a text the code shows to a person past every translation:
+//! the text of a page, an attribute that is read, or what is handed to a call
+//! that shows it, by the settings of `[scan] hardcoded`.
 
 #![forbid(unsafe_code)]
 
@@ -42,10 +46,12 @@ mod bound;
 mod i18next;
 mod index;
 mod pattern;
+mod phrases;
 mod read;
 mod script;
 mod settings;
 mod sfc;
+mod shows;
 mod source;
 mod usage;
 
@@ -58,7 +64,7 @@ pub use pattern::Pattern;
 use read::Reader;
 use reef_config::Config;
 pub use settings::{Language, Settings};
-pub use usage::{Confidence, Mention, Problem, Scanned, Usage, Written};
+pub use usage::{Confidence, Mention, Phrase, Problem, Scanned, Usage, Written};
 
 /// The files of `paths` that a scan of the project reads: those within its
 /// `roots`, in a language of a framework it uses, that no `ignore` passes
@@ -91,16 +97,18 @@ pub fn scan(settings: &Settings, path: &str, text: &str) -> Option<Scanned> {
         return Some(script::read(settings, path, text, dialect));
     }
     let mut reader = Reader::new(path, settings.calls(language.frameworks()));
-    if language == Language::Blade {
+    let facts = if language == Language::Blade {
         reader.component = blade::view(path);
-        reader.read(text, &template::read(text));
+        template::read(text)
     } else if language == Language::Php {
-        reader.read(text, &php::read(text));
+        php::read(text)
     } else {
         let facts = rust::read(text);
         // The parser keeps every source it read until it is told.
         rust::proc_macro2::extra::invalidate_current_thread_spans();
-        reader.read(text, &facts);
-    }
+        facts
+    };
+    reader.read(text, &facts);
+    reader.found.phrases = phrases::of(settings, path, language, text, &facts);
     Some(reader.found)
 }

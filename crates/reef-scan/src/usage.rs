@@ -152,6 +152,19 @@ impl Mention {
     }
 }
 
+/// A text code shows to a person as it is written there, where no translation
+/// can reach it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Phrase {
+    /// The file.
+    pub file: String,
+    /// The line it starts on, from 1.
+    pub line: usize,
+    /// What it says: its blanks each one space, and `…` for what the code
+    /// puts in it.
+    pub text: String,
+}
+
 /// Something in a file that could not be read, so its usages may be missing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
@@ -175,6 +188,8 @@ pub struct Scanned {
     pub local: Vec<String>,
     /// The texts with the shape of a key outside a call that takes one.
     pub mentions: Vec<Mention>,
+    /// The texts it shows that no call translates.
+    pub phrases: Vec<Phrase>,
     /// What could not be read.
     pub problems: Vec<Problem>,
 }

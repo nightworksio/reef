@@ -43,6 +43,8 @@ impl Reef {
             if let Usages::Scanned(used) = &mut usages {
                 let asked = |one: &reef_checks::Unknown| keys.contains(&Key::new(one.key.as_str()));
                 used.unknown.retain(asked);
+                // A text of the code is of no key.
+                used.hardcoded.clear();
             }
         }
         let report = reef_checks::check(project, &self.config, &usages);
@@ -93,8 +95,8 @@ impl Reef {
         Ok(Answer::new(words, data))
     }
 
-    /// What the code uses of what `project` has, and asks for beside it, where
-    /// that is checked.
+    /// What the code uses of what `project` has, asks for beside it and shows
+    /// without it, where that is checked.
     async fn usages(&self, paths: &[String], project: &reef_checks::Project) -> Usages {
         if let Some(unread) = Usages::unread(&self.config) {
             return unread;

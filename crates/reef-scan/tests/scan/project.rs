@@ -149,6 +149,16 @@ fn matched(index: &Index, keys: &Keys) {
     }
 }
 
+/// The texts the code shows that no call translates.
+fn phrases(index: &Index) {
+    let phrases = index.phrases();
+    let files = tally(phrases.iter().map(|phrase| phrase.file.as_str()));
+    println!("hard-coded: {} in {} files", phrases.len(), files.len());
+    for phrase in phrases {
+        println!("  text: {}:{} {}", phrase.file, phrase.line, phrase.text);
+    }
+}
+
 /// The `reef.toml` of the project in `root`: the one in `REEF_SCAN_CONFIG`,
 /// kept outside the project, or else the one `reef init` would write.
 fn setup(root: &Path, files: &[String]) -> String {
@@ -181,5 +191,6 @@ fn a_whole_project() {
     let config = reef_config::read("reef.toml", &text).expect("a config");
     let index = walk(root, &Settings::new(&config));
     usages(&index);
+    phrases(&index);
     matched(&index, &keys(root, &config, &files));
 }

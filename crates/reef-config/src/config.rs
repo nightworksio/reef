@@ -57,6 +57,16 @@ pub struct Config {
     pub session: SessionDays,
 }
 
+impl Config {
+    /// Whether text written in the code is looked for: it is not where
+    /// `[scan] hardcoded` or `[checks] hardcoded` turns it off.
+    #[must_use]
+    pub fn looks_for_text(&self) -> bool {
+        let severity = self.checks.severity(Check::Hardcoded, &self.project.source);
+        self.hardcoded.enabled && severity != Severity::Off
+    }
+}
+
 /// How long a session of a deployed editor lasts, in days.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SessionDays {
@@ -255,15 +265,71 @@ pub struct Hardcoded {
     pub enabled: bool,
     /// The files it is not looked for in, as globs.
     pub ignore: Vec<String>,
+    /// Whether the attributes, the calls and the elements Reef knows count
+    /// beside those named here, and a file in a directory named for one of the
+    /// project's languages is passed over.
+    pub presets: bool,
+    /// The attributes of an element that show their text to a person, as
+    /// `title` does. `helper-text` is `helperText` too.
+    pub attributes: Vec<String>,
+    /// What shows a text it is called with.
+    #[serde(rename = "call")]
+    pub calls: Vec<Shows>,
+    /// The elements that hold no text to translate, as `code` does.
+    pub ignore_elements: Vec<String>,
+    /// The fewest letters a text has.
+    pub min_letters: u32,
+    /// The fewest words a text has.
+    pub min_words: u32,
+    /// The least of a text's characters that are letters, in percent.
+    pub min_letter_share: u8,
+    /// Which words count where they stand alone.
+    pub lone_words: LoneWords,
+    /// Whether a name the project's own translations keep as it is, such as
+    /// the app's, is passed over where it stands alone.
+    pub learn_names: bool,
 }
 
 impl Default for Hardcoded {
+    /// Of a text, what `lunarlight-prose` takes for one by itself.
     fn default() -> Self {
         Self {
             enabled: true,
             ignore: Vec::new(),
+            presets: true,
+            attributes: Vec::new(),
+            calls: Vec::new(),
+            ignore_elements: Vec::new(),
+            min_letters: 2,
+            min_words: 1,
+            min_letter_share: 50,
+            lone_words: LoneWords::Capitalised,
+            learn_names: true,
         }
     }
+}
+
+/// Which words count as a text where they stand alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LoneWords {
+    /// Those written as a label of one word is, `Save`. `or`, `KM` and `A1`
+    /// are more often a unit, a value or a code.
+    Capitalised,
+    /// Every one.
+    Any,
+}
+
+/// Something code calls with a text it shows.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shows {
+    /// What is called. A class of that name that is made counts as well.
+    #[serde(rename = "name")]
+    pub callee: Callee,
+    /// The argument that is the text, from 0. An attribute's is its value.
+    #[serde(default)]
+    pub text: usize,
 }
 
 /// Where the record of each translation's state is kept, and who is believed

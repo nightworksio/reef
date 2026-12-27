@@ -159,6 +159,37 @@ fn a_scan_that_cannot_be_done() {
 }
 
 #[test]
+fn a_text_that_cannot_be_looked_for() {
+    for (name, column) in [
+        (":title", 24),
+        ("@click", 24),
+        ("a b", 24),
+        ("a=", 24),
+        ("", 24),
+    ] {
+        refused(
+            &format!("[scan.hardcoded]\nattributes = [\"title\", \"{name}\"]\n"),
+            &format!(
+                "reef.toml:8:{column}: `{name}` is no name of an attribute; write the name alone, as \
+                 `data-hint`; one that is bound, as `:data-hint`, counts by its name too"
+            ),
+        );
+    }
+    refused(
+        "[scan]\nhardcoded = { min_letter_share = 101 }\n",
+        "reef.toml:8:15: `101` is no percentage of 0 to 100; write the least of a text that is letters, as `min_letter_share = 50`",
+    );
+    refused(
+        "[[scan.hardcoded.call]]\nname = \"a(\"\n",
+        "reef.toml:8:8: `a(` is not something code calls; write a function such as `__`, a static call such as `Lang::get`, a method such as `i18n.t`, a macro such as `t!`, or an element and its attribute such as `<Trans i18nKey>`",
+    );
+    refused(
+        "[scan.hardcoded]\nlone_words = \"all\"\n",
+        "reef.toml:8:14: unknown variant `all`; write `capitalised` or `any`",
+    );
+}
+
+#[test]
 fn a_locale_that_is_not_the_projects() {
     let no = |place: &str| {
         format!(

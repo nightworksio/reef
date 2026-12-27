@@ -37,4 +37,5 @@ taken for right on part of them.
 - `reef translate`: a text an engine writes keeps each placeholder as the source
   has it.
 - The editor, whose checks are of the one text somebody types.
-- `reef check` where `unused` and `unknown` are both off, which reads no code.
+- `reef check` where `unused`, `unknown` and `hardcoded` are all off, which reads
+  no code.

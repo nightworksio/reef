@@ -146,9 +146,9 @@ async fn run(root: &Path, options: &Options, text: &str) -> Result<Stop, Stop> {
 }
 
 /// What the code of the project at `root` uses of the keys of `gathered`'s
-/// catalogs, and asks for beside them. The code is read only where `unused` or
-/// `unknown` is checked, and only where `[scan]` names the frameworks that say how it asks for a
-/// key.
+/// catalogs, asks for beside them and shows without one. The code is read once
+/// for `unused`, `unknown` and `hardcoded`, only where one of them is checked,
+/// and only where `[scan]` names the frameworks that say how it asks for a key.
 fn usages(
     root: &Path,
     config: &Config,

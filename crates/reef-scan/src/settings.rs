@@ -2,9 +2,11 @@
 
 use lunarlight_facts::script::Dialect;
 use lunarlight_glob::Glob;
-use reef_config::{Call, Callee, Config, Framework, IgnorePreset, Scan};
+use reef_config::{Call, Callee, Config, Framework, Hardcoded, IgnorePreset, Scan};
+use reef_model::Locale;
 
 use crate::Pattern;
+use crate::shows::Showing;
 
 /// What each framework is known to call with a key, written as `[[scan.call]]`
 /// writes it, with the argument that is the key.
@@ -150,16 +152,42 @@ pub struct Settings {
     directories: Vec<Glob>,
     declared: Vec<Pattern>,
     mentions: bool,
+    /// What shows a text, where texts are looked for.
+    shows: Option<Showing>,
 }
 
 impl Settings {
     /// The settings of a project.
     #[must_use]
     pub fn new(config: &Config) -> Self {
-        Self::of(&config.frameworks, &config.scan)
+        let settings = Self::of(&config.frameworks, &config.scan);
+        if config.looks_for_text() {
+            let project = &config.project;
+            let languages: Vec<&Locale> = project.locales.iter().chain([&project.source]).collect();
+            settings.looking_for(&config.hardcoded, &languages)
+        } else {
+            settings
+        }
     }
 
-    /// The settings for code that uses `frameworks`, as `scan` sets them.
+    /// The same, looking for the texts the code shows as `hardcoded` says, in a
+    /// project in `languages`.
+    #[must_use]
+    pub fn looking_for(self, hardcoded: &Hardcoded, languages: &[&Locale]) -> Self {
+        Self {
+            shows: Some(Showing::of(hardcoded, languages)),
+            ..self
+        }
+    }
+
+    /// What shows a text in the file at `path`: none where no text is looked
+    /// for there.
+    pub(crate) fn shows(&self, path: &str) -> Option<&Showing> {
+        self.shows.as_ref().filter(|shows| shows.reads(path))
+    }
+
+    /// The settings for code that uses `frameworks`, as `scan` sets them. No
+    /// text is looked for but by [`looking_for`](Self::looking_for).
     #[must_use]
     pub fn of(frameworks: &[Framework], scan: &Scan) -> Self {
         let uses = |framework: &Framework| frameworks.contains(framework);
@@ -192,6 +220,7 @@ impl Settings {
                 .map(Pattern::parse)
                 .collect(),
             mentions: scan.mentions,
+            shows: None,
         }
     }
 

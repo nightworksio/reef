@@ -4,11 +4,11 @@
 //! The rounds are few, so the suite stays quick. Set `REEF_FUZZ_ROUNDS` (and
 //! `REEF_FUZZ_SEED`) when the tests are built to run longer.
 
-use reef_config::{Framework, Scan};
+use reef_config::{Framework, Hardcoded, Scan};
 use reef_scan::Settings;
 
 /// What a template is made of.
-const PIECES: [&str; 43] = [
+const PIECES: [&str; 49] = [
     "{{",
     "}}",
     "{!!",
@@ -50,6 +50,12 @@ const PIECES: [&str; 43] = [
     "__('a.b')",
     "$t('c')",
     "v-t=",
+    "<code>",
+    "</code>",
+    " title=",
+    "{{-- reef-ignore --}}\n",
+    "<!-- reef-disable -->",
+    "Some text",
     "é",
     "\n",
 ];
@@ -77,6 +83,7 @@ fn a_template_made_at_random_is_read_without_harm() {
     let mut random = Random(seed);
     let frameworks = [Framework::Laravel, Framework::Blade, Framework::VueI18n];
     let settings = Settings::of(&frameworks, &Scan::default());
+    let settings = settings.looking_for(&Hardcoded::default(), &[]);
     for _ in 0..rounds {
         let length = random.below(30);
         let text: String = (0..length)
@@ -89,6 +96,10 @@ fn a_template_made_at_random_is_read_without_harm() {
             for at in places.chain(scanned.mentions.iter().map(|mention| mention.at)) {
                 assert!(at.end <= text.len() && at.start <= at.end, "{text:?}");
                 assert!(at.text(&text).is_some(), "{text:?}");
+            }
+            for phrase in &scanned.phrases {
+                let line = text.split('\n').nth(phrase.line - 1);
+                assert!(line.is_some_and(|line| !line.is_empty()), "{text:?}");
             }
         }
     }

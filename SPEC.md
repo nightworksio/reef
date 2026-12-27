@@ -494,10 +494,10 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   directories and tests. `just scan <directory> [reef.toml]` counts what a
   project uses, read where it is, set up as `reef init` would or by a
   `reef.toml` kept outside it.
-- **Hard-coded strings**: text nodes in Blade and Vue templates and JSX, and
-  string literals passed to known UI sinks (`->label()`, `title=`,
-  `Notification::make()`, …). Heuristics are configurable, with ignore globs and
-  an inline `reef-ignore` comment.
+- **Hard-coded strings**: the text of Blade and Vue templates, JSX and PHP's
+  HTML, and literals in attributes and calls known to show them (`title=`,
+  `->label()`). Presets, settings and `reef-ignore`:
+  [hardcoded](.docs/spec/hardcoded.md).
 
 ### 4.5 Checks (the gate)
 
@@ -520,7 +520,7 @@ markup, syntax and plurals, and a length limit a place sets.
 - **Glossary and style**: required term translations, do-not-translate
   terms left intact, forbidden terms, formality markers per the style guide,
   and length budgets (absolute, or as a ratio to the source).
-- **Hard-coded strings**: from scan.
+- **Hard-coded strings**: from the scan, one finding for each file.
 
 What each check reads and says:
 
@@ -545,8 +545,8 @@ What each check reads and says:
   held to the categories the format's library chooses between, where it
   counts its own: Laravel gives Polish three places, `one`, `few` and `many`,
   where CLDR names four.
-- `markup` compares tags. Markdown links wait for a reader of a message's
-  links in `lunarlight-markdown`.
+- `markup` compares tags. Markdown links are to be compared, by the `links` of
+  `lunarlight-markdown`.
 - `glossary`: a term's `use` is in the text, a `keep` term is there as it is,
   and no `forbid` word is.
 - `formality` uses the words of the language's style guide. A language
@@ -556,8 +556,8 @@ What each check reads and says:
   long as its source (the style guide's, or `[checks]`'s), where the source
   has `min_source` characters or more (preset 50: text under fifty
   characters often grows by more than half, and says no more). Characters
-  are Rust's `char`s until `lunarlight` counts what a reader sees as one.
-- `hardcoded` is skipped, and says so, until R2.2 finds text written in code.
+  are Rust's `char`s yet, and to be what a reader sees as one.
+- `hardcoded` quotes the texts of a file, but no credential and no name alone.
 - A catalog that cannot be read fails the gate, whatever `[checks]` says:
   what the gate cannot read, it cannot say passes. A sidecar that cannot be
   read fails it too, and its catalog is held to every check but `outdated`.

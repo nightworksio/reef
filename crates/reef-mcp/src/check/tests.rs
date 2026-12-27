@@ -19,15 +19,12 @@ fn codes(more: &str, asked: Value) -> (Vec<String>, Value, String) {
 #[test]
 fn a_project_is_held_to_its_checks_and_each_finding_says_what_to_do() {
     let (found, data, words) = codes("", json!({ "locales": ["nl"] }));
-    assert_eq!(
-        found,
-        ["placeholders", "missing", "unused", "unused", "hardcoded"]
-    );
+    assert_eq!(found, ["placeholders", "missing", "unused", "unused"]);
     assert_eq!(
         words,
         "1 failure keeps this from passing the project's gate. What does not fail is worth a look."
     );
-    assert_eq!((&data["fails"], &data["found"]), (&json!(1), &json!(5)));
+    assert_eq!((&data["fails"], &data["found"]), (&json!(1), &json!(4)));
     assert_eq!(
         data["findings"][0],
         json!({
@@ -90,16 +87,16 @@ fn findings_are_answered_a_page_at_a_time_the_failures_first() {
         "{words}"
     );
     let (found, data, _) = codes("", json!({ "locales": ["nl"], "from": 2, "most": 3 }));
-    assert_eq!((found.len(), &data["next"]), (3, &Value::Null));
+    assert_eq!((found.len(), &data["next"]), (2, &Value::Null));
 }
 
 #[test]
 fn the_code_is_read_only_where_its_keys_are_checked() {
-    let off = "[checks]\nunused = \"off\"\nunknown = \"off\"\n";
+    let off = "[checks]\nunused = \"off\"\nunknown = \"off\"\nhardcoded = \"off\"\n";
     let (found, ..) = codes(off, json!({ "locales": ["nl"] }));
-    assert_eq!(found, ["placeholders", "missing", "hardcoded"]);
+    assert_eq!(found, ["placeholders", "missing"]);
     let (found, ..) = codes(off, json!({ "locales": ["nl"], "keys": ["auth.wait"] }));
-    assert_eq!(found, ["hardcoded"]);
+    assert_eq!(found, [""; 0]);
 }
 
 #[test]
@@ -179,4 +176,22 @@ fn a_placeholder_is_read_by_what_the_code_passes() {
         let told = call(&reef, "check", asked);
         assert_eq!(what(&told.data).len(), count, "{code}: {}", told.data);
     }
+}
+
+#[test]
+fn a_text_the_code_shows_is_told_and_is_of_no_key() {
+    let view = "<p>Pay now</p>\n<p>{{ __('Save') }}</p>\n";
+    let reef = reef("", &files(&[("resources/views/pay.blade.php", view)]));
+    let told = call(&reef, "check", json!({ "code": "hardcoded" }));
+    assert_eq!(
+        what(&told.data),
+        ["1 written in the code: `Pay now` (line 1)"]
+    );
+    assert_eq!(
+        told.data["findings"][0]["path"],
+        "resources/views/pay.blade.php"
+    );
+    assert_eq!(told.data["about"]["title"], "Hard-coded text");
+    let asked = json!({ "code": "hardcoded", "keys": ["Save"] });
+    assert_eq!(what(&call(&reef, "check", asked).data), [""; 0]);
 }

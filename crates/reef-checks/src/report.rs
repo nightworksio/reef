@@ -4,11 +4,13 @@
 //! one at `error` is a failure, and at `warn` a warning. A problem of a text
 //! is a finding of its own, at its catalog's file; a key that is missing,
 //! unused, an orphan or outdated is one of a list, one finding for each file
-//! and language. A check that cannot run says why, so that its silence is not
-//! taken for a pass. Each renderer of the report escapes what it quotes from
-//! a catalog, as its reader needs.
+//! and language, and so is a text the code of a file shows. A check that
+//! cannot run says why, so that its silence is not taken for a pass. Each
+//! renderer of the report escapes what it quotes from a catalog, as its reader
+//! needs.
 
 use lunarlight_doctor::{Finding, Location, Report, Status};
+use lunarlight_redact::Redactor;
 use reef_config::{Check, Config, Severity};
 use reef_model::{Key, Locale};
 
@@ -49,12 +51,14 @@ pub(crate) enum Said {
         /// Whether that is certain.
         sure: bool,
     },
+    /// Texts the code in the file shows as it writes them, by their first line.
+    Written(Vec<Asked>),
 }
 
-/// A key some code asks for.
+/// A key some code asks for, or a text it shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Asked {
-    /// The key, as the code writes it.
+    /// The key or the text, as the code writes it.
     pub(crate) key: String,
     /// Each line that does, in order.
     pub(crate) lines: Vec<u32>,
@@ -128,7 +132,8 @@ const fn described(check: Check) -> (&'static str, &'static str, &'static str) {
         Check::Hardcoded => (
             "Hard-coded text",
             "the app shows text no translator sees",
-            "move it into a catalog",
+            "move it into a catalog; where it is not to be translated, say so in a comment that \
+             starts with `reef-ignore`",
         ),
     }
 }
@@ -232,6 +237,7 @@ pub(crate) fn reported(
         let at = |found: &Found| (found.check, found.path.clone(), found.locale.to_string());
         at(one).cmp(&at(other))
     });
+    let redactor = Redactor::builder().build().ok();
     for found in found {
         let (title, means, todo) = described(found.check);
         let what = match &found.said {
@@ -245,6 +251,7 @@ pub(crate) fn reported(
                 format!("`{key}` in {}{when}: {}", found.locale, problem.what)
             }
             Said::Asked { asked, sure } => unknown(asked, *sure),
+            Said::Written(texts) => hardcoded(texts, redactor.as_ref()),
         };
         let status = if found.severity == Severity::Error {
             Status::Fail
@@ -255,7 +262,7 @@ pub(crate) fn reported(
             .with_means(means)
             .with_todo(todo)
             .at(match &found.said {
-                Said::Asked { asked, .. } => first(found.path, asked),
+                Said::Asked { asked, .. } | Said::Written(asked) => first(found.path, asked),
                 Said::Keys(_) | Said::Text { .. } => Location::in_file(found.path),
             });
         report.push(found.check.name(), title, finding);
@@ -264,16 +271,12 @@ pub(crate) fn reported(
     let runs = |check: Check| config.checks.severity(check, source) != Severity::Off;
     if let Usages::Unscanned(why) = usages {
         let unread = [Check::Unused, Check::Unknown].into_iter();
-        for check in unread.filter(|check| runs(*check)) {
+        let text = [Check::Hardcoded].into_iter();
+        let text = text.filter(|_| config.looks_for_text());
+        for check in unread.filter(|check| runs(*check)).chain(text) {
             let (title, ..) = described(check);
             report.push(check.name(), title, Finding::skip(why.clone()));
         }
-    }
-    if config.hardcoded.enabled && runs(Check::Hardcoded) {
-        let (title, ..) = described(Check::Hardcoded);
-        let why = "text written in code is not looked for yet: the check waits for R2.2, \
-                   which finds it";
-        report.push(Check::Hardcoded.name(), title, Finding::skip(why));
     }
     let said = format!(
         "{} messages in {} catalogs of the source language, held to {} languages",
@@ -286,12 +289,7 @@ pub(crate) fn reported(
 /// What a finding says of the keys `asked` for in one file that no catalog
 /// has, or that perhaps none has where it is not `sure`.
 fn unknown(asked: &[Asked], sure: bool) -> String {
-    let each = asked.iter().map(|asked| {
-        let lines: Vec<String> = asked.lines.iter().map(ToString::to_string).collect();
-        let named = if lines.len() == 1 { "line" } else { "lines" };
-        format!("`{}` ({named} {})", asked.key, lines.join(", "))
-    });
-    let each: Vec<String> = each.collect();
+    let each: Vec<String> = asked.iter().map(|one| placed(&one.key, one)).collect();
     let each = each.join(", ");
     if sure {
         format!("no catalog has {each}")
@@ -300,8 +298,47 @@ fn unknown(asked: &[Asked], sure: bool) -> String {
     }
 }
 
-/// The first line of the file at `path` that asks for one of `asked`, each of
-/// which has one.
+/// `named`, with the lines of what it names.
+fn placed(named: &str, at: &Asked) -> String {
+    let lines: Vec<String> = at.lines.iter().map(ToString::to_string).collect();
+    let line = if lines.len() == 1 { "line" } else { "lines" };
+    format!("`{named}` ({line} {})", lines.join(", "))
+}
+
+/// The most texts of one file that a finding quotes, and the most characters
+/// of each.
+const QUOTED: usize = 10;
+const LONGEST: usize = 60;
+
+/// What a finding says of the `texts` the code of one file shows: the first of
+/// them, each cut where it is long, and how many there are.
+///
+/// Code may hold a credential it should not, and a report is read by more
+/// people than the code is. So each text passes the redactor whole, before it
+/// is cut, and none is quoted without one.
+fn hardcoded(texts: &[Asked], redactor: Option<&Redactor>) -> String {
+    let quoted = texts.iter().take(QUOTED).map(|one| {
+        let clean = redactor.map_or("…".into(), |redactor| redactor.text(&one.key));
+        let mut said: String = clean.chars().take(LONGEST).collect();
+        if clean.chars().nth(LONGEST).is_some() {
+            said.push('…');
+        }
+        placed(&said, one)
+    });
+    let quoted: Vec<String> = quoted.collect();
+    let rest = match texts.len().saturating_sub(QUOTED) {
+        0 => String::new(),
+        rest => format!(", and {rest} more"),
+    };
+    format!(
+        "{} written in the code: {}{rest}",
+        texts.len(),
+        quoted.join(", ")
+    )
+}
+
+/// The first line of the file at `path` that has one of `asked`, each of which
+/// has one.
 fn first(path: String, asked: &[Asked]) -> Location {
     let lines = asked.iter().flat_map(|asked| &asked.lines);
     Location::at_line(path, lines.min().copied().unwrap_or(1))

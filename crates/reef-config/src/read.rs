@@ -9,8 +9,8 @@ use toml::de::{DeTable, DeValue, Deserializer};
 
 use crate::config::{
     Authority, Budget, Call, Check, Checks, Config, Context, Engine, EngineContext, Framework,
-    GlossaryUse, Limits, PerLocale, PerRequest, Proposer, Provider, Scan, Service, Settings,
-    Severity, States,
+    GlossaryUse, Hardcoded, Limits, PerLocale, PerRequest, Proposer, Provider, Scan, Service,
+    Settings, Severity, States,
 };
 use crate::file::{self, File, Kind, Language, Layout, Or, RouteKey, Rule};
 
@@ -626,13 +626,38 @@ impl Reader<'_> {
                 key: call.key,
             }
         });
+        let calls = calls.collect();
+        self.hardcoded(&written.hardcoded);
         Scan {
-            calls: calls.collect(),
+            calls,
             ignore: written.ignore.clone(),
             ignore_presets: written.ignore_presets.clone(),
             dynamic: written.dynamic.clone(),
             dynamic_presets: written.dynamic_presets,
             mentions: written.mentions,
+        }
+    }
+
+    /// Adds what is wrong in `[scan] hardcoded`.
+    fn hardcoded(&mut self, written: &Hardcoded) {
+        for (index, name) in written.attributes.iter().enumerate() {
+            let odd = |character: char| character.is_whitespace() || "\"'<>=".contains(character);
+            if name.is_empty() || name.starts_with([':', '@']) || name.contains(odd) {
+                self.wrong(
+                    &format!("scan/hardcoded/attributes/{index}"),
+                    format!("`{name}` is no name of an attribute"),
+                    "write the name alone, as `data-hint`; one that is bound, as `:data-hint`, \
+                     counts by its name too",
+                );
+            }
+        }
+        let share = written.min_letter_share;
+        if share > 100 {
+            self.wrong(
+                "scan/hardcoded/min_letter_share",
+                format!("`{share}` is no percentage of 0 to 100"),
+                "write the least of a text that is letters, as `min_letter_share = 50`",
+            );
         }
     }
 

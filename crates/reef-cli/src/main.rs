@@ -8,6 +8,7 @@ mod forge;
 mod init;
 mod report;
 mod translate;
+mod typed;
 mod walk;
 
 use std::io::Write;
@@ -40,7 +41,8 @@ fn run(arguments: &[&str]) -> (u8, String, String) {
     let usage = || {
         let check = check::USAGE.trim_start_matches("usage: ");
         let translate = translate::USAGE.trim_start_matches("usage: ");
-        let said = format!("{USAGE}\n       {check}\n       {translate}");
+        let typed = typed::USAGE;
+        let said = format!("{USAGE}\n       {check}\n       {translate}\n       {typed}");
         (2, String::new(), said)
     };
     match arguments {
@@ -84,6 +86,19 @@ fn run(arguments: &[&str]) -> (u8, String, String) {
                 (code, said, String::new())
             }
         }
+        // The types go to files; what was written, or what `--check` finds
+        // stale, is named with what the project calls it.
+        ["typed", options @ ..] => match typed::typed(".".as_ref(), options) {
+            Ok(said) => (0, ShownLines(&said).to_string(), String::new()),
+            Err(error) => {
+                let (code, said) = if error.is::<typed::Usage>() {
+                    (2, error.to_string())
+                } else {
+                    (1, format!("reef typed: {error}"))
+                };
+                (code, String::new(), ShownLines(&said).to_string())
+            }
+        },
         ["--version"] => (
             0,
             format!("reef {}", env!("CARGO_PKG_VERSION")),

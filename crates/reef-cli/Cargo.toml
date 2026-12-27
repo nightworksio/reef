@@ -34,6 +34,7 @@ reef-context.workspace = true
 reef-engines.workspace = true
 reef-model.workspace = true
 reef-scan.workspace = true
+reef-typed.workspace = true
 reef-workflow.workspace = true
 tokio = { workspace = true, features = ["rt", "net", "time"] }
 

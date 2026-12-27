@@ -15,6 +15,7 @@ use crate::config::{
 use crate::file::{self, File, Kind, Language, Layout, Or, RouteKey, Rule};
 
 mod people;
+mod typed;
 mod workflow;
 
 /// The name a person goes by in `[route]`.
@@ -128,6 +129,7 @@ impl Reader<'_> {
         let workflow = self.workflow(file.workflow);
         let session = self.session(file.editor.idle_days, file.editor.session_days);
         let people = self.people(file.editor.people, &file.editor.auth, &workflow);
+        let typed = self.typed(file.typed, &project.catalogs);
         Config {
             project,
             truth: file.project.truth,
@@ -148,6 +150,7 @@ impl Reader<'_> {
             auth: file.editor.auth,
             people,
             session,
+            typed,
         }
     }
 

@@ -44,6 +44,8 @@ pub(crate) struct File {
     pub(crate) store: crate::Store,
     #[serde(default)]
     pub(crate) publish: crate::Publish,
+    #[serde(default)]
+    pub(crate) typed: crate::typed::Written,
 }
 
 #[derive(Deserialize)]

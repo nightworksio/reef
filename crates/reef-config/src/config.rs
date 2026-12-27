@@ -47,6 +47,8 @@ pub struct Config {
     pub glossary: String,
     /// How translators sign in to a deployed editor.
     pub auth: Vec<SignIn>,
+    /// What `reef typed` writes.
+    pub typed: crate::Typed,
     /// Who may sign in to it without an invite, by the id each is known by.
     pub people: BTreeMap<String, Member>,
     /// How long whoever signed in stays signed in.

@@ -193,8 +193,8 @@ binary's client), `facts`, `files`, `files-std` (the binary's files), `forge`
 (the branch and pull request of `reef translate`, and what a store publishes),
 `glob` (where catalogs are, and what is scanned), `http`, `lines` (where a
 mistake is), `llm`, `locale`, `markdown`, `messageformat`, `redact`, `secret`,
-`shown`, `store`, `testkit` and `xml`. Those to come are `merge` (R4.3), `moth`
-(R5.1), `webhook` (forge push hooks) and `codegen` (R6.1).
+`shown`, `store`, `testkit`, `xml` and `codegen` (the code `reef typed` writes).
+Those to come are `merge` (R4.3), `moth` (R5.1) and `webhook` (forge push hooks).
 
 ### 4.2 `reef.toml`
 
@@ -340,6 +340,8 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   checks are `missing`, `unused`, `orphans`, `outdated`, `placeholders`,
   `markup`, `syntax`, `plurals`, `glossary`, `formality`, `length` and
   `hardcoded`.
+- `[typed.ts]`, `[typed.php]` and `[typed.rust]` say what `reef typed` writes and
+  where: [typed](.docs/spec/typed.md).
 
 ### 4.3 Formats (lossless)
 
@@ -883,11 +885,9 @@ dir = ".reef/state"
 
 ### 4.12 Extras
 
-- **Typed keys** (`reef typed --lang ts|php|rust`): accessors generated from
-  the source catalogs, with parameters typed from MessageFormat arguments, so
-  a missing key or a wrong argument fails the build. TS: a `.d.ts` that
-  augments vue-i18n/i18next types. PHP: a generated class of constants plus a
-  PHPStan extension stub. Rust: a module of functions.
+- **Typed keys** (`reef typed`): the keys of the source catalogs, and what each
+  message is given, as types for TypeScript, PHP and Rust, so that a missing key
+  or a wrong argument fails the build: [typed](.docs/spec/typed.md).
 - **App-store metadata**: the fastlane format, with store length budgets as
   checks.
 - **Content files**: Markdown/MDX and email templates, segmented, through
@@ -902,8 +902,8 @@ dir = ".reef/state"
 `reef init`, `reef doctor [--layer]`, `reef scan`, `reef check`,
 `reef translate [--locale] [--engine] [--level]`, `reef status`,
 `reef pseudo`, `reef screenshots`, `reef edit`, `reef serve`, `reef sync`,
-`reef publish`, `reef export|import --format xliff|po|tmx`, `reef typed`,
-`reef mcp`. Plus a GitHub Action (composite, like Herald's) running `check`
+`reef publish`, `reef export|import --format xliff|po|tmx`,
+`reef typed [--lang ts|php|rust] [--check]`, `reef mcp`. Plus a GitHub Action (composite, like Herald's) running `check`
 and, optionally, `translate` into a PR.
 
 `reef translate` asks each message that has no translation (and, with

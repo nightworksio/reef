@@ -9,5 +9,20 @@ repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[dependencies]
+# Each name cased and kept clear of reserved words, each literal and comment
+# saying exactly its text, and the lines indented.
+lunarlight-codegen.workspace = true
+# The arguments of an ICU or MF2 message, and the placeholders of the others.
+lunarlight-messageformat.workspace = true
+reef-config.workspace = true
+reef-formats.workspace = true
+reef-model.workspace = true
+
+[dev-dependencies]
+# The grammars of TypeScript, PHP and Rust, which read back every file written.
+lunarlight-facts = { workspace = true, features = ["php", "rust", "script"] }
+proptest.workspace = true
+
 [lints]
 workspace = true

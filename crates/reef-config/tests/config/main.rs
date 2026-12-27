@@ -8,6 +8,7 @@ mod init;
 mod layers;
 mod people;
 mod states;
+mod typed;
 mod values;
 mod workflow;
 

@@ -54,7 +54,10 @@ async fn answer(bench: Arc<Bench>, ask: Ask) -> Outcome {
         }
         // It never waits, so nothing stops it while it works.
         "work" => {
-            std::thread::sleep(Duration::from_millis(300));
+            let begun = std::time::Instant::now();
+            while begun.elapsed() < Duration::from_millis(300) {
+                std::hint::spin_loop();
+            }
             said("worked")
         }
         "panic" => panic!("as the test asks"),

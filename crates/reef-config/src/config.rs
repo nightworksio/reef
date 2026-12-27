@@ -51,6 +51,8 @@ pub struct Config {
     pub typed: crate::Typed,
     /// What `reef mcp` opens to a coding assistant.
     pub mcp: crate::Mcp,
+    /// The test language `reef pseudo` writes.
+    pub pseudo: crate::Pseudo,
     /// Who may sign in to it without an invite, by the id each is known by.
     pub people: BTreeMap<String, Member>,
     /// How long whoever signed in stays signed in.

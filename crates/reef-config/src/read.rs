@@ -15,6 +15,7 @@ use crate::config::{
 use crate::file::{self, File, Kind, Language, Layout, Or, RouteKey, Rule};
 
 mod people;
+mod pseudo;
 mod typed;
 mod workflow;
 
@@ -145,6 +146,7 @@ impl Reader<'_> {
         let people = self.people(file.editor.people, &file.editor.auth, &workflow);
         let typed = self.typed(file.typed, &project.catalogs);
         let mcp = self.mcp(file.mcp);
+        let pseudo = self.pseudo(file.pseudo, &project);
         Config {
             project,
             truth: file.project.truth,
@@ -167,6 +169,7 @@ impl Reader<'_> {
             session,
             typed,
             mcp,
+            pseudo,
         }
     }
 

@@ -55,6 +55,7 @@ mod input;
 mod keep;
 mod payload;
 mod plan;
+mod pseudo;
 pub mod render;
 
 pub use assemble::assemble;
@@ -67,4 +68,5 @@ pub use payload::{
     Rule, Shot, Snippet, Source, Style, Term, Text,
 };
 pub use plan::{Audience, Plan, Takes};
+pub use pseudo::pseudo;
 pub use reef_config::{ContextPreset, PerRequest};

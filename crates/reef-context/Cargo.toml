@@ -12,6 +12,9 @@ publish.workspace = true
 [dependencies]
 lunarlight-crypto.workspace = true
 lunarlight-messageformat.workspace = true
+# What of a text is a link, an address or a pattern, which no test language
+# writes anew.
+lunarlight-prose.workspace = true
 lunarlight-redact.workspace = true
 reef-config.workspace = true
 # How a catalog's format writes its placeholders.

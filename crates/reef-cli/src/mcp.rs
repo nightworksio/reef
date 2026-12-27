@@ -139,12 +139,12 @@ async fn reef(
     } else {
         (Engines::new(BTreeMap::new(), withheld.clone()), Vec::new())
     };
-    let listed = PathBuf::from(root);
+    let listed = (PathBuf::from(root), config.clone());
     let reef = Reef::new(
         config,
         (
             Arc::new(Directory::new(root)),
-            Arc::new(move || walk::files(&listed)),
+            Arc::new(move || walk::files(&listed.0, &listed.1)),
         ),
         Arc::new(SystemClock),
         withheld,

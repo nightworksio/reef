@@ -343,7 +343,11 @@ fn the_walk_passes_over_hidden_and_built_directories_and_links() {
     );
     #[cfg(unix)]
     std::os::unix::fs::symlink(directory.join("src"), directory.join("linked")).unwrap();
-    assert_eq!(walk::files(&directory), ["lang/.e.json", "src/a.json"]);
+    let config = reef_config::read("reef.toml", REEF).unwrap();
+    assert_eq!(
+        walk::files(&directory, &config),
+        ["lang/.e.json", "src/a.json"]
+    );
     let _ = fs::remove_dir_all(directory);
 }
 
@@ -367,7 +371,7 @@ fn the_code_is_scanned_where_a_language_is_given_its_usages() {
          [context]\nlevel = 1\n  [context.locale.nl]\n  level = 2\n",
     )
     .unwrap();
-    let paths = walk::files(&directory);
+    let paths = walk::files(&directory, &config);
     let scanned = scan(&directory, &config, &paths);
     assert_eq!(
         scanned.files.keys().collect::<Vec<_>>(),

@@ -10,6 +10,7 @@ mod init;
 mod invite;
 mod mcp;
 mod pages;
+mod pseudo;
 mod report;
 mod serve;
 mod server;
@@ -49,10 +50,10 @@ fn run(arguments: &[&str]) -> (u8, String, String) {
         let translate = translate::USAGE.trim_start_matches("usage: ");
         let typed = typed::USAGE;
         let (edit, serve, invite) = (edit::USAGE, serve::USAGE, invite::USAGE);
-        let mcp = mcp::USAGE;
+        let (pseudo, mcp) = (pseudo::USAGE, mcp::USAGE);
         let said = format!(
-            "{USAGE}\n       {check}\n       {translate}\n       {typed}\n       {edit}\n       \
-             {serve}\n       {invite}\n       {mcp}"
+            "{USAGE}\n       {check}\n       {translate}\n       {typed}\n       {pseudo}\n       \
+             {edit}\n       {serve}\n       {invite}\n       {mcp}"
         );
         (2, String::new(), said)
     };
@@ -107,6 +108,8 @@ fn run(arguments: &[&str]) -> (u8, String, String) {
                 (code, String::new(), ShownLines(&said).to_string())
             }
         },
+        // The test language goes to files, and what became of each is said.
+        ["pseudo", options @ ..] => ended("pseudo", pseudo::pseudo(".".as_ref(), options)),
         // A server says what it does on the standard error as it runs, and
         // what stopped it there too.
         ["edit", options @ ..] => ended("edit", edit::edit(".".as_ref(), options, &variables())),

@@ -52,3 +52,33 @@ fn a_part_of_a_condition_is_a_category_only_where_cldr_names_one() {
     assert_eq!(joined("", "one"), "one");
     assert_eq!(joined("one", "device=mac"), "one&device=mac");
 }
+
+#[test]
+fn one_number_alone_is_a_count_or_a_category_that_is_no_other() {
+    let only = |when: &str, into: &str| super::only(when, &into.parse().unwrap());
+    for (when, into) in [
+        ("=0", "fr"),
+        ("one", "nl"),
+        ("one", "ro"),
+        ("two", "ar"),
+        ("zero", "ar"),
+        ("device=mac&one", "nl"),
+    ] {
+        assert!(only(when, into), "{when} {into}");
+    }
+    for (when, into) in [
+        ("", "nl"),
+        ("other", "nl"),
+        ("one", "fr"),
+        ("one", "uk"),
+        ("few", "ro"),
+        ("two", "nl"),
+        ("1..2", "nl"),
+        ("1..*", "nl"),
+        ("*..*", "nl"),
+        ("ordinal:one", "nl"),
+        ("device=mac", "nl"),
+    ] {
+        assert!(!only(when, into), "{when} {into}");
+    }
+}

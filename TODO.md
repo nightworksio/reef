@@ -55,7 +55,7 @@ something, change it there first. Don't write a private copy.
       `lunarlight-markdown` for Markdown links in `markup`, on Lunarlight's
       grapheme count for `length`, and on R2.2 for `hardcoded`, which is
       skipped and says so.
-- [ ] **R2.4** Run scan + check on Beatrax, Happklaar and OpinionsBox (read
+- [x] **R2.4** Run scan + check on Beatrax, Happklaar and OpinionsBox (read
       only). Report in `.docs/first-scan.md`: false positives, and what was
       tuned because of them.
 

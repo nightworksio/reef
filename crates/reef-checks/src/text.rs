@@ -11,9 +11,17 @@
 //! `{1}`, `[2,4]` and `[5,*]` where English has `{1}` and `[2,*]`. So where a
 //! catalog's translation has counts of its own, [`validate_written`] asks for
 //! none of the source's and takes each of its own, held to the source text of
-//! its condition. Whether its counts cover the language's categories is not
-//! checked yet; a category it lacks is still said. An engine is asked for the
-//! source's conditions, so [`validate`] takes no other.
+//! its condition. Where they cover every number from 1, no category is asked
+//! for beside them; where they do not, one it lacks is still said. An engine is
+//! asked for the source's conditions, so [`validate`] takes no other.
+//!
+//! A language with one form for every count, such as Turkish, needs no
+//! plurals: where the library that shows a catalog shows a text without
+//! conditions for any count, such a one is all of the translation.
+//!
+//! A text for one number alone may leave the count out: "a payment" for `one`
+//! says it, in a language whose `one` is no other number. Where the text has a
+//! placeholder the message has not, that may be the count, and it is missed.
 //!
 //! A text that is absent or empty, for a condition that is no plural, is
 //! always an error of `missing`: a caller that reads a catalog rather than an
@@ -35,7 +43,7 @@ use reef_model::{Syntax, When};
 
 use crate::original::{Original, Said};
 use crate::problem::Problem;
-use crate::when::{conditions, form, named};
+use crate::when::{Form, conditions, form, named, only};
 
 /// What is wrong with `texts` as a translation of `original` that Reef asked
 /// for, as of an engine: a text for each condition asked for and no other,
@@ -62,6 +70,29 @@ fn counted(when: &str) -> bool {
             .all(|when| matches!(when, When::Count { from, to } if from.is_some() || to.is_some()))
 }
 
+/// Whether the counts of `texts` that stand alone cover every whole number
+/// from 1. Laravel shows for a 0 that none is for the text it would by place.
+fn cover_all(texts: &[Said]) -> bool {
+    let mut ranges: Vec<(i64, Option<i64>)> = texts
+        .iter()
+        .filter_map(|said| match conditions(&said.when).as_slice() {
+            [When::Count { from, to }] => Some((from.unwrap_or(0), *to)),
+            _ => None,
+        })
+        .collect();
+    ranges.sort_unstable();
+    // The first number that is not covered yet, until none is left.
+    let mut next = 1_i64;
+    for (from, to) in ranges {
+        if from > next {
+            return false;
+        }
+        let Some(to) = to else { return true };
+        next = next.max(to.saturating_add(1));
+    }
+    false
+}
+
 /// What [`validate`] and [`validate_written`] say, the latter where
 /// `written`.
 fn validated(original: &Original, texts: &[Said], checks: &Checks, written: bool) -> Vec<Problem> {
@@ -70,13 +101,23 @@ fn validated(original: &Original, texts: &[Said], checks: &Checks, written: bool
         checks,
         problems: Vec::new(),
     };
+    if let [said] = texts
+        && written
+        && said.when.is_empty()
+        && original.takes_one_for_all()
+    {
+        found.text("other", &said.text);
+        return found.problems;
+    }
     let expected = original.expected();
     // Counts the translation chose for itself.
     let own = written && texts.iter().any(|said| counted(&said.when));
+    let all = own && cover_all(texts);
     let mut seen: Vec<&str> = Vec::new();
     for when in &expected {
         let given: Vec<&Said> = texts.iter().filter(|said| said.when == *when).collect();
-        if given.is_empty() && own && counted(when) {
+        let covered = all && form(when) == Some(Form::Plural);
+        if given.is_empty() && (covered || own && counted(when)) {
             continue;
         }
         if given.is_empty() {
@@ -238,8 +279,18 @@ impl Found<'_> {
             .filter_map(|text| original.writes?.find(text.text.as_str()).ok())
             .flatten()
             .collect();
-        let strange = placeholder::compare(&known, given);
-        for mismatch in placeholder::compare(asked, given) {
+        let compare = |asked: &[placeholder::Placeholder]| {
+            original
+                .writes
+                .map_or_else(Vec::new, |style| style.compare(asked, given))
+        };
+        let strange = compare(&known);
+        // One the message has not may be the count, written wrong.
+        let miswritten = strange
+            .iter()
+            .any(|strange| strange.kind == MismatchKind::Unknown);
+        let counted = !miswritten && only(when, &original.into);
+        for mismatch in compare(asked) {
             let (of, what) = match mismatch.kind {
                 MismatchKind::Missing => (source, "is missing"),
                 MismatchKind::Unknown if strange.contains(&mismatch) => {
@@ -251,6 +302,9 @@ impl Found<'_> {
                 _ => continue,
             };
             let written = of.get(mismatch.span).unwrap_or_default();
+            if counted && mismatch.kind == MismatchKind::Missing && is_count(written) {
+                continue;
+            }
             self.add(Check::Placeholders, when, format!("`{written}` {what}"));
         }
     }
@@ -267,11 +321,16 @@ impl Found<'_> {
         let asked = Scanned::beside(source, &asked);
         let known = &self.original.values;
         let (has, needs) = (given.values(), asked.values());
-        for value in has.iter().filter(|value| !known.contains(value)) {
+        let is_in = |value: &String, all: &[String]| all.iter().any(|one| alike(one, value));
+        let strange = || has.iter().filter(|value| !is_in(value, known));
+        for value in strange() {
             let what = format!("`{value}` is no placeholder of the message");
             self.add(Check::Placeholders, when, what);
         }
-        for value in needs.iter().filter(|value| !has.contains(value)) {
+        let counted = strange().next().is_none() && only(when, &self.original.into);
+        let left_out = |value: &&String| counted && is_count(value);
+        let missing = needs.iter().filter(|value| !is_in(value, &has));
+        for value in missing.filter(|value| !left_out(value)) {
             self.add(Check::Placeholders, when, format!("`{value}` is missing"));
         }
         let (has, needs) = (given.in_turn(), asked.in_turn());
@@ -337,6 +396,24 @@ impl Found<'_> {
             self.add(check, when, format!("{said}: `{}`", finding.name));
         }
     }
+}
+
+/// Whether the placeholder `written` is the count the plurals go by:
+/// `:count`, `{{count, number}}` or `{n}`.
+fn is_count(written: &str) -> bool {
+    let mut names = written.split(|c: char| !c.is_alphanumeric() && c != '_');
+    let name = names.find(|name| !name.is_empty());
+    name.is_some_and(|name| name.eq_ignore_ascii_case("count") || name == "n")
+}
+
+/// Whether two placeholders a scan finds are the same: `:Name` and `:NAME` are
+/// `:name`, written as its place asks.
+fn alike(one: &str, other: &str) -> bool {
+    one == other
+        || one.starts_with(':') && other.starts_with(':') && {
+            let small = |written: &str| written.to_lowercase();
+            small(one) == small(other)
+        }
 }
 
 /// Whether `when` chooses by a plural or ordinal category.

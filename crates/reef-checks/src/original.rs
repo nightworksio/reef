@@ -7,7 +7,7 @@ use reef_memory::SlotKind;
 use reef_model::{FormatId, Locale, Message, Syntax, When};
 use serde::{Deserialize, Serialize};
 
-use crate::when::{Form, form, joined, written};
+use crate::when::{Form, conditions, form, joined, written};
 
 /// One text of a translation, and when it is the one shown.
 ///
@@ -52,6 +52,9 @@ pub struct Original {
     pub plurals: Vec<&'static str>,
     /// The ordinal categories of `into`, where the message has ordinals.
     pub ordinals: Vec<&'static str>,
+    /// Whether one text without conditions may stand for every count: the
+    /// language has one form for all, and what shows the message takes it.
+    pub one_for_all: bool,
     /// How long a translation may be, where its place says.
     pub limit: Option<Limit>,
 }
@@ -80,11 +83,13 @@ impl Original {
         let categories = |rules: mf::PluralRules| rules.categories().map(|(c, _)| c.name());
         // The plurals the format's library counts, where it counts its own.
         let counted = reef_formats::plurals::categories(format, syntax, into);
+        let forms: Vec<&str> = counted.map_or_else(
+            || categories(mf::PluralRules::cardinal(into)).collect(),
+            <[&str]>::to_vec,
+        );
+        let one_form = forms.len() == 1;
         let plurals = if has(|when| matches!(when, When::Plural(_))) {
-            counted.map_or_else(
-                || categories(mf::PluralRules::cardinal(into)).collect(),
-                <[&str]>::to_vec,
-            )
+            forms
         } else {
             Vec::new()
         };
@@ -104,8 +109,32 @@ impl Original {
             values,
             plurals,
             ordinals,
+            // Android and gettext keep plurals apart from other texts, and
+            // the app asks for one of them.
+            one_for_all: one_form
+                && syntax == Syntax::Plain
+                && matches!(
+                    format,
+                    FormatId::LaravelPhp
+                        | FormatId::LaravelJson
+                        | FormatId::I18next
+                        | FormatId::VueI18n
+                ),
             limit,
         }
+    }
+
+    /// Whether one text without conditions is a whole translation of it: it
+    /// is told apart by counts alone, and one may stand for all.
+    pub(crate) fn takes_one_for_all(&self) -> bool {
+        let by_count = |said: &Said| {
+            let all = conditions(&said.when);
+            !all.is_empty()
+                && all
+                    .iter()
+                    .all(|when| matches!(when, When::Plural(_) | When::Count { .. }))
+        };
+        self.one_for_all && self.texts.iter().all(by_count)
     }
 
     /// The conditions a translation needs a text for: the message's, with

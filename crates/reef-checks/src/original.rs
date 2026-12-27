@@ -176,7 +176,8 @@ impl Original {
 
     /// The text a translation's text for `when` is held to: the one for the
     /// same condition, or else the one for `other`, or else the first.
-    pub(crate) fn source_of(&self, when: &str) -> &str {
+    #[must_use]
+    pub fn source_of(&self, when: &str) -> &str {
         let other: Vec<&str> = when
             .split('&')
             .map(|part| match form(part) {

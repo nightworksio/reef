@@ -39,7 +39,11 @@ const USAGE: &str = "usage: reef init\n       reef doctor [--config <file>] \
                      [--engine <id>] [--level <0-3>] [--outdated] [--dry-run] \
                      [--into files|branch|pull] [--pull-request] [--branch <name>] \
                      [--base <branch>]\n       \
-                     reef typed [--lang ts|php|rust] [--check]\n";
+                     reef typed [--lang ts|php|rust] [--check]\n       \
+                     reef edit [--config <file>] [--port <number>]\n       \
+                     reef serve [--config <file>]\n       \
+                     reef invite [--config <file>] (--name <name> [--role <role>]… \
+                     [--locale <tag>=<role>]… [--days <number>] | --list | --revoke <id>)\n";
 
 #[test]
 fn without_a_command_it_says_how_it_is_used() {

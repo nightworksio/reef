@@ -21,6 +21,22 @@ lunarlight-egress.workspace = true
 lunarlight-egress-reqwest.workspace = true
 lunarlight-files.workspace = true
 lunarlight-files-std.workspace = true
+lunarlight-egress-tokio.workspace = true
+# The keys a sign-in link is signed and checked with.
+lunarlight-crypto.workspace = true
+lunarlight-crypto-rustcrypto.workspace = true
+# The server `reef edit` and `reef serve` run, on a native process.
+lunarlight-moth.workspace = true
+lunarlight-moth-auth.workspace = true
+lunarlight-moth-mail = { workspace = true, features = ["auth"] }
+lunarlight-moth-queue.workspace = true
+lunarlight-moth-tokio.workspace = true
+lunarlight-rand.workspace = true
+lunarlight-store.workspace = true
+lunarlight-token.workspace = true
+reef-auth.workspace = true
+reef-server.workspace = true
+reef-store.workspace = true
 lunarlight-forge.workspace = true
 lunarlight-http.workspace = true
 lunarlight-redact.workspace = true

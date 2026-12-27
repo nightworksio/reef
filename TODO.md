@@ -125,6 +125,9 @@ something, change it there first. Don't write a private copy.
 - [ ] **R5.4** `reef edit` (localhost, no auth) and `reef serve`; the
       Worker deployment template; the container image (signed, multi-arch, as
       Herald's).
+      Built: `reef edit`, `reef serve` over SQLite or Postgres with sign-in
+      and its mail, and `reef invite`. To come: the consumer of a push, the
+      image, and the Worker's template with its build (R5.1).
 
 ## R6 — Extras and layers (agents: `reef-formats`, `reef-architect`)
 

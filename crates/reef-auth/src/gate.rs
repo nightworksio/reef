@@ -25,6 +25,7 @@ use reef_store::Space;
 use reef_workflow::Person;
 
 use crate::invite::{INVITE_PURPOSE, Invite, Invites, Kept, is_invited};
+use crate::make::HOST_MAKER;
 use crate::people::People;
 use crate::routes;
 
@@ -252,12 +253,13 @@ impl Gate {
 
     /// Whether an invite lets its person in now: in its time, not revoked,
     /// and one its maker could still make. So whoever loses a role, or their
-    /// place in `reef.toml`, keeps neither by an invite they made before.
+    /// place in `reef.toml`, keeps neither by an invite they made before. One
+    /// made by whoever runs the server stands by itself.
     pub(crate) fn stands(&self, kept: &Kept) -> bool {
         let given = kept.invite.person();
         let maker = self.people.signed_in(&kept.maker);
-        kept.invite.stands(self.now())
-            && maker.is_some_and(|maker| self.maker(maker, &given).is_some())
+        let theirs = maker.is_some_and(|maker| self.maker(maker, &given).is_some());
+        kept.invite.stands(self.now()) && (theirs || kept.maker == HOST_MAKER)
     }
 
     /// Whether the project is translated into `locale`, spelled as

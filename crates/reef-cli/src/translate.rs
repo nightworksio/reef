@@ -340,7 +340,7 @@ async fn cached(files: &Directory) -> Result<Option<Vec<u8>>, String> {
 /// What everything sent to an engine or the forge passes: the rules that
 /// ship, and every key this run holds, so that none is sent anywhere it
 /// was not meant for.
-async fn redactor(
+pub(crate) async fn redactor(
     config: &Config,
     secrets: &EnvSecrets,
     tokens: Vec<String>,
@@ -374,7 +374,7 @@ const TOKENS: &[&str] = &[
 
 /// The forge tokens of this run: the one a branch is made with, where
 /// there is one, and the value of each of [`TOKENS`] that is set.
-fn tokens(forge: Option<&Upstream>, environment: &Environment) -> Vec<String> {
+pub(crate) fn tokens(forge: Option<&Upstream>, environment: &Environment) -> Vec<String> {
     let handed = forge.map(|forge| forge.token().expose().clone());
     let found = TOKENS.iter().filter_map(|name| environment.get(name));
     handed.into_iter().chain(found.map(str::to_owned)).collect()
@@ -387,15 +387,15 @@ fn tokens(forge: Option<&Upstream>, environment: &Environment) -> Vec<String> {
 /// Two things are checked. The variable's name: none that
 /// [`reef_config::is_reserved`] says a CI runner or GitHub keeps for
 /// itself, which `reef-config` refuses as it reads `reef.toml` and this
-/// refuses again. And the value: none that equals one of `tokens`, whatever
-/// its variable is called. What is not checked is where a key goes: an
+/// refuses again. And the value: none that is one of `tokens`, holds one or
+/// is a part of one ([`overlaps`]), whatever its variable is called. What is not checked is where a key goes: an
 /// engine sends it to the `url` its `reef.toml` gives, and binding a key to
 /// its hosts waits on Lunarlight.
 ///
 /// # Errors
 ///
 /// An engine whose variable is reserved, or holds one of `tokens`.
-fn engine_secrets(
+pub(crate) fn engine_secrets(
     config: &Config,
     environment: &Environment,
     tokens: &[String],
@@ -407,22 +407,39 @@ fn engine_secrets(
         if reef_config::is_reserved(variable) {
             let (id, variable) = (Shown(id), Shown(variable));
             return Err(format!(
-                "the engine `{id}` names `{variable}` as its key, which the CI runner or GitHub \
-                 keeps for itself; give it a key of its own"
+                "the engine `{id}` names `{variable}` as its key, which the CI runner, GitHub or \
+                 `reef serve` keeps for itself; give it a key of its own"
             ));
         }
         if let Some(value) = environment.get(variable) {
-            if tokens.iter().any(|token| token == value) {
+            if tokens.iter().any(|token| overlaps(token, value)) {
                 let (id, variable) = (Shown(id), Shown(variable));
                 return Err(format!(
-                    "the engine `{id}` is given the forge's token, in `{variable}`, which no \
-                     engine is sent; give it a key of its own"
+                    "the engine `{id}` is given the forge's token or the server's own secret, in \
+                     `{variable}`, which no engine is sent; give it a key of its own"
                 ));
             }
             named.insert(variable.to_owned(), value.to_owned());
         }
     }
     Ok(EnvSecrets::from_vars(named))
+}
+
+/// The fewest bytes of a secret that is looked for within another: a shorter
+/// one is found in others by chance.
+const WITHIN: usize = 8;
+
+/// Whether `one` and `other` are the same secret, or either is a part of the
+/// other: a database's password is a part of its address, and a key of a list
+/// of them. Nothing at their ends tells two apart.
+fn overlaps(one: &str, other: &str) -> bool {
+    let (one, other) = (one.trim(), other.trim());
+    let (short, long) = if one.len() <= other.len() {
+        (one, other)
+    } else {
+        (other, one)
+    };
+    short == long || (short.len() >= WITHIN && long.contains(short))
 }
 
 /// Whether any language asked for is given the code's usages.
@@ -436,7 +453,7 @@ fn wants_code(config: &Config, asked: &Asked) -> bool {
 
 /// Where the code of the project at `root` uses each key, and the text of
 /// each file that uses one.
-fn scan(root: &Path, config: &Config, paths: &[String]) -> Scanned {
+pub(crate) fn scan(root: &Path, config: &Config, paths: &[String]) -> Scanned {
     let (index, texts) = index(root, config, paths);
     let usages = index.usages().iter().filter_map(reef_scan::Usage::context);
     Scanned {

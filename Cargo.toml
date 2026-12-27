@@ -15,6 +15,7 @@ publish = false
 # `workspace = true`. A Lunarlight component is a path dependency on the
 # checkout beside this one: `{ path = "../lunarlight/crates/lunarlight-…" }`.
 [workspace.dependencies]
+reef-auth = { path = "crates/reef-auth" }
 reef-checks = { path = "crates/reef-checks" }
 reef-config = { path = "crates/reef-config" }
 reef-context = { path = "crates/reef-context" }
@@ -23,6 +24,7 @@ reef-formats = { path = "crates/reef-formats" }
 reef-memory = { path = "crates/reef-memory" }
 reef-model = { path = "crates/reef-model" }
 reef-scan = { path = "crates/reef-scan" }
+reef-server = { path = "crates/reef-server" }
 reef-store = { path = "crates/reef-store" }
 reef-typed = { path = "crates/reef-typed" }
 reef-workflow = { path = "crates/reef-workflow" }
@@ -39,6 +41,8 @@ lunarlight-doctor = { path = "../lunarlight/crates/lunarlight-doctor" }
 lunarlight-egress = { path = "../lunarlight/crates/lunarlight-egress" }
 # The binary's client: reqwest, behind every rule of the policy it is given.
 lunarlight-egress-reqwest = { path = "../lunarlight/crates/lunarlight-egress-reqwest" }
+# The connection a mail server is reached over, by the same policy.
+lunarlight-egress-tokio = { path = "../lunarlight/crates/lunarlight-egress-tokio" }
 # PHP only: a format reads no TypeScript and no Rust.
 lunarlight-facts = { path = "../lunarlight/crates/lunarlight-facts", default-features = false, features = ["php"] }
 lunarlight-files = { path = "../lunarlight/crates/lunarlight-files" }
@@ -68,6 +72,8 @@ lunarlight-moth = { path = "../lunarlight/crates/lunarlight-moth", default-featu
 # and `Origin`, and, from R5.2, the editor's sign-in.
 lunarlight-moth-auth = { path = "../lunarlight/crates/lunarlight-moth-auth" }
 # The queue a push's run is sent to, so that no request runs it.
+# The mail of a sign-in link, over SMTP or a provider's API.
+lunarlight-moth-mail = { path = "../lunarlight/crates/lunarlight-moth-mail" }
 lunarlight-moth-queue = { path = "../lunarlight/crates/lunarlight-moth-queue" }
 # The native host the server is served on, over hyper, in the tests that
 # serve it over a socket.

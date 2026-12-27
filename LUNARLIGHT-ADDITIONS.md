@@ -3,6 +3,18 @@
 What belongs in Lunarlight is never built in Reef (AGENTS.md, rule 7). This is
 what is asked for, and what Reef does itself until it lands.
 
+## Asked for on 2026-12-26, for R5.4
+
+For `reef edit` and `reef serve`. The user decided the split: what any server
+needs is Lunarlight's.
+
+| Component | What | Until then |
+|---|---|---|
+| `moth-tokio` | The client behind a proxy it trusts, by `http`'s `proxy::client`, as the request's `Peer` | everybody behind the proxy is one client, as [serve](.docs/spec/serve.md) says |
+| `moth-auth` or `moth-tokio` | A `Sender` over another that answers at once and sends after, within the host's grace | `Later` in `reef-cli/src/serve.rs`, on tokio's spawn, which a stop cuts off |
+| new | A loopback page opened in the person's browser, through no shell | `reef edit` prints its address |
+| `moth-mail` | A mailer read from the environment, as a `Config` is | `reef-cli/src/serve/mail.rs` reads its own variables |
+
 ## Asked for on 2026-12-26, for R5.2
 
 For the sign-in. Neither is built in Reef.

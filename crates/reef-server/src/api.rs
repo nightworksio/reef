@@ -2,11 +2,12 @@
 //!
 //! | Route | What it answers |
 //! | --- | --- |
-//! | `GET /api/project` | the source language, and each language with its workflow's states |
+//! | `GET /api/project` | the source language, and each language with its workflow's states, each with the way it is written |
 //! | `GET /api/queue?locale=&state=` | each message of a language, where it stands, and the records that do not read or are in conflict |
-//! | `GET /api/message?locale=&path=&key=` | a message: its source, its translation, where it stands, its version and what the checks say |
+//! | `GET /api/message?locale=&path=&key=` | a message: its source, its translation, where it stands and may be moved to, its version and what the checks say ([`message`]) |
 //! | `PUT /api/message` | a person's translation, held to the checks before it is written |
 //! | `POST /api/message/move` | a translation moved, as the workflow lets them |
+//! | `POST /api/message/check` | what the checks say of a translation before it is saved ([`message`]) |
 //! | `GET /api/message/context?locale=&path=&key=` | the glossary's terms in a message, the memory's matches and where the code uses it ([`assist`]) |
 //! | `POST /api/message/suggest` | an engine's translation, held to the checks and written nowhere ([`assist`]) |
 //! | `POST /api/translate` | messages translated again, by a job ([`assist`]) |
@@ -30,7 +31,7 @@ use lunarlight_moth::{App, Json, Query, Webhook};
 use lunarlight_moth_auth::SameOrigin;
 use lunarlight_moth_queue::{AppQueues, Consumer};
 use lunarlight_problem::Problem;
-use reef_checks::{Guides, Original, Said};
+use reef_checks::Said;
 use reef_config::Severity;
 use reef_engines::project::{
     self, Asked, Edit, Edited, Project, Refused, Survey, Uncommitted, Wanted,
@@ -40,7 +41,7 @@ use reef_store::Mode;
 use reef_workflow::{Person, Standing};
 use serde::{Deserialize, Serialize};
 
-use crate::{Asker, Server, assist, hook, notes, problem, settle};
+use crate::{Asker, Server, assist, hook, message, notes, problem, settle};
 
 /// The application: every route of the API over `server`, and GitHub's
 /// push at `/hooks/github` where `hook` checks its deliveries.
@@ -53,9 +54,10 @@ pub fn app(server: Server, hook: Option<Webhook>) -> Result<App<Server>, Box<dyn
     let app = App::new(server)
         .get("/api/project", described)?
         .get("/api/queue", queue)?
-        .get("/api/message", message)?
+        .get("/api/message", message::message)?
         .put("/api/message", save)?
         .post("/api/message/move", moved)?
+        .post("/api/message/check", message::check)?
         .get("/api/message/context", assist::context)?
         .post("/api/message/suggest", assist::suggest)?
         .post("/api/translate", assist::again)?
@@ -81,6 +83,8 @@ pub fn app(server: Server, hook: Option<Webhook>) -> Result<App<Server>, Box<dyn
 pub struct Described {
     /// The source language.
     pub source: String,
+    /// The way it is written: `ltr` or `rtl`.
+    pub direction: &'static str,
     /// Each language it is translated into.
     pub locales: Vec<Language>,
 }
@@ -90,6 +94,8 @@ pub struct Described {
 pub struct Language {
     /// Its tag, as `reef.toml` spells it.
     pub locale: String,
+    /// The way it is written: `ltr` or `rtl`.
+    pub direction: &'static str,
     /// The states of its workflow, in their order.
     pub states: Vec<String>,
 }
@@ -99,6 +105,7 @@ async fn described(server: Arc<Server>, _: Asker) -> Json<Described> {
     let config = &server.config;
     let locales = config.project.locales.iter().map(|locale| Language {
         locale: locale.to_string(),
+        direction: locale.direction().name(),
         states: config
             .workflow
             .get(locale)
@@ -109,6 +116,7 @@ async fn described(server: Arc<Server>, _: Asker) -> Json<Described> {
     });
     Json(Described {
         source: config.project.source.to_string(),
+        direction: config.project.source.direction().name(),
         locales: locales.collect(),
     })
 }
@@ -131,6 +139,11 @@ pub struct Listed {
     pub path: String,
     /// Its key.
     pub key: String,
+    /// The first of its source's texts that says anything, which a person
+    /// knows it by.
+    pub source: String,
+    /// The first of its translation's, where one does.
+    pub translation: Option<String>,
     /// Where it stands: a state of the workflow, or `conflict`.
     pub state: String,
     /// What it is now, for an edit of it to name as what it saw.
@@ -147,7 +160,7 @@ pub struct Noted {
 }
 
 /// Where a key that two branches moved apart stands in the queue.
-const CONFLICT: &str = "conflict";
+pub(crate) const CONFLICT: &str = "conflict";
 
 /// The messages of `locale`, each where it stands, or only those in
 /// `state`.
@@ -190,6 +203,8 @@ async fn queue(server: Arc<Server>, _: Asker, query: Query) -> Result<Json<Queue
                 messages.push(Listed {
                     path: target.path.clone(),
                     key: entry.key.to_string(),
+                    source: first(entry).unwrap_or_default(),
+                    translation: existing.and_then(first),
                     state: at,
                     version,
                 });
@@ -202,25 +217,6 @@ async fn queue(server: Arc<Server>, _: Asker, query: Query) -> Result<Json<Queue
         unkept,
         conflicts: notes(&project.conflicts),
     }))
-}
-
-/// A message as the editor shows it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Shown {
-    /// The path of its catalog in the language.
-    pub path: String,
-    /// Its key.
-    pub key: String,
-    /// Its source, each text by its condition.
-    pub source: Vec<Text>,
-    /// Its translation, where it has one.
-    pub translation: Option<Vec<Text>>,
-    /// Where it stands.
-    pub state: String,
-    /// What it is now, for an edit to name as what it saw.
-    pub version: String,
-    /// What the checks say of its translation.
-    pub problems: Vec<Found>,
 }
 
 /// A text, by its condition: empty for one that always applies, or a CLDR
@@ -244,60 +240,6 @@ pub struct Found {
     pub when: String,
     /// What is wrong.
     pub what: String,
-}
-
-/// The message `key` of the catalog at `path` in `locale`.
-async fn message(server: Arc<Server>, _: Asker, query: Query) -> Result<Json<Shown>, Problem> {
-    let asked = |name: &str| {
-        query
-            .get(name)
-            .ok()
-            .flatten()
-            .unwrap_or_default()
-            .to_owned()
-    };
-    let (path, key) = (asked("path"), asked("key"));
-    let locale = language(&server, &asked("locale"))?;
-    let survey = surveyed(&server, &locale).await?;
-    let project = &survey.project;
-    let unknown = || problem::unknown(&path, &key);
-    let mut targets = project.targets.iter().zip(&survey.standings);
-    let placed = targets.find(|(target, _)| target.path == path);
-    let (target, standings) = placed.ok_or_else(unknown)?;
-    let source = project.sources.get(target.source).ok_or_else(unknown)?;
-    let entries = source.catalog.entries.iter();
-    let entry = entries
-        .filter(|entry| said(entry))
-        .find(|entry| entry.key.as_str() == key);
-    let entry = entry.ok_or_else(unknown)?;
-    let existing = target
-        .catalog
-        .entries
-        .iter()
-        .find(|has| has.key == entry.key);
-    let standing = standings
-        .as_ref()
-        .and_then(|standings| standings.get(&entry.key));
-    let standing = standing.cloned().unwrap_or_else(Standing::missing);
-    let problems = existing.map_or_else(Vec::new, |existing| {
-        let limit = target.limits.get(&entry.key).copied();
-        let original = Original::of(&entry.message, source.format, &locale, limit);
-        let guides = Guides {
-            glossary: project.glossary.as_ref(),
-            style: project.styles.get(&locale),
-        };
-        let texts = reef_checks::said(existing);
-        reef_checks::message(&original, &texts, guides, &server.config)
-    });
-    Ok(Json(Shown {
-        path: target.path.clone(),
-        key: entry.key.to_string(),
-        source: texts(&reef_checks::said(entry)),
-        translation: existing.map(|existing| texts(&reef_checks::said(existing))),
-        state: standing.state.to_string(),
-        version: project::version(entry, existing, &standing),
-        problems: found(&problems),
-    }))
 }
 
 /// A person's translation of a message.
@@ -664,6 +606,12 @@ pub(crate) fn said(entry: &reef_model::Entry) -> bool {
         .variants
         .iter()
         .any(|variant| !variant.text.is_empty())
+}
+
+/// The first text of `entry` that says anything.
+fn first(entry: &reef_model::Entry) -> Option<String> {
+    let mut texts = entry.message.variants.iter().map(|variant| &variant.text);
+    texts.find(|text| !text.is_empty()).cloned()
 }
 
 /// `said` as the API writes it.

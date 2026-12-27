@@ -875,7 +875,7 @@ dir = ".reef/state"
   with source, variants (a plural editor by CLDR category), live checks,
   engine suggestions, TM matches, glossary hits, code usage and the
   screenshot; comments; history; a conflict queue; and bulk actions (approve,
-  re-translate, mark outdated).
+  re-translate, mark outdated). Its layers and drafts: [editor](.docs/spec/editor.md).
 - **reef-auth** (configurable list): magic link by email, with SMTP or an HTTP
   mail API configured; invite link scoped to project + locales + role + expiry,
   signed and revocable; GitHub, GitLab and Forgejo OAuth; OIDC.

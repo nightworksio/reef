@@ -19,6 +19,7 @@ use reef_config::{Backend as Kept, Config, Layer, SignIn};
 use reef_server::Store;
 use reef_store::{Notes, Space};
 
+use crate::pages;
 use crate::server::{self, Stopped, refused};
 use crate::translate::Environment;
 
@@ -73,6 +74,8 @@ pub(crate) fn serve(
         }
         let app = reef_server::app(server, None).map_err(refused)?;
         let app = gate.guard(app).map_err(refused)?;
+        // Signing in is one of them, so they are answered to anybody.
+        let app = pages::pages().on(app).map_err(refused)?;
         let app = app.get("/health", || async { "ok" }).map_err(refused)?;
         host.serve(app).await.map_err(refused)?;
         Ok(String::new())

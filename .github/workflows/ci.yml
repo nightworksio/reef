@@ -100,6 +100,28 @@ jobs:
       - run: .github/scripts/wasm.sh
       - run: .github/scripts/worker.sh
 
+  # The editor: its page drawn for wasm32, embedded in the binary, and asked of
+  # a browser as somebody who translates uses it, against `reef edit` and
+  # `reef serve`.
+  editor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: *in-reef
+    steps:
+      - *reef
+      - *lunarlight
+      - run: .github/scripts/install-tool.sh wasm-bindgen
+      - run: cargo clippy -p reef-editor --target wasm32-unknown-unknown --locked -- -D warnings
+      - run: .github/scripts/editor.sh
+      - run: cargo build --locked -p reef-cli
+      # Its scripts are not run: the one package there is asks for none.
+      - run: npm ci --ignore-scripts
+        working-directory: reef/crates/reef-editor/e2e
+      - run: node_modules/.bin/playwright install --with-deps --only-shell chromium
+        working-directory: reef/crates/reef-editor/e2e
+      - run: npm test
+        working-directory: reef/crates/reef-editor/e2e
+
   # The Action, as a project takes it: reef built from this checkout beside
   # Lunarlight, its doctor failing a config the actions layer cannot serve,
   # and the reef it put on the PATH passing one it can. In a pull request's

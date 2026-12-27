@@ -9,5 +9,50 @@ repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[[bin]]
+name = "reef-editor"
+path = "src/main.rs"
+
+[dependencies]
+# An address and its query, read and written as every other reader of one.
+lunarlight-http.workspace = true
+# A link's token, which nothing prints.
+lunarlight-secret.workspace = true
+# What the server is asked and answers.
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+
+# What draws the page, which is built for a browser alone: no native build
+# compiles any of it.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys.workspace = true
+leptos.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys = { workspace = true, features = [
+  "AbortSignal",
+  "CssStyleDeclaration",
+  "Document",
+  "Element",
+  "Headers",
+  "History",
+  "HtmlDialogElement",
+  "HtmlElement",
+  "HtmlInputElement",
+  "HtmlSelectElement",
+  "HtmlTextAreaElement",
+  "KeyboardEvent",
+  "Location",
+  "MouseEvent",
+  "Request",
+  "RequestCredentials",
+  "RequestInit",
+  "RequestRedirect",
+  "Response",
+  "Storage",
+  "Window",
+  "console",
+] }
+
 [lints]
 workspace = true

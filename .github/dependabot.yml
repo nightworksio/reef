@@ -21,6 +21,18 @@ updates:
       prefix: build
       include: scope
 
+  # The browser the editor's tests drive.
+  - package-ecosystem: npm
+    directory: /crates/reef-editor/e2e
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

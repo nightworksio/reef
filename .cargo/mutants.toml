@@ -3,6 +3,17 @@
 test_tool = "nextest"
 all_features = true
 
+# What draws the editor is compiled for a browser alone, so the suite, which is
+# native, builds none of it and would notice no mutant. What it decides is in
+# the library beside it, which is mutated, and the page is held to its
+# behaviour in a browser (crates/reef-editor/e2e). The `main` that starts it does
+# nothing natively, so taking out its body changes nothing.
+exclude_globs = [
+    "crates/reef-editor/src/main.rs",
+    "crates/reef-editor/src/page.rs",
+    "crates/reef-editor/src/page/**",
+]
+
 # The architecture tooling reads a source as tokens, by an index it moves
 # forward itself. Each mutant below answers an index that is behind the one
 # it was asked from, or stops one from moving, so the reading never ends and

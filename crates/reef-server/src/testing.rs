@@ -26,8 +26,9 @@ pub(crate) const NOW: &str = "2026-12-24T10:00:00Z";
 pub(crate) const ENGLISH: &str = "{\n    \"Hello\": \"Hello\",\n    \"Paid on :date\": \"Paid on :date\",\n    \"Bye\": \"Bye\"\n}\n";
 pub(crate) const DUTCH: &str = "{\n    \"Hello\": \"Hallo\"\n}\n";
 
-/// Every route a page changes anything through, with a body it takes.
-pub(crate) const CHANGING: [(&str, &str, &str); 7] = [
+/// Every route a page changes anything through, or has a text looked at, with
+/// a body it takes.
+pub(crate) const CHANGING: [(&str, &str, &str); 8] = [
     (
         "PUT",
         "/api/message",
@@ -37,6 +38,11 @@ pub(crate) const CHANGING: [(&str, &str, &str); 7] = [
         "POST",
         "/api/message/move",
         r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","to":"reviewed"}"#,
+    ),
+    (
+        "POST",
+        "/api/message/check",
+        r#"{"locale":"nl","path":"lang/nl.json","key":"Bye","texts":[{"when":"","text":"Doei"}]}"#,
     ),
     (
         "POST",

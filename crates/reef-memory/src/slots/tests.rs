@@ -269,16 +269,43 @@ fn catalog_text() -> impl Strategy<Value = String> {
     proptest::collection::vec(piece, 0..12).prop_map(|pieces| pieces.concat())
 }
 
+/// What a slot of `kind` is renamed to.
+fn other(kind: SlotKind) -> &'static str {
+    match kind {
+        SlotKind::Placeholder => "{other}",
+        SlotKind::Number => "42",
+        SlotKind::Open => "<i>",
+        SlotKind::Close => "</i>",
+        SlotKind::Standalone => "<hr/>",
+    }
+}
+
 /// A placeholder's text in another style of the same kind, so a text with
 /// its placeholders renamed says the same.
 fn renamed(text: &Abstracted) -> String {
-    text.with(|index| match text.slots()[index].kind {
-        SlotKind::Placeholder => Some("{other}"),
-        SlotKind::Number => Some("42"),
-        SlotKind::Open => Some("<i>"),
-        SlotKind::Close => Some("</i>"),
-        SlotKind::Standalone => Some("<hr/>"),
-    })
+    text.with(|index| Some(other(text.slots()[index].kind)))
+}
+
+/// Whether the slots of `again` are those of `text` as they were renamed. A
+/// renamed slot can make a placeholder of the text around it, as `{other}:a`
+/// does where `%s:a` did not, and `{{other}}` where `{{{a}}}` was one in
+/// braces: such a text says something else.
+fn only_renamed(text: &Abstracted, again: &Abstracted) -> bool {
+    let kinds = text.slots().iter().map(|slot| slot.kind);
+    let slots = again.slots().iter().enumerate();
+    kinds
+        .map(|kind| (kind, other(kind)))
+        .eq(slots.map(|(index, slot)| (slot.kind, again.written(index))))
+}
+
+#[test]
+fn a_placeholder_in_braces_of_its_own_is_the_inner_one() {
+    let text = Abstracted::of("{{{a}}}", Syntax::Plain);
+    assert_eq!(text.skeleton(), "{\u{E000}}");
+    let again = Abstracted::of(&renamed(&text), Syntax::Plain);
+    assert_eq!(again.text(), "{{other}}");
+    assert_eq!(again.skeleton(), "\u{E000}");
+    assert!(!only_renamed(&text, &again));
 }
 
 proptest! {
@@ -321,10 +348,7 @@ proptest! {
     fn renamed_placeholders_leave_the_normal_form_as_it_was(text in catalog_text()) {
         let abstracted = Abstracted::of(&text, Syntax::Plain);
         let again = Abstracted::of(&renamed(&abstracted), Syntax::Plain);
-        let kinds = |text: &Abstracted| text.slots().iter().map(|slot| slot.kind).collect::<Vec<_>>();
-        // A renamed slot can make a placeholder of the text after it, as
-        // `{other}:a` does where `%s:a` did not; those texts are passed over.
-        prop_assume!(kinds(&again) == kinds(&abstracted));
+        prop_assume!(only_renamed(&abstracted, &again));
         prop_assert_eq!(again.skeleton(), abstracted.skeleton());
         prop_assert_eq!(again.normal(), abstracted.normal());
     }

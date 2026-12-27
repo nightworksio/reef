@@ -16,7 +16,9 @@ of another site, and one whose name is made to lead here, reach nothing
 ([server](server.md)). It keeps no comments and no history, which are kept in
 a store.
 
-It serves the API alone until the editor's pages are built (R5.3).
+Both servers answer the editor's pages ([editor](editor.md)) where the binary
+was built with them, which `just editor` does before `cargo build`. One built
+without them says so at `/`, and answers its API as it does with them.
 
 ## `reef serve [--config <file>]`
 

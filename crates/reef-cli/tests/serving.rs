@@ -162,6 +162,12 @@ fn edit_serves_the_project_to_this_machine_until_it_is_stopped() {
     assert_eq!(status, 200, "{body}");
     assert!(body.contains("\"key\":\"Save\""), "{body}");
 
+    // The editor, or the page of a binary built without one.
+    let (status, head, page) = running.asked("GET /", &[&here], "");
+    assert_eq!(status, 200, "{page}");
+    assert!(head.contains("frame-ancestors 'none'"), "{head}");
+    assert!(page.contains("<title>Reef</title>"), "{page}");
+
     let edit = r#"{"locale":"nl","path":"lang/nl.json","key":"Save","seen":"SEEN","texts":[{"when":"","text":"Opslaan"}]}"#;
     let message = "GET /api/message?locale=nl&path=lang/nl.json&key=Save";
     let (_, _, shown) = running.asked(message, &[&here], "");
@@ -261,6 +267,9 @@ fn serve_lets_in_whom_the_command_line_invites_until_it_revokes_them() {
     let here = ["host: translate.example", origin.as_str()];
     assert_eq!(running.asked("GET /health", &here, "").2, "ok");
     assert_eq!(running.asked("GET /api/project", &here, "").0, 401);
+    // Signing in is a page, so whoever is not signed in is shown it.
+    assert_eq!(running.asked("GET /invite", &here, "").0, 200);
+    assert_eq!(running.asked("GET /auth/none", &here, "").0, 404);
 
     let arguments = [
         "invite",

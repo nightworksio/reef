@@ -9,6 +9,7 @@ use lunarlight_moth_tokio::{Backend, Config as Process, Host};
 use lunarlight_shown::Shown;
 use reef_store::Space;
 
+use crate::pages;
 use crate::server::{self, Stopped, refused};
 use crate::translate::Environment;
 
@@ -48,6 +49,7 @@ pub(crate) fn edit(
         let made = server::over((root, &space), config, environment, &host, csrf, None);
         let (server, unbuilt) = made.await?;
         let app = reef_server::app(server, None).map_err(refused)?;
+        let app = pages::pages().on(app).map_err(refused)?;
         let mut out = std::io::stdout();
         for why in unbuilt {
             let _ = writeln!(out, "{}", Shown(&why));

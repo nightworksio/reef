@@ -3,6 +3,21 @@
 What belongs in Lunarlight is never built in Reef (AGENTS.md, rule 7). This is
 what is asked for, and what Reef does itself until it lands.
 
+## Asked for on 2026-12-26, for R5.3
+
+For the editor. What any app in a browser needs is Lunarlight's, and all but
+the last are being built there. Until they land, what is general is kept
+apart from what is Reef's, in the files named here, and goes with them.
+
+| Component | What | Until then |
+|---|---|---|
+| new | A built app served: its files by the hash of their content and kept for good, its one page at each path of its own, its headers and its `ETag` | `reef-server/src/pages.rs` |
+| new | A typed client of a server's API over a browser's `fetch`, with a problem document read as what is wrong and what to do | `reef-editor/src/page/ask.rs`, and `Answer` in `reef-editor/src/api.rs` |
+| new | Accessible parts: a dialog, a list walked with the keyboard, a field with what is wrong with it | the browser's own elements, `reef-editor/src/walk.rs` and `reef-editor/src/page/browser.rs` |
+| new | Shortcuts that hold a key down and leave an input method alone, and a wait for a pause | `reef-editor/src/keys.rs` and `reef-editor/src/latest.rs` |
+| new | An app built: its wasm, its glue and its sheet named by their hashes and put into its page | `.github/scripts/editor.sh`, and `reef-cli/build.rs` that embeds them |
+| `moth` | Headers of a handler's own on a `File`, as its `Cache-Control` and a `Content-Security-Policy` are: an `Answered` lets nothing be added | `reef-server/src/pages.rs` compares `If-None-Match` itself and answers no `Range` |
+
 ## Asked for on 2026-12-26, for R5.4
 
 For `reef edit` and `reef serve`. The user decided the split: what any server

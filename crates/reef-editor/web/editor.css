@@ -1,0 +1,572 @@
+/* The editor's one sheet: calm, dense enough to work in for hours, light and
+   dark as the machine asks, and nothing fetched from anywhere else. */
+
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#f6f7f7, #14181a);
+  --card: light-dark(#ffffff, #1c2124);
+  --field: light-dark(#ffffff, #121618);
+  --ink: light-dark(#1b2325, #e4e9ea);
+  --soft: light-dark(#566164, #9caaad);
+  --line: light-dark(#d5dbdc, #343c40);
+  --edge: light-dark(#7d898c, #6b787c);
+  --main: light-dark(#0f6b6b, #5cc4c0);
+  --on-main: light-dark(#ffffff, #0c1f1f);
+  --hover: light-dark(#eaf1f1, #252c30);
+  --bad: light-dark(#a92318, #ff9b8d);
+  --bad-ground: light-dark(#fdf0ee, #33201d);
+  --warn: light-dark(#7a5200, #edc067);
+  --warn-ground: light-dark(#fdf6e3, #2d2718);
+  --good: light-dark(#23693a, #84d29b);
+  --good-ground: light-dark(#eef7f0, #1b2b20);
+  --words: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --letters: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font: 15px/1.5 var(--words);
+}
+
+h1,
+h2,
+h3,
+p,
+ul {
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.35rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+h1 small {
+  color: var(--soft);
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+
+h2 {
+  font-size: 1rem;
+}
+
+h3 {
+  color: var(--soft);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+a {
+  color: var(--main);
+}
+
+code {
+  font-family: var(--letters);
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+}
+
+:focus-visible {
+  outline: 2px solid var(--main);
+  outline-offset: 2px;
+}
+
+/* Around every page. */
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  padding: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+}
+
+.mark {
+  color: var(--main);
+  font-size: 1.1rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.language {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--soft);
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-inline-start: auto;
+}
+
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 1.25rem;
+}
+
+main.alone {
+  max-width: 27rem;
+  padding-top: 12vh;
+}
+
+.waiting {
+  padding: 1rem 0;
+  color: var(--soft);
+}
+
+body > .waiting,
+body > .note {
+  margin: 1.25rem;
+}
+
+/* What is pressed and typed in. */
+
+button,
+select,
+input,
+textarea {
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--field);
+  color: inherit;
+  font: inherit;
+}
+
+button {
+  padding: 0.3rem 0.8rem;
+  background: var(--card);
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--hover);
+}
+
+button.main {
+  border-color: var(--main);
+  background: var(--main);
+  color: var(--on-main);
+  font-weight: 600;
+}
+
+button.main:hover {
+  filter: brightness(1.08);
+}
+
+button.bad {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+button[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+select,
+input {
+  padding: 0.3rem 0.5rem;
+  font-weight: 400;
+}
+
+input,
+textarea {
+  width: 100%;
+}
+
+textarea {
+  display: block;
+  min-height: 4.2rem;
+  padding: 0.55rem 0.7rem;
+  field-sizing: content;
+  font-size: 1.05rem;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+textarea:read-only {
+  background: var(--ground);
+}
+
+textarea[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+
+kbd {
+  font: 0.8em var(--words);
+  opacity: 0.75;
+}
+
+form {
+  display: grid;
+  gap: 0.6rem;
+}
+
+form button {
+  justify-self: start;
+}
+
+label {
+  font-weight: 600;
+}
+
+/* Said by what is above it to whoever sees the page, and by this to whoever
+   does not. */
+.unseen {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+/* What is said. */
+
+.note {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--main);
+  border-radius: 6px;
+  background: var(--card);
+}
+
+details.note {
+  display: block;
+}
+
+details.note ul {
+  padding-top: 0.5rem;
+}
+
+.note.bad {
+  border-inline-start-color: var(--bad);
+  background: var(--bad-ground);
+}
+
+.note.warn {
+  border-inline-start-color: var(--warn);
+  background: var(--warn-ground);
+}
+
+.note.good {
+  border-inline-start-color: var(--good);
+  background: var(--good-ground);
+}
+
+.note ul {
+  padding-inline-start: 1.2rem;
+}
+
+.note li {
+  overflow-wrap: anywhere;
+}
+
+.hint,
+.count {
+  color: var(--soft);
+  font-size: 0.9rem;
+}
+
+dialog {
+  max-width: 28rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: inherit;
+}
+
+dialog[open] {
+  display: grid;
+  gap: 0.75rem;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+/* Where a translation stands: a colour beside its name, never alone. */
+
+.dot {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-inline-end: 0.4rem;
+  border: 2px solid var(--soft);
+  border-radius: 50%;
+}
+
+.dot.any {
+  display: none;
+}
+
+.dot.todo {
+  background: transparent;
+}
+
+.dot.way {
+  border-color: var(--warn);
+  background: linear-gradient(90deg, var(--warn) 50%, transparent 50%);
+}
+
+.dot.done {
+  border-color: var(--good);
+  background: var(--good);
+}
+
+.dot.apart {
+  border-color: var(--bad);
+  border-radius: 1px;
+  background: var(--bad);
+}
+
+.roles {
+  padding-inline-start: 1.2rem;
+}
+
+/* The queue. */
+
+.look {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem 1.25rem;
+}
+
+.find {
+  flex: 1 1 18rem;
+  max-width: 28rem;
+}
+
+.states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.states button {
+  border-color: var(--line);
+}
+
+.states button[aria-pressed="true"] {
+  border-color: var(--main);
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--main);
+}
+
+.rows {
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  list-style: none;
+}
+
+.rows:empty {
+  display: none;
+}
+
+.rows li + li {
+  border-top: 1px solid var(--line);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 11rem;
+  gap: 0.1rem 1.25rem;
+  padding: 0.5rem 0.9rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.row:hover {
+  background: var(--hover);
+}
+
+.row:focus-visible {
+  outline-offset: -2px;
+}
+
+.row .source,
+.row .translation {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.row .where {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.9rem;
+}
+
+.where {
+  color: var(--soft);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.state {
+  white-space: nowrap;
+}
+
+.draft {
+  margin-inline-end: 0.5rem;
+  color: var(--warn);
+  font-size: 0.85rem;
+}
+
+/* A message. */
+
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+}
+
+.steps > :first-child {
+  margin-inline-end: auto;
+}
+
+.steps .none {
+  color: var(--soft);
+}
+
+header.message {
+  display: grid;
+  gap: 0.25rem;
+}
+
+header.message p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1.25rem;
+}
+
+.sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+.card {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1rem 1.1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+}
+
+/* What is translated stays in sight beside a long list of plurals. */
+.sides > :first-child {
+  position: sticky;
+  top: 1rem;
+}
+
+.text {
+  font-size: 1.05rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.field {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.found {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0;
+  list-style: none;
+}
+
+.found:empty {
+  display: none;
+}
+
+.found .bad {
+  color: var(--bad);
+}
+
+.found .warn {
+  color: var(--warn);
+}
+
+.found .todo {
+  color: var(--soft);
+}
+
+.status:empty,
+.hint:empty {
+  display: none;
+}
+
+.moves {
+  display: grid;
+  gap: 0.5rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 48rem) {
+  .sides,
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sides > :first-child {
+    position: static;
+  }
+
+  main {
+    padding: 1rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .dot {
+    forced-color-adjust: none;
+  }
+}

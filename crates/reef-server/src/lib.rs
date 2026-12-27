@@ -15,6 +15,8 @@
 //!   names anything but the loopback port it listens on is refused, against
 //!   a page that rebinds a name of its own to it, and every handler that
 //!   changes anything refuses a request from another site.
+//! - [`message`] is one message as whoever translates it is shown it, and
+//!   what the checks say of a translation before it is saved.
 //! - [`assist`] is what helps a person beside a message: the glossary's
 //!   terms in it, the memory's matches and where the code uses it, an
 //!   engine's suggestion held to the checks and written nowhere, and many
@@ -23,6 +25,8 @@
 //!   reviewer.
 //! - [`notes`] is what people said of each message and what was done to
 //!   it: its comments and its history, kept in the store.
+//! - [`Pages`] is the editor itself: the files of its app, which a host hands
+//!   over, answered to anybody, as signing in is one of its pages.
 //! - [`hook`] takes a forge's push, checked before its handler runs, and
 //!   sends the run it asks for to a queue, so that no request runs it.
 //!
@@ -35,7 +39,9 @@
 pub mod api;
 pub mod assist;
 pub mod hook;
+pub mod message;
 pub mod notes;
+pub mod pages;
 mod person;
 pub mod problem;
 mod server;
@@ -44,5 +50,6 @@ pub mod settle;
 mod testing;
 
 pub use api::app;
+pub use pages::Pages;
 pub use person::{Asker, Local, local, loopback};
 pub use server::{Listing, Server, Store, Writing};

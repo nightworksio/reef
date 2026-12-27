@@ -7,9 +7,10 @@ written against ports, that each host serves. SPEC §4.11 says what it is for.
 
 | Route | What it answers |
 |---|---|
-| `GET /api/project` | the source language, and each language with its workflow's states |
-| `GET /api/queue?locale=&state=` | each message of a language, where it stands and its version, or those in `state`; the records that do not read, and the keys in conflict |
-| `GET /api/message?locale=&path=&key=` | a message: its source and translation by condition, where it stands, its version, and what the checks say |
+| `GET /api/project` | the source language, and each language with its workflow's states, each with the way it is written (`ltr`, `rtl`) |
+| `GET /api/queue?locale=&state=` | each message of a language, with the first text of its source and of its translation, where it stands and its version, or those in `state`; the records that do not read, and the keys in conflict |
+| `GET /api/message?locale=&path=&key=` | a message: its source and translation by condition, the conditions a translation needs a text for (`asked`), where it stands, the states whoever asks may move it to (`moves`), whether they may write it (`writable`), its version, and what the checks say |
+| `POST /api/message/check` | what the checks say of a translation before it is saved, with nothing written |
 | `PUT /api/message` | a person's translation, held to the checks before anything is written |
 | `POST /api/message/move` | a translation moved, as the workflow lets them |
 | `GET /api/message/context?locale=&path=&key=` | what a person is shown beside a message: the glossary's terms in it, the memory's matches and where the code uses it |
@@ -40,6 +41,31 @@ What came of an edit is the answer: `written` (200), `failed` with
 the checks' problems (422, and nothing is written), or `refused` with why
 and what to do (`stale` and `unkept` 409, `moved` 403, `unknown` 404,
 `untranslated` 409, `unwritable` 422).
+
+A check asked as a person types is the check a save is held to: the same
+rules over the same message, with its glossary and style guide. It takes a
+save's body without `seen` and `to`, and answers its `problems`. It is no
+promise of the save, which is held to the workflow too, and to the message as
+it is then.
+
+## The pages
+
+The editor's app is files a host hands the server (`reef_server::Pages`), and
+[the editor](editor.md) says what it is. They are answered to anybody, signed
+in or not, as signing in is one of them, and hold nothing of the project.
+
+| Path | What it answers |
+|---|---|
+| `/`, `/sign-in`, `/invite`, `/queue/{locale}`, `/message/{locale}` | the one page of the app, asked for again each time (`no-cache`) by its `ETag` |
+| `/assets/…` | each file of the app at a route of its own, named by a hash of its content and kept for good |
+
+Any other path is not found (404), one below `/api` or `/auth` and a file there
+is not among them: nothing falls back to the page. A host built without the
+app answers a page that says how to build one.
+
+Each answer says what a page may do: run and ask for what is its own site's
+alone, with no script or style written into it; be shown in no other site's
+frame; and send no address of its own to another site.
 
 ## The truth it serves
 
@@ -154,6 +180,7 @@ What each route holds a request to:
 | `POST /api/message/move` | yes | the workflow's | `Flow::advance` | yes | where it changed anything |
 | `POST /api/bulk` | yes | the workflow's; a reviewer marks one outdated | `Flow::advance` | an approval | where it changed anything |
 | `POST /api/conflicts/settle` | yes | a reviewer, and the workflow's | `Flow::settle` | the choice's id | yes |
+| `POST /api/message/check` | yes | a translator | writes nothing | writes nothing | writes nothing |
 | `POST /api/message/suggest` | yes | a translator | writes nothing | writes nothing | writes nothing |
 | `POST /api/translate` | yes | a translator | `Flow::propose`, in its job | the files, as the job read them | each written, by its engine |
 | `POST /api/message/comments` | yes | none: whoever is admitted comments | moves nothing | moves nothing | is a comment |
@@ -219,8 +246,8 @@ No such engine: the request names an engine `reef.toml` does not have,
 ### REEF-SERVER-9
 
 Not a translator of the language: the engines are asked, for a suggestion
-or a translation again, for a translator of the language, or a role that
-includes one (403).
+or a translation again, and a translation is checked before it is saved, for
+a translator of the language, or a role that includes one (403).
 
 ### REEF-SERVER-10
 

@@ -38,6 +38,19 @@ wasm:
 worker:
     .github/scripts/worker.sh
 
+# The editor's page, built into crates/reef-editor/dist, which `reef` embeds as
+# it is built next. Needs wasm-bindgen at the version Cargo.toml pins.
+editor:
+    .github/scripts/editor.sh
+
+# The editor in a browser, against the binary built with it. Needs node, and
+# the browser `node_modules/.bin/playwright install --only-shell chromium` puts
+# there.
+editor-test: editor
+    cargo clippy -p reef-editor --target wasm32-unknown-unknown --locked -- -D warnings
+    cargo build --locked -p reef-cli
+    cd crates/reef-editor/e2e && npm ci --ignore-scripts && npm test
+
 # Licences, advisories, bans and sources of every dependency.
 deny:
     cargo deny --locked check
@@ -56,7 +69,7 @@ links:
 
 # The Markdown, dot-directories included.
 markdown:
-    markdownlint-cli2 '**/*.md' '!target/**' '!.claude/**' '!.planning/**' '!crates/reef-formats/tests/corpus/**'
+    markdownlint-cli2 '**/*.md' '!target/**' '!.claude/**' '!.planning/**' '!**/node_modules/**' '!crates/reef-formats/tests/corpus/**'
 
 # No tracked file is longer than 1000 lines.
 lines:

@@ -234,3 +234,20 @@ test("somebody with no role reads what is beside a message and comments, and ask
   await page.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(page.locator(".said-of-it")).toHaveText("Is dit goed?");
 });
+
+test("a server without a store fails at nothing, whichever answer comes first", async ({ page, serving }) => {
+  for (const late of ["comments", "history"]) {
+    const { url } = await serving(edit(new Project()));
+    let answer;
+    const held = new Promise((resolve) => (answer = resolve));
+    await page.route(`**/api/message/${late}?*`, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(message(url, "nl", "lang/nl.json", "Bye"));
+    await expect(page.getByText("Comments and history are kept where")).toBeVisible();
+    answer();
+    await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+    await page.unrouteAll({ behavior: "wait" });
+  }
+});

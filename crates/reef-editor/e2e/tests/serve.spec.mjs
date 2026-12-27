@@ -1,6 +1,6 @@
 // `reef serve`: the editor deployed, with a store and sign-in.
 
-import { Project, expect, kept, mailbox, message, serve, test } from "../support.mjs";
+import { Project, expect, kept, mailbox, message, serve, standing, test } from "../support.mjs";
 
 const translation = (page) => page.getByRole("textbox", { name: "Translation" });
 
@@ -36,7 +36,7 @@ test("an invite signs in whom it names, by its button and nothing else", async (
   await page.getByRole("link", { name: /^Bye/ }).click();
   await translation(page).fill("Doei");
   await page.keyboard.press("Control+Enter");
-  await expect(page.getByRole("status")).toContainText("Saved.");
+  await expect(standing(page)).toContainText("Saved.");
   expect(project.read("lang/nl.json").Bye).toBe("Doei");
 
   await page.getByRole("button", { name: "Sign out" }).click();

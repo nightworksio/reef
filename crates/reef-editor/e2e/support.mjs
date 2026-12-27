@@ -248,5 +248,9 @@ export async function entered(page, running, ...options) {
 export const message = (url, locale, path, key) =>
   `${url}/message/${locale}?path=${encodeURIComponent(path)}&key=${encodeURIComponent(key)}`;
 
+// What is said of the text in the fields: saved, or what is wrong with it.
+// What is beside the message has words of its own for how it stands.
+export const standing = (page) => page.locator("p.status");
+
 // The drafts the browser of `page` keeps, by name, and anything else it does.
 export const kept = (page) => page.evaluate(() => Object.entries(localStorage));

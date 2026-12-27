@@ -142,27 +142,39 @@ impl Open {
 
     fn read_comments(self) {
         let to = self.aside().comments;
-        if self.page.storeless.get_untracked() {
+        if !self.page.storeless.get_untracked() {
+            to.set(None);
+        }
+        self.read_kept(Request::comments(&self.place()), to);
+    }
+
+    /// Reads what was done to the message, again where something was.
+    pub fn read_history(self) {
+        self.read_kept(Request::history(&self.place()), self.aside().history);
+    }
+
+    /// Asks `request` for what the store keeps, which `to` shows. A server
+    /// without a store says so to whichever is answered first: that is no
+    /// failure, and neither is asked for again.
+    fn read_kept<T: serde::de::DeserializeOwned + Send + Sync + 'static>(
+        self,
+        request: Request,
+        to: RwSignal<Came<T>>,
+    ) {
+        let page = self.page;
+        if page.storeless.get_untracked() {
             return;
         }
-        to.set(None);
-        let page = self.page;
-        let request = Request::comments(&self.place());
         spawn_local(async move {
             let answer = ask::ask(&request).await;
             let came = answer.and_then(|answer| answer.read());
             if came.as_ref().is_err_and(|why: &Trouble| why.storeless) {
                 page.storeless.set(true);
+            } else {
+                // Nothing holds it where somebody went on.
+                let _ = to.try_set(Some(came));
             }
-            let _ = to.try_set(Some(came));
         });
-    }
-
-    /// Reads what was done to the message, again where something was.
-    pub fn read_history(self) {
-        if !self.page.storeless.get_untracked() {
-            fetch(Request::history(&self.place()), self.aside().history);
-        }
     }
 
     /// Where the translation the key takes up is.

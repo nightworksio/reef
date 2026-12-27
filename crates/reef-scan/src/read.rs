@@ -153,7 +153,12 @@ impl<'a> Reader<'a> {
         };
         let framework = taker.framework;
         let component = (self.component.clone()).or_else(|| component(source, call.within));
-        let variables = variables(call, key, framework);
+        let mut variables = variables(call, key, framework);
+        let whole = replaced(call, key, &found.taker.callee);
+        // Laravel passes the count it chooses a text by.
+        if whole == Some(Replaced::Counted) && !variables.iter().any(|name| name == "count") {
+            variables.push("count".to_owned());
+        }
         let fallback = falls_back(call, key, framework);
         for (written, sure) in keys(source, found.index, value) {
             let targets = if framework == Framework::I18next {
@@ -174,6 +179,7 @@ impl<'a> Reader<'a> {
                 confidence: sure.min(found.trust),
                 component: component.clone(),
                 variables: variables.clone(),
+                whole: whole.is_some(),
                 fallback,
             });
         }
@@ -468,6 +474,56 @@ fn variables(call: &Call, key: usize, framework: Framework) -> Vec<String> {
         }
     }
     names
+}
+
+/// What a call of Laravel's replaces in its text, where the code says all of
+/// it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Replaced {
+    /// The values it passes.
+    Passed,
+    /// Those, and the count that a text is chosen by.
+    Counted,
+}
+
+/// Whether what a call passes into its text is all written out: a list whose
+/// every name is, or none. One that is built, that takes another in, or that
+/// has a function in it, which Laravel writes for a tag, is not known whole.
+///
+/// Only of what Laravel has itself: another's helper may do as it likes.
+fn replaced(call: &Call, key: usize, callee: &Callee) -> Option<Replaced> {
+    let (class, name) = match callee {
+        Callee::Function(name) => ("", name.as_str()),
+        Callee::Static { class, name } => (class.as_str(), name.as_str()),
+        _ => return None,
+    };
+    let counted = match (class, name) {
+        ("", "__" | "trans" | "@lang") | ("Lang", "get") => false,
+        ("", "trans_choice" | "@choice") | ("Lang", "choice") => true,
+        _ => return None,
+    };
+    if call.arguments.iter().any(|given| given.spread) {
+        return None;
+    }
+    let place = key + 1 + usize::from(counted);
+    let mut given = call.arguments.iter().enumerate();
+    let replace = given.find(|(at, given)| match &given.name {
+        Some(name) => name == "replace",
+        None => *at == place,
+    });
+    let known = match replace.map(|(_, given)| &given.value.kind) {
+        None => true,
+        Some(Kind::Array(elements)) => elements.iter().all(|element| {
+            let named = element.key.as_ref().and_then(text).is_some();
+            named && !element.spread && element.value.kind != Kind::Function
+        }),
+        Some(_) => false,
+    };
+    known.then_some(if counted {
+        Replaced::Counted
+    } else {
+        Replaced::Passed
+    })
 }
 
 /// Whether a call says what is shown where there is no text for its key:

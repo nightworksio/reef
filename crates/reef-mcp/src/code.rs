@@ -130,8 +130,14 @@ pub fn used(index: &Index, project: &reef_checks::Project) -> Used {
         line: u32::try_from(usage.at.position.line).unwrap_or(u32::MAX),
         sure,
     });
+    let passed = index.passed(&keys).into_iter();
+    let passed = passed.map(|(key, names)| {
+        let names = names.into_iter().map(str::to_owned);
+        (key.clone(), names.collect())
+    });
     Used {
         unknown: unknown.collect(),
+        passed: passed.collect(),
         keys: index.used(&keys).into_iter().cloned().collect(),
     }
 }

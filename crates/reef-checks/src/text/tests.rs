@@ -912,3 +912,26 @@ fn a_name_a_scan_finds_is_the_same_in_capitals() {
         ]
     );
 }
+
+#[test]
+fn a_placeholder_ends_where_the_name_the_app_passes_does() {
+    let checks = checks("");
+    let message = Message::new(Syntax::Plain, "Took :nm by :name");
+    let of = |passed: &[&str]| Original {
+        passed: passed.iter().map(|&name| name.to_owned()).collect(),
+        ..Original::of(&message, FormatId::LaravelPhp, &locale("nl"), None)
+    };
+    let dutch = [("", "Duurde :nmin door :name")];
+    assert_eq!(found(&of(&["n", "name"]), &dutch, &checks), NONE);
+    // Not known, each is read to the end of the word.
+    assert_eq!(found(&of(&[]), &dutch, &checks).len(), 2);
+    // What is wrong is still found.
+    for (text, count) in [
+        ("Duurde door :name", 1),
+        ("Duurde :nmin door :nom", 1),
+        ("Duurde :nmin door :name van :wie", 1),
+    ] {
+        let problems = found(&of(&["n", "name"]), &[("", text)], &checks);
+        assert_eq!(problems.len(), count, "{text}: {problems:?}");
+    }
+}

@@ -156,6 +156,7 @@ pub(crate) fn said(report: &Report) -> Vec<String> {
 fn used(keys: &[&str]) -> Usages {
     Usages::Scanned(Used {
         keys: keys.iter().map(|key| Key::new(*key)).collect(),
+        passed: BTreeMap::new(),
         unknown: Vec::new(),
     })
 }
@@ -588,6 +589,7 @@ fn asked(more: &str, passed: Vec<Note>) -> Vec<String> {
     };
     let usages = Usages::Scanned(Used {
         keys: BTreeSet::new(),
+        passed: BTreeMap::new(),
         unknown: vec![
             one("auth.typo", "app/B.php", 9, true),
             one("auth.typo", "app/B.php", 4, true),
@@ -652,4 +654,45 @@ fn a_key_that_is_not_there_fails_where_that_is_certain_and_is_named_where_it_is_
              (lines 4, 9), `gone.*` (line 2)",
         ]
     );
+}
+
+#[test]
+fn a_translation_is_held_to_what_the_code_passes_where_it_is_known() {
+    let of = |tag: &str, text: &str| {
+        let path = format!("lang/{tag}/time.php");
+        catalog(&path, tag, vec![plain("time.took", text)])
+    };
+    let project = Project {
+        sources: vec![Source {
+            path: "lang/en/time.php".to_owned(),
+            format: FormatId::LaravelPhp,
+            catalog: of("en", "Took :nm"),
+            kept: Vec::new(),
+        }],
+        targets: vec![Target {
+            source: 0,
+            path: "lang/nl/time.php".to_owned(),
+            catalog: of("nl", "Duurde :nmin"),
+            outdated: BTreeSet::new(),
+            limits: BTreeMap::new(),
+        }],
+        ..Project::default()
+    };
+    let fails = |passed: &[(&str, &str)]| {
+        let passed = passed
+            .iter()
+            .map(|(key, name)| (Key::new(*key), vec![(*name).to_owned()]));
+        let usages = Usages::Scanned(Used {
+            passed: passed.collect(),
+            ..Used::default()
+        });
+        let config = config("[checks]\nunused = \"off\"\nhardcoded = \"off\"\n");
+        let said = said(&check(&project, &config, &usages));
+        said.iter()
+            .filter(|said| said.starts_with("fail placeholders"))
+            .count()
+    };
+    assert_eq!(fails(&[("time.took", "n")]), 0);
+    assert_eq!(fails(&[("time.gone", "n")]), 2);
+    assert_eq!(fails(&[]), 2);
 }

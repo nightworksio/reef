@@ -8,9 +8,8 @@ what is asked for, and what Reef does itself until it lands.
 From the [first scan](.docs/first-scan.md) of real apps. A Blade directive in an
 element's attribute, as `x-text="@js(__('a.b'))"`, has landed in `facts`.
 
-| Component | What | Until then |
-|---|---|---|
-| `messageformat` | Laravel's placeholders compared by the keys the app passes, which alone say that `:nmin` is `:n` and a unit. Only where the scan read every key at every use | `reef check` says that `:nm` is missing beside `:nmin` |
+Laravel's placeholders compared by the names the app passes have landed in
+`messageformat`, and `placeholders` uses them.
 
 For the invites of the editor (R5.3), and not asked for yet:
 

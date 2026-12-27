@@ -20,10 +20,6 @@ use super::walk::{Read, walk};
 use super::{Note, Project, Written, same};
 use crate::validate::Problem;
 
-/// How alike two source texts are, in percent, for the one to be offered in
-/// place of the other: a plural `s` or a full stop apart, and no more.
-const ALIKE: u8 = 90;
-
 /// The most keys with a similar source text that are named.
 const NAMED: usize = 5;
 
@@ -191,7 +187,7 @@ async fn added<F: Files>(
         _ => return Err(Unadded::Unwritable(cannot)),
     };
     if !new.meant {
-        let like = alike(every, new);
+        let like = alike(every, new, config.mcp.similar);
         if !like.is_empty() {
             return Err(Unadded::Similar(like));
         }
@@ -319,9 +315,9 @@ fn taken(catalogs: &mut [Catalog], source: &Locale, key: &Key) -> Option<Entry> 
     Some(own.entries.remove(at))
 }
 
-/// The keys of `sources` whose source text is nearly one of `new`'s, the most
-/// alike first.
-fn alike(sources: &[Read<'_>], new: &New) -> Vec<Like> {
+/// The keys of `sources` whose source text is one of `new`'s for `least`
+/// percent or more, the most alike first.
+fn alike(sources: &[Read<'_>], new: &New, least: u8) -> Vec<Like> {
     let read = |text: &str, syntax: Syntax| {
         let text = text.trim_end().trim_end_matches(['.', '!', '?', ':', '…']);
         let read = Abstracted::of(text, syntax);
@@ -339,13 +335,13 @@ fn alike(sources: &[Read<'_>], new: &New) -> Vec<Like> {
                     .iter()
                     // A text much longer than another is never like it, and is
                     // not compared.
-                    .filter(|(_, own)| near(*own, length))
+                    .filter(|(_, own)| near(*own, length, least))
                     .map(|(own, _)| Score::between(own, &theirs).percent)
                     .max()?;
                 Some((percent, &variant.text))
             });
             let best = scored.max_by_key(|(percent, _)| *percent);
-            if let Some((percent, text)) = best.filter(|(percent, _)| *percent >= ALIKE) {
+            if let Some((percent, text)) = best.filter(|(percent, _)| *percent >= least) {
                 found.push(Like {
                     path: path(source),
                     key: entry.key.clone(),
@@ -360,12 +356,12 @@ fn alike(sources: &[Read<'_>], new: &New) -> Vec<Like> {
     found
 }
 
-/// Whether texts of `one` and `other` characters may be [`ALIKE`] at all: the
-/// longer has at least as many edits as it has characters more. An empty one
+/// Whether texts of `one` and `other` characters may be alike for `least`
+/// percent at all: the longer has at least as many edits as it has characters more. An empty one
 /// is like nothing.
-fn near(one: usize, other: usize) -> bool {
+fn near(one: usize, other: usize, least: u8) -> bool {
     let (short, long) = (one.min(other), one.max(other));
-    short > 0 && short.saturating_mul(100) >= long.saturating_mul(usize::from(ALIKE))
+    short > 0 && short.saturating_mul(100) >= long.saturating_mul(usize::from(least))
 }
 
 #[cfg(test)]

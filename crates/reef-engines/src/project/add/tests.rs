@@ -256,6 +256,30 @@ fn a_text_that_says_nearly_what_another_says_is_offered_the_other() {
 }
 
 #[test]
+fn how_alike_a_text_is_to_be_is_as_the_project_says() {
+    let json = |more: &str| catalog("laravel-json", "lang/{locale}.json") + more;
+    let files = [("lang/en.json", "{\"open\": \"Open the invoices\"}")];
+    // 94 percent alike.
+    let asked = new("page.open", "Open the invoice");
+    for (more, taken) in [
+        ("", false),
+        ("[mcp]\nsimilar = 94\n", false),
+        ("[mcp]\nsimilar = 95\n", true),
+    ] {
+        let config = json(more);
+        if taken {
+            takes(&config, &files, &asked);
+        } else {
+            let why = refuses(&config, &files, &asked);
+            assert!(matches!(why, Unadded::Similar(_)), "{more} {why:?}");
+        }
+    }
+    let same = new("page.open", "Open the invoices!");
+    let why = refuses(&json("[mcp]\nsimilar = 100\n"), &files, &same);
+    assert!(matches!(why, Unadded::Similar(_)), "{why:?}");
+}
+
+#[test]
 fn no_more_than_five_alike_are_named() {
     let json = catalog("laravel-json", "lang/{locale}.json");
     let texts: Vec<String> = (0..7).map(|at| format!("\"k{at}\": \"Save\"")).collect();
@@ -270,9 +294,10 @@ fn no_more_than_five_alike_are_named() {
 
 #[test]
 fn only_texts_of_nearly_a_length_are_compared() {
-    assert!(near(9, 10) && near(10, 9) && near(4, 4));
-    assert!(!near(8, 10) && !near(10, 8) && !near(89, 100));
-    assert!(!near(0, 0) && !near(0, 5));
+    assert!(near(9, 10, 90) && near(10, 9, 90) && near(4, 4, 90));
+    assert!(!near(8, 10, 90) && !near(10, 8, 90) && !near(89, 100, 90));
+    assert!(near(8, 10, 80) && !near(9, 10, 91) && near(4, 4, 100));
+    assert!(!near(0, 0, 90) && !near(0, 5, 90));
 }
 
 #[test]

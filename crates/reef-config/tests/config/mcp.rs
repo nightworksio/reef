@@ -37,12 +37,36 @@ fn a_tool_is_known_by_the_name_reef_toml_writes() {
 #[test]
 fn what_is_no_tool_and_what_is_neither_open_nor_closed_are_mistakes() {
     for (written, what) in [
-        ("remove = true", "unknown variant `remove`"),
+        ("remove = true", "unknown field `remove`"),
         ("add = \"yes\"", "invalid type: string \"yes\""),
     ] {
         let text = format!("{LEAST}[mcp]\n{written}\n");
         let errors = reef_config::read("reef.toml", &text).unwrap_err();
         assert_eq!(errors.mistakes[0].what, what);
         assert_eq!(errors.mistakes[0].line, 8);
+    }
+}
+
+#[test]
+fn how_alike_two_texts_are_is_the_project_s_to_say_in_percent() {
+    let similar = |more: &str| config(&format!("{LEAST}{more}")).mcp.similar;
+    assert_eq!(similar(""), 90);
+    assert_eq!(similar("[mcp]\nadd = true\n"), 90);
+    for percent in [1, 75, 100] {
+        assert_eq!(similar(&format!("[mcp]\nsimilar = {percent}\n")), percent);
+    }
+    for wrong in [0, 101] {
+        let text = format!("{LEAST}[mcp]\nsimilar = {wrong}\n");
+        let errors = reef_config::read("reef.toml", &text).unwrap_err();
+        let mistake = &errors.mistakes[0];
+        assert_eq!(
+            mistake.what,
+            format!("`{wrong}` is no percentage of 1 to 100")
+        );
+        assert_eq!(
+            mistake.fix,
+            "write how alike two texts are, as `similar = 90`; `100` stops a text that is the same"
+        );
+        assert_eq!(mistake.line, 8);
     }
 }

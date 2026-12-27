@@ -478,6 +478,7 @@ const EVERY_LAYER: &[&str] = &[
     "mcp.check",
     "mcp.add",
     "mcp.translate",
+    "mcp.similar",
 ];
 
 /// The keys each table of `reef.toml` takes, as the reader names them when

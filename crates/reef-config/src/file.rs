@@ -47,7 +47,7 @@ pub(crate) struct File {
     #[serde(default)]
     pub(crate) typed: crate::typed::Written,
     #[serde(default)]
-    pub(crate) mcp: crate::Mcp,
+    pub(crate) mcp: crate::mcp::WrittenMcp,
 }
 
 #[derive(Deserialize)]

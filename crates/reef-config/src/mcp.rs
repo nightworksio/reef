@@ -10,16 +10,59 @@ use serde::Deserialize;
 /// [mcp]
 /// translate = true
 /// add = false
+/// similar = 95
 /// ```
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mcp {
     /// The tools `reef.toml` opens or closes. [`Mcp::opens`] knows the
     /// others.
     pub set: BTreeMap<McpTool, bool>,
+    /// How alike the source text of a new key and another key's are, in
+    /// percent, for `add` to name the other in its place.
+    pub similar: u8,
+}
+
+/// `[mcp]`, as it is written.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct WrittenMcp {
+    search: Option<bool>,
+    show: Option<bool>,
+    check: Option<bool>,
+    add: Option<bool>,
+    translate: Option<bool>,
+    pub(crate) similar: Option<u8>,
+}
+
+impl WrittenMcp {
+    /// The settings, with `similar` as it was read.
+    pub(crate) fn read(self, similar: u8) -> Mcp {
+        let tools = [
+            (McpTool::Search, self.search),
+            (McpTool::Show, self.show),
+            (McpTool::Check, self.check),
+            (McpTool::Add, self.add),
+            (McpTool::Translate, self.translate),
+        ];
+        let set = tools.into_iter();
+        Mcp {
+            set: set.filter_map(|(tool, open)| Some((tool, open?))).collect(),
+            similar,
+        }
+    }
+}
+
+impl Default for Mcp {
+    fn default() -> Self {
+        WrittenMcp::default().read(Self::SIMILAR)
+    }
 }
 
 impl Mcp {
+    /// [`similar`](Self::similar) unless `reef.toml` says: a plural `s` or a
+    /// word's ending apart, and no more.
+    pub const SIMILAR: u8 = 90;
+
     /// Whether `tool` is open: as `reef.toml` says, or else its preset. One
     /// that is not is not listed.
     #[must_use]
@@ -34,8 +77,7 @@ impl Mcp {
 }
 
 /// A tool of `reef mcp`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum McpTool {
     /// Finds keys by words in a key, a source text or a translation.
     Search,

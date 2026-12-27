@@ -19,8 +19,9 @@ const PROJECT: &str = "[project]\nsource = \"en\"\nlocales = [\"nl\"]\n\n\
 
 const ENGLISH: &str = "<?php\n\nreturn [\n    // Shown at the door.\n    'failed' => \"These credentials do not match.\",\n    'password' => 'The password is wrong.',\n];\n";
 
-/// How long an answer, or the end, is waited for.
-const PATIENCE: Duration = Duration::from_secs(30);
+/// How long an answer, or the end, is waited for: less than `cargo mutants` gives
+/// a run, so that what never comes fails and does not time out.
+const PATIENCE: Duration = Duration::from_secs(10);
 
 /// A project in an empty directory of one test, with `more` in its
 /// `reef.toml`.
@@ -291,18 +292,26 @@ fn a_request_is_answered_beside_one_that_waits_which_is_cancelled() {
     assistant.ask(1, "translate", &json!({ "keys": ["auth.failed"] }));
     // The engine was asked, and says nothing.
     let mut connection = connections.recv_timeout(PATIENCE).unwrap();
+    connection.set_read_timeout(Some(PATIENCE)).unwrap();
+    let mut asked = Vec::new();
+    while !String::from_utf8_lossy(&asked).contains("These credentials do not match.") {
+        let mut chunk = [0; 4096];
+        let read = connection.read(&mut chunk).unwrap();
+        assert_ne!(read, 0, "{}", String::from_utf8_lossy(&asked));
+        asked.extend_from_slice(&chunk[..read]);
+    }
     let (_, found) = assistant.call(2, "search", &json!({ "words": "password" }));
     assert_eq!(found["found"], json!(1));
     let cancel = json!({ "requestId": 1, "reason": "no longer wanted" });
     assistant.send(&json!({
         "jsonrpc": "2.0", "method": "notifications/cancelled", "params": cancel,
     }));
-    // The engine is hung up on.
-    connection.set_read_timeout(Some(PATIENCE)).unwrap();
-    let mut asked = Vec::new();
-    let _ = connection.read_to_end(&mut asked);
-    let asked = String::from_utf8_lossy(&asked);
-    assert!(asked.contains("These credentials do not match."), "{asked}");
+    // The engine is hung up on: nothing more comes, and no time runs out.
+    let ended = connection.read_to_end(&mut asked).map_err(|why| why.kind());
+    assert!(
+        matches!(ended, Ok(_) | Err(std::io::ErrorKind::ConnectionReset)),
+        "{ended:?}"
+    );
     // Nothing is said of it any more, and nothing was written.
     let (_, found) = assistant.call(3, "search", &json!({ "words": "credentials" }));
     assert_eq!(found["found"], json!(1));

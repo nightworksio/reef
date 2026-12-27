@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 
 use lunarlight_mcp::{Content, Info, Limits, Tool, ToolResult};
 use tokio::io::{AsyncBufReadExt as _, BufReader, DuplexStream, ReadBuf, duplex};
@@ -10,7 +10,7 @@ use super::*;
 const HELLO: &str = r#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}"#;
 
 /// How long something is waited for that is to come.
-const PATIENCE: Duration = Duration::from_secs(20);
+const PATIENCE: Duration = Duration::from_secs(8);
 
 /// What the tools of these tests are asked, and what they wait for.
 #[derive(Default)]
@@ -21,6 +21,9 @@ struct Bench {
     holding: AtomicUsize,
     /// How many calls came in.
     calls: AtomicUsize,
+    /// Whether `stuck` is let go of, and what says so.
+    free: Mutex<bool>,
+    freed: Condvar,
 }
 
 /// Counts what is held, also where it is dropped half way.
@@ -60,6 +63,16 @@ async fn answer(bench: Arc<Bench>, ask: Ask) -> Outcome {
             }
             said("worked")
         }
+        // Nor does anything stop this one, until the test lets it go. What
+        // else its thread was to do goes on.
+        "stuck" => tokio::task::block_in_place(|| {
+            let free = bench.free.lock().unwrap();
+            let freed = bench
+                .freed
+                .wait_timeout_while(free, PATIENCE, |free| !*free);
+            drop(freed.unwrap());
+            said("let go")
+        }),
         "panic" => panic!("as the test asks"),
         "wrong" => Outcome::NotFound,
         _ => said(&"x".repeat(100_000)),
@@ -69,7 +82,7 @@ async fn answer(bench: Arc<Bench>, ask: Ask) -> Outcome {
 fn server() -> Server {
     let limits = Limits::new().pending(4).bytes(1_000);
     let server = Server::new(Info::new("test", "1"), limits);
-    ["hold", "free", "work", "panic", "wrong", "large"]
+    ["hold", "free", "work", "stuck", "panic", "wrong", "large"]
         .into_iter()
         .try_fold(server, |server, name| {
             server.tool(Tool::new(name, r#"{"type":"object"}"#))
@@ -172,6 +185,11 @@ impl Client {
         let served = tokio::time::timeout(PATIENCE, &mut self.served).await;
         served.unwrap().unwrap()
     }
+}
+
+/// How many calls came in to `bench`.
+fn calls(bench: &Bench) -> usize {
+    bench.calls.load(Ordering::SeqCst)
 }
 
 /// Runs `test` as `reef mcp` runs: the tools on threads of their own.
@@ -308,7 +326,6 @@ fn a_line_that_is_no_message_is_answered_and_the_next_is_taken() {
 fn a_client_that_does_not_read_is_asked_for_no_more_until_it_does() {
     run(async {
         let mut client = Client::new(PATIENCE, 1024).await;
-        let calls = |bench: &Bench| bench.calls.load(Ordering::SeqCst);
         // Three answers of a hundred thousand bytes are more than may wait.
         for id in 1..=3 {
             client.send(&call(id, "large")).await;
@@ -338,18 +355,24 @@ fn a_client_that_does_not_read_is_asked_for_no_more_until_it_does() {
 fn no_more_tools_that_are_still_to_stop_are_left_behind_than_twice_what_may_be_held() {
     run(async {
         let mut client = Client::new(PATIENCE, ROOM).await;
-        for id in 1..=20 {
-            client.send(&call(id, "work")).await;
+        // Eight are cancelled once they began, and none of them ends.
+        for id in 1..=8 {
+            client.send(&call(id, "stuck")).await;
+            client.until(|bench| calls(bench) == id as usize).await;
             client.send(&cancel(id)).await;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        // Three threads work; the rest were stopped before they began.
-        let begun = client.bench.calls.load(Ordering::SeqCst);
-        assert!(begun <= 8, "{begun}");
+        for id in 9..=20 {
+            client.send(&call(id, "stuck")).await;
+        }
         client
             .send(r#"{"jsonrpc":"2.0","id":99,"method":"ping"}"#)
             .await;
-        // One whose cancellation had to wait may have ended first.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let most = calls(&client.bench);
+        *client.bench.free.lock().unwrap() = true;
+        client.bench.freed.notify_all();
+        assert_eq!(most, 8);
+        // Those that waited are taken now, and answered.
         while !client.reply().await.contains("\"id\":99}") {}
     });
 }

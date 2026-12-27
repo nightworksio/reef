@@ -1,0 +1,510 @@
+//! The sign-in of one project: who is let in, and as whom.
+
+use std::error::Error;
+use std::fmt;
+use std::sync::Arc;
+use std::time::Duration;
+
+use http::HeaderMap;
+use http::request::Parts;
+use lunarlight_clock::Clock;
+use lunarlight_crypto::{DynSigner, DynVerifier};
+use lunarlight_http::SetCookie;
+use lunarlight_moth::{Admission, App, Holds, Peer};
+use lunarlight_moth_auth::{
+    AppAuth as _, AuthRefusal, Csrf, DynSender, Followed, LinkMail, LinkPorts, MagicLinks, Session,
+    Sessions, Started, Unusable,
+};
+use lunarlight_rand::Random;
+use lunarlight_secret::Secret;
+use lunarlight_store::{DynKv, RecordError};
+use lunarlight_token::{Expect, Keys, Kind, Mint, Signing, Token};
+use reef_config::{Config, Member, SignIn, Workflow};
+use reef_model::{Locale, Role};
+use reef_store::Space;
+use reef_workflow::Person;
+
+use crate::invite::{INVITE_PURPOSE, Invite, Invites, Kept, is_invited};
+use crate::people::People;
+use crate::routes;
+
+/// The page of the editor a sign-in link opens, which asks before it signs
+/// in.
+const SIGN_IN: &str = "/sign-in";
+
+/// The page of the editor an invite's link opens, which asks before it signs
+/// in.
+const INVITED: &str = "/invite";
+
+/// The hex digits of an invite's id: 80 bits, drawn at random.
+const DIGITS: usize = 20;
+
+/// What a host hands over.
+pub struct Ports {
+    /// The origin people reach the editor at, such as
+    /// `https://translate.example.com`.
+    pub url: String,
+    /// The project, whose sessions and invites are its own in a store that
+    /// serves several.
+    pub space: Space,
+    /// Where sessions, spent links and invites are kept.
+    pub kv: Arc<dyn DynKv + Send>,
+    /// Now.
+    pub clock: Arc<dyn Clock + Send>,
+    /// Where an id is drawn from.
+    pub random: Arc<dyn Random + Send>,
+    /// The key a link is signed with.
+    pub signing: Signing,
+    /// The keys a link is read under: `signing`'s, and any it replaced whose
+    /// links still stand.
+    pub keys: Keys,
+    /// What signs a link.
+    pub signer: Arc<dyn DynSigner + Send>,
+    /// What checks one.
+    pub verifier: Arc<dyn DynVerifier + Send>,
+    /// What sends a sign-in link's mail. One that hands it to a queue and
+    /// answers at once tells nobody, by how long it takes, whether an
+    /// address signs anybody in.
+    pub sender: Arc<dyn DynSender + Send>,
+    /// What that mail says.
+    pub mail: LinkMail,
+}
+
+impl fmt::Debug for Ports {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Ports")
+            .field("url", &self.url)
+            .field("space", &self.space)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Why a project's sign-in could not be put together.
+#[derive(Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Unready {
+    /// `[editor] auth` offers a way that is not built yet.
+    Unbuilt(SignIn),
+    /// A setting the host handed over is none a sign-in is made with.
+    Setting(AuthRefusal),
+}
+
+impl fmt::Display for Unready {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unbuilt(way) => write!(
+                f,
+                "signing in with `{}` is not built yet; remove it from `auth` in `[editor]`",
+                way.name()
+            ),
+            Self::Setting(refusal) => write!(f, "the sign-in cannot be set up: {refusal}"),
+        }
+    }
+}
+
+impl Error for Unready {}
+
+impl From<AuthRefusal> for Unready {
+    fn from(refusal: AuthRefusal) -> Self {
+        Self::Setting(refusal)
+    }
+}
+
+/// The sign-in of one project.
+pub struct Gate {
+    ways: Vec<SignIn>,
+    workflow: Workflow,
+    locales: Vec<Locale>,
+    people: People,
+    invites: Invites<Arc<dyn DynKv + Send>>,
+    sessions: Sessions,
+    links: MagicLinks,
+    csrf: Csrf,
+    ports: Ports,
+}
+
+impl fmt::Debug for Gate {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Gate")
+            .field("ways", &self.ways)
+            .field("ports", &self.ports)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Gate {
+    /// The sign-in `config` asks for, over what the host hands over.
+    ///
+    /// # Errors
+    ///
+    /// [`Unready::Unbuilt`] where `[editor] auth` offers a way that is not
+    /// built yet, and [`Unready::Setting`] where the url is no origin of
+    /// `https`, or of `http` on this machine, or the keys do not read what
+    /// `signing` signs.
+    pub fn new(config: &Config, mut ports: Ports) -> Result<Self, Unready> {
+        for way in &config.auth {
+            if !matches!(way, SignIn::MagicLink | SignIn::Invite) {
+                return Err(Unready::Unbuilt(*way));
+            }
+        }
+        ports.url = origin(ports.url)?;
+        let csrf = Csrf::new([ports.url.as_str()])?;
+        let prefix = format!("reef/{}/auth", ports.space.project());
+        let callback = format!("{}{SIGN_IN}", ports.url);
+        let (signing, keys) = (ports.signing.clone(), ports.keys.clone());
+        let links = MagicLinks::new(signing, keys, &callback, ports.mail.clone())?;
+        Ok(Self {
+            ways: config.auth.clone(),
+            workflow: config.workflow.default.clone(),
+            locales: config.project.locales.clone(),
+            people: People::of(&config.people),
+            invites: Invites::new(Arc::clone(&ports.kv), ports.space.clone()),
+            sessions: Sessions::new()
+                .prefix(&prefix)
+                .idle(days(config.session.idle))
+                .absolute(days(config.session.most)),
+            links: links.prefix(&prefix),
+            csrf,
+            ports,
+        })
+    }
+
+    /// The check that a request which changes something is the editor's own:
+    /// what the host hands `reef-server`, so that both hold to one.
+    #[must_use]
+    pub fn csrf(&self) -> Csrf {
+        self.csrf.clone()
+    }
+
+    /// `app`, signing people in: the [`routes`], and whoever signed in put
+    /// beside each request, as `reef-server`'s handlers read them.
+    ///
+    /// # Errors
+    ///
+    /// None the routes meet, unless `app` has one of them already.
+    pub fn guard<C>(self, app: App<C>) -> Result<App<C>, Box<dyn Error>>
+    where
+        C: Holds<Csrf> + Send + Sync + 'static,
+    {
+        let sessions = self.sessions.clone();
+        let (kv, clock) = (Arc::clone(&self.ports.kv), Arc::clone(&self.ports.clock));
+        let app = app
+            .sessions(sessions, kv, clock)
+            .admitting(Admitting(Arc::new(self)));
+        routes::on(app)
+    }
+
+    /// The ways to sign in, in the order `reef.toml` offers them.
+    pub(crate) fn ways(&self) -> &[SignIn] {
+        &self.ways
+    }
+
+    pub(crate) fn offers(&self, way: SignIn) -> bool {
+        self.ways.contains(&way)
+    }
+
+    pub(crate) fn now(&self) -> jiff::Timestamp {
+        self.ports.clock.now()
+    }
+
+    pub(crate) const fn invites(&self) -> &Invites<Arc<dyn DynKv + Send>> {
+        &self.invites
+    }
+
+    /// Whether whoever holds `held` holds `role`, or one that includes it.
+    pub(crate) fn holds(&self, held: &[Role], role: &Role) -> bool {
+        held.iter().any(|held| self.workflow.holds(held, role))
+    }
+
+    /// Whether `person` runs every language `given` holds a role in: an admin
+    /// whom `reef.toml` names. Nobody who was invited runs an invite, or one who
+    /// was let in for a day would let in others for a year.
+    pub(crate) fn governs(&self, person: &Person, given: &Person) -> bool {
+        let admin = Role::new(Role::ADMIN);
+        let everywhere = self.holds(&person.roles.everywhere, &admin);
+        let somewhere = given.roles.everywhere.is_empty() && !given.roles.locales.is_empty();
+        let mut locales = given.roles.locales.keys();
+        let theirs =
+            somewhere && locales.all(|locale| self.holds(&person.roles.of(locale), &admin));
+        !is_invited(&person.id) && (everywhere || theirs)
+    }
+
+    /// Whether `person` holds every role `given` does, where it does: an admin
+    /// gives no role they do not have, which a workflow may keep from them.
+    fn gives(&self, person: &Person, given: &Person) -> bool {
+        let everywhere = &given.roles.everywhere;
+        let all = |held: &[Role], roles: &[Role]| roles.iter().all(|role| self.holds(held, role));
+        all(&person.roles.everywhere, everywhere)
+            && given
+                .roles
+                .locales
+                .iter()
+                .all(|(locale, roles)| all(&person.roles.of(locale), roles))
+    }
+
+    /// The subject of `person`, where they may make an invite that lets in
+    /// `given`.
+    pub(crate) fn maker(&self, person: &Person, given: &Person) -> Option<String> {
+        let subject = self.people.subject_of(&person.id)?;
+        let may = self.governs(person, given) && self.gives(person, given);
+        may.then(|| subject.to_owned())
+    }
+
+    /// Whether an invite lets its person in now: in its time, not revoked,
+    /// and one its maker could still make. So whoever loses a role, or their
+    /// place in `reef.toml`, keeps neither by an invite they made before.
+    pub(crate) fn stands(&self, kept: &Kept) -> bool {
+        let given = kept.invite.person();
+        let maker = self.people.signed_in(&kept.maker);
+        kept.invite.stands(self.now())
+            && maker.is_some_and(|maker| self.maker(maker, &given).is_some())
+    }
+
+    /// Whether the project is translated into `locale`, spelled as
+    /// `reef.toml` spells it.
+    pub(crate) fn translates(&self, locale: &Locale) -> bool {
+        self.locales.contains(locale)
+    }
+
+    /// Whether the workflow has `role`.
+    pub(crate) fn has(&self, role: &Role) -> bool {
+        self.workflow.roles.contains_key(role)
+    }
+
+    /// Whoever `subject` is now: none where `reef.toml` names them no more,
+    /// their invite stands no more, or their way in is no longer offered.
+    pub(crate) async fn person(&self, subject: &str) -> Result<Option<Person>, RecordError> {
+        if !is_invited(subject) {
+            let offered = self.offers(SignIn::MagicLink);
+            return Ok(self.people.signed_in(subject).filter(|_| offered).cloned());
+        }
+        if !self.offers(SignIn::Invite) {
+            return Ok(None);
+        }
+        let kept = self.invites.get(subject).await?;
+        let stands = kept.filter(|kept| self.stands(kept));
+        Ok(stands.map(|kept| kept.invite.person()))
+    }
+
+    /// A sign-in link sent to `address` where somebody signs in by it, and
+    /// the same answer where nobody does.
+    pub(crate) async fn send(&self, address: &str, peer: Option<Peer>) -> Result<(), AuthRefusal> {
+        let ports = LinkPorts {
+            addresses: &self.people,
+            kv: &*self.ports.kv,
+            crypto: &*self.ports.signer,
+            random: &*self.ports.random,
+            clock: &*self.ports.clock,
+        };
+        let sender = &*self.ports.sender;
+        self.links.ask(&ports, sender, address, peer).await
+    }
+
+    /// The ports a followed sign-in link is read and spent through.
+    fn followed(&self) -> Following<'_> {
+        LinkPorts {
+            addresses: &self.people,
+            kv: &*self.ports.kv,
+            crypto: &*self.ports.verifier,
+            random: &*self.ports.random,
+            clock: &*self.ports.clock,
+        }
+    }
+
+    /// Whom the sign-in link `followed` carries signs in, with nothing spent.
+    pub(crate) async fn check(&self, followed: &Followed) -> Result<Person, AuthRefusal> {
+        let ports = self.followed();
+        let subject = self.links.check(&ports, &self.sessions, followed).await?;
+        self.people
+            .signed_in(&subject)
+            .cloned()
+            .ok_or(unusable(Unusable::Nobody))
+    }
+
+    /// A session of whoever the sign-in link `followed` carries signs in, the
+    /// link spent.
+    pub(crate) async fn open(&self, followed: &Followed) -> Result<Started, AuthRefusal> {
+        self.check(followed).await?;
+        let ports = self.followed();
+        self.links.open(&ports, &self.sessions, followed).await
+    }
+
+    /// The id of an invite, drawn at random.
+    pub(crate) fn drawn(&self) -> Result<String, AuthRefusal> {
+        let token = Token::random(&*self.ports.random).map_err(|_| AuthRefusal::Unrandom)?;
+        let digits: String = token.hash().hex().chars().take(DIGITS).collect();
+        Ok(format!("{}{digits}", Member::INVITED))
+    }
+
+    /// The link of `invite`, which lasts `lasts`.
+    ///
+    /// Its token is after the `#`, which a browser sends to no server: it is
+    /// in no log of a request, and in no `Referer`.
+    pub(crate) async fn link(
+        &self,
+        invite: &Invite,
+        lasts: Duration,
+    ) -> Result<Secret<String>, AuthRefusal> {
+        let Ports {
+            signing,
+            signer,
+            random,
+            clock,
+            url,
+            ..
+        } = &self.ports;
+        let mint = Mint::new(INVITE_PURPOSE, lasts).subject(&invite.id);
+        let minted = signing.mint(&**signer, &**random, &**clock, &mint).await;
+        let minted = minted.map_err(|_| AuthRefusal::Setting { what: SIGNING })?;
+        let token = minted.token().expose();
+        Ok(Secret::new(format!("{url}{INVITED}#{token}")))
+    }
+
+    /// The invite `token` is of, where it stands.
+    pub(crate) async fn invited(&self, token: &Secret<String>) -> Result<Invite, Shut> {
+        let expect = Expect::new(INVITE_PURPOSE);
+        let (verifier, clock) = (&*self.ports.verifier, &*self.ports.clock);
+        let read = self
+            .ports
+            .keys
+            .read(verifier, clock, token.expose(), &expect);
+        let claims = read.await.map_err(|error| unread(error.reason()))?;
+        let nobody = || unusable(Unusable::Nobody);
+        let kept = self.invites.get(claims.subject().ok_or_else(nobody)?);
+        let kept = kept.await?.ok_or_else(nobody)?;
+        if self.stands(&kept) {
+            Ok(kept.invite)
+        } else {
+            Err(unusable(Unusable::Ended).into())
+        }
+    }
+
+    /// A session of the person `invite` lets in, in the browser that sent
+    /// `headers`.
+    pub(crate) async fn enter(
+        &self,
+        invite: &Invite,
+        headers: &HeaderMap,
+    ) -> Result<Started, AuthRefusal> {
+        let Ports {
+            kv, random, clock, ..
+        } = &self.ports;
+        self.sessions
+            .start(&**kv, &**random, &**clock, headers, &invite.id)
+            .await
+    }
+
+    /// `session` ended, and with `everywhere` every other of whoever it is:
+    /// the cookie that takes it from the browser.
+    pub(crate) async fn leave(
+        &self,
+        session: &Session,
+        everywhere: bool,
+    ) -> Result<SetCookie, AuthRefusal> {
+        let kv = &*self.ports.kv;
+        if everywhere {
+            let clock = &*self.ports.clock;
+            self.sessions.end_all(kv, clock, session.subject()).await?;
+        }
+        self.sessions.end(kv, session).await
+    }
+}
+
+/// `url` as an origin, which a page's path is written after: a `/` it ends
+/// with left out, and one with a path of its own refused.
+fn origin(mut url: String) -> Result<String, AuthRefusal> {
+    if url.ends_with('/') {
+        url.pop();
+    }
+    let host = url.split_once("://").map_or(url.as_str(), |(_, host)| host);
+    if host.contains(['/', '?', '#', '@']) {
+        return Err(AuthRefusal::Setting { what: ORIGIN });
+    }
+    Ok(url)
+}
+
+/// What setting the refusal of a url that is no origin names.
+const ORIGIN: &str = "editor's url";
+
+/// The hours of a day.
+const HOURS: u64 = 24;
+
+/// `count` days.
+pub(crate) fn days(count: u16) -> Duration {
+    Duration::from_hours(u64::from(count).saturating_mul(HOURS))
+}
+
+/// The ports a followed link is read through.
+type Following<'g> = LinkPorts<
+    'g,
+    People,
+    dyn DynKv + Send,
+    dyn DynVerifier + Send,
+    dyn Random + Send,
+    dyn Clock + Send,
+>;
+
+/// What setting the refusal of an invite that could not be signed names.
+const SIGNING: &str = "invite's signing";
+
+/// What setting the refusal of keys that read no invite names.
+const KEYS: &str = "invite's keys";
+
+/// Why an invite's link lets nobody in.
+#[derive(Debug)]
+pub(crate) enum Shut {
+    /// It can no longer be used, or could not be checked.
+    Refused(AuthRefusal),
+    /// The store did not answer, or what it holds does not read.
+    Unkept(RecordError),
+}
+
+impl From<AuthRefusal> for Shut {
+    fn from(refusal: AuthRefusal) -> Self {
+        Self::Refused(refusal)
+    }
+}
+
+impl From<RecordError> for Shut {
+    fn from(error: RecordError) -> Self {
+        Self::Unkept(error)
+    }
+}
+
+/// The refusal of a link that can no longer be used: whoever followed it is
+/// told the same whatever `reason` says to the log.
+const fn unusable(reason: Unusable) -> AuthRefusal {
+    AuthRefusal::Link { reason }
+}
+
+/// An invite's token that was not taken, as a refusal: the link's own, or
+/// the host's where its keys could not check one.
+const fn unread(reason: Kind) -> AuthRefusal {
+    if reason.refused() {
+        unusable(Unusable::Refused(reason))
+    } else {
+        AuthRefusal::Setting { what: KEYS }
+    }
+}
+
+/// The admission of whoever signed in: the gate beside each request, for the
+/// routes here, and the person, where the session is of one.
+///
+/// It runs after the one that finds the session. A store that does not
+/// answer admits nobody: `GET /auth/me` says so where another route says
+/// only that nobody is signed in.
+struct Admitting(Arc<Gate>);
+
+impl Admission for Admitting {
+    async fn admit(&self, request: &mut Parts) {
+        request.extensions.insert(Arc::clone(&self.0));
+        if let Ok(session) = Session::admitted(&request.extensions)
+            && let Ok(Some(person)) = self.0.person(session.subject()).await
+        {
+            request.extensions.insert(person);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

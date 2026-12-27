@@ -286,13 +286,31 @@ impl Default for Glossary {
 #[serde(deny_unknown_fields, default)]
 pub(crate) struct Editor {
     pub(crate) auth: Vec<SignIn>,
+    pub(crate) people: BTreeMap<String, Member>,
+    pub(crate) idle_days: u16,
+    pub(crate) session_days: u16,
+}
+
+/// `[editor.people.<id>]`: one person who may sign in.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Member {
+    pub(crate) email: String,
+    #[serde(default)]
+    pub(crate) roles: Vec<Role>,
+    #[serde(default)]
+    pub(crate) locales: BTreeMap<Language, Vec<Role>>,
 }
 
 impl Default for Editor {
     /// An invite link is the one way that needs no other service.
     fn default() -> Self {
+        let session = crate::SessionDays::default();
         Self {
             auth: vec![SignIn::Invite],
+            people: BTreeMap::new(),
+            idle_days: session.idle,
+            session_days: session.most,
         }
     }
 }

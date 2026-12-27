@@ -132,7 +132,7 @@ impl Feature {
     const fn instead(self) -> &'static str {
         match self {
             Self::Store => "set `truth = \"files\"`",
-            Self::SignIn => "remove `auth`, which `reef edit` does without",
+            Self::SignIn => "remove `auth` and `people`, which `reef edit` does without",
             Self::Cloudflare | Self::Database => {
                 "remove `backend` from `[store]`, so that the layer keeps its own store"
             }
@@ -167,6 +167,9 @@ pub fn asked(config: &Config, text: &str) -> Vec<Asked> {
     // A deployed editor's sign-in has a preset, which asks for nothing until
     // it is written.
     paths.push((Feature::SignIn, "editor/auth".to_owned()));
+    if !config.people.is_empty() {
+        paths.push((Feature::SignIn, "editor/people".to_owned()));
+    }
     // Without a backend, each layer keeps its own store.
     let store = match config.store.backend {
         Some(Backend::D1 | Backend::DurableObject) => Some(Feature::Cloudflare),

@@ -83,6 +83,8 @@ lunarlight-crypto-rustcrypto = { path = "../lunarlight/crates/lunarlight-crypto-
 # The known values a redactor removes are handed to it as secrets.
 lunarlight-secret = { path = "../lunarlight/crates/lunarlight-secret" }
 lunarlight-shown = { path = "../lunarlight/crates/lunarlight-shown" }
+# An invite's link, signed for that purpose alone.
+lunarlight-token = { path = "../lunarlight/crates/lunarlight-token" }
 # The key-value port the serverless and container layers keep their state
 # behind, and its backends, which the store's tests run on.
 lunarlight-store = { path = "../lunarlight/crates/lunarlight-store" }

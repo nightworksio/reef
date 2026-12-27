@@ -66,6 +66,11 @@ fn content(text: &str, sha: &str) -> String {
 }
 
 const MADE: &str = r#"{"ref":"refs/heads/reef/translate-0123456789ab","object":{"sha":"0123456789abcdef0123456789abcdef01234567"}}"#;
+const GRAPHQL: &str = "https://api.github.com/graphql";
+/// The repository, with the branch where its files were read, and then the
+/// branch moved from there alone.
+const STANDS: &str = r#"{"data":{"repository":{"id":"R1","ref":{"target":{"oid":"h1"}}}}}"#;
+const MOVED: &str = r#"{"data":{"updateRefs":{"clientMutationId":null}}}"#;
 const BRANCH: &str = r#"{"name":"reef/translate-0123456789ab","commit":{"sha":"h1","commit":{"tree":{"sha":"t1"}}}}"#;
 
 /// The forge answering a branch made, `de.json` read on it, and the commit
@@ -114,11 +119,8 @@ fn committing() -> ScriptedHttp {
             format!("{API}/git/commits"),
             answer(201, r#"{"sha":"c2"}"#),
         )
-        .answering(
-            Method::Patch,
-            format!("{API}/git/refs/heads/{branch}"),
-            answer(200, r#"{"ref":"refs/heads/x","object":{"sha":"c2"}}"#),
-        )
+        .answering(Method::Post, GRAPHQL, answer(200, STANDS))
+        .answering(Method::Post, GRAPHQL, answer(200, MOVED))
 }
 
 fn files() -> Vec<Written> {

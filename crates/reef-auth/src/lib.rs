@@ -1,3 +1,32 @@
-//! Signs translators in, and gives them a role per locale.
+//! Signs translators in to a deployed editor, and gives them a role per
+//! locale.
+//!
+//! Sessions, sign-in links and the check that a request is the editor's own
+//! are `lunarlight-moth-auth`'s. What is here is who may sign in, and as
+//! whom:
+//!
+//! - [`Gate`] is the sign-in of one project: the ways `[editor] auth` offers,
+//!   the people `[editor.people]` names and the invites the store keeps.
+//! - [`Gate::guard`] mounts it on an application: the [`routes`], and an
+//!   admission that puts whoever signed in beside each request, as a
+//!   [`Person`](reef_workflow::Person), for `reef-server`'s handlers to read.
+//! - [`Invite`] is a person let in by a link: a name, the roles they hold and
+//!   until when. Its link signs them in as often as they follow it, until its
+//!   time is up or an admin revokes it.
+//!
+//! A session says who signed in and nothing of what they may do. That is
+//! looked up at each request, so a role taken away in `reef.toml` and an
+//! invite revoked hold from the next one.
 
 #![forbid(unsafe_code)]
+
+mod gate;
+mod invite;
+mod people;
+pub mod problem;
+pub mod routes;
+#[cfg(test)]
+mod testing;
+
+pub use gate::{Gate, Ports, Unready};
+pub use invite::{INVITE_PURPOSE, Invite, MOST_DAYS};

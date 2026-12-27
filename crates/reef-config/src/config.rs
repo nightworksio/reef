@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use reef_model::{ContextLevel, FormatId, Locale, Project};
+use reef_model::{ContextLevel, FormatId, Locale, Project, Role};
 use serde::{Deserialize, Serialize};
 
 use crate::{Callee, Workflow};
@@ -47,6 +47,47 @@ pub struct Config {
     pub glossary: String,
     /// How translators sign in to a deployed editor.
     pub auth: Vec<SignIn>,
+    /// Who may sign in to it without an invite, by the id each is known by.
+    pub people: BTreeMap<String, Member>,
+    /// How long whoever signed in stays signed in.
+    pub session: SessionDays,
+}
+
+/// How long a session of a deployed editor lasts, in days.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionDays {
+    /// While it is not used.
+    pub idle: u16,
+    /// From the sign-in, however much it is used.
+    pub most: u16,
+}
+
+/// A week unused, so that who translates now and then stays signed in, and
+/// a month in all. What somebody may do is looked up at each request, so a
+/// role taken away does not wait for either.
+impl Default for SessionDays {
+    fn default() -> Self {
+        Self { idle: 7, most: 30 }
+    }
+}
+
+/// A person who may sign in to a deployed editor, and the roles they hold.
+///
+/// A person who holds none reads and comments, and changes nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Member {
+    /// The address they are sent a sign-in link at, in lower case.
+    pub email: String,
+    /// The roles they hold in every language.
+    pub roles: Vec<Role>,
+    /// The roles they hold in one language besides.
+    pub locales: BTreeMap<Locale, Vec<Role>>,
+}
+
+impl Member {
+    /// What the id of whoever was invited starts with, and the id of nobody
+    /// `reef.toml` names.
+    pub const INVITED: &str = "invite-";
 }
 
 /// A setting that a locale may have its own value of.
@@ -684,4 +725,19 @@ pub enum SignIn {
     Forgejo,
     /// Any provider that speaks OIDC.
     Oidc,
+}
+
+impl SignIn {
+    /// Its name in `[editor] auth`.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::MagicLink => "magic-link",
+            Self::Invite => "invite",
+            Self::Github => "github",
+            Self::Gitlab => "gitlab",
+            Self::Forgejo => "forgejo",
+            Self::Oidc => "oidc",
+        }
+    }
 }

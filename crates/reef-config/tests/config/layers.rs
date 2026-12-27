@@ -328,9 +328,10 @@ fn spec_holds_the_table_of_what_each_layer_serves() {
 }
 
 /// The settings that may ask for a feature, and the feature each asks for.
-const ASKS: [(&str, Feature); 7] = [
+const ASKS: [(&str, Feature); 8] = [
     ("project.truth", Feature::Store),
     ("editor.auth", Feature::SignIn),
+    ("editor.people", Feature::SignIn),
     ("store.backend", Feature::Cloudflare),
     ("store.backend", Feature::Database),
     ("store.backend", Feature::WorkersKv),
@@ -447,6 +448,11 @@ const EVERY_LAYER: &[&str] = &[
     "checks.<check>.max_ratio",
     "checks.<check>.min_source",
     "glossary.file",
+    "editor.idle_days",
+    "editor.session_days",
+    "editor.people.<id>.email",
+    "editor.people.<id>.roles",
+    "editor.people.<id>.locales",
     "publish.into",
     "publish.branch",
     "publish.base",
@@ -479,6 +485,7 @@ const TABLES: &[(&str, &str)] = &[
     ("checks.<check>", "[checks.length]\nzzz = 1\n"),
     ("glossary", "[glossary]\nzzz = 1\n"),
     ("editor", "[editor]\nzzz = 1\n"),
+    ("editor.people.<id>", "[editor.people.a]\nzzz = 1\n"),
     ("store", "[store]\nzzz = 1\n"),
     ("publish", "[publish]\nzzz = 1\n"),
 ];
@@ -540,4 +547,21 @@ fn every_setting_is_served_everywhere_or_named_with_its_feature() {
     for feature in Feature::ALL {
         assert!(ASKS.iter().any(|(_, asks)| *asks == feature), "{feature:?}");
     }
+}
+
+#[test]
+fn whoever_may_sign_in_is_asked_of_a_layer_that_signs_people_in() {
+    let text = "[project]\nsource = \"en\"\n[editor]\nauth = [\"magic-link\"]\n\
+                [editor.people.ada]\nemail = \"ada@example.test\"\n";
+    let config = reef_config::read("reef.toml", text).unwrap();
+    let asked = reef_config::asked(&config, text);
+    let settings: Vec<(Feature, &str)> = asked
+        .iter()
+        .map(|asked| (asked.feature, asked.setting.as_str()))
+        .collect();
+    let sign_in = Feature::SignIn;
+    assert_eq!(
+        settings,
+        [(sign_in, "editor.auth"), (sign_in, "editor.people")]
+    );
 }

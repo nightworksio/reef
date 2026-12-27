@@ -143,7 +143,8 @@ fn the_example_of_the_spec_is_a_config() {
         config.checks.severity(Check::Length, &locale("nl")),
         Severity::Warn
     );
-    assert_eq!(config.auth.len(), 4);
+    assert_eq!(config.auth, [SignIn::MagicLink, SignIn::Invite]);
+    assert_eq!(config.people["ada"].roles, [Role::new(Role::ADMIN)]);
 }
 
 #[test]

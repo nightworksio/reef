@@ -49,7 +49,12 @@ test("a conflict is settled where its message is open, and it is written again",
   const field = page.getByRole("textbox", { name: "Translation" });
   await expect(field).not.toBeEditable();
   const settling = page.getByRole("region", { name: "Two branches moved this message apart" });
+  // Nothing to translate it with is asked for until then.
+  await expect(page.getByText("Comments and history are kept where")).toBeVisible();
+  await expect(page.getByText("The project has no message")).toHaveCount(0);
+  const beside = page.waitForResponse((answer) => answer.url().includes("/api/message/context"));
   await settling.getByRole("button", { name: "Settle it so" }).first().click();
+  expect((await beside).status()).toBe(200);
   await expect(settling).toHaveCount(0);
   await expect(field).toBeEditable();
   await expect(field).toBeFocused();

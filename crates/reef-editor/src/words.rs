@@ -153,7 +153,7 @@ pub fn choice(choice: &Choice) -> String {
     match &choice.by {
         _ if choice.file => format!("{named}, as its file says"),
         Some(by) => format!("{named}, by {}", whose(by)),
-        None => format!("{named}, by nobody the record names"),
+        None => format!("{named}, and nobody is named for it"),
     }
 }
 

@@ -16,6 +16,7 @@ use reef_editor::api::{
 };
 use reef_editor::beside::{Best, best};
 use reef_editor::draft::Draft;
+use reef_editor::queue::CONFLICT;
 use reef_editor::steps::Steps;
 
 use super::super::{Came, ask, browser};
@@ -122,7 +123,19 @@ impl Open {
         );
     }
 
-    fn read_context(self) {
+    /// Whether the message is in conflict: it is translated by nobody until
+    /// that is settled, so there is nothing beside it to translate it with.
+    pub fn apart(self) -> bool {
+        let message = self.message.read();
+        message
+            .as_ref()
+            .is_some_and(|message| message.state == CONFLICT)
+    }
+
+    pub fn read_context(self) {
+        if untrack(|| self.apart()) {
+            return;
+        }
         self.aside().context.set(None);
         fetch(Request::context(&self.place()), self.aside().context);
     }

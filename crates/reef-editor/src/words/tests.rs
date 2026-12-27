@@ -150,7 +150,7 @@ fn a_choice_is_said_for_what_it_is() {
     assert_eq!(choice_means(&ada), None);
     assert_eq!(choice(&of(None, true, true)), "approved, as its file says");
     let other = of(None, false, false);
-    assert_eq!(choice(&other), "approved, by nobody the record names");
+    assert_eq!(choice(&other), "approved, and nobody is named for it");
     assert!(choice_means(&other).unwrap().contains("another text"));
 }
 

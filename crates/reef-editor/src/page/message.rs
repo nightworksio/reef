@@ -535,6 +535,11 @@ impl Open {
     fn resettled(self) {
         self.page.look(&self.place().locale);
         self.read_history();
-        spawn_local(async move { self.read(true).await });
+        spawn_local(async move {
+            self.read(true).await;
+            if self.here() {
+                self.read_context();
+            }
+        });
     }
 }

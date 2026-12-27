@@ -87,7 +87,10 @@ impl Settling {
                 Ok(_) => self.then.with_value(|then| then()),
                 Err(why) => {
                     self.refused.set(Some(why));
-                    // It may have moved since: the choices are what it is now.
+                    // It may have moved since: the choices there were go at
+                    // once, so that none is chosen again before those of what
+                    // it is now are there.
+                    self.came.set(None);
                     self.read();
                 }
             }

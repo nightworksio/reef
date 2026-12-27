@@ -54,6 +54,9 @@ fn failed(trouble: &Trouble, again: impl Fn() + 'static) -> AnyView {
 
 /// The glossary's terms, the memory's matches and where the code uses it.
 fn context(open: Open) -> AnyView {
+    if open.apart() {
+        return ().into_any();
+    }
     let came = open.aside().context.read();
     let context: &Context = match &*came {
         None => {

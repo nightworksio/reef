@@ -300,13 +300,11 @@ fn unknown(asked: &[Asked], sure: bool) -> String {
     }
 }
 
-/// The first line of the file at `path` that asks for one of `asked`.
+/// The first line of the file at `path` that asks for one of `asked`, each of
+/// which has one.
 fn first(path: String, asked: &[Asked]) -> Location {
     let lines = asked.iter().flat_map(|asked| &asked.lines);
-    match lines.min() {
-        Some(line) => Location::at_line(path, *line),
-        None => Location::in_file(path),
-    }
+    Location::at_line(path, lines.min().copied().unwrap_or(1))
 }
 
 /// What a finding of `check` says of `keys`, in `locale`.

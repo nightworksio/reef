@@ -94,10 +94,12 @@ fn findings_are_answered_a_page_at_a_time_the_failures_first() {
 }
 
 #[test]
-fn the_code_is_read_only_where_unused_is_checked() {
-    let off = "[checks]\nunused = \"off\"\nhardcoded = \"off\"\n";
+fn the_code_is_read_only_where_its_keys_are_checked() {
+    let off = "[checks]\nunused = \"off\"\nunknown = \"off\"\n";
     let (found, ..) = codes(off, json!({ "locales": ["nl"] }));
-    assert_eq!(found, ["placeholders", "missing"]);
+    assert_eq!(found, ["placeholders", "missing", "hardcoded"]);
+    let (found, ..) = codes(off, json!({ "locales": ["nl"], "keys": ["auth.wait"] }));
+    assert_eq!(found, ["hardcoded"]);
 }
 
 #[test]

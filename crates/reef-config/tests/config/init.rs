@@ -571,3 +571,27 @@ fn a_path_is_followed_as_far_as_the_code_says_it() {
         );
     }
 }
+
+#[test]
+fn a_module_s_catalogs_are_found_in_a_directory_of_any_case() {
+    let (catalogs, _) = found(&[
+        (
+            "composer.json",
+            "{\"require\": {\"laravel/framework\": \"^13\"}}",
+        ),
+        ("Modules/Tax/Lang/en/page.php", ""),
+        ("Modules/Tax/Lang/nl/page.php", ""),
+        ("Resources/Lang/nl.json", ""),
+        ("Lang/nl.json", ""),
+        ("web/Locales/nl.po", ""),
+    ]);
+    assert_eq!(
+        catalogs,
+        [
+            "LaravelPhp Modules/Tax/Lang/{locale}/*.php",
+            "LaravelJson Lang/{locale}.json",
+            "LaravelJson Resources/Lang/{locale}.json",
+            "Po web/Locales/{locale}.po",
+        ]
+    );
+}

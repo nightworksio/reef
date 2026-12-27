@@ -139,10 +139,11 @@ fn a_project_is_held_to_its_checks_and_fails_where_one_is_an_error() {
 }
 
 #[test]
-fn the_code_is_read_only_where_unused_is_checked() {
+fn the_code_is_read_only_where_its_keys_are_checked() {
     let directory = laravel(
         "unused-off",
-        "[checks]\nunused = \"off\"\nplaceholders = \"warn\"\nhardcoded = \"off\"\n",
+        "[checks]\nunused = \"off\"\nunknown = \"off\"\nplaceholders = \"warn\"\n\
+         hardcoded = \"off\"\n",
     );
     let (code, said) = check(&directory, &[]);
     assert_eq!(code, 0, "{said}");
@@ -167,7 +168,7 @@ fn the_code_is_read_only_where_unused_is_checked() {
         said.contains(
             "[skip] unused: Unused keys\n  what:  no framework is named in `frameworks` of \
              `[scan]`, so nothing says how the code asks for a key; name them, or set \
-             `unused = \"off\"` in `[checks]`\n"
+             `unused` and `unknown` to `\"off\"` in `[checks]`\n[skip] unknown: Unknown keys\n"
         ),
         "{said}"
     );

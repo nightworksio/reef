@@ -337,9 +337,9 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   a default: it is written in `reef.toml`.
 - A check is a severity, or a table with a `default` and a severity per
   `locale`: `plurals = { default = "error", locale = { nl = "warn" } }`. The
-  checks are `missing`, `unused`, `orphans`, `outdated`, `placeholders`,
-  `markup`, `syntax`, `plurals`, `glossary`, `formality`, `length` and
-  `hardcoded`.
+  checks are `missing`, `unused`, `unknown`, `orphans`, `outdated`,
+  `placeholders`, `markup`, `syntax`, `plurals`, `glossary`, `formality`,
+  `length` and `hardcoded`.
 - `[typed.ts]`, `[typed.php]` and `[typed.rust]` say what `reef typed` writes and
   where: [typed](.docs/spec/typed.md).
 
@@ -488,8 +488,8 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
 - Usages are matched with the keys of the catalogs, namespaces included: a key
   is itself and every key under it (`__('auth')`), a pattern every key it
   matches, a component's `<i18n>` keys its own. What no usage, declaration or
-  mention matches is unused; a key that is written out and matches nothing is
-  missing (Laravel's text keys, `__('Save changes')`, are told apart).
+  mention matches is unused; a key that code asks for and matches nothing is
+  unknown (Laravel's text keys, `__('Save changes')`, are told apart).
 - Ignore globs, with presets for vendor, node_modules, build output, hidden
   directories and tests. `just scan <directory> [reef.toml]` counts what a
   project uses, read where it is, set up as `reef init` would or by a
@@ -502,8 +502,8 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
 ### 4.5 Checks (the gate)
 
 Each check is configured per locale as `off | warn | error`: a word, or
-`{ default, locale = { <tag> = … } }`. `placeholders`, `markup`, `syntax`,
-`plurals` and `glossary` are errors where `reef.toml` does not say, the rest
+`{ default, locale = { <tag> = … } }`. `unknown`, `placeholders`, `markup`,
+`syntax`, `plurals` and `glossary` are errors unless `reef.toml` says, the rest
 warnings. Results are in the `lunarlight-doctor` format, with GitHub
 annotations in the Action. `reef-checks` holds each text to its source, and
 `reef translate` holds an engine's proposal to the same code: placeholders,
@@ -538,8 +538,8 @@ What each check reads and says:
   for English `{1}`, `[2,*]`): its own counts are then taken, not the
   source's. Their coverage of the categories is not checked yet.
 - `unused` holds the keys of the source language to the code that
-  `frameworks` of `[scan]` reads. Without a framework it is skipped, and says
-  why.
+  `frameworks` of `[scan]` reads, and `unknown` that code to the keys
+  ([unknown](.docs/spec/unknown.md)). Without a framework both say why not.
 - A source text is held to its own syntax. Placeholders are read as the
   catalog's format writes them, so `:Name` is Laravel's `:name`. A plural is
   held to the categories the format's library chooses between, where it

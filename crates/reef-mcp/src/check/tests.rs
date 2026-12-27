@@ -111,3 +111,30 @@ fn more_than_one_failure_is_counted() {
         told.words
     );
 }
+
+/// What each finding of an answer says.
+fn what(data: &Value) -> Vec<&Value> {
+    each(&data["findings"], "what")
+}
+
+#[test]
+fn a_key_the_code_asks_for_in_vain_is_said_and_can_be_asked_about() {
+    let code = "<?php\n__('auth.typo');\n__('page.gone');\n";
+    let reef = reef("", &files(&[("app/More.php", code)]));
+    let told = call(&reef, "check", json!({ "code": "unknown" }));
+    assert_eq!(
+        what(&told.data),
+        [
+            "no catalog has `auth.typo` (line 2)",
+            "no catalog has `page.gone` (line 3)"
+        ]
+    );
+    assert_eq!(told.data["findings"][0]["path"], "app/More.php");
+    assert_eq!(told.data["about"]["title"], "Unknown keys");
+    let asked = json!({ "code": "unknown", "keys": ["page.gone"] });
+    let told = call(&reef, "check", asked);
+    assert_eq!(what(&told.data), ["no catalog has `page.gone` (line 3)"]);
+    // One that is there is not lost with those that were not asked about.
+    let asked = json!({ "code": "unknown", "keys": ["auth.wait"] });
+    assert_eq!(what(&call(&reef, "check", asked).data), [""; 0]);
+}

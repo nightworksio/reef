@@ -5,12 +5,12 @@ use std::collections::BTreeSet;
 use lunarlight_doctor::{Checked, Status};
 use reef_checks::{Usages, explained};
 use reef_model::{Catalog, Key};
-use reef_scan::Keys;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::Reef;
 use crate::answer::{Answer, Answered, Words, short};
+use crate::code::used;
 use crate::reef::{keys, unknown};
 use crate::search::page;
 
@@ -35,11 +35,15 @@ impl Reef {
         let paths = self.paths();
         let mut survey = self.read(&paths, Some(locales)).await?;
         let keys = keys(asked.keys);
-        let usages = self.usages(&paths, &survey.project).await;
+        let mut usages = self.usages(&paths, &survey.project).await;
         let unknown = json!(unknown(&survey, &keys));
         let project = &mut survey.project;
         if !keys.is_empty() {
             narrow(project, &keys);
+            if let Usages::Scanned(used) = &mut usages {
+                let asked = |one: &reef_checks::Unknown| keys.contains(&Key::new(one.key.as_str()));
+                used.unknown.retain(asked);
+            }
         }
         let report = reef_checks::check(project, &self.config, &usages);
         let code = asked.code.as_deref();
@@ -89,18 +93,14 @@ impl Reef {
         Ok(Answer::new(words, data))
     }
 
-    /// The keys the code uses, of those `project` has, where `unused` is
-    /// checked.
+    /// What the code uses of what `project` has, and asks for beside it, where
+    /// that is checked.
     async fn usages(&self, paths: &[String], project: &reef_checks::Project) -> Usages {
         if let Some(unread) = Usages::unread(&self.config) {
             return unread;
         }
         let (index, _) = self.scanned(paths).await;
-        let sources = project.sources.iter();
-        let keys: Keys = sources
-            .flat_map(|source| source.catalog.entries.iter().map(|entry| entry.key.clone()))
-            .collect();
-        Usages::Scanned(index.used(&keys).into_iter().cloned().collect())
+        Usages::Scanned(used(&index, project))
     }
 }
 

@@ -154,6 +154,7 @@ impl<'a> Reader<'a> {
         let framework = taker.framework;
         let component = (self.component.clone()).or_else(|| component(source, call.within));
         let variables = variables(call, key, framework);
+        let fallback = falls_back(call, key, framework);
         for (written, sure) in keys(source, found.index, value) {
             let targets = if framework == Framework::I18next {
                 i18next::targets(source, scopes, found, key, &written)
@@ -173,6 +174,7 @@ impl<'a> Reader<'a> {
                 confidence: sure.min(found.trust),
                 component: component.clone(),
                 variables: variables.clone(),
+                fallback,
             });
         }
     }
@@ -466,6 +468,30 @@ fn variables(call: &Call, key: usize, framework: Framework) -> Vec<String> {
         }
     }
     names
+}
+
+/// Whether a call says what is shown where there is no text for its key:
+/// i18next and vue-i18n take a text after the key, or one among the options,
+/// and what a `<Trans>` holds is one.
+fn falls_back(call: &Call, key: usize, framework: Framework) -> bool {
+    if !matches!(framework, Framework::I18next | Framework::VueI18n) {
+        return false;
+    }
+    if call.kind == CallKind::Element {
+        return framework == Framework::I18next;
+    }
+    let mut others = call.arguments.iter().enumerate();
+    others.any(|(at, given)| {
+        at != key
+            && match &given.value.kind {
+                Kind::Text(_) | Kind::Joined(_) => true,
+                Kind::Array(elements) => elements.iter().any(|element| {
+                    let name = element.key.as_ref().and_then(text);
+                    matches!(name, Some("defaultValue" | "default"))
+                }),
+                _ => false,
+            }
+    })
 }
 
 /// The function, method or class a fact is in: `Class::method`.

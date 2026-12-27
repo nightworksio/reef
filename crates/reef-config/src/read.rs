@@ -10,7 +10,7 @@ use toml::de::{DeTable, DeValue, Deserializer};
 use crate::config::{
     Authority, Budget, Call, Check, Checks, Config, Context, Engine, EngineContext, Framework,
     GlossaryUse, Limits, PerLocale, PerRequest, Proposer, Provider, Scan, Service, Settings,
-    States,
+    Severity, States,
 };
 use crate::file::{self, File, Kind, Language, Layout, Or, RouteKey, Rule};
 
@@ -696,6 +696,7 @@ impl Reader<'_> {
         // Text under fifty characters often grows by more than half in
         // another language, and says no more.
         let mut min_source = 50;
+        let mut unsure = Severity::Warn;
         let mut set = BTreeMap::new();
         for (check, Or(rule)) in written {
             let name = check.name();
@@ -727,8 +728,18 @@ impl Reader<'_> {
                 }
                 max_ratio = ratio;
             }
+            let default = rule.default.unwrap_or(check.preset());
+            if check == Check::Unknown {
+                unsure = rule.unsure.unwrap_or(default.min(unsure));
+            } else if rule.unsure.is_some() {
+                self.wrong(
+                    &format!("checks/{name}/unsure"),
+                    format!("`{name}` has no `unsure`"),
+                    "set it on `unknown`",
+                );
+            }
             let severities = PerLocale {
-                default: rule.default.unwrap_or(check.preset()),
+                default,
                 locales: self.locales(&format!("checks/{name}/locale"), rule.locale.into_iter()),
             };
             set.insert(check, severities);
@@ -737,6 +748,7 @@ impl Reader<'_> {
             set,
             max_ratio,
             min_source,
+            unsure,
         }
     }
 }

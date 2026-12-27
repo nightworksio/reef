@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use reef_model::Key;
 
-use crate::{Confidence, Mention, Pattern, Problem, Scanned, Settings, Usage, Written};
+use crate::{Confidence, Mention, Pattern, Phrase, Problem, Scanned, Settings, Usage, Written};
 
 /// What asks whether there is a text, and shows none.
 const ASKS: [&str; 4] = ["has", "hasForLocale", "te", "$te"];
@@ -89,6 +89,7 @@ pub struct Index {
     problems: Vec<Problem>,
     declared: Vec<Pattern>,
     mentions: Vec<Mention>,
+    phrases: Vec<Phrase>,
     /// Whether the mentions count as uses.
     mentioned: bool,
 }
@@ -104,6 +105,7 @@ impl Index {
             problems: Vec::new(),
             declared: settings.declared().to_vec(),
             mentions: Vec::new(),
+            phrases: Vec::new(),
             mentioned: settings.mentions(),
         }
     }
@@ -114,6 +116,7 @@ impl Index {
         self.usages.extend(scanned.usages);
         self.problems.extend(scanned.problems);
         self.mentions.extend(scanned.mentions);
+        self.phrases.extend(scanned.phrases);
         if !scanned.local.is_empty() {
             let local = self.local.entry(path.to_owned()).or_default();
             local.extend(scanned.local);
@@ -142,6 +145,13 @@ impl Index {
     #[must_use]
     pub fn mentions(&self) -> &[Mention] {
         &self.mentions
+    }
+
+    /// The texts the code shows that no call translates, by file in the order
+    /// they were added.
+    #[must_use]
+    pub fn phrases(&self) -> &[Phrase] {
+        &self.phrases
     }
 
     /// The keys that count as used without a usage.

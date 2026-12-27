@@ -12,6 +12,7 @@ mod blade;
 mod fuzz;
 mod index;
 mod laravel;
+mod phrases;
 mod project;
 mod rust;
 mod script;

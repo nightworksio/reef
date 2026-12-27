@@ -5,7 +5,7 @@ use lunarlight_facts::script::{self, Dialect};
 use reef_config::Framework;
 
 use crate::read::Reader;
-use crate::{Scanned, Settings, sfc};
+use crate::{Language, Scanned, Settings, phrases, sfc};
 
 /// The calls that set up a framework, and say a file uses one.
 const SETUPS: [&str; 4] = ["useI18n", "useTranslation", "withTranslation", "getFixedT"];
@@ -24,6 +24,7 @@ pub(crate) fn read(settings: &Settings, path: &str, text: &str, dialect: Dialect
         }
     }
     reader.read(text, &facts);
+    reader.found.phrases = phrases::of(settings, path, Language::Script(dialect), text, &facts);
     reader.found
 }
 

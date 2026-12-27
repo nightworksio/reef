@@ -109,6 +109,8 @@ lunarlight-pace = { path = "../lunarlight/crates/lunarlight-pace" }
 # The native host the server is served on, over hyper, in the tests that
 # serve it over a socket.
 lunarlight-moth-tokio = { path = "../lunarlight/crates/lunarlight-moth-tokio" }
+# Whether a text in code is prose, or a path, a class or another token.
+lunarlight-prose = { path = "../lunarlight/crates/lunarlight-prose" }
 # A forge's delivery checked before its handler runs.
 lunarlight-webhook = { path = "../lunarlight/crates/lunarlight-webhook" }
 # The server's errors, each a problem document with its code.

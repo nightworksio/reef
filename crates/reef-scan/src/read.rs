@@ -102,15 +102,15 @@ impl<'a> Reader<'a> {
                 continue;
             };
             let bound = bounds.of_call(&source, call);
-            let name = match (bound, call.kind) {
-                (Some(bound), _) => bound.name.to_owned(),
-                (None, CallKind::Directive) => format!("@{written}"),
-                (None, CallKind::Element) => written.to_owned(),
-                (None, _) => last(written).to_owned(),
+            let name = match bound {
+                Some(bound) => bound.name.to_owned(),
+                None => called(call.kind, written),
             };
             let on = call.on.and_then(|on| on.text(text)).map(receiver);
             let takers = self.calls.iter().copied();
-            let takers: Vec<&Taker> = takers.filter(|t| takes(t, call, &name, on)).collect();
+            let takers: Vec<&Taker> = takers
+                .filter(|t| takes(&t.callee, call, &name, on))
+                .collect();
             for taker in takers {
                 let shown = match bound {
                     Some(_) => written.to_owned(),
@@ -200,6 +200,16 @@ pub(crate) struct Found<'a> {
     pub(crate) setup: Option<usize>,
 }
 
+/// What a call of `kind` calls, as a [`Callee`] writes it, where the code
+/// writes `written`.
+pub(crate) fn called(kind: CallKind, written: &str) -> String {
+    match kind {
+        CallKind::Directive => format!("@{written}"),
+        CallKind::Element => written.to_owned(),
+        _ => last(written).to_owned(),
+    }
+}
+
 /// A name without what leads to it: `__` of `\__`, `t` of `rust_i18n::t`.
 fn last(name: &str) -> &str {
     name.rsplit(['\\', ':']).next().unwrap_or(name)
@@ -207,14 +217,14 @@ fn last(name: &str) -> &str {
 
 /// The name of what a method is called on, without what leads to it:
 /// `global` of `i18n.global`, `translator` of `$this->translator`.
-fn receiver(on: &str) -> &str {
+pub(crate) fn receiver(on: &str) -> &str {
     let last = on.rsplit(['.', '>', '\\', ':']).next().unwrap_or(on);
     last.trim_start_matches('$')
 }
 
-/// Whether `call`, of what is called `name` on `on`, is one of `taker`.
-fn takes(taker: &Taker, call: &Call, name: &str, on: Option<&str>) -> bool {
-    match (&taker.callee, call.kind) {
+/// Whether `call`, of what is called `name` on `on`, is one of `callee`.
+pub(crate) fn takes(callee: &Callee, call: &Call, name: &str, on: Option<&str>) -> bool {
+    match (callee, call.kind) {
         // A directive's name starts with `@`, and a function's never does.
         (Callee::Function(function), CallKind::Function | CallKind::Directive)
         | (Callee::Macro(function), CallKind::Macro) => function == name,

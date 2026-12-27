@@ -2422,6 +2422,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-prose"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-named",
+ "lunarlight-unicode",
+ "lunarlight-url",
+]
+
+[[package]]
 name = "lunarlight-queue"
 version = "0.0.0"
 dependencies = [
@@ -3950,6 +3959,8 @@ version = "0.0.0"
 dependencies = [
  "lunarlight-facts",
  "lunarlight-glob",
+ "lunarlight-prose",
+ "lunarlight-xml",
  "reef-config",
  "reef-formats",
  "reef-model",

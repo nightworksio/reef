@@ -14,6 +14,10 @@ publish.workspace = true
 lunarlight-facts = { workspace = true, features = ["blade", "php", "rust", "script"] }
 # The files a scan passes over.
 lunarlight-glob.workspace = true
+# Whether a text is one for a person, or a token that only looks like one.
+lunarlight-prose.workspace = true
+# Where an element of a page ends, and what HTML escapes in a text says.
+lunarlight-xml = { workspace = true, features = ["html"] }
 reef-config.workspace = true
 reef-model.workspace = true
 # The messages in a component's `<i18n>` block.

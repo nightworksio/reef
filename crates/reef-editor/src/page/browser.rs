@@ -3,7 +3,7 @@
 
 use std::panic::Location;
 
-use js_sys::{Array, Date, Function, Object, Promise, Reflect};
+use js_sys::{Array, Date, Function, Object, Reflect};
 use leptos::prelude::{
     LocalStorage, SetValue as _, StoredValue, WithValue as _, document, request_animation_frame,
     window,
@@ -11,8 +11,7 @@ use leptos::prelude::{
 use lunarlight_parts::{Dialog, Plan};
 use reef_editor::route::Route;
 use wasm_bindgen::{JsCast as _, JsValue};
-use wasm_bindgen_futures::JsFuture;
-use web_sys::{Element, HtmlDialogElement, HtmlInputElement, HtmlSelectElement, Storage};
+use web_sys::{Element, HtmlDialogElement, HtmlElement, HtmlSelectElement, Storage};
 
 /// The page the address bar names.
 pub fn here() -> Route {
@@ -110,35 +109,27 @@ pub fn focus_now(id: &str) {
 /// The field `id` with the focus and all of its text selected, once what was
 /// just drawn is there.
 pub fn select(id: &'static str) {
-    request_animation_frame(move || {
-        focus_now(id);
-        select_now(id);
-    });
+    request_animation_frame(move || select_now(id));
 }
 
-/// All of the text of the field `id` selected, which is there.
+/// The same of the field `id`, which is there.
 pub fn select_now(id: &str) {
-    let found = document().get_element_by_id(id);
-    if let Some(field) = found.and_then(|found| found.dyn_into::<HtmlInputElement>().ok()) {
-        field.select();
+    if let Some(field) = field(id) {
+        let _ = lunarlight_dom::select(&window(), &field);
     }
 }
 
-/// Whether the browser put `text` where a paste takes it from: it does so for
-/// a page of `https` or of this machine, and where its user lets it.
-pub async fn copy(text: &str) -> bool {
-    let copying = copying(text).ok();
-    match copying {
-        Some(copying) => JsFuture::from(copying).await.is_ok(),
-        None => false,
-    }
+fn field(id: &str) -> Option<HtmlElement> {
+    document().get_element_by_id(id)?.dyn_into().ok()
 }
 
-/// Asked by its name, as the page of any other origin has no such thing.
-fn copying(text: &str) -> Result<Promise, JsValue> {
-    let clipboard = Reflect::get(&window().navigator(), &"clipboard".into())?;
-    let write: Function = Reflect::get(&clipboard, &"writeText".into())?.dyn_into()?;
-    write.call1(&clipboard, &text.into())?.dyn_into()
+/// Copies `text`, and where the browser does not let the page selects the field
+/// `id` that shows it. Whether it is copied.
+///
+/// The browser is asked at once, as it lets a page only just after a press.
+pub fn copy(text: &str, id: &str) -> impl Future<Output = bool> + use<> {
+    let copied = lunarlight_dom::copy(&window(), text, field(id).as_ref());
+    async move { copied.await.is_ok() }
 }
 
 /// Where the focus was as somebody went to the page they are at, whose

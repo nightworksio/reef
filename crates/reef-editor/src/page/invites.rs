@@ -217,12 +217,9 @@ impl Inviting {
             return;
         };
         self.said.set(String::new());
+        let copied = browser::copy(link.expose(), LINK);
         spawn_local(async move {
-            let copied = browser::copy(link.expose()).await;
-            if !copied {
-                browser::select(LINK);
-            }
-            let said = if copied {
+            let said = if copied.await {
                 "The link is copied."
             } else {
                 "The browser did not copy it. The link is selected: copy it with Ctrl or Command \

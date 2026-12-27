@@ -4,9 +4,10 @@
 //! one at `error` is a failure, and at `warn` a warning. A problem of a text
 //! is a finding of its own, at its catalog's file; a key that is missing,
 //! unused, an orphan or outdated is one of a list, one finding for each file
-//! and language, and so is a text the code of a file shows. A check that cannot run says why, so that its silence is not
-//! taken for a pass. Each renderer of the report escapes what it quotes from
-//! a catalog, as its reader needs.
+//! and language, and so is a text the code of a file shows. A check that
+//! cannot run says why, so that its silence is not taken for a pass. Each
+//! renderer of the report escapes what it quotes from a catalog, as its reader
+//! needs.
 
 use lunarlight_doctor::{Finding, Location, Report, Status};
 use lunarlight_redact::Redactor;

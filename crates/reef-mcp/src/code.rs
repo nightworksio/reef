@@ -114,7 +114,8 @@ pub(crate) fn places(index: &Index, key: &Key) -> (Vec<Value>, usize) {
 }
 
 /// What the code that `index` holds uses of the keys `project` has in the source
-/// language, what it asks for beside them, and which texts it shows without one: what [`reef_checks::check`] is told.
+/// language, what it asks for beside them, and which texts it shows without
+/// one: what [`reef_checks::check`] is told.
 #[must_use]
 pub fn used(index: &Index, project: &reef_checks::Project) -> Used {
     let sources = project.sources.iter();

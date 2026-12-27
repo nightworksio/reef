@@ -2,8 +2,8 @@
 
 use reef_config::{
     Budget, Call, Callee, Check, ContextPreset, Engine, EngineContext, Framework, GlossaryUse,
-    IgnorePreset, Layer, Limits, PerRequest, Proposer, Provider, Scan, Service, Settings, Severity,
-    SignIn, Truth,
+    Hardcoded, IgnorePreset, Layer, Limits, LoneWords, PerRequest, Proposer, Provider, Scan,
+    Service, Settings, Severity, Shows, SignIn, Truth,
 };
 use reef_model::{CatalogFiles, ContextLevel, FormatId, Role, State, Syntax};
 
@@ -39,7 +39,8 @@ fn a_few_lines_are_a_project() {
     assert_eq!(config.project.roots, ["."]);
     assert_eq!((config.truth, config.layer), (Truth::Files, Layer::Actions));
     assert_eq!(config.frameworks, Framework::ALL);
-    assert!(config.hardcoded.enabled);
+    assert_eq!(config.hardcoded, Hardcoded::default());
+    assert!(config.hardcoded.enabled && config.hardcoded.presets);
     assert_eq!(config.scan, Scan::default());
     assert_eq!(config.scan.ignore_presets, IgnorePreset::ALL);
     assert!(config.scan.dynamic_presets);
@@ -145,6 +146,57 @@ fn the_example_of_the_spec_is_a_config() {
     );
     assert_eq!(config.auth, [SignIn::MagicLink, SignIn::Invite]);
     assert_eq!(config.people["ada"].roles, [Role::new(Role::ADMIN)]);
+}
+
+#[test]
+fn text_in_the_code_is_looked_for_beside_the_presets() {
+    let config = config(&format!(
+        r#"{LEAST}[scan.hardcoded]
+ignore = ["a/**"]
+presets = false
+attributes = ["data-hint", "wire:confirm"]
+ignore_elements = ["x-code"]
+min_letters = 3
+min_words = 0
+min_letter_share = 100
+lone_words = "any"
+learn_names = false
+[[scan.hardcoded.call]]
+name = "Banner::show"
+text = 1
+[[scan.hardcoded.call]]
+name = "*.notify"
+"#
+    ));
+    let shows = |name: &str, text| Shows {
+        callee: name.parse().unwrap(),
+        text,
+    };
+    assert_eq!(
+        config.hardcoded,
+        Hardcoded {
+            enabled: true,
+            ignore: vec!["a/**".to_owned()],
+            presets: false,
+            attributes: ["data-hint", "wire:confirm"].map(str::to_owned).to_vec(),
+            calls: vec![shows("Banner::show", 1), shows("*.notify", 0)],
+            ignore_elements: vec!["x-code".to_owned()],
+            min_letters: 3,
+            min_words: 0,
+            min_letter_share: 100,
+            lone_words: LoneWords::Any,
+            learn_names: false,
+        }
+    );
+}
+
+#[test]
+fn text_in_the_code_is_looked_for_unless_the_scan_or_the_check_is_off() {
+    let looks = |more: &str| config(&format!("{LEAST}{more}")).looks_for_text();
+    assert!(looks(""));
+    assert!(looks("[checks]\nhardcoded = \"error\"\n"));
+    assert!(!looks("[checks]\nhardcoded = \"off\"\n"));
+    assert!(!looks("[scan]\nhardcoded = { enabled = false }\n"));
 }
 
 #[test]

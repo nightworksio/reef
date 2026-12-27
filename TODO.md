@@ -46,14 +46,12 @@ something, change it there first. Don't write a private copy.
       declared patterns.
 - [x] **R2.2** Hard-coded string detection with configurable heuristics,
       ignore globs and `reef-ignore`: [hardcoded](.docs/spec/hardcoded.md).
-- [ ] **R2.3** `reef-checks`: structure, plurals/locale rules (via
+- [x] **R2.3** `reef-checks`: structure, plurals/locale rules (via
       `lunarlight-messageformat` + CLDR), glossary/style, hard-coded, all per
       locale, in the doctor format; `reef check` + GitHub annotations.
       Built: `reef-checks`, whose text rules `reef translate` validates with
       too; every check, per locale; `reef check` in each doctor format, and in
-      the Action with its `locales`. Left: Markdown links in `markup`, and
-      `length` counted in graphemes. What both waited for has landed:
-      `lunarlight_markdown::links` and `lunarlight_unicode::grapheme::count`.
+      the Action with its `locales`.
 - [x] **R2.4** Run scan + check on Beatrax, Happklaar and OpinionsBox (read
       only). Report in `.docs/first-scan.md`: false positives, and what was
       tuned because of them.

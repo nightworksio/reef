@@ -545,8 +545,8 @@ What each check reads and says:
   held to the categories the format's library chooses between, where it
   counts its own: Laravel gives Polish three places, `one`, `few` and `many`,
   where CLDR names four.
-- `markup` compares tags. Markdown links are to be compared, by the `links` of
-  `lunarlight-markdown`.
+- `markup` compares tags, and how many Markdown links and pictures a plain text
+  has. An engine keeps where each leads; a person may choose a page of theirs.
 - `glossary`: a term's `use` is in the text, a `keep` term is there as it is,
   and no `forbid` word is.
 - `formality` uses the words of the language's style guide. A language
@@ -555,8 +555,8 @@ What each check reads and says:
   field), in the unit the place counts, and no more than `max_ratio` times as
   long as its source (the style guide's, or `[checks]`'s), where the source
   has `min_source` characters or more (preset 50: text under fifty
-  characters often grows by more than half, and says no more). Characters
-  are Rust's `char`s yet, and to be what a reader sees as one.
+  characters often grows by more than half, and says no more). For the ratio, a
+  character is what a reader sees as one; a place's limit counts code points.
 - `hardcoded` quotes the texts of a file, but no credential and no name alone.
 - A catalog that cannot be read fails the gate, whatever `[checks]` says:
   what the gate cannot read, it cannot say passes. A sidecar that cannot be

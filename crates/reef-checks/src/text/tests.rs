@@ -935,3 +935,31 @@ fn a_placeholder_ends_where_the_name_the_app_passes_does() {
         assert_eq!(problems.len(), count, "{text}: {problems:?}");
     }
 }
+
+#[test]
+fn a_link_is_kept_and_a_person_may_lead_it_elsewhere() {
+    let checks = checks("");
+    let message = Message::new(Syntax::Plain, "Read [the guide](https://example.com/en).");
+    let original = Original::of(&message, FormatId::LaravelPhp, &locale("nl"), None);
+    let of = |text: &str| {
+        let texts = [Said::new("", text)];
+        let said = |problems: Vec<Problem>| -> Vec<(Check, String)> {
+            let each = problems.into_iter();
+            each.map(|problem| (problem.check, problem.what)).collect()
+        };
+        (
+            said(validate(&original, &texts, &checks)),
+            said(validate_written(&original, &texts, &checks)),
+        )
+    };
+    let elsewhere = "a link leads elsewhere than in the message".to_owned();
+    assert_eq!(
+        of("Lees [de gids](https://example.com/nl)."),
+        (vec![(Check::Markup, elsewhere)], Vec::new())
+    );
+    let gone = vec![(
+        Check::Markup,
+        "links: 0 in the text, and 1 in the message".to_owned(),
+    )];
+    assert_eq!(of("Lees de gids."), (gone.clone(), gone));
+}

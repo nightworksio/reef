@@ -8,9 +8,10 @@
 //!   guide is not held to any.
 //! - `length`: a text is no more than `max_ratio` times as long as its
 //!   source, the guide's or else `[checks]`'s, where the source has at least
-//!   `min_source` characters. Characters are counted as Rust counts them,
-//!   until Lunarlight counts what a reader sees as one.
+//!   `min_source` characters. A character is what a reader sees as one, so
+//!   an emoji of several code points is.
 
+use lunarlight_unicode::grapheme;
 use reef_config::{Check, Checks, Severity};
 use reef_memory::{Formality, Glossary, StyleGuide};
 use reef_model::Locale;
@@ -121,7 +122,7 @@ fn formality_of(style: &StyleGuide, text: &str) -> Vec<String> {
 /// What is wrong with `text` for being more than `ratio` times as long as
 /// `source`, where `source` has at least `least` characters.
 fn too_long_for(source: &str, text: &str, ratio: f64, least: usize) -> Option<String> {
-    let (from, to) = (source.chars().count(), text.chars().count());
+    let (from, to) = (grapheme::count(source), grapheme::count(text));
     // A count of characters is well within what an `f64` holds exactly.
     let most = f64::from(u32::try_from(from).unwrap_or(u32::MAX)) * ratio;
     let length = f64::from(u32::try_from(to).unwrap_or(u32::MAX));

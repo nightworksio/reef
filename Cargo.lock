@@ -3749,9 +3749,11 @@ name = "reef-checks"
 version = "0.0.0"
 dependencies = [
  "lunarlight-doctor",
+ "lunarlight-markdown",
  "lunarlight-messageformat",
  "lunarlight-redact",
  "lunarlight-secret",
+ "lunarlight-unicode",
  "reef-config",
  "reef-formats",
  "reef-memory",

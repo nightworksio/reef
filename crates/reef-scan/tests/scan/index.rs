@@ -323,6 +323,12 @@ fn what_code_passes_is_not_known_of_what_may_be_asked_for_otherwise() {
     // A sentence has no shape to find it by where a call takes any key.
     let any = format!("{code} __($any, ['name' => 1]);");
     assert_eq!(passed("a.php", &any, &scan(&[]), &known), ["a.b: n"]);
+    let texts = "<?php __('Save', ['n' => 1]); __('Took :n. Done', ['n' => 1]);";
+    let known_texts = ["Save", "Took :n. Done"];
+    assert_eq!(passed("a.php", texts, &scan(&[]), &known_texts).len(), 2);
+    let any = format!("{texts} __($any);");
+    let found = passed("a.php", &any, &scan(&[]), &known_texts);
+    assert_eq!(found, Vec::<String>::new());
     let vue = "import { useI18n } from 'vue-i18n'\nconst { t } = useI18n()\nt('a.b', { n: 1 })";
     let found = passed("a.ts", vue, &scan(&[]), &known);
     assert_eq!(found, Vec::<String>::new());

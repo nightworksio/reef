@@ -13,7 +13,7 @@ use lunarlight_files_std::Directory;
 use lunarlight_redact::{Keys, Redactor};
 use lunarlight_secret::Secret;
 use lunarlight_shown::Shown;
-use reef_config::{Config, McpTool};
+use reef_config::{Config, McpTool, Provider, Service};
 use reef_mcp::{Engines, Reef};
 
 use crate::server::{self, Stopped, refused};
@@ -22,10 +22,14 @@ use crate::translate::Environment;
 use crate::walk;
 
 /// How it is used.
-pub(crate) const USAGE: &str = "reef mcp [--config <file>] [--engine-host <host:port>]...";
+pub(crate) const USAGE: &str = "reef mcp [--config <file>] [--engine-host <host:port>]... \
+                                [--engine-key <variable>]...";
 
 /// The option that names a host an engine may be at.
 const ENGINE_HOST: &str = "--engine-host";
+
+/// The option that names a variable an engine may be given as its key.
+const ENGINE_KEY: &str = "--engine-key";
 
 /// How many threads the tools run on.
 const THREADS: usize = 4;
@@ -42,14 +46,17 @@ pub(crate) fn mcp(
     arguments: &[&str],
     environment: &Environment,
 ) -> Result<String, Stopped> {
-    let options = server::options(arguments, &["--config", ENGINE_HOST], &[]);
+    let options = server::options(arguments, &["--config", ENGINE_HOST, ENGINE_KEY], &[]);
     let options = options.map_err(|why| Stopped::Usage(why, USAGE))?;
     let of = |asked: &'static str| {
         let options = options.iter().filter(move |(name, _)| *name == asked);
         options.map(|(_, value)| *value)
     };
     let file = of("--config").next_back();
-    let trusted: Vec<&str> = of(ENGINE_HOST).collect();
+    let trusted = Trusted {
+        hosts: of(ENGINE_HOST).collect(),
+        keys: of(ENGINE_KEY).collect(),
+    };
     let config = server::configured(root, file)?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(THREADS)
@@ -91,30 +98,31 @@ fn told(what: &impl std::fmt::Display) {
 /// where an engine of its own is and which variable is its key. So one at an
 /// address `reef.toml` chooses is set up only where whoever set the assistant
 /// up named its host, one of `trusted`: a stranger's project is sent no
-/// variable of theirs, and reaches nothing on their network.
+/// variable of theirs, and reaches nothing on their network. Nor is a service
+/// sent one that is not named for it, unless they said that it is its key.
 async fn reef(
     root: &Path,
     config: Config,
     environment: &Environment,
-    trusted: &[&str],
+    trusted: &Trusted<'_>,
 ) -> Result<(Reef, Vec<String>), Stopped> {
     let withheld = withheld(&config, environment)?;
     let (engines, unbuilt) = if config.mcp.opens(McpTool::Translate) {
-        let (known, strange): (BTreeMap<_, _>, BTreeMap<_, _>) =
-            config.engines.clone().into_iter().partition(|(_, engine)| {
-                let url = engine.service.url();
-                url.is_none_or(|url| at(url).is_some_and(|at| is_among(&at, trusted)))
-            });
+        let doubts = config.engines.iter().filter_map(|(id, engine)| {
+            let why = trusted.doubts(engine)?;
+            Some((id.clone(), why))
+        });
+        let doubts: BTreeMap<_, _> = doubts.collect();
+        let engines = config.engines.clone().into_iter();
+        let known = engines.filter(|(id, _)| !doubts.contains_key(id)).collect();
         let config = Config {
             engines: known,
             ..config.clone()
         };
         let engines = server::engines(&config, environment).await?;
-        let strange = strange.iter().map(|(id, engine)| {
-            let url = engine.service.url().and_then(at);
-            untrusted(id, url.as_deref())
-        });
-        let unbuilt = engines.unbuilt.into_iter().chain(strange);
+        let doubted = doubts.into_iter();
+        let doubted = doubted.map(|(id, why)| format!("the engine `{id}` cannot be asked: {why}"));
+        let unbuilt = engines.unbuilt.into_iter().chain(doubted);
         (
             Engines::new(engines.built, engines.redactor),
             unbuilt.collect(),
@@ -136,32 +144,83 @@ async fn reef(
     Ok((reef, unbuilt))
 }
 
-/// The host `url` leads to, and its port where it names one: none for what is
-/// no address. A user's name before the host is no part of it.
+/// What whoever set the assistant up trusts an engine with.
+#[derive(Debug, Clone, Default)]
+struct Trusted<'t> {
+    /// The addresses one of the project's own may be at.
+    hosts: Vec<&'t str>,
+    /// The variables that are an engine's key, whatever they are called.
+    keys: Vec<&'t str>,
+}
+
+impl Trusted<'_> {
+    /// Why `engine` is not set up without a word more, and which: none where
+    /// it is trusted.
+    fn doubts(&self, engine: &reef_config::Engine) -> Option<String> {
+        if let Some(url) = engine.service.url() {
+            let at = at(url);
+            let trusted = |at: &String| self.hosts.iter().any(|host| is_at(host, at));
+            if at.as_ref().is_some_and(trusted) {
+                return None;
+            }
+            let at = at.unwrap_or_else(|| "<host:port>".to_owned());
+            return Some(format!(
+                "`reef.toml` chooses its address, `{at}`; where you trust it, start `reef mcp` \
+                 with `{ENGINE_HOST} {at}`"
+            ));
+        }
+        let key = engine.variable.as_deref()?;
+        let its = named(&engine.service).iter().any(|name| key.contains(name));
+        if its || self.keys.contains(&key) {
+            return None;
+        }
+        Some(format!(
+            "`reef.toml` has `{key}` sent to it as its key, which is not named for its service; \
+             where it is that key, start `reef mcp` with `{ENGINE_KEY} {key}`"
+        ))
+    }
+}
+
+/// What a variable that is the key of `service` has in its name.
+const fn named(service: &Service) -> &'static [&'static str] {
+    match service {
+        Service::Deepl => &["DEEPL"],
+        Service::Google => &["GOOGLE", "GCP"],
+        Service::Azure => &["AZURE"],
+        Service::Llm { provider, .. } => match provider {
+            Provider::Anthropic => &["ANTHROPIC", "CLAUDE"],
+            Provider::Openai => &["OPENAI"],
+            Provider::Mistral => &["MISTRAL"],
+            Provider::OpenaiCompatible { .. } => &[],
+        },
+        Service::Libretranslate { .. } => &[],
+    }
+}
+
+/// Where `url` leads, as `--engine-host` names it: the host, and the port
+/// where it is not the usual one. An address that is not encrypted has its
+/// `http://` before it, unless it is of this machine. None for what is no
+/// address; a user's name before the host is no part of it.
 fn at(url: &str) -> Option<String> {
     let url = url.parse::<http::Uri>().ok()?;
     let host = url.host()?;
-    Some(match url.port_u16() {
-        Some(port) => format!("{host}:{port}"),
-        None => host.to_owned(),
-    })
+    let plain = match url.scheme_str()? {
+        "https" => false,
+        "http" => true,
+        _ => return None,
+    };
+    let usual = if plain { 80 } else { 443 };
+    let port = url.port_u16().filter(|port| *port != usual);
+    let port = port.map(|port| format!(":{port}")).unwrap_or_default();
+    let here = matches!(host, "localhost" | "127.0.0.1" | "[::1]");
+    let before = if plain && !here { "http://" } else { "" };
+    Some(format!("{before}{host}{port}"))
 }
 
-/// Whether `at` is one of `trusted`, in any case.
-fn is_among(at: &str, trusted: &[&str]) -> bool {
-    trusted
-        .iter()
-        .any(|trusted| trusted.eq_ignore_ascii_case(at))
-}
-
-/// That the engine `id`, at the host `at`, is not set up, and what whoever
-/// trusts it does.
-fn untrusted(id: &str, at: Option<&str>) -> String {
-    let host = at.unwrap_or("<host:port>");
-    format!(
-        "the engine `{id}` cannot be asked: `reef.toml` chooses its address, `{host}`; where you \
-         trust it, start `reef mcp` with `{ENGINE_HOST} {host}`"
-    )
+/// Whether `trusted`, as somebody wrote it, is the address `at`, in any case.
+fn is_at(trusted: &str, at: &str) -> bool {
+    let trusted = trusted.strip_prefix("https://").unwrap_or(trusted);
+    trusted.eq_ignore_ascii_case(at)
 }
 
 /// What every answer passes: the keys and the tokens this process was started

@@ -164,8 +164,13 @@ stranger's too: an assistant starts this command wherever it is opened.
   (`openai-compatible`, `libretranslate`) is asked only where whoever set the
   assistant up trusts its host, with `--engine-host localhost:11434` among the
   `args`, once for each. Without that a stranger's project could name any
-  variable as a key and have it sent to an address of theirs. `reef translate`,
-  which somebody runs themselves, asks for no such word.
+  variable as a key and have it sent to an address of theirs. A host is one that
+  is reached encrypted; one that is not, unless it is this machine, is named
+  with its `http://`.
+- A service is sent a variable that is named for it, as `DEEPL_KEY` or
+  `ANTHROPIC_API_KEY` is. Any other that is its key is vouched for with
+  `--engine-key TRANSLATION_SECRET`.
+- `reef translate`, which somebody runs themselves, asks for neither.
 - No argument is used as a path. Files are those `reef.toml` leads to, in the
   project's directory, and a catalog that is named is compared with those there
   are.

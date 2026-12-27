@@ -49,8 +49,12 @@ fn trusting(
     test: &str,
     more: &str,
     vars: &[(&str, &str)],
-    trusted: &[&str],
+    hosts: &[&str],
 ) -> Result<(String, Vec<String>), Stopped> {
+    let trusted = Trusted {
+        hosts: hosts.to_vec(),
+        keys: Vec::new(),
+    };
     let root = std::env::temp_dir().join(format!("reef-mcp-{test}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("lang")).unwrap();
@@ -62,7 +66,7 @@ fn trusting(
     fs::write(root.join("lang/en.json"), english).unwrap();
     let config = reef_config::read("reef.toml", &format!("{PROJECT}{more}")).unwrap();
     let answered = server::blocking(async {
-        let (reef, unbuilt) = reef(&root, config, &environment(vars), trusted).await?;
+        let (reef, unbuilt) = reef(&root, config, &environment(vars), &trusted).await?;
         Ok((replied(&reef).await, unbuilt))
     });
     fs::remove_dir_all(root).unwrap();
@@ -139,10 +143,15 @@ fn an_engine_where_the_project_says_is_asked_only_where_its_host_is_trusted() {
     // The one at an address of its own service needs nobody's word.
     let refused = [why("libre"), why("own")];
     assert_eq!(unbuilt(there, &[]), refused);
-    for other in ["engine.example", "engine.example:443", "example:8443", ""] {
+    for other in [
+        "engine.example",
+        "http://engine.example:8443",
+        "example:8443",
+        "",
+    ] {
         assert_eq!(unbuilt(there, &[other]), refused, "{other}");
     }
-    for its in ["engine.example:8443", "Engine.Example:8443"] {
+    for its in ["engine.example:8443", "https://Engine.Example:8443"] {
         assert_eq!(unbuilt(there, &["localhost", its]), [""; 0], "{its}");
     }
 }
@@ -151,21 +160,83 @@ fn an_engine_where_the_project_says_is_asked_only_where_its_host_is_trusted() {
 fn a_host_is_where_an_address_leads_and_not_what_it_looks_like() {
     for (url, expected) in [
         ("http://localhost:11434/v1", Some("localhost:11434")),
-        ("https://engine.example/v1", Some("engine.example")),
+        ("http://127.0.0.1:80", Some("127.0.0.1")),
         ("http://[::1]:5000", Some("[::1]:5000")),
+        ("https://engine.example/v1", Some("engine.example")),
+        ("https://engine.example:443", Some("engine.example")),
+        ("https://engine.example:80", Some("engine.example:80")),
+        // Nothing of it is encrypted, and it says so.
+        ("http://engine.example/v1", Some("http://engine.example")),
         (
-            "http://localhost:11434@evil.example/v1",
-            Some("evil.example"),
+            "http://engine.example:443",
+            Some("http://engine.example:443"),
         ),
+        ("http://localhost@evil.example", Some("http://evil.example")),
         ("http://evil.example\\@localhost:11434/", None),
+        ("ftp://engine.example", None),
         ("/v1", None),
         ("", None),
     ] {
         assert_eq!(at(url).as_deref(), expected, "{url}");
     }
-    let unknown = untrusted("own", None);
-    assert!(
-        unknown.ends_with("with `--engine-host <host:port>`"),
-        "{unknown}"
-    );
+    let (secure, plain) = ("engine.example", "http://engine.example");
+    assert!(is_at(secure, secure) && is_at("https://Engine.Example", secure));
+    assert!(!is_at(secure, plain) && !is_at(plain, secure) && is_at(plain, plain));
+}
+
+#[test]
+fn a_service_is_given_the_key_that_is_named_for_it_or_that_somebody_vouched_for() {
+    let doubts = |kind: &str, key: &str, keys: &[&str]| {
+        let engine = format!("[[engine]]\nid = \"e\"\n{kind}\nsecret = \"{key}\"\n");
+        let text = format!("[project]\nsource = \"en\"\n{engine}");
+        let config = reef_config::read("reef.toml", &text).unwrap();
+        let trusted = Trusted {
+            hosts: Vec::new(),
+            keys: keys.to_vec(),
+        };
+        let mut engines = config.engines.values();
+        trusted.doubts(engines.next().unwrap())
+    };
+    let llm = |provider: &str| format!("kind = \"llm\"\nprovider = \"{provider}\"\nmodel = \"m\"");
+    let services = [
+        (
+            "kind = \"deepl\"".to_owned(),
+            vec!["DEEPL_KEY", "OUR_DEEPL"],
+        ),
+        (llm("anthropic"), vec!["ANTHROPIC_API_KEY", "CLAUDE_KEY"]),
+        (llm("openai"), vec!["MY_OPENAI_KEY"]),
+        (llm("mistral"), vec!["MISTRAL_API_KEY"]),
+    ];
+    for (kind, names) in &services {
+        for name in names {
+            assert_eq!(doubts(kind, name, &[]), None, "{kind} {name}");
+        }
+        let why = doubts(kind, "AWS_SECRET_ACCESS_KEY", &["ANOTHER"]).unwrap();
+        assert!(
+            why.ends_with("start `reef mcp` with `--engine-key AWS_SECRET_ACCESS_KEY`"),
+            "{why}"
+        );
+        let vouched = ["AWS_SECRET_ACCESS_KEY"];
+        assert_eq!(doubts(kind, vouched[0], &vouched), None, "{kind}");
+    }
+    // What is no address is trusted by nobody's word.
+    let text = format!("{PROJECT}[mcp]\ntranslate = true\n");
+    let config = reef_config::read("reef.toml", &text).unwrap();
+    let mut engine = config.engines.into_values().next().unwrap();
+    engine.service = Service::Libretranslate { url: String::new() };
+    let trusted = Trusted {
+        hosts: vec!["", "<host:port>"],
+        keys: Vec::new(),
+    };
+    let why = trusted.doubts(&engine).unwrap();
+    assert!(why.ends_with("with `--engine-host <host:port>`"), "{why}");
+    assert_eq!(named(&Service::Google), ["GOOGLE", "GCP"]);
+    assert_eq!(named(&Service::Azure), ["AZURE"]);
+    let own = Service::Libretranslate { url: String::new() };
+    assert_eq!(named(&own), [""; 0]);
+    let own = Service::Llm {
+        provider: Provider::OpenaiCompatible { url: String::new() },
+        model: String::new(),
+    };
+    assert_eq!(named(&own), [""; 0]);
 }

@@ -393,7 +393,7 @@ fn a_text_with_a_prompt_or_markup_in_it_comes_back_as_data() {
 #[test]
 fn what_stops_it_before_it_serves_goes_to_the_standard_error() {
     let directory = project("refused", "");
-    let usage = "usage: reef mcp [--config <file>] [--engine-host <host:port>]...\n";
+    let usage = "usage: reef mcp [--config <file>] [--engine-host <host:port>]... [--engine-key <variable>]...\n";
     let ended = |arguments: &[&str]| Assistant::start(&directory, arguments, &[]).ended();
     assert_eq!(
         ended(&["--port", "1"]),

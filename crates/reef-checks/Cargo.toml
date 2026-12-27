@@ -15,6 +15,8 @@ lunarlight-doctor.workspace = true
 # Messages read and held to their source: syntax, arguments, markup, and the
 # plural categories of each language.
 lunarlight-messageformat.workspace = true
+# What the code is written with is quoted in no report before it passed it.
+lunarlight-redact.workspace = true
 # The marker a redacted text holds, which no translation may.
 lunarlight-secret.workspace = true
 reef-config.workspace = true

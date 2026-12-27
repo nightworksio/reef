@@ -14,6 +14,7 @@ use reef_formats::Limit;
 use reef_memory::{Glossary, StyleGuide};
 use reef_model::{Catalog, Entry, FormatId, Key, Locale};
 
+use crate::names;
 use crate::original::{Original, Said};
 use crate::problem::Problem;
 use crate::report::{Asked, Found, Said as Saying, reported};
@@ -65,8 +66,8 @@ pub struct Note {
 pub enum Usages {
     /// What a scan of it found.
     Scanned(Used),
-    /// The code was not read, and why: `unused` and `unknown` are then
-    /// skipped.
+    /// The code was not read, and why: `unused`, `unknown` and `hardcoded`
+    /// are then skipped.
     Unscanned(String),
 }
 
@@ -80,6 +81,19 @@ pub struct Used {
     /// The names of the values code passes into the text of a key, of each
     /// that every one of them is known of.
     pub passed: BTreeMap<Key, Vec<String>>,
+    /// The texts code shows that no translation reaches.
+    pub hardcoded: Vec<Hardcoded>,
+}
+
+/// A text the code shows as it is written there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hardcoded {
+    /// What it says.
+    pub text: String,
+    /// The file, from the project's root.
+    pub path: String,
+    /// The line, from 1.
+    pub line: u32,
 }
 
 /// A place in code that asks for a key no catalog has.
@@ -102,15 +116,16 @@ impl Usages {
     pub fn unread(config: &Config) -> Option<Self> {
         let checks = &config.checks;
         let off = |check| checks.severity(check, &config.project.source) == Severity::Off;
-        if off(Check::Unused) && off(Check::Unknown) && checks.unsure == Severity::Off {
-            let why = "`unused` and `unknown` are off";
+        let unkeyed = off(Check::Unused) && off(Check::Unknown) && checks.unsure == Severity::Off;
+        if unkeyed && !config.looks_for_text() {
+            let why = "`unused`, `unknown` and `hardcoded` are off";
             return Some(Self::Unscanned(why.to_owned()));
         }
         config.frameworks.is_empty().then(|| {
             Self::Unscanned(
                 "no framework is named in `frameworks` of `[scan]`, so nothing says how the code \
-                 asks for a key; name them, or set `unused` and `unknown` to `\"off\"` in \
-                 `[checks]`"
+                 asks for a key or shows a text; name them, or set `unused`, `unknown` and \
+                 `hardcoded` to `\"off\"` in `[checks]`"
                     .to_owned(),
             )
         })
@@ -166,6 +181,9 @@ pub fn check(project: &Project, config: &Config, usages: &Usages) -> Report {
             source,
             &mut found,
         );
+        if config.looks_for_text() {
+            hardcoded(&used.hardcoded, project, config, &mut found);
+        }
     }
     for target in &project.targets {
         let Some(of) = project.sources.get(target.source) else {
@@ -207,7 +225,7 @@ pub(crate) struct Checked {
 
 /// The entries of `catalog` that are messages: each key once, the first, and
 /// none whose texts are all empty.
-fn keys(catalog: &Catalog) -> impl Iterator<Item = &Entry> {
+pub(crate) fn keys(catalog: &Catalog) -> impl Iterator<Item = &Entry> {
     let mut seen = BTreeSet::new();
     catalog
         .entries
@@ -288,6 +306,59 @@ fn unknown(
             said(asked.collect());
         }
     }
+}
+
+/// A finding for each file that shows a text of its own. One for each text
+/// would bury what else the gate says of an app that has hundreds, and fill the
+/// few annotations a forge shows with the first file's.
+///
+/// A name alone is none: a translator has nothing to do with it. It is one
+/// where the glossary keeps it in every language, or the project's own
+/// translations do.
+fn hardcoded(texts: &[Hardcoded], project: &Project, config: &Config, found: &mut Vec<Found>) {
+    let source = &config.project.source;
+    let severity = config.checks.severity(Check::Hardcoded, source);
+    let glossary = project.glossary.iter();
+    let terms = glossary.flat_map(|glossary| &glossary.terms);
+    let mut kept: BTreeSet<&str> = terms
+        .filter(|term| term.keep)
+        .map(|term| term.source.as_str())
+        .collect();
+    if config.hardcoded.learn_names {
+        let texts = texts.iter().map(|one| bare(&one.text));
+        kept.extend(names::kept(project, &texts.collect()));
+    }
+    let mut files: BTreeMap<&str, BTreeMap<&str, Vec<u32>>> = BTreeMap::new();
+    let texts = texts.iter();
+    for one in texts.filter(|one| !kept.contains(bare(&one.text))) {
+        let of = files.entry(&one.path).or_default();
+        of.entry(&one.text).or_default().push(one.line);
+    }
+    for (path, texts) in files {
+        let mut written: Vec<Asked> = texts
+            .into_iter()
+            .map(|(text, mut lines)| {
+                lines.sort_unstable();
+                Asked {
+                    key: text.to_owned(),
+                    lines,
+                }
+            })
+            .collect();
+        written.sort_by(|one, other| one.lines.cmp(&other.lines));
+        found.push(Found {
+            check: Check::Hardcoded,
+            severity,
+            path: path.to_owned(),
+            locale: source.clone(),
+            said: Saying::Written(written),
+        });
+    }
+}
+
+/// `text` without the marks around it.
+fn bare(text: &str) -> &str {
+    text.trim_matches(|character: char| !character.is_alphanumeric())
 }
 
 /// Each message of a catalog in the source language that does not read.

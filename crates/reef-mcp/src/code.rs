@@ -114,7 +114,7 @@ pub(crate) fn places(index: &Index, key: &Key) -> (Vec<Value>, usize) {
 }
 
 /// What the code that `index` holds uses of the keys `project` has in the source
-/// language, and asks for beside them: what [`reef_checks::check`] is told.
+/// language, what it asks for beside them, and which texts it shows without one: what [`reef_checks::check`] is told.
 #[must_use]
 pub fn used(index: &Index, project: &reef_checks::Project) -> Used {
     let sources = project.sources.iter();
@@ -135,7 +135,13 @@ pub fn used(index: &Index, project: &reef_checks::Project) -> Used {
         let names = names.into_iter().map(str::to_owned);
         (key.clone(), names.collect())
     });
+    let hardcoded = index.phrases().iter().map(|phrase| reef_checks::Hardcoded {
+        text: phrase.text.clone(),
+        path: phrase.file.clone(),
+        line: u32::try_from(phrase.line).unwrap_or(u32::MAX),
+    });
     Used {
+        hardcoded: hardcoded.collect(),
         unknown: unknown.collect(),
         passed: passed.collect(),
         keys: index.used(&keys).into_iter().cloned().collect(),

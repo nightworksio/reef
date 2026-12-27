@@ -79,6 +79,7 @@ fn a_report_reads_as_lines_for_a_person() {
         keys: ["app.hello", "app.files"].map(Key::new).into(),
         passed: BTreeMap::new(),
         unknown: Vec::new(),
+        hardcoded: Vec::new(),
     });
     let report = check(
         &project(),
@@ -215,9 +216,7 @@ fn no_key_or_text_of_a_catalog_can_write_a_workflow_command() {
             ),
             "::notice title=reef check%3A Unused keys::not%0A::set-output name=x::y".to_owned(),
             "::notice title=reef check%3A Unknown keys::not%0A::set-output name=x::y".to_owned(),
-            "::notice title=reef check%3A Hard-coded text::text written in code is not looked for \
-             yet: the check waits for R2.2, which finds it"
-                .to_owned(),
+            "::notice title=reef check%3A Hard-coded text::not%0A::set-output name=x::y".to_owned(),
         ]
     );
     assert_eq!(lines.len(), report.checks().len() - 1);
@@ -241,7 +240,7 @@ fn a_report_is_written_for_each_reader() {
     let sarif = report.sarif().to_string();
     assert!(sarif.contains("\"version\":\"2.1.0\""), "{sarif}");
     let names: Vec<String> = said(&report);
-    assert_eq!(names.len(), 9, "{names:#?}");
+    assert_eq!(names.len(), 8, "{names:#?}");
 }
 
 #[test]
@@ -256,17 +255,70 @@ fn nothing_code_is_written_with_can_write_a_workflow_command() {
         keys: BTreeSet::new(),
         passed: BTreeMap::new(),
         unknown: vec![unknown(true), unknown(false)],
+        hardcoded: vec![crate::Hardcoded {
+            text: "a\n::add-mask::b%0A".to_owned(),
+            path: "app/\n::error::x.php".to_owned(),
+            line: 7,
+        }],
     });
-    let config = config("[checks]\nhardcoded = \"off\"\n");
+    let config = config("");
     let report = check(&crate::Project::default(), &config, &usages);
     let annotations = report.github().to_string();
     let lines: Vec<&str> = annotations.lines().collect();
-    assert_eq!(lines.len(), 2, "{annotations}");
+    assert_eq!(lines.len(), 3, "{annotations}");
     let file = "file=app/%0A%3A%3Aerror%3A%3Ax.php,line=7";
     for (line, starts) in lines.iter().zip([
         format!("::warning title=reef check%3A Unknown keys,{file}::1 that perhaps no catalog has: `a%0A::add-mask::b` (line 7)"),
         format!("::error title=reef check%3A Unknown keys,{file}::no catalog has `a%0A::add-mask::b` (line 7)"),
+        format!("::warning title=reef check%3A Hard-coded text,{file}::1 written in the code: `a%0A::add-mask::b%250A` (line 7)"),
     ]) {
         assert!(line.starts_with(&starts), "{line}");
     }
+}
+
+#[test]
+fn the_texts_of_a_file_are_quoted_short_and_not_without_end() {
+    let redactor = Redactor::builder().build().unwrap();
+    let texts = |count: u32, text: &str| -> Vec<Asked> {
+        let each = (1..=count).map(|line| Asked {
+            key: text.to_owned(),
+            lines: vec![line],
+        });
+        each.collect()
+    };
+    let said = |texts: &[Asked]| hardcoded(texts, Some(&redactor));
+    let ten = said(&texts(10, "Pay"));
+    assert!(ten.starts_with("10 written in the code: `Pay` (line 1), "));
+    assert!(ten.ends_with(", `Pay` (line 10)"), "{ten}");
+    let more = said(&texts(12, "Pay"));
+    assert!(more.starts_with("12 written"), "{more}");
+    assert!(more.ends_with(", `Pay` (line 10), and 2 more"), "{more}");
+    let long = "é".repeat(60);
+    assert_eq!(
+        said(&texts(1, &long)),
+        format!("1 written in the code: `{long}` (line 1)")
+    );
+    assert_eq!(
+        said(&texts(1, &format!("{long}é"))),
+        format!("1 written in the code: `{long}…` (line 1)")
+    );
+}
+
+#[test]
+fn a_credential_in_a_text_is_not_shown() {
+    let redactor = Redactor::builder().build().unwrap();
+    // Made as it is read, so that no scan of this repository finds one.
+    let token = format!("ghp_{}", "a1B2c3D4e5F6".repeat(3));
+    let text = [Asked {
+        key: format!("Sign in to the service with the token {token} today"),
+        lines: vec![3],
+    }];
+    let said = hardcoded(&text, Some(&redactor));
+    assert!(said.contains("with the token [REDACTED"), "{said}");
+    assert!(!said.contains("ghp_"), "{said}");
+    // Without what would find one, no text is shown.
+    assert_eq!(
+        hardcoded(&text, None),
+        "1 written in the code: `…` (line 3)"
+    );
 }

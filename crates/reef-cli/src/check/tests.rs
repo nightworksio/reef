@@ -122,11 +122,9 @@ fn a_project_is_held_to_its_checks_and_fails_where_one_is_an_error() {
   means: the app fills in other values than the source asks for, or shows a placeholder as it is
   todo:  write each placeholder of the source as the source writes it
   at:    lang/nl.json
-[skip] hardcoded: Hard-coded text
-  what:  text written in code is not looked for yet: the check waits for R2.2, which finds it
 [ok]   checked: What was checked
   what:  3 messages in 1 catalogs of the source language, held to 1 languages
-[fail] reef check: 2 failed, 1 warned, 1 ok, 1 skipped
+[fail] reef check: 2 failed, 1 warned, 1 ok, 0 skipped
 "
     );
     assert_eq!(code, 1);
@@ -167,8 +165,8 @@ fn the_code_is_read_only_where_its_keys_are_checked() {
     assert!(
         said.contains(
             "[skip] unused: Unused keys\n  what:  no framework is named in `frameworks` of \
-             `[scan]`, so nothing says how the code asks for a key; name them, or set \
-             `unused` and `unknown` to `\"off\"` in `[checks]`\n[skip] unknown: Unknown keys\n"
+             `[scan]`, so nothing says how the code asks for a key or shows a text; \
+             name them, or set `unused`, `unknown` and `hardcoded` to `\"off\"` in `[checks]`\n[skip] unknown: Unknown keys\n"
         ),
         "{said}"
     );
@@ -243,5 +241,31 @@ fn a_catalog_whose_sidecar_does_not_read_is_checked_and_fails_the_gate() {
          source as the source writes it\n"
     );
     assert_eq!(code, 1);
+    let _ = fs::remove_dir_all(directory);
+}
+
+#[test]
+fn a_text_the_code_shows_is_told_where_it_is() {
+    let directory = laravel(
+        "hardcoded",
+        "[checks]\nunused = \"off\"\nplaceholders = \"off\"\n",
+    );
+    let view = directory.join("resources/views/pay.blade.php");
+    fs::create_dir_all(view.parent().unwrap()).unwrap();
+    fs::write(&view, "<h1>{{ __('Save') }}</h1>\n<p>Pay now</p>\n").unwrap();
+    let (code, said) = check(&directory, &["--locale=nl"]);
+    assert_eq!(
+        said,
+        "[warn] hardcoded: Hard-coded text
+  what:  1 written in the code: `Pay now` (line 2)
+  means: the app shows text no translator sees
+  todo:  move it into a catalog; where it is not to be translated, say so in a comment that starts with `reef-ignore`
+  at:    resources/views/pay.blade.php:2
+[ok]   checked: What was checked
+  what:  3 messages in 1 catalogs of the source language, held to 1 languages
+[warn] reef check: 0 failed, 1 warned, 1 ok, 0 skipped
+"
+    );
+    assert_eq!(code, 0);
     let _ = fs::remove_dir_all(directory);
 }

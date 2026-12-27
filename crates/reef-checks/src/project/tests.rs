@@ -158,6 +158,7 @@ fn used(keys: &[&str]) -> Usages {
         keys: keys.iter().map(|key| Key::new(*key)).collect(),
         passed: BTreeMap::new(),
         unknown: Vec::new(),
+        hardcoded: Vec::new(),
     })
 }
 
@@ -169,13 +170,26 @@ fn the_code_is_read_where_its_keys_are_checked_and_a_framework_says_how_it_asks(
     };
     assert_eq!(unread(""), "None");
     for one in ["unused = \"off\"", "unknown = \"off\""] {
-        assert_eq!(unread(&format!("[checks]\n{one}\n")), "None");
+        for more in ["", "hardcoded = \"off\"\n"] {
+            assert_eq!(unread(&format!("[checks]\n{one}\n{more}")), "None");
+        }
     }
     let perhaps = "unused = \"off\"\nunknown = { default = \"off\", unsure = \"warn\" }";
-    assert_eq!(unread(&format!("[checks]\n{perhaps}\n")), "None");
     assert_eq!(
-        unread("[checks]\nunused = \"off\"\nunknown = \"off\"\n"),
-        "`unused` and `unknown` are off"
+        unread(&format!("[checks]\n{perhaps}\nhardcoded = \"off\"\n")),
+        "None"
+    );
+    assert_eq!(
+        unread("[checks]\nunused = \"off\"\nunknown = \"off\"\nhardcoded = \"off\"\n"),
+        "`unused`, `unknown` and `hardcoded` are off"
+    );
+    let text = "[checks]\nunused = \"off\"\nunknown = \"off\"\n";
+    assert_eq!(unread(text), "None");
+    assert_eq!(
+        unread(&format!(
+            "{text}[scan]\nhardcoded = {{ enabled = false }}\n"
+        )),
+        "`unused`, `unknown` and `hardcoded` are off"
     );
     let why = unread("[scan]\nframeworks = []\n");
     assert!(why.starts_with("no framework is named"), "{why}");
@@ -201,8 +215,6 @@ fn a_project_is_held_to_every_check_in_each_language() {
             "fail placeholders: `app.hello` in nl: `:name` is missing at lang/nl/app.php",
             "fail placeholders: `app.hello` in nl: `:naam` is no placeholder of the message \
              at lang/nl/app.php",
-            "skip hardcoded: text written in code is not looked for yet: the check waits for R2.2, \
-             which finds it",
             "ok checked: 4 messages in 1 catalogs of the source language, held to 2 languages",
         ]
     );
@@ -278,6 +290,15 @@ fn a_check_that_cannot_run_says_why() {
             "skip unknown: nothing says how the code asks for a key",
             "ok checked: 0 messages in 0 catalogs of the source language, held to 0 languages",
         ]
+    );
+    let report = check(
+        &Project::default(),
+        &config("[checks]\nunused = \"off\"\nunknown = \"off\"\n"),
+        &Usages::Unscanned("nothing names a framework".to_owned()),
+    );
+    assert_eq!(
+        said(&report).first().map(String::as_str),
+        Some("skip hardcoded: nothing names a framework")
     );
     let quiet = check(
         &Project::default(),
@@ -379,8 +400,6 @@ fn a_translation_is_held_to_its_limit_the_glossary_and_the_style_guide() {
              informally, and the style guide asks for it formally at lang/nl/app.php",
             "warn length: `app.pay` in nl: the text has 16 characters, more than the 8 it may \
              at lang/nl/app.php",
-            "skip hardcoded: text written in code is not looked for yet: the check waits for R2.2, \
-             which finds it",
             "ok checked: 4 messages in 1 catalogs of the source language, held to 2 languages",
         ]
     );
@@ -597,6 +616,7 @@ fn asked(more: &str, passed: Vec<Note>) -> Vec<String> {
             one("gone.*", "app/B.php", 2, false),
             one("a.b", "app/A.php", 3, true),
         ],
+        hardcoded: Vec::new(),
     });
     let project = Project {
         passed,
@@ -695,4 +715,93 @@ fn a_translation_is_held_to_what_the_code_passes_where_it_is_known() {
     assert_eq!(fails(&[("time.took", "n")]), 0);
     assert_eq!(fails(&[("time.gone", "n")]), 2);
     assert_eq!(fails(&[]), 2);
+}
+
+/// The findings of `texts`, each in a file at a line, in `project`.
+fn hardcoded_in(project: &Project, more: &str, texts: &[(&str, u32, &str)]) -> Vec<String> {
+    let hardcoded = texts.iter().map(|(path, line, text)| Hardcoded {
+        text: (*text).to_owned(),
+        path: (*path).to_owned(),
+        line: *line,
+    });
+    let usages = Usages::Scanned(Used {
+        hardcoded: hardcoded.collect(),
+        ..Used::default()
+    });
+    let report = check(project, &config(more), &usages);
+    let found = report.checks().iter();
+    let found = found.filter(|checked| checked.id() == "hardcoded");
+    found
+        .map(|checked| {
+            let finding = checked.finding();
+            let at = finding.location().unwrap();
+            let line = at.line().unwrap();
+            let status = finding.status().as_str();
+            format!("{status} {}:{line} {}", at.file(), finding.what())
+        })
+        .collect()
+}
+
+#[test]
+fn the_texts_of_one_file_are_one_finding() {
+    let texts = [
+        ("b.php", 9, "Save it"),
+        ("a.php", 8, "Pay now"),
+        ("b.php", 2, "Your cart"),
+        ("b.php", 4, "Save it"),
+    ];
+    let said = |more: &str| hardcoded_in(&Project::default(), more, &texts);
+    let both = [
+        "warn a.php:8 1 written in the code: `Pay now` (line 8)",
+        "warn b.php:2 2 written in the code: `Your cart` (line 2), `Save it` (lines 4, 9)",
+    ];
+    assert_eq!(said(""), both);
+    assert_eq!(
+        said("[checks]\nhardcoded = \"error\"\n"),
+        both.map(|said| said.replace("warn", "fail"))
+    );
+    assert_eq!(said("[checks]\nhardcoded = \"off\"\n"), [""; 0]);
+    assert_eq!(said("[scan]\nhardcoded = { enabled = false }\n"), [""; 0]);
+}
+
+#[test]
+fn a_name_that_is_kept_in_every_language_is_no_text() {
+    let mut project = Project::default();
+    let texts = [
+        ("a.php", 1, "© Acme"),
+        ("a.php", 2, "Goodbye"),
+        ("a.php", 3, "Acme pays"),
+    ];
+    let both = "warn a.php:1 3 written in the code: `© Acme` (line 1), `Goodbye` (line 2), \
+                `Acme pays` (line 3)";
+    assert_eq!(hardcoded_in(&project, "", &texts), [both]);
+    let glossary = "[[term]]\nsource = \"Acme\"\nkeep = true\n[[term]]\nsource = \"Goodbye\"\n\
+                    locale.nl = \"Dag\"\n";
+    project.glossary = Some(Glossary::read("glossary.toml", glossary).unwrap());
+    let one = "warn a.php:2 2 written in the code: `Goodbye` (line 2), `Acme pays` (line 3)";
+    assert_eq!(hardcoded_in(&project, "", &texts), [one]);
+}
+
+#[test]
+fn a_name_the_translations_keep_is_learned_from_them() {
+    let project = crate::names::tests::project(&[
+        (
+            "Welcome to Acme",
+            ["Welkom bij Acme", "Willkommen bei Acme"],
+        ),
+        ("Acme is closed", ["Acme is dicht", "Acme bleibt zu"]),
+    ]);
+    let texts = [("a.php", 1, "Acme"), ("a.php", 2, "Welcome")];
+    assert_eq!(
+        hardcoded_in(&project, "", &texts),
+        ["warn a.php:2 1 written in the code: `Welcome` (line 2)"]
+    );
+    assert_eq!(
+        hardcoded_in(
+            &project,
+            "[scan]\nhardcoded = { learn_names = false }\n",
+            &texts
+        ),
+        ["warn a.php:1 2 written in the code: `Acme` (line 1), `Welcome` (line 2)"]
+    );
 }

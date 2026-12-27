@@ -22,6 +22,8 @@
 //! for, what the budget did not reach and what the workflow refused are
 //! reported in [`Translated::messages`], and never written.
 
+mod add;
+mod answers;
 mod apply;
 mod edit;
 mod finish;
@@ -41,6 +43,8 @@ use reef_memory::{Glossary, Memory, StyleGuide};
 use reef_model::{ContextLevel, Entry, Fingerprint, FormatId, Key, Locale};
 use reef_workflow::{Conflict, Standing};
 
+pub use add::{Added, Adding, Like, New, Unadded, add};
+pub use answers::{Answers, CACHE};
 pub use apply::{Uncommitted, apply, commit};
 pub use edit::{
     Edit, Edited, Edits, Judged, Judging, Refused, Verdict, Wanted, edit, unknown, version,
@@ -78,6 +82,10 @@ pub struct Asked {
     /// already, as the editor asks for a suggestion or a bulk re-translation.
     /// Without any, every message that wants a translation is.
     pub messages: BTreeSet<(String, Key)>,
+    /// The only keys asked, in whichever catalog has them, where they want a
+    /// translation: unlike [`messages`](Self::messages), what is translated
+    /// already stays as it is. Without any, every key is.
+    pub keys: BTreeSet<Key>,
 }
 
 impl Asked {
@@ -124,6 +132,16 @@ impl Asked {
             };
         }
         Ok(config)
+    }
+
+    /// Whether any language it asks for is given the code's usages, by
+    /// `config`, so that the code is to be scanned.
+    #[must_use]
+    pub fn wants_code(&self, config: &Config) -> bool {
+        let targets = self.targets(config).into_iter();
+        targets
+            .map(|locale| config.context.levels.get(locale))
+            .any(|level| *level >= ContextLevel::Code)
     }
 
     /// Whether `locale` is one to translate into.
@@ -426,11 +444,31 @@ pub async fn survey<F: Files>(
     asked: &Asked,
     clock: &impl Clock,
 ) -> Result<Survey, Unread> {
+    surveyed(project, &asked.targets(project.config), clock).await
+}
+
+/// What [`survey`] reads of `project` in its source language alone: its
+/// catalogs, its glossary, and no translation.
+///
+/// # Errors
+///
+/// The glossary that cannot be read.
+pub async fn sources<F: Files>(
+    project: &Project<'_, F>,
+    clock: &impl Clock,
+) -> Result<Survey, Unread> {
+    surveyed(project, &[], clock).await
+}
+
+async fn surveyed<F: Files>(
+    project: &Project<'_, F>,
+    targets: &[&Locale],
+    clock: &impl Clock,
+) -> Result<Survey, Unread> {
     let config = project.config;
-    let targets = asked.targets(config);
     let mut reader = Reader::new(project.files);
-    let material = reader.material(config, &targets, false).await?;
-    let walk = walk(project, &targets, &mut reader, clock).await;
+    let material = reader.material(config, targets, false).await?;
+    let walk = walk(project, targets, &mut reader, clock).await;
     let source = &config.project.source;
     let mut gathered = reef_checks::Project {
         glossary: material.glossary,
@@ -552,6 +590,10 @@ fn plan_into<F>(
         let messages = &context.asked.messages;
         let named = messages.contains(&(opened.path.clone(), key.clone()));
         if !messages.is_empty() && !named {
+            continue;
+        }
+        let keys = &context.asked.keys;
+        if !keys.is_empty() && !keys.contains(key) {
             continue;
         }
         if existing.is_some() && !named && !(context.asked.outdated && outdated.contains(key)) {

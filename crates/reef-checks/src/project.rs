@@ -65,6 +65,27 @@ pub enum Usages {
     Unscanned(String),
 }
 
+impl Usages {
+    /// Why the code of a project is not read for its checks, where `config`
+    /// gives no reason to or no way to: none where it is to be read.
+    #[must_use]
+    pub fn unread(config: &Config) -> Option<Self> {
+        let severity = config
+            .checks
+            .severity(Check::Unused, &config.project.source);
+        if severity == Severity::Off {
+            return Some(Self::Unscanned("`unused` is off".to_owned()));
+        }
+        config.frameworks.is_empty().then(|| {
+            Self::Unscanned(
+                "no framework is named in `frameworks` of `[scan]`, so nothing says how the code \
+                 asks for a key; name them, or set `unused = \"off\"` in `[checks]`"
+                    .to_owned(),
+            )
+        })
+    }
+}
+
 /// A project as the gate reads it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Project {

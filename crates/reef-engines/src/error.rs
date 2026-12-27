@@ -44,6 +44,26 @@ pub enum EngineError {
     Queued,
 }
 
+impl EngineError {
+    /// Why an engine proposed nothing, in Reef's own words: what its service
+    /// said is for whoever runs it, and is left out for anybody else.
+    #[must_use]
+    pub const fn plainly(&self) -> &'static str {
+        match self {
+            Self::Unanswered(_) => "it did not answer",
+            Self::Status { .. } => "its service refused the request",
+            Self::Malformed(_) => "it answered with something that is no translation",
+            Self::Refused(_) => "it declined to translate this",
+            Self::Truncated => "its answer was cut off",
+            Self::OverBudget { .. } => "the message is more than it may be sent at once",
+            Self::Withheld => "the message holds something that is sent to no engine",
+            Self::Unsendable(_) => "the message cannot be written the way it reads one",
+            Self::Unready(_) => "it is not set up",
+            Self::Queued => "a person is asked in its place",
+        }
+    }
+}
+
 impl fmt::Display for EngineError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -65,3 +85,44 @@ impl fmt::Display for EngineError {
 }
 
 impl std::error::Error for EngineError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn why_an_engine_proposed_nothing_is_said_without_what_its_service_said() {
+        let said = |what: &str| what.to_owned();
+        let status = EngineError::Status {
+            status: 401,
+            said: said("key of ada@example.test"),
+        };
+        let over = EngineError::OverBudget { size: 2, most: 1 };
+        for (error, why) in [
+            (EngineError::Unanswered(said("x")), "it did not answer"),
+            (status, "its service refused the request"),
+            (
+                EngineError::Malformed(said("x")),
+                "it answered with something that is no translation",
+            ),
+            (
+                EngineError::Refused(said("x")),
+                "it declined to translate this",
+            ),
+            (EngineError::Truncated, "its answer was cut off"),
+            (over, "the message is more than it may be sent at once"),
+            (
+                EngineError::Withheld,
+                "the message holds something that is sent to no engine",
+            ),
+            (
+                EngineError::Unsendable(said("x")),
+                "the message cannot be written the way it reads one",
+            ),
+            (EngineError::Unready(said("x")), "it is not set up"),
+            (EngineError::Queued, "a person is asked in its place"),
+        ] {
+            assert_eq!(error.plainly(), why);
+        }
+    }
+}

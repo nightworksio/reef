@@ -32,21 +32,7 @@ fn a_list_of_keys_says_what_they_are() {
 
 #[test]
 fn each_check_has_a_title_and_says_what_it_means_and_what_to_do() {
-    let all = [
-        Check::Missing,
-        Check::Unused,
-        Check::Orphans,
-        Check::Outdated,
-        Check::Placeholders,
-        Check::Markup,
-        Check::Syntax,
-        Check::Plurals,
-        Check::Glossary,
-        Check::Formality,
-        Check::Length,
-        Check::Hardcoded,
-    ];
-    let titles: Vec<&str> = all.iter().map(|check| described(*check).0).collect();
+    let titles: Vec<&str> = explained().map(|about| about.title).collect();
     assert_eq!(
         titles,
         [
@@ -61,12 +47,20 @@ fn each_check_has_a_title_and_says_what_it_means_and_what_to_do() {
             "Glossary",
             "Formality",
             "Length",
-            "Hard-coded text"
+            "Hard-coded text",
+            "A file",
+            "A state sidecar",
+            "A key in conflict"
         ]
     );
-    for check in all {
-        let (_, means, todo) = described(check);
-        assert!(!means.is_empty() && !todo.is_empty(), "{check:?}");
+    let codes: Vec<&str> = explained().map(|about| about.code).collect();
+    assert_eq!(codes[..2], ["missing", "unused"]);
+    assert_eq!(codes[11..], ["hardcoded", "read", "state", "conflict"]);
+    for about in explained() {
+        assert!(
+            !about.means.is_empty() && !about.todo.is_empty(),
+            "{about:?}"
+        );
     }
     assert_eq!(
         described(Check::Missing),

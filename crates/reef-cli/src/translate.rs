@@ -7,15 +7,14 @@ use std::fs;
 use std::path::Path;
 
 use lunarlight_clock::SystemClock;
-use lunarlight_files::Files;
 use lunarlight_files_std::Directory;
 use lunarlight_redact::Redactor;
 use lunarlight_secret::{EnvSecrets, Secret, Secrets};
 use lunarlight_shown::Shown;
 use reef_config::Config;
 use reef_context::{Code, Scanned};
-use reef_engines::project::{self, Asked, Plan, Project, Translated, appended};
-use reef_engines::{Human, Jsonl, Run};
+use reef_engines::project::{self, Answers, Asked, Plan, Project, Translated};
+use reef_engines::{Human, Run};
 use reef_model::{ContextLevel, Locale};
 
 use crate::forge::{Delivered, Upstream};
@@ -27,12 +26,6 @@ pub(crate) const USAGE: &str = "usage: reef translate [--config <file>] \
                                 [--locale <tag>[,<tag>…]] [--engine <id>] [--level <0-3>] \
                                 [--outdated] [--dry-run] [--into files|branch|pull] \
                                 [--pull-request] [--branch <name>] [--base <branch>]";
-
-/// Where the engines' answers are kept, from the project's root.
-pub(crate) const CACHE: &str = ".reef/cache/engines.jsonl";
-
-/// The most bytes of the cache that are read.
-const MOST: u64 = 256 << 20;
 
 /// What the process was started with besides its arguments.
 #[derive(Debug, Clone, Default)]
@@ -258,7 +251,10 @@ async fn ran(
     let tokens = tokens(forge.as_ref(), environment);
     let secrets = engine_secrets(&config, environment, &tokens).map_err(stopped)?;
     let redactor = redactor(&config, &secrets, tokens).await.map_err(stopped)?;
-    let scanned = wants_code(&config, &options.asked).then(|| scan(root, &config, &paths));
+    let scanned = options
+        .asked
+        .wants_code(&config)
+        .then(|| scan(root, &config, &paths));
     let project = Project {
         config: &config,
         files: &files,
@@ -307,34 +303,14 @@ async fn asked(
 ) -> Result<(Translated, report::Said), String> {
     let (engines, unbuilt) =
         reef_engines::build(config, secrets, lunarlight_egress_reqwest::client).await;
-    let before = cached(files).await?;
-    let text = before
-        .as_deref()
-        .map(String::from_utf8_lossy)
-        .unwrap_or_default();
-    let cache = Jsonl::read(&text).map_err(prefixed(CACHE))?;
+    let answers = Answers::read(files).await?;
     let human = Human::default();
-    let run = Run::new(&engines, &human, &cache, config);
+    let run = Run::new(&engines, &human, answers.cache(), config);
     let done = run.translate(plan.jobs()).await;
     let said = report::Said::new(&plan, &unbuilt, run.spent(), redactor);
     let mut translated = plan.finish(config, done, &SystemClock);
-    kept(&mut translated, before, &cache.fresh());
+    translated.files.extend(answers.added());
     Ok((translated, said))
-}
-
-/// Puts the cache's `fresh` lines among the files `translated` writes,
-/// after what it held `before`, where there are any.
-fn kept(translated: &mut Translated, before: Option<Vec<u8>>, fresh: &str) {
-    if !fresh.is_empty() {
-        translated.files.push(appended(CACHE, before, fresh));
-    }
-}
-
-/// The bytes of the cache, where there is one.
-async fn cached(files: &Directory) -> Result<Option<Vec<u8>>, String> {
-    let path = lunarlight_files::Below::new(CACHE).map_err(prefixed(CACHE))?;
-    let read = files.read(&path, MOST).await;
-    read.map_err(prefixed(CACHE))
 }
 
 /// What everything sent to an engine or the forge passes: the rules that
@@ -442,15 +418,6 @@ fn overlaps(one: &str, other: &str) -> bool {
     short == long || (short.len() >= WITHIN && long.contains(short))
 }
 
-/// Whether any language asked for is given the code's usages.
-fn wants_code(config: &Config, asked: &Asked) -> bool {
-    let levels = &config.context.levels;
-    let targets = config.project.locales.iter();
-    targets
-        .filter(|locale| asked.locales.is_empty() || asked.locales.contains(locale))
-        .any(|locale| *levels.get(locale) >= ContextLevel::Code)
-}
-
 /// Where the code of the project at `root` uses each key, and the text of
 /// each file that uses one.
 pub(crate) fn scan(root: &Path, config: &Config, paths: &[String]) -> Scanned {
@@ -472,20 +439,7 @@ pub(crate) fn index(
     let settings = reef_scan::Settings::new(config);
     let mut index = reef_scan::Index::new(&settings);
     let mut texts = BTreeMap::new();
-    let roots = &config.project.roots;
-    let inside = |path: &str| {
-        roots.iter().any(|root| {
-            let root = root.trim_start_matches("./").trim_end_matches('/');
-            root.is_empty()
-                || root == "."
-                || path
-                    .strip_prefix(root)
-                    .is_some_and(|rest| rest.starts_with('/'))
-        })
-    };
-    let wanted = paths
-        .iter()
-        .filter(|path| inside(path) && settings.language(path).is_some());
+    let wanted = reef_scan::read_in(config, &settings, paths);
     let found = wanted.filter_map(|path| {
         let text = fs::read_to_string(root.join(path)).unwrap_or_default();
         let found = reef_scan::scan(&settings, path, &text)?;

@@ -367,6 +367,34 @@ fn an_outdated_translation_is_translated_again_only_when_asked() {
 }
 
 #[test]
+fn a_key_that_is_asked_for_is_translated_where_it_is_missing_and_nowhere_else() {
+    let config = read(&format!(
+        "{SCRIPTED}[[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{{locale}}.json\"\n"
+    ));
+    let english = "{\"Bye\": \"Bye\", \"Pay\": \"Pay\", \"Save\": \"Save\"}\n";
+    let project = files(&[
+        ("lang/en.json", english),
+        ("lang/de.json", "{\"Pay\": \"Zahlen\"}\n"),
+    ]);
+    let asked = Asked {
+        keys: ["Pay", "Save"].map(Key::new).into(),
+        ..Asked::default()
+    };
+    let engines = scripted(&["Sichern", "Betalen", "Opslaan"]);
+    let (_, translated) = translate(&config, &project, &engines, &asked);
+    assert_eq!(
+        came(&translated),
+        [
+            "lang/de.json de Save: machine by scripted, 0 warned",
+            "lang/nl.json nl Pay: machine by scripted, 0 warned",
+            "lang/nl.json nl Save: machine by scripted, 0 warned",
+        ]
+    );
+    let german = after(&translated, "lang/de.json");
+    assert!(german.contains("\"Pay\": \"Zahlen\""), "{german}");
+}
+
+#[test]
 fn a_run_is_narrowed_to_the_languages_the_engine_and_the_level_asked_for() {
     let config = read(&format!(
         "{SCRIPTED}[context]\nlevel = 1\n  [context.locale.nl]\n  level = 2\n"
@@ -376,7 +404,7 @@ fn a_run_is_narrowed_to_the_languages_the_engine_and_the_level_asked_for() {
         engine: Some("scripted".to_owned()),
         level: Some(ContextLevel::Code),
         outdated: false,
-        messages: BTreeSet::new(),
+        ..Asked::default()
     }
     .narrow(&config)
     .unwrap();
@@ -401,6 +429,17 @@ fn a_run_is_narrowed_to_the_languages_the_engine_and_the_level_asked_for() {
         assert_eq!(*narrowed.route.get(&locale("nl")), [proposer]);
     }
     assert_eq!(Asked::default().narrow(&config), Ok(config.clone()));
+    // The code is scanned where a language asked for is given its usages.
+    let wants = |tag: &str| {
+        let locales = vec![locale(tag)];
+        let asked = Asked {
+            locales,
+            ..Asked::default()
+        };
+        asked.wants_code(&config)
+    };
+    assert!(!wants("de") && wants("nl"));
+    assert!(Asked::default().wants_code(&config));
     let unknown = Asked {
         engine: Some("deepl".to_owned()),
         ..Asked::default()

@@ -12,7 +12,7 @@ fn score(query: &str, source: &str) -> Score {
         Abstracted::of(query, Syntax::Plain),
         Abstracted::of(source, Syntax::Plain),
     );
-    Score::of(&[(&query, &source)])
+    Score::between(&query, &source)
 }
 
 #[test]

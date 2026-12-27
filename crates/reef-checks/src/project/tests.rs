@@ -157,6 +157,18 @@ fn used(keys: &[&str]) -> Usages {
 }
 
 #[test]
+fn the_code_is_read_where_unused_is_checked_and_a_framework_says_how_it_asks() {
+    let unread = |more: &str| match Usages::unread(&config(more)) {
+        Some(Usages::Unscanned(why)) => why,
+        other => format!("{other:?}"),
+    };
+    assert_eq!(unread(""), "None");
+    assert_eq!(unread("[checks]\nunused = \"off\"\n"), "`unused` is off");
+    let why = unread("[scan]\nframeworks = []\n");
+    assert!(why.starts_with("no framework is named"), "{why}");
+}
+
+#[test]
 fn a_project_is_held_to_every_check_in_each_language() {
     let report = check(&project(), &config(""), &used(&["app.hello", "app.files"]));
     assert_eq!(

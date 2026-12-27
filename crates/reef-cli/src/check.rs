@@ -13,7 +13,7 @@ use lunarlight_doctor::ExitCodes;
 use lunarlight_files_std::Directory;
 use lunarlight_shown::Shown;
 use reef_checks::Usages;
-use reef_config::{Check, Config, Severity};
+use reef_config::Config;
 use reef_engines::project::{self, Asked, Project};
 
 use crate::doctor::Format;
@@ -155,16 +155,8 @@ fn usages(
     paths: &[String],
     gathered: &reef_checks::Project,
 ) -> Usages {
-    let source = &config.project.source;
-    if config.checks.severity(Check::Unused, source) == Severity::Off {
-        return Usages::Unscanned("`unused` is off".to_owned());
-    }
-    if config.frameworks.is_empty() {
-        return Usages::Unscanned(
-            "no framework is named in `frameworks` of `[scan]`, so nothing says how the code \
-             asks for a key; name them, or set `unused = \"off\"` in `[checks]`"
-                .to_owned(),
-        );
+    if let Some(unread) = Usages::unread(config) {
+        return unread;
     }
     let (index, _) = index(root, config, paths);
     let sources = gathered.sources.iter();

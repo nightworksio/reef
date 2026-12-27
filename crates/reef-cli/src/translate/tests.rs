@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use reef_engines::project::Written;
+use reef_engines::project::CACHE;
 
 use super::*;
 
@@ -322,12 +322,11 @@ fn only_a_pull_request_is_opened_where_one_is_asked_for() {
 }
 
 #[test]
-fn the_cache_is_read_whole_up_to_a_quarter_of_a_gibibyte() {
-    assert_eq!(MOST, 256 * 1024 * 1024);
-    let directory = project("cached", &[(CACHE, "{\"a\":1}\n")]);
-    let files = Directory::new(&directory);
-    assert_eq!(now(cached(&files)), Ok(Some(b"{\"a\":1}\n".to_vec())));
-    let _ = fs::remove_dir_all(directory);
+fn an_error_is_said_after_what_it_is_of() {
+    assert_eq!(
+        prefixed("no runtime")("it is full"),
+        "no runtime: it is full"
+    );
 }
 
 #[test]
@@ -346,22 +345,6 @@ fn the_walk_passes_over_hidden_and_built_directories_and_links() {
     std::os::unix::fs::symlink(directory.join("src"), directory.join("linked")).unwrap();
     assert_eq!(walk::files(&directory), ["lang/.e.json", "src/a.json"]);
     let _ = fs::remove_dir_all(directory);
-}
-
-#[test]
-fn the_cache_takes_only_new_lines() {
-    let mut translated = Translated::default();
-    kept(&mut translated, None, "");
-    assert_eq!(translated.files, []);
-    kept(&mut translated, Some(b"{}\n".to_vec()), "{}\n");
-    assert_eq!(
-        translated.files,
-        [Written {
-            path: CACHE.to_owned(),
-            before: Some(b"{}\n".to_vec()),
-            after: b"{}\n{}\n".to_vec(),
-        }]
-    );
 }
 
 #[test]
@@ -384,12 +367,6 @@ fn the_code_is_scanned_where_a_language_is_given_its_usages() {
          [context]\nlevel = 1\n  [context.locale.nl]\n  level = 2\n",
     )
     .unwrap();
-    let only_de = Asked {
-        locales: vec!["de".parse().unwrap()],
-        ..Asked::default()
-    };
-    assert!(!wants_code(&config, &only_de));
-    assert!(wants_code(&config, &Asked::default()));
     let paths = walk::files(&directory);
     let scanned = scan(&directory, &config, &paths);
     assert_eq!(

@@ -27,7 +27,7 @@
 //!   it: its comments and its history, kept in the store.
 //! - [`Names`] is what people are called: an answer that says who did
 //!   something says their name beside their id, where a host knows one.
-//! - [`Pages`] is the editor itself: the files of its app, which a host hands
+//! - [`pages`] is the editor itself: the files of its app, which a host hands
 //!   over, answered to anybody, as signing in is one of its pages.
 //! - [`hook`] takes a forge's push, checked before its handler runs, and
 //!   sends the run it asks for to a queue, so that no request runs it.
@@ -54,6 +54,5 @@ mod testing;
 
 pub use api::app;
 pub use names::Names;
-pub use pages::Pages;
 pub use person::{Asker, Local, local, loopback};
 pub use server::{Listing, Server, Store, Writing};

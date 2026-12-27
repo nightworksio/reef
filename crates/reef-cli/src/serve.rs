@@ -80,7 +80,7 @@ pub(crate) fn serve(
         let app = reef_server::app(server, None).map_err(refused)?;
         let app = gate.guard(app).map_err(refused)?;
         // Signing in is one of them, so they are answered to anybody.
-        let app = pages::pages().on(app).map_err(refused)?;
+        let app = reef_server::pages::on(app, pages::FILES).map_err(refused)?;
         let app = app.get("/health", || async { "ok" }).map_err(refused)?;
         host.serve(app).await.map_err(refused)?;
         Ok(String::new())

@@ -1,6 +1,6 @@
 // Starts the editor: its glue, and the wasm it reads, each by the name
 // .github/scripts/editor.sh gives it. No script is written into the page, as
-// what the page may run says (`reef_server::pages::POLICY`).
+// what the page may run says (`reef_server::pages`).
 import start from "./editor.js";
 
 try {

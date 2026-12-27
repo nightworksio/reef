@@ -2288,6 +2288,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-moth-spa"
+version = "0.0.0"
+dependencies = [
+ "http",
+ "lunarlight-http",
+ "lunarlight-moth",
+ "lunarlight-problem",
+ "lunarlight-spa",
+]
+
+[[package]]
 name = "lunarlight-moth-tokio"
 version = "0.0.0"
 dependencies = [
@@ -2537,6 +2548,19 @@ dependencies = [
  "lunarlight-port",
  "lunarlight-secret",
  "zeroize",
+]
+
+[[package]]
+name = "lunarlight-spa"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-crypto",
+ "lunarlight-encoding",
+ "lunarlight-http",
+ "lunarlight-problem",
+ "lunarlight-xml",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3905,6 +3929,7 @@ dependencies = [
  "lunarlight-moth",
  "lunarlight-moth-auth",
  "lunarlight-moth-queue",
+ "lunarlight-moth-spa",
  "lunarlight-moth-tokio",
  "lunarlight-pace",
  "lunarlight-problem",
@@ -3913,6 +3938,7 @@ dependencies = [
  "lunarlight-redact",
  "lunarlight-secret",
  "lunarlight-signin",
+ "lunarlight-spa",
  "lunarlight-store",
  "lunarlight-testkit",
  "lunarlight-webhook",

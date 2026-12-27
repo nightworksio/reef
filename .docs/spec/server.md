@@ -50,8 +50,9 @@ it is then.
 
 ## The pages
 
-The editor's app is files a host hands the server (`reef_server::Pages`), and
-[the editor](editor.md) says what it is. They are answered to anybody, signed
+The editor's app is files a host hands the server (`reef_server::pages`), and
+[the editor](editor.md) says what it is. `lunarlight-spa` serves them, and
+refuses, as the host starts, files that are no app a browser could run. They are answered to anybody, signed
 in or not, as signing in is one of them, and hold nothing of the project.
 
 | Path | What it answers |
@@ -64,7 +65,8 @@ is not among them: nothing falls back to the page. A host built without the
 app answers a page that says how to build one.
 
 Each answer says what a page may do: run and ask for what is its own site's
-alone, with no script or style written into it; be shown in no other site's
+alone, with no script or style written into it, and compile wasm where the app
+has any; be shown in no other site's
 frame; and send no address of its own to another site. Every other answer, a
 refusal among them, has a policy too: it runs and loads nothing of another
 site's, and is shown in no frame. What is answered to somebody signed in is kept

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use lunarlight_glob::{Glob, Options, Wildcard};
+use lunarlight_glob::{Capture, Glob, Options, Wildcard};
 use reef_model::{CatalogFiles, FormatId, Listing, Locale, Project, module_namespace, spelled};
 
 /// What stands for the language in a path.
@@ -24,55 +24,92 @@ pub struct Place {
 /// project's root with `/` between the parts.
 ///
 /// A language the project does not have is passed over, so `lang/vendor` is no
-/// translation into Vendor.
+/// translation into Vendor. A file that two catalogs of the project lead to is
+/// of the one that says more of its path: `Modules/Tax/lang/{locale}/*.php`,
+/// with a namespace of its own, takes it from `Modules/*/lang/{locale}/*.php`.
 #[must_use]
 pub fn places(project: &Project, catalog: &CatalogFiles, files: &[String]) -> Vec<Place> {
     let locales: BTreeMap<Locale, &Locale> = std::iter::once(&project.source)
         .chain(&project.locales)
         .map(|locale| (locale.canonical(), locale))
         .collect();
-    // The translations first: a source's pattern may lead to them too, as
-    // `docs/**/*.md` does to `docs/a.nl.md`.
-    let globs: Vec<Glob> = [&catalog.path]
-        .into_iter()
-        .chain(&catalog.source)
-        .filter_map(|pattern| glob(pattern))
+    let own = Search::of(project, &locales, catalog);
+    let others = project.catalogs.iter().filter(|other| *other != catalog);
+    let others: Vec<Search<'_>> = others
+        .map(|other| Search::of(project, &locales, other))
         .collect();
-    let place = |path: &String| {
+    let found = files.iter().filter_map(|path| {
+        let (place, open) = own.place(path)?;
+        let mut others = others.iter().filter_map(|other| other.place(path));
+        let taken = others.any(|(_, other)| other < open);
+        (!taken).then_some(place)
+    });
+    found.collect()
+}
+
+/// What leads to the files of a catalog.
+struct Search<'s> {
+    source: &'s Locale,
+    /// The project's languages, by their canonical names.
+    locales: &'s BTreeMap<Locale, &'s Locale>,
+    catalog: &'s CatalogFiles,
+    globs: Vec<Glob>,
+}
+
+impl<'s> Search<'s> {
+    fn of(
+        project: &'s Project,
+        locales: &'s BTreeMap<Locale, &'s Locale>,
+        catalog: &'s CatalogFiles,
+    ) -> Self {
+        // The translations first: a source's pattern may lead to them too, as
+        // `docs/**/*.md` does to `docs/a.nl.md`.
+        let patterns = [&catalog.path].into_iter().chain(&catalog.source);
+        Self {
+            source: &project.source,
+            locales,
+            catalog,
+            globs: patterns.filter_map(|pattern| glob(pattern)).collect(),
+        }
+    }
+
+    /// The file at `path`, where the catalog leads to it, and how many bytes
+    /// of the path it leaves open.
+    fn place(&self, path: &str) -> Option<(Place, usize)> {
         // A store names some languages its own way: `nl-NL` is the project's
         // `nl` where the store has no `nl`.
-        let listing = (catalog.format == FormatId::Fastlane).then(|| Listing::of(path));
+        let listing = (self.catalog.format == FormatId::Fastlane).then(|| Listing::of(path));
         let known = |name: &str| {
             let named = spelled(name)
                 .into_iter()
                 .chain(listing.iter().flat_map(|listing| listing.locales(name)));
             named
                 .map(|locale| locale.canonical())
-                .find_map(|locale| locales.get(&locale).copied())
+                .find_map(|locale| self.locales.get(&locale).copied())
         };
-        let (glob, found) = globs.iter().find_map(|glob| {
+        let (glob, found) = self.globs.iter().find_map(|glob| {
             let found = glob.captures_with(path, |slot| known(slot.as_str()).is_some())?;
             Some((glob, found))
         })?;
-        let slots = found
+        let (slots, open): (Vec<_>, Vec<_>) = found
             .iter()
-            .filter(|capture| matches!(capture.wildcard(), Wildcard::Slot(_)));
-        let named: Vec<&str> = slots.map(|slot| slot.as_str()).collect();
-        Some(Place {
-            path: path.clone(),
+            .partition(|capture| matches!(capture.wildcard(), Wildcard::Slot(_)));
+        let named: Vec<&str> = slots.iter().map(Capture::as_str).collect();
+        let place = Place {
+            path: path.to_owned(),
             locale: named
                 .first()
                 .and_then(|name| known(name))
-                .unwrap_or(&project.source)
+                .unwrap_or(self.source)
                 .clone(),
             pattern: named
                 .iter()
                 .fold(glob.as_str().to_owned(), |pattern, name| {
                     pattern.replacen(LOCALE, name, 1)
                 }),
-        })
-    };
-    files.iter().filter_map(place).collect()
+        };
+        Some((place, open.iter().map(|part| part.as_str().len()).sum()))
+    }
 }
 
 impl Place {

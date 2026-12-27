@@ -7,7 +7,7 @@ written against ports, that each host serves. SPEC §4.11 says what it is for.
 
 | Route | What it answers |
 |---|---|
-| `GET /api/project` | the source language, and each language with its workflow's states, each with the way it is written (`ltr`, `rtl`) |
+| `GET /api/project` | the source language, and each language with its workflow's states, each with the way it is written (`ltr`, `rtl`) and what whoever asks `may` do in it: `translate`, `review`, `approve` |
 | `GET /api/queue?locale=&state=` | each message of a language, with the first text of its source and of its translation, where it stands and its version, or those in `state`; the records that do not read, and the keys in conflict |
 | `GET /api/message?locale=&path=&key=` | a message: its source and translation by condition, the conditions a translation needs a text for (`asked`), where it stands, the states whoever asks may move it to (`moves`), whether they may write it (`writable`), its version, and what the checks say |
 | `POST /api/message/check` | what the checks say of a translation before it is saved, with nothing written |
@@ -87,7 +87,9 @@ scan). A suggestion asks the language's route, or the one engine named,
 through the egress its host built it with, after the same redactor. It is
 `proposed` where it passed the checks, with their warnings, and `failed`
 with the checks' problems and the last proposal to start from where none
-did, and `unasked` where the route asks a person alone. Nothing of it is
+did, and `unasked` where the route asks a person alone. A `failed` one names
+each engine that had nothing to propose (`silent`), and why, in words for whoever
+translates: what its service said is not theirs to read. Nothing of it is
 written: a person saves it, and it is held to the checks again then.
 
 The engines cost money, so only a translator of the language, or a role
@@ -114,7 +116,7 @@ later; a job whose language the project no longer has is set aside.
 `GET /api/conflicts` lists each key in conflict with what it may be settled
 as: each standing two branches gave it, by whom and when, and whether it is
 `current`, of the text in the catalog now; or, for a record that says another
-state than its file, the state of the file. Each choice has an id, a hash of
+state than its file, the state of the file (`file`). Each choice has an id, a hash of
 the conflict, its source, the text in its catalog and the choice, and
 settling names that id: a state is no choice, as two branches may have moved
 two texts to one state, and an id made before any of it changed is none any

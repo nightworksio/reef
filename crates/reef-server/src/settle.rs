@@ -50,11 +50,12 @@ pub struct Offered {
     pub id: String,
     /// The state it names.
     pub state: String,
-    /// Who made the move, where a record says: none for the state a file
-    /// says.
+    /// Who made the move, where a record says.
     pub by: Option<String>,
     /// When.
     pub at: Option<Timestamp>,
+    /// Whether it is what the catalog's own file says, which no record does.
+    pub file: bool,
     /// Whether it is of the text in the catalog now. One that is not puts
     /// that text where a new translation stands, and not in the state named.
     pub current: bool,
@@ -115,6 +116,7 @@ impl<'s> Found<'s> {
                 state: choice.state().to_string(),
                 by: given.and_then(|given| given.by.as_ref().map(ToString::to_string)),
                 at: given.and_then(|given| given.at),
+                file: given.is_none(),
                 current: given.is_none_or(|given| self.text.is_some() && given.text == self.text),
             }
         });

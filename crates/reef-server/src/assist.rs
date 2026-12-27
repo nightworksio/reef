@@ -25,7 +25,7 @@ use lunarlight_problem::Problem;
 use reef_config::Config;
 use reef_context::{Code, Place, Remembered, Term};
 use reef_engines::project::{self, Asked, Plan, Project, Uncommitted};
-use reef_engines::{Human, Job, Outcome, Run};
+use reef_engines::{Done, EngineError, Human, Job, Outcome, Run};
 use reef_model::{ContextLevel, Key, Locale, Role};
 use reef_workflow::Person;
 use serde::{Deserialize, Serialize};
@@ -114,9 +114,37 @@ pub enum Suggestion {
         texts: Option<Vec<Text>>,
         /// What failed, and what warned besides.
         problems: Vec<Found>,
+        /// Each time an engine that was to be asked proposed nothing, and why.
+        silent: Vec<Silent>,
     },
-    /// No engine proposed anything: the route asks a person alone.
+    /// No engine was asked: the route asks a person alone.
     Unasked,
+}
+
+/// An engine that proposed nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Silent {
+    /// The engine, by its id.
+    pub engine: String,
+    /// Why, as somebody who translates is told it.
+    pub why: &'static str,
+}
+
+/// Why an engine proposed nothing, as somebody who translates is told it:
+/// what its service said is for whoever runs it, and is left out.
+fn silence(error: &EngineError) -> &'static str {
+    match error {
+        EngineError::Unanswered(_) => "it did not answer",
+        EngineError::Status { .. } => "its service refused the request",
+        EngineError::Malformed(_) => "it answered with something that is no translation",
+        EngineError::Refused(_) => "it declined to translate this",
+        EngineError::Truncated => "its answer was cut off",
+        EngineError::OverBudget { .. } => "the message is more than it may be sent at once",
+        EngineError::Withheld => "the message holds something that is sent to no engine",
+        EngineError::Unsendable(_) => "the message cannot be written the way it reads one",
+        EngineError::Unready(_) => "it is not set up",
+        EngineError::Queued => "a person is asked in its place",
+    }
 }
 
 /// An engine's translation of a message, held to the checks, which the
@@ -141,8 +169,7 @@ pub(crate) async fn suggest(
     let human = Human::default();
     let run = Run::new(&server.engines, &human, &server.cache, &config).counting(&server.spent);
     let done = run.translate(std::slice::from_ref(job)).await;
-    let outcome = done.into_iter().next().map(|done| done.outcome);
-    suggestion(outcome).map(Json)
+    suggestion(done.into_iter().next()).map(Json)
 }
 
 /// That `person` may have the engines asked for `locale`: they hold a role
@@ -159,25 +186,41 @@ fn spending(server: &Server, person: &Person, locale: &Locale) -> Result<(), Pro
     Ok(())
 }
 
-/// `outcome` as a suggestion: none where the budget ran out before an
-/// engine was asked.
-fn suggestion(outcome: Option<Outcome>) -> Result<Suggestion, Problem> {
+/// What came of a message as a suggestion: none where the budget ran out
+/// before an engine was asked. A route that asks a person after an engine
+/// that proposed nothing still says why it did not.
+fn suggestion(done: Option<Done>) -> Result<Suggestion, Problem> {
+    let Some(Done { outcome, errors }) = done else {
+        return Ok(Suggestion::Unasked);
+    };
+    let silent = errors.iter().map(|(engine, error)| Silent {
+        engine: engine.clone(),
+        why: silence(error),
+    });
+    let silent: Vec<Silent> = silent.collect();
     Ok(match outcome {
-        Some(Outcome::Translated(translation)) => Suggestion::Proposed {
+        Outcome::Translated(translation) => Suggestion::Proposed {
             engine: translation.engine().to_owned(),
             texts: texts(translation.texts()),
             warnings: found(translation.warnings()),
         },
-        Some(Outcome::Failed { problems, proposal }) => Suggestion::Failed {
+        Outcome::Failed { problems, proposal } => Suggestion::Failed {
             texts: proposal.map(|proposal| texts(&proposal.texts)),
             problems: found(&problems),
+            silent,
         },
-        Some(Outcome::Queued(Some(attempt))) => Suggestion::Failed {
+        Outcome::Queued(Some(attempt)) => Suggestion::Failed {
             texts: Some(texts(&attempt.proposal().texts)),
             problems: found(attempt.problems()),
+            silent,
         },
-        Some(Outcome::Queued(None)) | None => Suggestion::Unasked,
-        Some(Outcome::Stopped) => return Err(problem::spent()),
+        Outcome::Queued(None) if silent.is_empty() => Suggestion::Unasked,
+        Outcome::Queued(None) => Suggestion::Failed {
+            texts: None,
+            problems: Vec::new(),
+            silent,
+        },
+        Outcome::Stopped => return Err(problem::spent()),
     })
 }
 

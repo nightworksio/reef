@@ -98,7 +98,7 @@ fn a_key_moved_on_two_branches_takes_the_standing_named_and_says_who_chose_it() 
     let listed = conflicts(&reviewer);
     let (one, two) = (choice(&reviewer, 0), choice(&reviewer, 1));
     assert_ne!(one, two);
-    let offered = |id: &str, by: &str, at: Option<&str>, current: bool| serde_json::json!({"id": id, "state": "reviewed", "by": by, "at": at, "current": current});
+    let offered = |id: &str, by: &str, at: Option<&str>, current: bool| serde_json::json!({"id": id, "state": "reviewed", "by": by, "at": at, "file": false, "current": current});
     assert_eq!(
         listed,
         serde_json::json!([{
@@ -361,7 +361,7 @@ fn a_record_that_disagrees_with_its_file_follows_the_file() {
             "path": "po/nl.po",
             "key": "Hello",
             "what": "the file says `Hello` is `machine`, and the record `approved`; choose where it stands",
-            "choices": [{"id": id, "state": "machine", "by": null, "at": null, "current": true}],
+            "choices": [{"id": id, "state": "machine", "by": null, "at": null, "current": true, "file": true}],
         }])
     );
     assert_eq!(

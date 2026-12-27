@@ -89,7 +89,7 @@ fn the_project_is_its_languages_and_their_states() {
         get(&host, "/api/project"),
         (
             StatusCode::OK,
-            r#"{"source":"en","direction":"ltr","locales":[{"locale":"nl","direction":"ltr","states":["missing","outdated","machine","reviewed","approved"]}]}"#
+            r#"{"source":"en","direction":"ltr","locales":[{"locale":"nl","direction":"ltr","states":["missing","outdated","machine","reviewed","approved"],"may":{"translate":true,"review":true,"approve":true}}]}"#
                 .to_owned()
         )
     );

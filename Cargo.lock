@@ -1935,6 +1935,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-dom"
+version = "0.0.0"
+dependencies = [
+ "js-sys",
+ "lunarlight-parts",
+ "lunarlight-shortcuts",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "lunarlight-egress"
 version = "0.0.0"
 dependencies = [
@@ -2369,6 +2380,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-parts"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-locale",
+ "lunarlight-named",
+]
+
+[[package]]
 name = "lunarlight-places"
 version = "0.0.0"
 dependencies = [
@@ -2497,6 +2516,13 @@ version = "0.0.0"
 dependencies = [
  "lunarlight-named",
  "lunarlight-secret",
+]
+
+[[package]]
+name = "lunarlight-shortcuts"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-named",
 ]
 
 [[package]]
@@ -3796,8 +3822,10 @@ version = "0.0.0"
 dependencies = [
  "js-sys",
  "leptos",
+ "lunarlight-dom",
  "lunarlight-http",
  "lunarlight-secret",
+ "lunarlight-shortcuts",
  "serde",
  "serde_json",
  "wasm-bindgen",

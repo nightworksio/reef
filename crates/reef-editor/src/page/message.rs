@@ -8,10 +8,12 @@ use std::time::Duration;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use lunarlight_dom::{listen, platform};
+use lunarlight_shortcuts::{Answer, Press};
 use reef_editor::api::{Checked, Found, Message, Outcome, Place, Project, Request, Trouble, Who};
 use reef_editor::draft::Draft;
 use reef_editor::kept::{self, Opened};
-use reef_editor::keys::{self, Held, Press, Shortcut, With};
+use reef_editor::keys::{self, Does};
 use reef_editor::latest::Latest;
 use reef_editor::queue::{Around, Narrowed};
 use reef_editor::route::Route;
@@ -32,50 +34,6 @@ const FIELD: &str = "field-";
 
 /// The id of the button that takes up a draft.
 const TAKE: &str = "take";
-
-/// What a shortcut of the page does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Does {
-    Save,
-    Go(Step),
-    /// The best translation from beside the message, put into its fields.
-    Take,
-    /// What that replaced, put back.
-    Undo,
-}
-
-const SHORTCUTS: [Shortcut<Does>; 6] = [
-    Shortcut {
-        with: With::Alt,
-        key: "Enter",
-        does: Does::Take,
-    },
-    Shortcut {
-        with: With::Command,
-        key: "z",
-        does: Does::Undo,
-    },
-    Shortcut {
-        with: With::Command,
-        key: "Enter",
-        does: Does::Save,
-    },
-    Shortcut {
-        with: With::Command,
-        key: "s",
-        does: Does::Save,
-    },
-    Shortcut {
-        with: With::Alt,
-        key: "ArrowDown",
-        does: Does::Go(Step::Next),
-    },
-    Shortcut {
-        with: With::Alt,
-        key: "ArrowUp",
-        does: Does::Go(Step::Previous),
-    },
-];
 
 /// What was last said of the message.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -239,45 +197,39 @@ impl Open {
 
     /// The shortcuts, for as long as somebody is at the message.
     fn listen(self) {
-        let pressed = window_event_listener(leptos::ev::keydown, move |event| {
-            let press = Press {
-                key: &event.key(),
-                held: Held {
-                    alt: event.alt_key(),
-                    command: event.ctrl_key() || event.meta_key(),
-                    shift: event.shift_key(),
-                },
-                // Safari ends a composition before the press that ended it,
-                // and says so by this code alone.
-                composing: event.is_composing() || event.key_code() == 229,
-            };
-            let Some(does) = keys::does(&SHORTCUTS, press) else {
-                return;
-            };
-            // In the field of a comment, only what sends it and what leaves it.
-            let commenting = aside::commenting();
-            let elsewhere = match does {
-                Does::Take => commenting,
-                Does::Undo => commenting || !self.undoes(),
-                Does::Save | Does::Go(_) => false,
-            };
-            if browser::asking() || elsewhere {
-                return;
-            }
-            event.prevent_default();
-            match does {
-                Does::Save if commenting => self.tell(),
-                Does::Save => self.save(),
-                Does::Take => self.put_best(),
-                Does::Undo => self.stepped(true),
-                Does::Go(step) => {
-                    if let Some(route) = untrack(|| self.to(step)) {
-                        self.page.go(route);
-                    }
+        let window = window();
+        let Ok(mut shortcuts) = keys::shortcuts(platform(&window.navigator())) else {
+            return;
+        };
+        let answer = move |press: &Press, at| match shortcuts.press(press, at) {
+            Answer::Act(does) if !self.takes(does) => Answer::Passed,
+            answer => answer,
+        };
+        let act = move |does| match does {
+            Does::Save if aside::commenting() => self.tell(),
+            Does::Save => self.save(),
+            Does::Take => self.put_best(),
+            Does::Undo => self.stepped(true),
+            Does::Go(step) => {
+                if let Some(route) = untrack(|| self.to(step)) {
+                    self.page.go(route);
                 }
             }
-        });
-        on_cleanup(move || pressed.remove());
+        };
+        // It listens until this is let go of, with what else is held here.
+        StoredValue::new_local(listen(&window, answer, act).ok());
+    }
+
+    /// Whether the page answers the shortcut that `does` so now, and the
+    /// browser is not left to do with its keys what it does.
+    fn takes(self, does: Does) -> bool {
+        // In the field of a comment, only what sends it and what leaves it.
+        let here = match does {
+            Does::Take => !aside::commenting(),
+            Does::Undo => !aside::commenting() && self.undoes(),
+            Does::Save | Does::Go(_) => true,
+        };
+        here && !browser::asking()
     }
 
     /// Reads the message, and what was typed of it: with the focus in its

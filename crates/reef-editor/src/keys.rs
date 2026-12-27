@@ -1,130 +1,140 @@
-//! Which shortcut a key press is.
+//! The shortcuts of a message's page, and what each does.
 //!
-//! Every shortcut holds a key down beside its own, so that none is a
-//! character somebody types, and none is one while an input method is
-//! composing a word: the same keys then choose among its proposals.
+//! `lunarlight-shortcuts` says which of them a key press is. Every one holds
+//! a key down beside its own, so that none is a character somebody types,
+//! and none is one while an input method is composing a word: the same keys
+//! then choose among its proposals.
 
-/// The key held down with a shortcut's own.
+use lunarlight_shortcuts::{Error, Keys, Platform, Scope, Shortcut, Shortcuts, Typing};
+
+use crate::walk::Step;
+
+/// What a shortcut does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum With {
-    /// Alt, which a Mac calls Option.
-    Alt,
-    /// Ctrl, or Command as a Mac has it.
-    Command,
+pub enum Does {
+    /// The translation saved, or the comment sent where one is typed.
+    Save,
+    /// The message a step away.
+    Go(Step),
+    /// The best translation from beside the message, put into its fields.
+    Take,
+    /// What that replaced, put back.
+    Undo,
 }
 
-/// A shortcut, and what it does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Shortcut<D> {
-    /// The key held down.
-    pub with: With,
-    /// The key, by the name a browser gives it.
-    pub key: &'static str,
-    /// What it does.
-    pub does: D,
-}
-
-/// The keys held down beside the one pressed.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Held {
-    /// Alt.
-    pub alt: bool,
-    /// Ctrl, or Command, or both.
-    pub command: bool,
-    /// Shift.
-    pub shift: bool,
-}
-
-/// A key press, as a browser says it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Press<'k> {
-    /// The key, by its name.
-    pub key: &'k str,
-    /// The keys held down with it.
-    pub held: Held,
-    /// Whether an input method is composing.
-    pub composing: bool,
-}
-
-/// What `press` does, where it is one of `shortcuts`.
-pub fn does<D: Copy>(shortcuts: &[Shortcut<D>], press: Press<'_>) -> Option<D> {
-    let with = match press.held {
-        Held {
-            alt: true,
-            command: false,
-            shift: false,
-        } => With::Alt,
-        Held {
-            alt: false,
-            command: true,
-            shift: false,
-        } => With::Command,
-        _ => return None,
+/// The shortcuts at a keyboard of `platform`. Those of Command on a Mac are
+/// there with Ctrl too, as the page has always answered both.
+///
+/// # Errors
+///
+/// None, but where two of them are written with the same keys.
+pub fn shortcuts(platform: Platform) -> Result<Shortcuts<Does, ()>, Error> {
+    // Each holds in a text, where most of them are for, and takes from the
+    // browser what it does with the same keys there.
+    let shortcut = |does, label, keys| {
+        let shortcut = Shortcut::new(does, label, (), Keys::read(keys)?);
+        Ok(shortcut.typing(Typing::Always).takes_over())
     };
-    let mut fits = shortcuts
-        .iter()
-        .filter(|one| one.with == with && one.key.eq_ignore_ascii_case(press.key));
-    fits.next().map(|one| one.does).filter(|_| !press.composing)
+    let listed = vec![
+        shortcut(Does::Save, "Save", "Primary+Enter")?
+            .or(Keys::read("Control+Enter")?)
+            .or(Keys::read("Primary+s")?)
+            .or(Keys::read("Control+s")?),
+        shortcut(Does::Go(Step::Next), "Next", "Alt+ArrowDown")?.repeats(),
+        shortcut(Does::Go(Step::Previous), "Previous", "Alt+ArrowUp")?.repeats(),
+        shortcut(Does::Take, "Use the best translation", "Alt+Enter")?,
+        shortcut(Does::Undo, "Undo", "Primary+z")?
+            .or(Keys::read("Control+z")?)
+            .repeats(),
+    ];
+    // None is a sequence, so no time is waited for the rest of one.
+    Shortcuts::new(platform, 0, vec![Scope::over(())], listed)
 }
 
 #[cfg(test)]
 mod tests {
+    use lunarlight_shortcuts::{Answer, Modifier, Press};
+
     use super::*;
 
-    const SHORTCUTS: [Shortcut<&str>; 2] = [
-        Shortcut {
-            with: With::Command,
-            key: "Enter",
-            does: "save",
-        },
-        Shortcut {
-            with: With::Alt,
-            key: "ArrowDown",
-            does: "next",
-        },
+    /// What `key`, pressed in a text with `held`, comes to on `platform`.
+    fn answer(platform: Platform, held: &[Modifier], key: &str) -> Answer<Does> {
+        pressed(platform, held, key, |press| press)
+    }
+
+    fn pressed(
+        platform: Platform,
+        held: &[Modifier],
+        key: &str,
+        with: impl Fn(Press) -> Press,
+    ) -> Answer<Does> {
+        let press = Press::new(key, "").typing(true);
+        let press = held.iter().fold(press, |press, held| press.holding(*held));
+        shortcuts(platform).unwrap().press(&with(press), 0)
+    }
+
+    const WITH_ALT: [(&str, Does); 3] = [
+        ("ArrowDown", Does::Go(Step::Next)),
+        ("ArrowUp", Does::Go(Step::Previous)),
+        ("Enter", Does::Take),
     ];
 
-    fn press(key: &str, alt: bool, command: bool, shift: bool) -> Press<'_> {
-        Press {
-            key,
-            held: Held {
-                alt,
-                command,
-                shift,
-            },
-            composing: false,
-        }
-    }
+    /// The last as a keyboard whose letters are locked large writes it.
+    const WITH_COMMAND: [(&str, Does); 4] = [
+        ("Enter", Does::Save),
+        ("s", Does::Save),
+        ("z", Does::Undo),
+        ("Z", Does::Undo),
+    ];
 
     #[test]
     fn a_shortcut_is_its_key_with_the_one_held_down_and_no_other() {
-        let does = |press| does(&SHORTCUTS, press);
-        assert_eq!(does(press("Enter", false, true, false)), Some("save"));
-        assert_eq!(does(press("ArrowDown", true, false, false)), Some("next"));
-        for none in [
-            press("Enter", false, false, false),
-            press("Enter", true, false, false),
-            press("Enter", true, true, false),
-            press("Enter", false, true, true),
-            press("ArrowDown", false, true, false),
-            press("ArrowUp", true, false, false),
-        ] {
-            assert_eq!(does(none), None, "{none:?}");
+        for platform in Platform::ALL {
+            for (key, does) in WITH_ALT {
+                let answer = |held: &[Modifier]| answer(platform, held, key);
+                assert_eq!(answer(&[Modifier::Alt]), Answer::Act(does), "{key}");
+                assert_eq!(answer(&[]), Answer::Passed, "{key}");
+                for other in [Modifier::Shift, Modifier::Control, Modifier::Meta] {
+                    assert_eq!(answer(&[Modifier::Alt, other]), Answer::Passed, "{key}");
+                }
+            }
+            for (key, does) in WITH_COMMAND {
+                let answer = |held: &[Modifier]| answer(platform, held, key);
+                // Ctrl is one on a Mac too.
+                for held in [platform.primary(), Modifier::Control] {
+                    assert_eq!(answer(&[held]), Answer::Act(does), "{key}");
+                    assert_eq!(answer(&[held, Modifier::Shift]), Answer::Passed, "{key}");
+                }
+                assert_eq!(answer(&[]), Answer::Passed, "{key}");
+            }
         }
     }
 
     #[test]
     fn nothing_is_a_shortcut_while_an_input_method_is_composing() {
-        for shortcut in SHORTCUTS {
-            let mut pressed = press(
-                shortcut.key,
-                shortcut.with == With::Alt,
-                shortcut.with == With::Command,
-                false,
-            );
-            assert_eq!(does(&SHORTCUTS, pressed), Some(shortcut.does));
-            pressed.composing = true;
-            assert_eq!(does(&SHORTCUTS, pressed), None);
+        for (composing, code) in [(true, 13), (false, 229)] {
+            let answer = |held, key| {
+                let with = |press: Press| press.composing(composing, code);
+                pressed(Platform::Other, &[held], key, with)
+            };
+            for (key, _) in WITH_ALT {
+                assert_eq!(answer(Modifier::Alt, key), Answer::Passed);
+            }
+            for (key, _) in WITH_COMMAND {
+                assert_eq!(answer(Modifier::Control, key), Answer::Passed);
+            }
         }
+    }
+
+    #[test]
+    fn a_key_held_down_walks_on_and_saves_once() {
+        let answer = |held, key| {
+            let with = |press: Press| press.repeated(true);
+            pressed(Platform::Other, &[held], key, with)
+        };
+        let next = Answer::Act(Does::Go(Step::Next));
+        assert_eq!(answer(Modifier::Alt, "ArrowDown"), next);
+        assert_eq!(answer(Modifier::Control, "z"), Answer::Act(Does::Undo));
+        assert_eq!(answer(Modifier::Control, "Enter"), Answer::Kept);
     }
 }

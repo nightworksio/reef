@@ -643,6 +643,10 @@ pub struct Checks {
     /// held to `max_ratio`, 50 where `reef.toml` does not say: a short text
     /// may well be twice as long in another language, and say no more.
     pub min_source: usize,
+    /// How serious `unknown` is where it is not certain that the key is not
+    /// there: a warning unless `reef.toml` says, and never more than `unknown`
+    /// itself unless it says so.
+    pub unsure: Severity,
 }
 
 impl Checks {
@@ -663,6 +667,8 @@ pub enum Check {
     Missing,
     /// No code uses a key.
     Unused,
+    /// Code asks for a key that is not there.
+    Unknown,
     /// A key is in a translation and not in the source.
     Orphans,
     /// The source has changed since.
@@ -692,6 +698,7 @@ impl Check {
         match self {
             Self::Missing => "missing",
             Self::Unused => "unused",
+            Self::Unknown => "unknown",
             Self::Orphans => "orphans",
             Self::Outdated => "outdated",
             Self::Placeholders => "placeholders",
@@ -709,16 +716,19 @@ impl Check {
     /// would show a user something broken, and a warning for the rest.
     pub(crate) const fn preset(self) -> Severity {
         match self {
-            Self::Placeholders | Self::Markup | Self::Syntax | Self::Plurals | Self::Glossary => {
-                Severity::Error
-            }
+            Self::Unknown
+            | Self::Placeholders
+            | Self::Markup
+            | Self::Syntax
+            | Self::Plurals
+            | Self::Glossary => Severity::Error,
             _ => Severity::Warn,
         }
     }
 }
 
 /// What becomes of a failed check.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Severity {
     /// It is not run.

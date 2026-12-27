@@ -384,6 +384,7 @@ pub(crate) struct Rule {
     pub(crate) locale: BTreeMap<Language, Severity>,
     pub(crate) max_ratio: Option<f64>,
     pub(crate) min_source: Option<usize>,
+    pub(crate) unsure: Option<Severity>,
 }
 
 /// A setting that may be written as one text when that is all it says.

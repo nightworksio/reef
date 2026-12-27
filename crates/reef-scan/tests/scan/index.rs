@@ -158,3 +158,82 @@ fn a_problem_of_a_file_is_kept_with_it() {
     assert_eq!(broken.problems()[0].file, "app/A.php");
     assert_eq!(broken.files(), 1);
 }
+
+/// The keys `code` asks for in vain of `known`, those that are certain first.
+fn unknown(name: &str, code: &str, scan: &Scan, known: &[&str]) -> (Vec<String>, Vec<String>) {
+    let frameworks = [Framework::Laravel, Framework::VueI18n, Framework::I18next];
+    let settings = Settings::of(&frameworks, scan);
+    let mut index = Index::new(&settings);
+    index.add(name, reef_scan::scan(&settings, name, code).unwrap());
+    let known = keys(known);
+    let found = index.unknown(&known);
+    let (sure, unsure): (Vec<_>, Vec<_>) = found.into_iter().partition(|one| one.sure);
+    let named = |all: Vec<reef_scan::Unknown<'_>>| {
+        let each = all.iter().map(|one| one.usage.key.pattern().to_string());
+        each.collect()
+    };
+    (named(sure), named(unsure))
+}
+
+#[test]
+fn a_key_no_catalog_has_is_unknown_and_certain_only_where_nothing_else_explains_it() {
+    let code = "<?php
+        __('auth.failed'); __('auth'); __('auth.typo'); __('nothing.here');
+        __('tax::page.title'); __('tax::page.typo'); __('package::a.b');
+        __('Save changes'); __('Dashboard');
+        __('auth.' . $why); __('gone.' . $why); __($any);
+        Lang::has('auth.asked'); Lang::hasForLocale('auth.asked', 'nl');
+        __('validation.required'); __('pagination.next'); __('validation.' . $rule);
+    ";
+    let known = ["auth.failed", "tax::page.title"];
+    let (sure, unsure) = unknown("a.php", code, &Scan::default(), &known);
+    assert_eq!(sure, ["auth.typo", "nothing.here", "tax::page.typo"]);
+    assert_eq!(
+        unsure,
+        ["package::a.b", "Save changes", "Dashboard", "gone.*"]
+    );
+    // What the project says is kept elsewhere is not looked for.
+    let named = Scan {
+        dynamic: vec![
+            "package::*".to_owned(),
+            "gone.a".to_owned(),
+            "nothing.*".to_owned(),
+        ],
+        ..Scan::default()
+    };
+    let (sure, unsure) = unknown("a.php", code, &named, &known);
+    assert_eq!(sure, ["auth.typo", "tax::page.typo"]);
+    assert_eq!(unsure, ["Save changes", "Dashboard"]);
+    // Nor is what the code builds, where either may be a part of the other.
+    let built = "<?php __('a.b.' . $c); __('a.' . $c); __('b.' . $c);";
+    let named = Scan {
+        dynamic: vec!["a.b.*.d".to_owned()],
+        ..Scan::default()
+    };
+    assert_eq!(unknown("a.php", built, &named, &known).1, ["b.*"]);
+    let named = Scan {
+        dynamic: vec!["a.*".to_owned()],
+        ..Scan::default()
+    };
+    assert_eq!(unknown("a.php", built, &named, &known).1, ["b.*"]);
+}
+
+#[test]
+fn a_call_that_may_be_another_s_is_never_certain() {
+    let code = "import { useI18n } from 'vue-i18n'\nconst { t, te } = useI18n()\nt('a.typo'); te('a.asked'); t('a.b')";
+    let (sure, unsure) = unknown("a.ts", code, &Scan::default(), &["a.b"]);
+    assert_eq!((sure, unsure.len()), (vec!["a.typo".to_owned()], 0));
+    let code = "import { useI18n } from 'vue-i18n'\nconst { t } = useI18n()\nt('a.one', 'One'); t('a.two', `Two ${n}`); t('a.three', { default: 'Three' }); t('a.four', { n: 1 }); t('a.five', 2)";
+    let (sure, unsure) = unknown("a.ts", code, &Scan::default(), &["a.b"]);
+    assert_eq!(sure, ["a.four", "a.five"]);
+    assert_eq!(unsure, ["a.one", "a.two", "a.three"]);
+    // What `<Trans>` holds is shown, and `<i18n-t>` has nothing to show.
+    let code = "import { Trans } from 'react-i18next'\nexport const A = () => <Trans i18nKey=\"a.typo\">Hi</Trans>";
+    let (sure, unsure) = unknown("a.tsx", code, &Scan::default(), &["a.b"]);
+    assert_eq!((sure.len(), unsure), (0, vec!["a.typo".to_owned()]));
+    let code = "<template><i18n-t keypath=\"a.typo\"></i18n-t></template>";
+    let (sure, unsure) = unknown("a.vue", code, &Scan::default(), &["a.b"]);
+    assert_eq!((sure, unsure.len()), (vec!["a.typo".to_owned()], 0));
+    let (sure, unsure) = unknown("a.ts", "t('a.typo')", &Scan::default(), &["a.b"]);
+    assert_eq!((sure.len(), unsure), (0, vec!["a.typo".to_owned()]));
+}

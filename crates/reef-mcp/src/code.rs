@@ -5,9 +5,10 @@ use std::future::poll_fn;
 use std::task::Poll;
 
 use lunarlight_files::{Below, Files};
+use reef_checks::Used;
 use reef_context::Scanned;
 use reef_model::Key;
-use reef_scan::{Index, Keys, Settings};
+use reef_scan::{Index, Keys, Settings, Unknown};
 use serde_json::{Value, json};
 
 use crate::Reef;
@@ -110,6 +111,29 @@ pub(crate) fn places(index: &Index, key: &Key) -> (Vec<Value>, usize) {
     let places: Vec<Value> = calls.chain(mentions).collect();
     let count = places.len();
     (places.into_iter().take(PLACES).collect(), count)
+}
+
+/// What the code that `index` holds uses of the keys `project` has in the source
+/// language, and asks for beside them: what [`reef_checks::check`] is told.
+#[must_use]
+pub fn used(index: &Index, project: &reef_checks::Project) -> Used {
+    let sources = project.sources.iter();
+    let keys = sources.flat_map(|source| {
+        let messages = source.catalog.entries.iter().map(|entry| &entry.key);
+        messages.chain(&source.kept)
+    });
+    let keys: Keys = keys.cloned().collect();
+    let unknown = index.unknown(&keys).into_iter();
+    let unknown = unknown.map(|Unknown { usage, sure }| reef_checks::Unknown {
+        key: usage.key.pattern().to_string(),
+        path: usage.file.clone(),
+        line: u32::try_from(usage.at.position.line).unwrap_or(u32::MAX),
+        sure,
+    });
+    Used {
+        unknown: unknown.collect(),
+        keys: index.used(&keys).into_iter().cloned().collect(),
+    }
 }
 
 #[cfg(test)]

@@ -9,7 +9,8 @@ use serde_json::Value;
 use crate::config::Framework;
 use crate::providers::{is_provider, normal, registered};
 
-/// The directories apps keep their catalogs in, by language.
+/// The directories apps keep their catalogs in, by language, in any case: a
+/// module of nwidart's may have `Lang`.
 const CATALOG_DIRECTORIES: &[&str] = &[
     "lang",
     "locale",
@@ -181,7 +182,7 @@ impl Found {
                 };
                 let here = directories
                     .last()
-                    .is_some_and(|last| catalogs.contains(last));
+                    .is_some_and(|last| is_one(last, catalogs));
                 by_directory(directories, catalogs, extension, &locale)
                     .or_else(|| here.then(|| by_name(directories, stem, extension))?)
                     .and_then(|at| Some((format?, at)))
@@ -368,6 +369,13 @@ fn merged(mut paths: BTreeMap<Path, Naming>) -> BTreeMap<Path, Naming> {
 /// A language, and the path that leads to its file and to its like.
 type Place = (Locale, Vec<String>);
 
+/// Whether `directory` is one of `named`, in any case.
+fn is_one(directory: &str, named: &[&str]) -> bool {
+    named
+        .iter()
+        .any(|name| directory.eq_ignore_ascii_case(name))
+}
+
 /// The place of a file under the directory of its language, which is in one
 /// of `parents`. `named` reads a directory's name as a language.
 fn by_directory(
@@ -380,7 +388,7 @@ fn by_directory(
         .windows(2)
         .enumerate()
         .find_map(|(at, pair)| match pair {
-            [parent, name] if parents.contains(parent) => Some((at + 1, named(name)?)),
+            [parent, name] if is_one(parent, parents) => Some((at + 1, named(name)?)),
             _ => None,
         })?;
     let mut path = owned(directories);
@@ -432,9 +440,9 @@ fn android(directories: &[&str]) -> Option<Place> {
 /// have the same name.
 fn is_laravel_lang(directories: &[&str]) -> bool {
     match directories {
-        ["lang"] => true,
-        [.., parent, "lang"] => parent.eq_ignore_ascii_case("resources"),
-        _ => false,
+        [name] => is_one(name, &["lang"]),
+        [.., parent, name] => is_one(name, &["lang"]) && is_one(parent, &["resources"]),
+        [] => false,
     }
 }
 

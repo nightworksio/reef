@@ -513,10 +513,20 @@ async fn surveyed<F: Files>(
     gathered.sources = walk
         .sources
         .into_iter()
-        .map(|read| reef_checks::Source {
-            path: read.place.path,
-            format: read.files.format,
-            catalog: read.source,
+        .map(|read| {
+            let file = File {
+                files: read.files,
+                place: &read.place,
+                source,
+                text: &read.text,
+            };
+            let kept = read.format.kept(&file).unwrap_or_default();
+            reef_checks::Source {
+                kept: kept.into_iter().filter_map(|kept| kept.key).collect(),
+                path: read.place.path,
+                format: read.files.format,
+                catalog: read.source,
+            }
         })
         .collect();
     for (note, noted) in walk.notes {

@@ -276,7 +276,7 @@ fn a_client_that_does_not_greet_is_served_where_each_request_says_its_revision()
     let refused = assistant.reply();
     assert_eq!(
         (&refused["id"], &refused["error"]["code"]),
-        (&json!(3), &json!(-32600))
+        (&json!(3), &json!(-32602))
     );
     assert_eq!(assistant.end(), NOTHING);
 }
@@ -392,7 +392,10 @@ fn a_signal_stops_it_with_its_input_open_and_an_engine_asked() {
                 .unwrap()
                 .success()
         );
-        assert_eq!(assistant.ended(), NOTHING);
+        // What was under way is not waited for, and that it was not is said.
+        let (code, said, told) = assistant.ended();
+        assert_eq!((code, said.len()), (Some(0), 0));
+        assert_eq!(told, "reef mcp: requests stopped as the grace ended: 1\n");
     }
 }
 

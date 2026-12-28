@@ -235,9 +235,9 @@ impl Pseudo {
         clock: &impl Clock,
     ) -> BTreeMap<String, String> {
         let config = &alone(project.config);
-        let project = Project { config, ..*project };
         let mut reader = Reader::new(project.files);
-        let walked = walk(&project, &[], &mut reader, clock).await;
+        // By all its languages: a translation is no source.
+        let walked = walk(project, &[], &mut reader, clock).await;
         self.notes
             .extend(walked.notes.into_iter().map(|(note, _)| note));
         for files in &config.project.catalogs {
@@ -316,19 +316,25 @@ impl Pseudo {
                 .iter()
                 .flat_map(|(entry, message)| changes(config, files.format, entry, message))
                 .collect();
-            match read.format.write(&file, &changes) {
+            let error = match read.format.write(&file, &changes) {
                 Ok(text) => {
                     self.messages += entries.len();
                     return Ok((place.path, text));
                 }
-                Err(Error::Refused { key, why })
-                    if entries.iter().any(|(entry, _)| entry.key == key) =>
-                {
-                    entries.retain(|(entry, _)| entry.key != key);
-                    self.pass(&place.path, &key, why);
+                Err(error) => error,
+            };
+            let refused = match &error {
+                Error::Refused { key, why } => {
+                    let at = entries.iter().position(|(entry, _)| entry.key == *key);
+                    at.map(|at| (at, why.clone()))
                 }
-                Err(error) => return Err(format!("no test language can be made of it: {error}")),
-            }
+                _ => None,
+            };
+            let Some((at, why)) = refused else {
+                return Err(format!("no test language can be made of it: {error}"));
+            };
+            let (entry, _) = entries.remove(at);
+            self.pass(&place.path, &entry.key, why);
         }
     }
 

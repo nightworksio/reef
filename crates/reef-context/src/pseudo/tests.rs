@@ -38,6 +38,9 @@ fn what_each_format_gives_a_meaning_is_as_it_was() {
         plain("Hi %1$s\nyou", FormatId::Android),
         "[Ĥí %1$s\nýöü~~~]"
     );
+    // A `|` parts the texts of Laravel's alone.
+    assert_eq!(laravel("Yes|No"), "[Ýéš~~]|[Ñö~]");
+    assert_eq!(plain("Yes|No", FormatId::Po), "[Ýéš|Ñö~~~]");
     // One that does not say how it writes them is read for them all.
     assert_eq!(
         plain("Hi %(name)s \\ you", FormatId::Po),

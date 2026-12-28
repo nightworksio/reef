@@ -263,6 +263,7 @@ fn a_file_without_a_source_and_one_of_another_tag_are_removed() {
     now(project.remove(&below("lang/en.json"))).unwrap();
     let nothing = wrote(&other, &project);
     assert_eq!((nothing.files.len(), nothing.gone.len()), (0, 0));
+    assert_eq!(nothing.notes, []);
     assert_eq!(project.paths(), [""; 0]);
 }
 
@@ -271,8 +272,12 @@ fn a_document_of_the_test_language_is_no_source_of_the_project() {
     let config = read(
         "[[catalog]]\nformat = \"markdown\"\npath = \"i18n/{locale}/**/*.md\"\nsource = \"**/*.md\"\n",
     );
-    let project = files(&[("docs/a.md", "# Start here\n")]);
-    wrote(&config, &project);
+    let project = files(&[
+        ("docs/a.md", "# Start here\n"),
+        ("i18n/nl/docs/a.md", "# Begin hier\n"),
+    ]);
+    // Nor is a translation one of the test language.
+    assert_eq!(wrote(&config, &project).files.len(), 1);
     assert_eq!(
         text(&project, "i18n/en-XA/docs/a.md"),
         "# [Šţáŕţ ĥéŕé~~~~]\n"

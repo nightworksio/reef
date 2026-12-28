@@ -3,6 +3,14 @@
 What belongs in Lunarlight is never built in Reef (AGENTS.md, rule 7). This is
 what is asked for, and what Reef does itself until it lands.
 
+## Asked for on 2026-12-28, for R3.4
+
+For `reef pseudo`. `messageformat` writes the texts of the test language.
+
+| Component | What | Until then |
+|---|---|---|
+| `messageformat` | `Pseudo` takes the ranges of a plain text it is to keep as they are, for a syntax it does not know, as i18next's or Android's | `reef-context/src/pseudo.rs` puts a character of the private use area in the place of each and takes it out again, and each counts for the length that is added |
+
 ## Asked for on 2026-12-27, for R2.3
 
 From the [first scan](.docs/first-scan.md) of real apps. A Blade directive in an

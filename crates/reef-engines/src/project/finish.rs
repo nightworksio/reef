@@ -225,8 +225,8 @@ pub(super) struct Files<'p> {
 
 impl Files<'_> {
     /// Writes each translation of `accepted` into its catalog, and answers
-    /// what was written. Those whose file cannot take them are
-    /// refused, every one of that file.
+    /// what was written. Those whose file cannot take them are refused, every
+    /// one of that file.
     pub(super) fn catalogs(
         &self,
         config: &Config,
@@ -354,7 +354,8 @@ impl Files<'_> {
             let before = self.texts.get(path).cloned().flatten();
             let text = before.clone().unwrap_or_default();
             // Every sidecar of a plan was read when it was made, and read.
-            if let Ok(sidecar) = Sidecar::parse(&text) {
+            let sidecar = Sidecar::parse(&text).ok();
+            translated.files.extend(sidecar.map(|sidecar| {
                 let kept = sidecar.kept();
                 let copies = written.copies.get(path).into_iter().flatten();
                 moves.extend(copies.map(|(key, source)| Moved {
@@ -362,12 +363,12 @@ impl Files<'_> {
                     was: kept.of(key).to_vec(),
                     now: Some(copied(source.clone())),
                 }));
-                translated.files.push(Written {
+                Written {
                     path: path.to_owned(),
                     after: sidecar.write(&moves).into_bytes(),
                     before: before.map(String::into_bytes),
-                });
-            }
+                }
+            }));
         }
     }
 }

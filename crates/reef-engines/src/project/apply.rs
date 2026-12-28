@@ -17,24 +17,27 @@ use super::{PLACELESS, saying};
 pub async fn apply<F: Files>(files: &F, written: &[Written]) -> Vec<(String, String)> {
     let mut left = Vec::new();
     for file in written {
-        if let Err(why) = one(files, file).await {
+        let (before, after) = (file.before.as_ref(), Some(&file.after));
+        if let Err(why) = replaced(files, &file.path, before, after).await {
             left.push((file.path.clone(), why));
         }
     }
     left
 }
 
-/// Writes `file`, where it is still what was read.
-async fn one<F: Files>(files: &F, file: &Written) -> Result<(), String> {
-    let now = bytes(files, &file.path).await?;
-    if now != file.before {
+/// The file at `path` made to hold `after`, or removed for none, where it is
+/// still what was read, `before`.
+pub(super) async fn replaced<F: Files>(
+    files: &F,
+    path: &str,
+    before: Option<&Vec<u8>>,
+    after: Option<&Vec<u8>>,
+) -> Result<(), String> {
+    let now = bytes(files, path).await?;
+    if now.as_ref() != before {
         return Err("it changed since it was read, and is left as it is now".to_owned());
     }
-    let path = Below::new(&file.path).map_err(saying(PLACELESS))?;
-    files
-        .write(&path, file.after.clone(), Kept::SHARED)
-        .await
-        .map_err(saying("it cannot be written"))
+    put(files, path, after).await
 }
 
 /// Why what an edit made was not written: nothing of it is.

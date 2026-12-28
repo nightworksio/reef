@@ -13,6 +13,8 @@ publish.workspace = true
 lunarlight-doctor.workspace = true
 lunarlight-glob.workspace = true
 lunarlight-facts.workspace = true
+# How the texts of the test language are written.
+lunarlight-messageformat.workspace = true
 reef-model.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -457,9 +457,10 @@ fn locale(name: &str) -> Option<Locale> {
     })
 }
 
-/// Whether every subtag of `locale` is in the registry.
+/// Whether every subtag of `locale` is in the registry, and it is no test
+/// language, as `reef pseudo` and others write.
 fn known(locale: &Locale) -> bool {
-    locale.validate().is_ok()
+    locale.validate().is_ok() && locale.region() != Some(crate::pseudo::REGION)
 }
 
 /// Where Docusaurus keeps the translations of a plugin's documents, and the

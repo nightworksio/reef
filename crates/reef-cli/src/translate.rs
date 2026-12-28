@@ -239,7 +239,7 @@ async fn ran(
     let file = options.config.as_deref().unwrap_or("reef.toml");
     let config = reef_config::read(file, text).map_err(|errors| mistaken(&errors))?;
     let config = options.asked.narrow(&config).map_err(stopped)?;
-    let paths = walk::files(root);
+    let paths = walk::files(root, &config);
     let files = Directory::new(root);
     let forge = match options.into {
         Into::Files => None,

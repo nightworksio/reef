@@ -8,6 +8,7 @@ mod init;
 mod layers;
 mod mcp;
 mod people;
+mod pseudo;
 mod states;
 mod typed;
 mod values;

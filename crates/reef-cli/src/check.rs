@@ -128,7 +128,7 @@ async fn run(root: &Path, options: &Options, text: &str) -> Result<Stop, Stop> {
     let config = reef_config::read(file, text)
         .map_err(|errors| (2, format!("reef check: {}", mistakes(&errors))))?;
     let config = options.asked.narrow(&config).map_err(stopped)?;
-    let paths = walk::files(root);
+    let paths = walk::files(root, &config);
     let files = Directory::new(root);
     let project = Project {
         config: &config,

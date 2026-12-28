@@ -3845,6 +3845,7 @@ dependencies = [
  "lunarlight-doctor",
  "lunarlight-facts",
  "lunarlight-glob",
+ "lunarlight-messageformat",
  "reef-model",
  "serde",
  "serde_json",
@@ -3857,6 +3858,7 @@ version = "0.0.0"
 dependencies = [
  "lunarlight-crypto",
  "lunarlight-messageformat",
+ "lunarlight-prose",
  "lunarlight-redact",
  "lunarlight-secret",
  "reef-config",

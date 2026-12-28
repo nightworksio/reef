@@ -27,6 +27,7 @@ mod answers;
 mod apply;
 mod edit;
 mod finish;
+mod pseudo;
 mod read;
 mod walk;
 
@@ -50,6 +51,7 @@ pub use edit::{
     Edit, Edited, Edits, Judged, Judging, Refused, Verdict, Wanted, edit, unknown, version,
 };
 pub use finish::{Came, Reported, Translated, Written, appended};
+pub use pseudo::{Passed, Pseudo, RECORD, Unmade, pseudo, untested};
 
 use crate::chain::{Job, MEMORY, prepare};
 use read::Reader;
@@ -105,7 +107,7 @@ impl Asked {
                 .iter()
                 .any(|known| same(known, locale))
             {
-                return Err(unlisted(locale));
+                return Err(unlisted(&config, locale));
             }
         }
         if let Some(engine) = &self.engine {
@@ -161,10 +163,16 @@ fn same(one: &Locale, other: &Locale) -> bool {
     one.canonical() == other.canonical()
 }
 
-/// That `locale` is not one `reef.toml` translates into, the source
-/// language among them, and what to do.
+/// That `locale` is not one `config` translates into, the source language and
+/// the test language among them, and what to do.
 #[must_use]
-pub fn unlisted(locale: &Locale) -> String {
+pub fn unlisted(config: &Config, locale: &Locale) -> String {
+    if config.pseudo.is(locale) {
+        return format!(
+            "`{locale}` is the test language, which `reef pseudo` writes and nobody translates; \
+             name one of the languages of `locales` in reef.toml"
+        );
+    }
     format!(
         "`{locale}` is not a language the project is translated into; \
          add it to `locales` in reef.toml, or name one of them"
@@ -186,7 +194,8 @@ pub struct Project<'p, F> {
     /// Its files, rooted at its root.
     pub files: &'p F,
     /// The path of every file of it, from its root, with `/` between the
-    /// parts: where its catalogs are looked for.
+    /// parts: where its catalogs are looked for. Those of its test language
+    /// are none of them, which [`untested`] takes out.
     pub paths: &'p [String],
     /// Where its code uses each key, for the context of level 2, where the
     /// project was scanned.

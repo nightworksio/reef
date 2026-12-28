@@ -12,6 +12,7 @@ mod gather;
 mod llm;
 mod mt;
 mod project;
+mod pseudo;
 mod validate;
 
 use std::collections::BTreeMap;

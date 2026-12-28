@@ -492,6 +492,13 @@ const EVERY_LAYER: &[&str] = &[
     "mcp.add",
     "mcp.translate",
     "mcp.similar",
+    "pseudo",
+    "pseudo.locale",
+    "pseudo.preset",
+    "pseudo.accents",
+    "pseudo.longer",
+    "pseudo.brackets",
+    "pseudo.formats",
 ];
 
 /// The keys each table of `reef.toml` takes, as the reader names them when
@@ -528,6 +535,7 @@ const TABLES: &[(&str, &str)] = &[
     ("typed.ts", "[typed.ts]\nzzz = 1\n"),
     ("typed.php", "[typed.php]\nzzz = 1\n"),
     ("typed.rust", "[typed.rust]\nzzz = 1\n"),
+    ("pseudo", "[pseudo]\nzzz = 1\n"),
     ("mcp", "[mcp]\nzzz = true\n"),
 ];
 

@@ -14,7 +14,6 @@ use lunarlight_mcp_tokio::Serve;
 use lunarlight_redact::{Keys, Redactor};
 use lunarlight_secret::Secret;
 use lunarlight_shown::Shown;
-use lunarlight_stop_tokio::signalled;
 use reef_config::{Config, McpTool, Provider, Service};
 use reef_mcp::{Engines, Reef};
 
@@ -79,18 +78,14 @@ pub(crate) fn mcp(
             let reef = Arc::clone(&reef);
             async move { reef.answer(&ask).await }
         };
-        let serve = Serve::new(server).grace(GRACE).noting(told);
-        let stop = signalled().map_err(refused)?;
         // Told to stop, it gives what is under way no grace: nobody is there
         // to read its answer.
-        tokio::select! {
-            biased;
-            () = stop => Ok(()),
-            ended = serve.stdio(answer) => ended.map(|_| ()).map_err(refused),
-        }
+        let serve = Serve::new(server).end_grace(GRACE);
+        let serve = serve.stop_grace(Duration::ZERO).noting(told);
+        serve.stdio(answer).await.map_err(refused)
     });
     runtime.shutdown_timeout(STOPPING);
-    served.map(|()| String::new())
+    served.map(|_| String::new())
 }
 
 /// Says `what` on the standard error, where nothing of the protocol is.

@@ -67,10 +67,8 @@ lunarlight-markdown = { path = "../lunarlight/crates/lunarlight-markdown" }
 lunarlight-unicode = { path = "../lunarlight/crates/lunarlight-unicode" }
 # The Model Context Protocol, as sessions that do no I/O of their own.
 lunarlight-mcp = { path = "../lunarlight/crates/lunarlight-mcp" }
-# The same, served over a process's standard input and output, and the signals
-# it stops by.
+# The same, served over a process's standard input and output.
 lunarlight-mcp-tokio = { path = "../lunarlight/crates/lunarlight-mcp-tokio" }
-lunarlight-stop-tokio = { path = "../lunarlight/crates/lunarlight-stop-tokio" }
 lunarlight-messageformat = { path = "../lunarlight/crates/lunarlight-messageformat" }
 # What an outside engine is sent passes it first (AGENTS.md, rule 2).
 lunarlight-redact = { path = "../lunarlight/crates/lunarlight-redact" }

@@ -45,7 +45,6 @@ http.workspace = true
 lunarlight-http.workspace = true
 # What serves `reef mcp` over its input and output, and stops it.
 lunarlight-mcp-tokio.workspace = true
-lunarlight-stop-tokio.workspace = true
 lunarlight-redact.workspace = true
 lunarlight-secret.workspace = true
 # A project's names, written so that they cannot drive the terminal.

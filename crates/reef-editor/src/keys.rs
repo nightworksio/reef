@@ -53,7 +53,7 @@ pub fn shortcuts(platform: Platform) -> Result<Shortcuts<Does, ()>, Error> {
 
 #[cfg(test)]
 mod tests {
-    use lunarlight_shortcuts::{Answer, Modifier, Press};
+    use lunarlight_shortcuts::{Answer, Input, Modifier, Press};
 
     use super::*;
 
@@ -68,7 +68,7 @@ mod tests {
         key: &str,
         with: impl Fn(Press) -> Press,
     ) -> Answer<Does> {
-        let press = Press::new(key, "").typing(true);
+        let press = Press::new(key, "").typing(Some(Input::Text));
         let press = held.iter().fold(press, |press, held| press.holding(*held));
         shortcuts(platform).unwrap().press(&with(press), 0)
     }

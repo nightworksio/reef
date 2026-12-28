@@ -3819,7 +3819,6 @@ dependencies = [
  "lunarlight-shown",
  "lunarlight-signin",
  "lunarlight-signin-mailer",
- "lunarlight-stop-tokio",
  "lunarlight-store",
  "lunarlight-testkit",
  "lunarlight-token",

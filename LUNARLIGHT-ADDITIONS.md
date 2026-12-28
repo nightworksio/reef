@@ -25,12 +25,9 @@ it.
 
 ## Asked for on 2026-12-27, for R6.2
 
-For `reef mcp`. `lunarlight-mcp-tokio` has landed and serves it. What is left:
-
-| Component | What | Until then |
-|---|---|---|
-| `mcp-tokio` | A grace for a stop apart from the one for the end of the input | `reef-cli/src/mcp.rs` listens for the signals too, and lets go of what is served |
-| `mcp`, `mcp-tokio` | A client on standard input and output that speaks `2026-07-28` alone, with no session | it is refused what it asks before it greets, and one that greets is held in `2025-11-25` |
+For `reef mcp`. All that was asked for has landed, and `reef mcp` uses it: it is
+served by `lunarlight-mcp-tokio`, with a grace for a stop apart from the one for
+the end of the input, and to a client of `2026-07-28`, which has no session.
 
 `Caller::progress`, a tool telling how far it has come, has landed too, and
 `translate` does not use it yet.

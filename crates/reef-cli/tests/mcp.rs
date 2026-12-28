@@ -226,33 +226,17 @@ fn an_assistant_finds_no_key_adds_one_and_the_file_has_that_and_nothing_else() {
 }
 
 #[test]
-fn a_client_of_any_revision_that_greets_is_served_and_one_that_does_not_is_told() {
+fn a_client_that_greets_is_served_in_the_revision_it_asks_for() {
     let directory = project("revisions", "");
     for (asked, spoken) in [
         ("2025-03-26", "2025-03-26"),
         ("2025-06-18", "2025-06-18"),
         ("2025-11-25", "2025-11-25"),
-        // It has no session, and one over a program's input and output is held
-        // in the newest that has.
+        // It has no greeting, and one that greets is held in the newest that
+        // has.
         ("2026-07-28", "2025-11-25"),
     ] {
         let mut assistant = Assistant::start(&directory, &[], &[]);
-        if asked == "2026-07-28" {
-            // What a client of it asks first, by which it finds out.
-            let meta = json!({
-                "io.modelcontextprotocol/protocolVersion": asked,
-                "io.modelcontextprotocol/clientCapabilities": {},
-                "io.modelcontextprotocol/clientInfo": { "name": "assistant", "version": "1" },
-            });
-            assistant.send(&json!({
-                "jsonrpc": "2.0", "id": 9, "method": "server/discover", "params": { "_meta": meta },
-            }));
-            let reply = assistant.reply();
-            assert_eq!(
-                (&reply["id"], &reply["error"]["code"]),
-                (&json!(9), &json!(-32600))
-            );
-        }
         let hello = json!({
             "protocolVersion": asked, "capabilities": {},
             "clientInfo": { "name": "assistant", "version": "1" },
@@ -265,6 +249,36 @@ fn a_client_of_any_revision_that_greets_is_served_and_one_that_does_not_is_told(
         assert_eq!(found["found"], json!(1), "{asked}");
         assert_eq!(assistant.end(), NOTHING);
     }
+}
+
+#[test]
+fn a_client_that_does_not_greet_is_served_where_each_request_says_its_revision() {
+    let directory = project("ungreeted", "");
+    let mut assistant = Assistant::start(&directory, &[], &[]);
+    let meta = json!({
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {},
+        "io.modelcontextprotocol/clientInfo": { "name": "assistant", "version": "1" },
+    });
+    assistant.send(&json!({
+        "jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": { "_meta": meta },
+    }));
+    let found = assistant.reply();
+    let spoken = found["result"]["supportedVersions"].as_array().unwrap();
+    assert!(spoken.contains(&json!("2026-07-28")), "{found}");
+    let search = json!({ "name": "search", "arguments": { "words": "password" } });
+    let mut params = search.clone();
+    params["_meta"] = meta;
+    assistant.send(&json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": params }));
+    assert_eq!(told(&assistant.reply()).1["found"], json!(1));
+    // One that says none is of a revision that greets, and has not.
+    assistant.send(&json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": search }));
+    let refused = assistant.reply();
+    assert_eq!(
+        (&refused["id"], &refused["error"]["code"]),
+        (&json!(3), &json!(-32600))
+    );
+    assert_eq!(assistant.end(), NOTHING);
 }
 
 #[test]

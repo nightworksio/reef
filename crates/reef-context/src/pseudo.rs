@@ -229,11 +229,13 @@ fn as_pattern(text: &str, pseudo: &Pseudo) -> Result<String, PseudoError> {
     pattern.push_str("}}");
     let written = pseudo.write(&pattern, Mf::Two)?;
     let read = Message::parse(&written, Mf::Two).map_err(PseudoError::Unreadable)?;
-    let said = read.pattern().iter().filter_map(|part| match part {
-        Part::Text(text) => Some(text.text.as_str()),
-        _ => None,
-    });
-    Ok(said.collect())
+    let mut said = String::new();
+    for part in read.pattern() {
+        if let Part::Text(text) = part {
+            said.push_str(&text.text);
+        }
+    }
+    Ok(said)
 }
 
 #[cfg(test)]

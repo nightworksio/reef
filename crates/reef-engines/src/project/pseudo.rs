@@ -437,16 +437,22 @@ fn by_count(message: &Message) -> Vec<(Vec<When>, String)> {
             when => texts.push((when.to_vec(), text.to_owned())),
         }
     }
-    if let Some((_, most)) = plurals.pop() {
-        let one = plurals.iter().find(|(category, _)| *category == "one");
-        texts.extend(one.map(|(_, one)| (count(Some(1), Some(1)), (*one).to_owned())));
+    // Laravel shows the first text of a plural, and none after it.
+    let first = |wanted: &str| {
+        let found = plurals.iter().find(|(category, _)| *category == wanted);
+        found.map(|(_, text)| (*text).to_owned())
+    };
+    let last = plurals.last().map_or("", |(category, _)| category.as_str());
+    if let Some(most) = first(last) {
+        let one = first("one").filter(|_| last != "one");
+        texts.extend(one.map(|one| (count(Some(1), Some(1)), one)));
         // One text alone is for every count as it is.
         let when = if texts.is_empty() {
             Vec::new()
         } else {
             count(Some(0), None)
         };
-        texts.push((when, most.to_owned()));
+        texts.push((when, most));
     }
     texts
 }

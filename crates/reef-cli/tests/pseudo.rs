@@ -99,6 +99,13 @@ fn it_writes_the_test_language_and_removes_it_again() {
         said(&directory, &["pseudo", "--config", "reef.toml"]),
         "`en-XA`: 0 catalogs written, 2 as they were, 0 removed; 3 messages in them, 0 left out.\n"
     );
+    // What git is to leave out is said the first time alone.
+    fs::write(directory.join("docs/start.md"), "# Start there\n").unwrap();
+    assert_eq!(
+        said(&directory, &["pseudo"]),
+        "Wrote docs/en-XA/start.md\n\
+         `en-XA`: 1 catalog written, 1 as they were, 0 removed; 3 messages in them, 0 left out.\n"
+    );
     assert_eq!(
         said(&directory, &["pseudo", "--remove"]),
         "Removed docs/en-XA/start.md\nRemoved lang/en_XA/shop.php\n\

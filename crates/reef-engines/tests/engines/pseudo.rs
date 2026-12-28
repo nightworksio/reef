@@ -354,6 +354,7 @@ fn a_plural_of_laravel_is_written_by_its_counts() {
             "a day|:n days|{0} none",
             "{0} [ñöñé~~]|{1} [á ðáý~~]|[0,*] [:n ðáýš~~]",
         ),
+        ("{0} none|a day|:n days", "{0} [ñöñé~~]|[0,*] [á ðáý~~]"),
         ("{0} none|[1,*] :n days", "{0} [ñöñé~~]|[1,*] [:n ðáýš~~]"),
     ] {
         let source = format!("<?php\n\nreturn ['n' => '{source}'];\n");
@@ -368,6 +369,13 @@ fn a_plural_of_laravel_is_written_by_its_counts() {
             "{written}: {after}"
         );
     }
+    // A language with one form for all has one text, for every count.
+    let japanese = format!("[project]\nsource = \"ja\"\n{LARAVEL}");
+    let config = reef_config::read("reef.toml", &japanese).unwrap();
+    let project = files(&[("lang/ja/a.php", "<?php\n\nreturn ['n' => ':n a|:n b'];\n")]);
+    wrote(&config, &project);
+    let after = text(&project, "lang/ja_XA/a.php");
+    assert!(after.contains("'[:n á~]'"), "{after}");
 }
 
 #[test]

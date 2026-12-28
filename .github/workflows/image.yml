@@ -1,0 +1,112 @@
+# The image of a release: a tag vX.Y.Z has it built for amd64 and arm64 against
+# the Lunarlight that .github/action/lunarlight.sha pins, smoke-tested, pushed to
+# GHCR, signed keylessly with cosign and attested. No other event publishes.
+name: image
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  # The page is the same for both, and its tools are installed for amd64 alone.
+  editor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults: &in-reef
+      run:
+        working-directory: reef
+    steps:
+      - &reef
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: reef
+          persist-credentials: false
+      - &pinned
+        id: pinned
+        run: echo "sha=$(tr -d '[:space:]' < .github/action/lunarlight.sha)" >> "$GITHUB_OUTPUT"
+      - &lunarlight
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: nightworksio/lunarlight
+          ref: ${{ steps.pinned.outputs.sha }}
+          path: lunarlight
+          persist-credentials: false
+      - run: .github/scripts/install-tool.sh wasm-bindgen
+      - run: rustup target add wasm32-unknown-unknown
+      - run: .github/scripts/editor.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: editor
+          path: reef/crates/reef-editor/dist/
+          retention-days: 7
+
+  binary:
+    needs: editor
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    defaults: *in-reef
+    steps:
+      - *reef
+      - *pinned
+      - *lunarlight
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: editor
+          path: reef/crates/reef-editor/dist
+      - run: .github/scripts/static-binary.sh
+      - run: docker build --tag reef:ci --file Containerfile .
+      - run: .github/scripts/image-smoke.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-${{ matrix.runner }}
+          path: reef/dist/
+          retention-days: 7
+
+  publish:
+    needs: binary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      REGISTRY: ghcr.io/${{ github.repository_owner }}
+    defaults: *in-reef
+    steps:
+      - *reef
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binary-*
+          path: reef/dist
+          merge-multiple: true
+      - run: .github/scripts/install-tool.sh cosign
+      - name: Sign in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+      - id: image
+        env:
+          TAG: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+        run: .github/scripts/publish-image.sh
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/reef
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true

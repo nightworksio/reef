@@ -155,7 +155,7 @@ fn each_format_has_its_own_file_and_its_own_placeholders() {
     );
     assert_eq!(path, "po/en_XA.po");
     assert!(after.contains("msgid \"Hi %(name)s\""), "{after}");
-    assert!(after.contains("msgstr \"[Ĥí %(name)s~~]\""), "{after}");
+    assert!(after.contains("msgstr \"[Ĥí~ %(name)s]\""), "{after}");
 
     let (_, after) = one(
         "icu-json",

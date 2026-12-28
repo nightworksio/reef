@@ -5,11 +5,17 @@ what is asked for, and what Reef does itself until it lands.
 
 ## Asked for on 2026-12-28, for R3.4
 
-For `reef pseudo`. `messageformat` writes the texts of the test language.
+For `reef pseudo` and the screenshots. All that was asked for has landed: a text
+of a syntax `messageformat` does not know, written around the ranges it is to
+keep, which `reef pseudo` uses; a name around a text that nothing shows, in
+`textmark`; and the picture of each marked text, behind a sign-in where there is
+one, in `browser` and `shots`. Reef does not take the pictures yet.
+
+What is left is not asked for yet:
 
 | Component | What | Until then |
 |---|---|---|
-| `messageformat` | `Pseudo` takes the ranges of a plain text it is to keep as they are, for a syntax it does not know, as i18next's or Android's | `reef-context/src/pseudo.rs` puts a character of the private use area in the place of each and takes it out again, and each counts for the length that is added |
+| `messageformat` | `Pseudo::write` and `Pseudo::laravel` take ranges to keep too, for a link, an address or an HTML entity in a text of ICU, MF2 or Laravel | `reef-context/src/pseudo.rs` puts a character of the private use area in the place of each and takes it out again, and each counts for the length that is added |
 
 ## Asked for on 2026-12-27, for R2.3
 
@@ -61,12 +67,11 @@ client behind a proxy it trusts, a mail sent once its request was answered
 
 ## Asked for on 2026-12-26, for R5.2
 
-For the sign-in. Neither is built in Reef.
-
-| Component | What | Until then |
-|---|---|---|
-| `forge` or `oauth` | Where GitHub, GitLab and Forgejo are asked: the authorization and token endpoints, of the public hosts and of an instance of one's own | `reef-auth` refuses `github`, `gitlab` and `forgejo` as it starts |
-| `moth-auth` | An OpenID provider's key set fetched through an `Http`, kept for a time, and asked again, a bounded number of times, for a key it does not hold | `reef-auth` refuses `oidc` as it starts |
+For the sign-in. Both have landed, in `oauth`: each forge's endpoints, of the
+public hosts and of an instance of one's own, as `vendors::forge::Instance`, and
+an OpenID provider's key set, fetched, kept and asked again a bounded number of
+times, as `ProviderKeys`. Reef uses neither yet: `reef-auth` refuses `github`,
+`gitlab`, `forgejo` and `oidc` as it starts.
 
 ## Asked for on 2026-12-26
 
@@ -155,7 +160,7 @@ how commits and pull requests are batched.
 
 | Component | What | Until then |
 |---|---|---|
-| new, `merge` | A three-way merge by key, with its conflicts and its laws | hybrid sync waits; `reef doctor` refuses `hybrid` |
+| `merge` | A three-way merge by key, with its conflicts and its laws | landed as `merge`, and Reef does not use it yet: `reef doctor` refuses `hybrid` |
 | `forge` or new | Files on a branch as plain bytes, many committed at once, each on its revision, past `MOST_CHANGED` and only where their bytes change | landed as `Repository::write_files`, which `reef publish` writes with, and as `lunarlight-files-forge`, which files truth on Workers is served from once Reef's Worker is there (R5.4) |
 | `forge` | A pull request edited, closed or kept one per branch; a branch deleted or reset | landed as `Repository::keep_pull`, `edit_pull`, `delete_branch` and `move_branch`; `reef publish` keeps its pull request with the first |
 | `store` | `Kv::list` page by page | landed as `Kv::page`; the conflict queue is still read whole, as it is listed in an order of its own |

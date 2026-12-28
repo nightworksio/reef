@@ -23,21 +23,18 @@ fn what_each_format_gives_a_meaning_is_as_it_was() {
     assert_eq!(laravel("Use {other} here"), "[Ûšé {other} ĥéŕé~~~~]");
     assert_eq!(
         plain("Hi {{name}}, $t(terms)", FormatId::I18next),
-        "[Ĥí {{name}}, $t(terms)~~]"
+        "[Ĥí {{name}},~~ $t(terms)]"
     );
     assert_eq!(
         plain("Hi {name}, @:terms", FormatId::VueI18n),
-        "[Ĥí {name}, @:terms ~~]"
+        "[Ĥí {name},~~ @:terms ]"
     );
     assert_eq!(plain("@:terms and", FormatId::VueI18n), "[@:terms áñð~~]");
     assert_eq!(plain("@:terms", FormatId::VueI18n), "@:terms");
     let accented = Pseudo::preset(PseudoPreset::Accented);
     let linked = pseudo("Hi @:terms", Syntax::Plain, FormatId::VueI18n, &accented);
     assert_eq!(linked.unwrap(), "Ĥí @:terms");
-    assert_eq!(
-        plain("Hi %1$s\nyou", FormatId::Android),
-        "[Ĥí %1$s\nýöü~~~]"
-    );
+    assert_eq!(plain("Hi %1$s\nyou", FormatId::Android), "[Ĥí %1$s\nýöü~~]");
     // A `|` parts the texts of Laravel's alone.
     assert_eq!(laravel("Yes|No"), "[Ýéš~~]|[Ñö~]");
     assert_eq!(plain("Yes|No", FormatId::Po), "[Ýéš|Ñö~~~]");
@@ -55,7 +52,7 @@ fn a_link_an_address_and_an_entity_are_as_they_were() {
             "See https://beatrax.app/help?a=b, or ask help@beatrax.app.",
             FormatId::Po
         ),
-        "[Šéé https://beatrax.app/help?a=b, öŕ ášķ help@beatrax.app.~~~~~]"
+        "[Šéé https://beatrax.app/help?a=b, öŕ ášķ help@beatrax.app.~~~~]"
     );
     assert_eq!(
         read("At https://a.example/x for {name}&nbsp;&#39;s", Syntax::Icu).unwrap(),
@@ -119,13 +116,9 @@ fn a_text_that_cannot_be_written_says_why() {
     // Every mark there is stands in the text already.
     let marks: String = ('\u{E000}'..='\u{F8FF}').collect();
     let expanded = Pseudo::preset(PseudoPreset::Expanded);
+    let linked = format!("{marks} https://beatrax.app");
     assert_eq!(
-        pseudo(
-            &format!("{marks} %s"),
-            Syntax::Plain,
-            FormatId::Po,
-            &expanded
-        ),
+        pseudo(&linked, Syntax::Plain, FormatId::LaravelPhp, &expanded),
         Err("it has too many placeholders".to_owned())
     );
 }

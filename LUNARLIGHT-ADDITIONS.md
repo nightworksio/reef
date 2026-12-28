@@ -9,7 +9,8 @@ For `reef pseudo` and the screenshots. All that was asked for has landed: a text
 of a syntax `messageformat` does not know, written around the ranges it is to
 keep, which `reef pseudo` uses; a name around a text that nothing shows, in
 `textmark`; and the picture of each marked text, behind a sign-in where there is
-one, in `browser` and `shots`. Reef does not take the pictures yet.
+one, in `browser` and `shots`. `reef screenshots` uses
+both.
 
 What is left is not asked for yet:
 

@@ -49,6 +49,8 @@ lunarlight-redact.workspace = true
 lunarlight-secret.workspace = true
 # A project's names, written so that they cannot drive the terminal.
 lunarlight-shown.workspace = true
+# The browser `reef screenshots` drives.
+lunarlight-shots.workspace = true
 # The gate's rules, which `reef check` holds a project to.
 reef-checks.workspace = true
 reef-config.workspace = true
@@ -62,10 +64,13 @@ reef-typed.workspace = true
 reef-workflow.workspace = true
 # `reef mcp` runs its tools beside the reading of its input.
 tokio = { workspace = true, features = ["macros", "net", "rt", "rt-multi-thread", "time"] }
+# What the browser's run says of each page.
+serde.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
-# The messages of a client of `reef mcp`.
-serde_json.workspace = true
+# The markers around the texts of an app that is photographed.
+lunarlight-textmark.workspace = true
 # The protocol `reef mcp` speaks, as its tests hold a session of it.
 lunarlight-mcp.workspace = true
 lunarlight-testkit = { workspace = true, features = ["clock", "files", "http", "secret"] }

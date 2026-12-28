@@ -16,7 +16,7 @@ use std::ops::Range;
 use lunarlight_crypto::Digest;
 use lunarlight_egress::Egress;
 use lunarlight_http::Http;
-use lunarlight_llm::{ANTHROPIC_VERSION, Api, Message, Schema, Usage};
+use lunarlight_llm::{ANTHROPIC_VERSION, Api, Image, ImageType, Message, Schema, Usage};
 use lunarlight_secret::Secret;
 use reef_config::{PerRequest, Provider, Settings};
 use reef_context::render;
@@ -158,7 +158,7 @@ impl<C: Http> Llm<C> {
     async fn ask(&self, group: &[Ask<'_>]) -> Proposed {
         let ask = lunarlight_llm::Ask::new(&self.model, self.schema.clone(), self.longest)
             .system(INSTRUCTIONS)
-            .message(Message::user(prompt(group)));
+            .message(pictured(Message::user(prompt(group)), group));
         let estimated = group.iter().map(Ask::cost).sum();
         let answered = match self.api.call(&ask) {
             Ok(call) => lunarlight_llm::run(call, &self.http).await,
@@ -291,6 +291,20 @@ pub(crate) fn prompt(group: &[Ask<'_>]) -> String {
         out.push('\n');
     }
     out
+}
+
+/// `message` with the picture of each message of `group` that has one to
+/// send, after its number.
+fn pictured(message: Message, group: &[Ask<'_>]) -> Message {
+    let shots = group.iter().enumerate().filter_map(|(index, ask)| {
+        let shot = ask.payload.screenshot.as_ref()?;
+        Some((index + 1, shot.bytes.as_ref()?))
+    });
+    shots.fold(message, |message, (number, picture)| {
+        let said = format!("Message {number} in the running app, in the box:");
+        let image = Image::new(ImageType::Png, picture.bytes());
+        message.text(said).image(image)
+    })
 }
 
 /// The JSON schema an answer is held to. Every property is required, as

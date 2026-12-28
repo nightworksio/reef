@@ -9,6 +9,7 @@ mod layers;
 mod mcp;
 mod people;
 mod pseudo;
+mod screenshots;
 mod states;
 mod typed;
 mod values;

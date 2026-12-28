@@ -9,8 +9,10 @@ use lunarlight_clock::Clock;
 use lunarlight_files::Files;
 use reef_config::Config;
 use reef_formats::{File, Format, Place, places};
-use reef_model::{Catalog, CatalogFiles, FormatId, Key, Locale};
-use reef_workflow::{Flow, Kept, Reconcile, Reconciled, Sheet, Sidecar, StateTable, fingerprints};
+use reef_model::{Catalog, CatalogFiles, Entry, Fingerprint, FormatId, Key, Locale};
+use reef_workflow::{
+    By, Flow, Kept, Reconcile, Reconciled, Sheet, Sidecar, Standing, StateTable, fingerprints,
+};
 
 use super::read::Reader;
 use super::{Note, Project, UNPLACED, same, saying};
@@ -37,7 +39,8 @@ pub(super) struct Opened {
     pub(super) text: String,
     /// The keys its file has a source text for, where its format keeps one.
     pub(super) sourced: Option<BTreeSet<Key>>,
-    /// Its translations.
+    /// Its translations: none of a file that is not there yet, whatever it
+    /// starts from, nor of a text Reef copied from the source.
     pub(super) translated: Catalog,
 }
 
@@ -189,7 +192,7 @@ impl Walk<'_> {
         reader: &mut Reader<'_, F>,
         clock: &impl Clock,
     ) {
-        let Some(opened) = self.open(read, locale, config, reader).await else {
+        let Some(mut opened) = self.open(read, locale, config, reader).await else {
             return;
         };
         let Some((sidecar, kept)) = self.kept(&opened, config, reader).await else {
@@ -209,7 +212,8 @@ impl Walk<'_> {
             table: map.as_ref().map(|map| map as &dyn StateTable),
         };
         let fingerprints = fingerprints(&read.source);
-        let reconciled = reconcile.run(&opened.translated, &fingerprints, &kept, clock);
+        let known = uncopied(&mut opened.translated, &kept);
+        let reconciled = reconcile.run(&opened.translated, &fingerprints, &known, clock);
         let changed = &flow.workflow().source_changed;
         let outdated = reconciled.standings.iter();
         let outdated = outdated.filter(|(_, standing)| standing.state == *changed);
@@ -313,7 +317,7 @@ impl Walk<'_> {
                 .collect()
         });
         let namespace = read.source.namespace.clone();
-        let translated = opened
+        let mut translated = opened
             .into_iter()
             .find(|opened| same(&opened.locale, locale))
             .unwrap_or_else(|| Catalog {
@@ -322,6 +326,10 @@ impl Walk<'_> {
                 namespace,
                 entries: Vec::new(),
             });
+        // A document starts as a copy of its source, which translates nothing.
+        if self.starts.contains_key(&path) {
+            translated.entries.clear();
+        }
         Some(Opened {
             path,
             place,
@@ -349,4 +357,34 @@ impl Walk<'_> {
         let parsed = self.unless(&path, parsed, Noted::Unkept)?;
         Some((path, parsed.kept()))
     }
+}
+
+/// Where a message stands whose place in a new file holds its source's text,
+/// `source`, until it is translated.
+pub(super) fn copied(source: Fingerprint) -> Standing {
+    Standing {
+        fingerprint: Some(source),
+        by: Some(By::Reef),
+        ..Standing::missing()
+    }
+}
+
+/// What `kept` knows of translations, without the records of the texts Reef
+/// copied from the source. A text that is still the one copied is taken out of
+/// `translated`; one that is not was written by somebody since, whom no record
+/// knows.
+fn uncopied(translated: &mut Catalog, kept: &Kept) -> Kept {
+    let mut known = kept.clone();
+    known.standings.retain(|key, standing| {
+        let Some(source) = standing.fingerprint.clone() else {
+            return true;
+        };
+        if *standing != copied(source.clone()) {
+            return true;
+        }
+        let is = |entry: &Entry| entry.key == *key && Fingerprint::of(entry) == source;
+        translated.entries.retain(|entry| !is(entry));
+        false
+    });
+    known
 }

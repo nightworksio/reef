@@ -269,12 +269,10 @@ fn a_client_that_does_not_greet_is_served_where_each_request_says_its_revision()
     let search = json!({ "name": "search", "arguments": { "words": "password" } });
     let mut params = search.clone();
     params["_meta"] = meta;
-    assistant
-        .send(&json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": params }));
+    assistant.send(&json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": params }));
     assert_eq!(told(&assistant.reply()).1["found"], json!(1));
     // One that says none is of a revision that greets, and has not.
-    assistant
-        .send(&json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": search }));
+    assistant.send(&json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": search }));
     let refused = assistant.reply();
     assert_eq!(
         (&refused["id"], &refused["error"]["code"]),

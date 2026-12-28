@@ -424,9 +424,9 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   `{{ name }}`) is a placeholder `{1}`, `{2}`, … in the message and is put
   back from the file. A new text is laid out as the block was (one line, a
   sentence a line, or wrapped at its width, with each line's `>` and
-  indentation), read again, and refused if it would not read back as itself
-  or would change the blocks around it. A block is not added or taken out
-  alone.
+  indentation), read again, and refused if it would not read back as itself or
+  would change the blocks around it. A block is not added or taken out alone. A
+  new translation is a copy of its source; a block left so is kept as `missing`.
   - **markdown/mdx** (`lunarlight-markdown`: `CommonMark` + GFM, MDX for
     `.mdx`).
     Messages are headings, paragraphs and table cells, in lists, quotes,

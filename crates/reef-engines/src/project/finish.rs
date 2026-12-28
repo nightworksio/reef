@@ -9,6 +9,7 @@ use reef_memory::{Origin, Provenance};
 use reef_model::{Entry, Fingerprint, Key, Locale, Message, State};
 use reef_workflow::{Change as Moved, Flow, Sidecar};
 
+use super::walk::copied;
 use super::{Pending, Plan, Remembered, Target};
 use crate::chain::{Done, MEMORY, Outcome};
 use crate::error::EngineError;
@@ -193,7 +194,7 @@ impl Plan {
         let written = files.catalogs(config, &accepted, &mut translated);
         let accepted: Vec<&Accepted<'_>> = accepted
             .iter()
-            .filter(|accepted| written.contains_key(&accepted.report))
+            .filter(|accepted| written.texts.contains_key(&accepted.report))
             .collect();
         files.sidecars(&accepted, &written, &mut translated);
         remember(&mut memories, &accepted, clock, &mut translated);
@@ -202,6 +203,17 @@ impl Plan {
             .sort_by(|one, other| one.path.cmp(&other.path));
         translated
     }
+}
+
+/// What was written into catalogs.
+#[derive(Default)]
+pub(super) struct Wrote {
+    /// The fingerprint of each translation written, as its catalog reads it
+    /// back, by its report.
+    pub(super) texts: BTreeMap<usize, Option<Fingerprint>>,
+    /// The texts of the source that stand in new catalogs, as their places are
+    /// not translated yet, by the path of the catalog's sidecar.
+    copies: BTreeMap<String, Vec<(Key, Fingerprint)>>,
 }
 
 /// The files a plan read, and the text each catalog that is not there yet
@@ -213,14 +225,14 @@ pub(super) struct Files<'p> {
 
 impl Files<'_> {
     /// Writes each translation of `accepted` into its catalog, and answers
-    /// the reports of those written. Those whose file cannot take them are
-    /// refused, every one of that file.
+    /// what was written. Those whose file cannot take them are refused, every
+    /// one of that file.
     pub(super) fn catalogs(
         &self,
         config: &Config,
         accepted: &[Accepted<'_>],
         translated: &mut Translated,
-    ) -> BTreeMap<usize, Option<Fingerprint>> {
+    ) -> Wrote {
         let mut by_file: BTreeMap<&str, (&Target, Vec<&Accepted<'_>>)> = BTreeMap::new();
         for accepted in accepted {
             let path = accepted.target.place.path.as_str();
@@ -229,14 +241,20 @@ impl Files<'_> {
                 .or_insert_with(|| (accepted.target, Vec::new()));
             members.push(accepted);
         }
-        let mut written = BTreeMap::new();
+        let mut written = Wrote::default();
         for (path, (target, members)) in by_file {
             match self.write(config, path, target, &members) {
-                Ok((file, texts)) => {
+                Ok((file, mut texts)) => {
+                    let new = file.as_ref().is_some_and(|file| file.before.is_none());
                     translated.files.extend(file);
                     for accepted in members {
-                        let text = texts.get(&accepted.pending.entry.key).cloned();
-                        written.insert(accepted.report, text);
+                        let text = texts.remove(&accepted.pending.entry.key);
+                        written.texts.insert(accepted.report, text);
+                    }
+                    // What else a new file holds is what it started from.
+                    if new && !texts.is_empty() {
+                        let copies = texts.into_iter().collect();
+                        written.copies.insert(target.sidecar.clone(), copies);
                     }
                 }
                 Err(why) => {
@@ -314,33 +332,43 @@ impl Files<'_> {
     /// its catalog, with its text as `written` read it back where it wrote
     /// one: a move keeps what its record knew, and nothing where that was
     /// nothing, as Reef does not know who wrote a text nobody saved in it.
+    /// Each text a new catalog copied from its source is recorded as that, so
+    /// that nobody takes it for a translation.
     pub(super) fn sidecars(
         &self,
         accepted: &[&Accepted<'_>],
-        written: &BTreeMap<usize, Option<Fingerprint>>,
+        written: &Wrote,
         translated: &mut Translated,
     ) {
         let mut by_sidecar: BTreeMap<&str, Vec<Moved>> = BTreeMap::new();
         for accepted in accepted {
             let moves = by_sidecar.entry(&accepted.target.sidecar).or_default();
             let mut record = accepted.moved.clone();
-            let text = written.get(&accepted.report).cloned().flatten();
+            let text = written.texts.get(&accepted.report).cloned().flatten();
             if let Some(now) = record.now.as_mut().filter(|_| accepted.wrote) {
                 now.text = text;
             }
             moves.push(record);
         }
-        for (path, moves) in by_sidecar {
+        for (path, mut moves) in by_sidecar {
             let before = self.texts.get(path).cloned().flatten();
             let text = before.clone().unwrap_or_default();
             // Every sidecar of a plan was read when it was made, and read.
-            if let Ok(sidecar) = Sidecar::parse(&text) {
-                translated.files.push(Written {
+            let sidecar = Sidecar::parse(&text).ok();
+            translated.files.extend(sidecar.map(|sidecar| {
+                let kept = sidecar.kept();
+                let copies = written.copies.get(path).into_iter().flatten();
+                moves.extend(copies.map(|(key, source)| Moved {
+                    key: key.clone(),
+                    was: kept.of(key).to_vec(),
+                    now: Some(copied(source.clone())),
+                }));
+                Written {
                     path: path.to_owned(),
                     after: sidecar.write(&moves).into_bytes(),
                     before: before.map(String::into_bytes),
-                });
-            }
+                }
+            }));
         }
     }
 }

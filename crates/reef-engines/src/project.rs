@@ -500,10 +500,6 @@ async fn surveyed<F: Files>(
             Some((entry.key.clone(), limit))
         });
         let limits = limits.collect();
-        let mut catalog = opened.translated;
-        if walk.starts.contains_key(&opened.path) {
-            catalog.entries.clear();
-        }
         standings.push(
             pair.stood
                 .as_ref()
@@ -514,7 +510,7 @@ async fn surveyed<F: Files>(
         gathered.targets.push(reef_checks::Target {
             source: pair.source,
             path: opened.path,
-            catalog,
+            catalog: opened.translated,
             outdated: pair.stood.map(|stood| stood.outdated).unwrap_or_default(),
             limits,
         });

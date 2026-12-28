@@ -291,7 +291,7 @@ pub async fn edit<F: Files>(
     let written = made.catalogs(config, &accepted, &mut translated);
     let accepted: Vec<&Accepted<'_>> = accepted
         .iter()
-        .filter(|accepted| written.contains_key(&accepted.report))
+        .filter(|accepted| written.texts.contains_key(&accepted.report))
         .collect();
     made.sidecars(&accepted, &written, &mut translated);
     let learned: Vec<&Accepted<'_>> = accepted

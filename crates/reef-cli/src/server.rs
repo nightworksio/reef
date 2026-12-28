@@ -242,11 +242,11 @@ pub(crate) async fn over(
     notes: Option<Notes<Store>>,
 ) -> Result<(Server, Vec<String>), Stopped> {
     let engines = engines(&config, environment).await?;
-    let code = translate::scan(root, &config, &walk::files(root));
-    let listed = PathBuf::from(root);
+    let code = translate::scan(root, &config, &walk::files(root, &config));
+    let listed = (PathBuf::from(root), config.clone());
     let server = Server {
         files: Arc::new(host.files(root)),
-        listing: Arc::new(move || walk::files(&listed)),
+        listing: Arc::new(move || walk::files(&listed.0, &listed.1)),
         clock: Arc::new(host.clock()),
         csrf,
         pushes: queue(PUSHES, Pushed::EVENT, space)?,

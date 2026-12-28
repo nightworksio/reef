@@ -341,7 +341,7 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   [`placeholders`](.docs/spec/placeholders.md), `markup`, `syntax`, `plurals`, `glossary`, `formality`,
   `length` and `hardcoded`.
 - `[typed.ts]`, `[typed.php]` and `[typed.rust]` say what `reef typed` writes and
-  where: [typed](.docs/spec/typed.md).
+  where: [typed](.docs/spec/typed.md). `[pseudo]` is the [test language](.docs/spec/pseudo.md).
 
 ### 4.3 Formats (lossless)
 
@@ -653,8 +653,8 @@ What each check reads and says:
   string's bounding box in the DOM, captures a cropped, highlighted screenshot
   per key, and stores it in `.reef/screens/` (content-addressed, git-LFS
   optional) or in the store.
-- The **pseudo-locale** is also a feature on its own (`reef pseudo`):
-  accented and expanded text (+40%) for layout testing.
+- The **pseudo-locale** is also a feature on its own, `reef pseudo`: accented,
+  longer and bracketed texts, never a translation: [pseudo](.docs/spec/pseudo.md).
 - Context is assembled per engine, as engine-neutral structured data that is
   rendered as text or JSON for an LLM. LLMs get text plus, at level 3, images.
   MT engines get only what their API takes: DeepL the key, description and

@@ -46,6 +46,7 @@ pub(crate) fn typed(root: &Path, arguments: &[&str]) -> Result<String, Box<dyn E
     }
     let mut files = Vec::new();
     crate::init::list(root, "", &mut files);
+    let files = crate::walk::untested(root, &config, files);
     // Every file is reached below the root, and through no link: a link in a
     // project leads to no file outside it, for a catalog read or a type
     // written.

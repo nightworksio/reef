@@ -167,7 +167,7 @@ fn languages<'c>(
 
 /// The language `reef.toml` translates into that `edit` names.
 fn resolve<'c>(config: &'c Config, edit: &Edit) -> Result<&'c Locale, Edited> {
-    let unlisted = || Edited::Refused(Refused::Unknown(unlisted(&edit.locale)));
+    let unlisted = || Edited::Refused(Refused::Unknown(unlisted(config, &edit.locale)));
     translated(config, &edit.locale).ok_or_else(unlisted)
 }
 

@@ -6,18 +6,21 @@ use std::convert::identity;
 use std::fs;
 use std::path::Path;
 
-use lunarlight_clock::SystemClock;
+use lunarlight_clock::{SystemClock, Timer};
+use lunarlight_egress::Policy;
+use lunarlight_egress_reqwest::{SystemResolver, client};
 use lunarlight_files_std::Directory;
+use lunarlight_http::Http;
 use lunarlight_redact::Redactor;
 use lunarlight_secret::{EnvSecrets, Secret, Secrets};
 use lunarlight_shown::Shown;
 use reef_config::Config;
 use reef_context::{Code, Scanned};
-use reef_engines::project::{self, Answers, Asked, Plan, Project, Translated};
+use reef_engines::project::{self, Answers, Asked, Instead, Plan, Project, Translated};
 use reef_engines::{Human, Run};
 use reef_model::{ContextLevel, Locale};
 
-use crate::forge::{Delivered, Upstream};
+use crate::forge::{Delivered, Earlier, Upstream};
 use crate::report;
 use crate::walk;
 
@@ -50,14 +53,15 @@ pub(crate) enum Into {
     /// Into the files of the checkout, in place: the preset.
     #[default]
     Files,
-    /// Into a new branch, through the forge's API, as one commit.
+    /// Into a branch, through the forge's API: a new one, or the one an
+    /// earlier run opened a pull request of.
     Branch,
-    /// Into a new branch, and a pull request of it.
+    /// Into a branch, and a pull request of it.
     Pull,
 }
 
 impl Into {
-    /// Whether a pull request is opened of the branch.
+    /// Whether a pull request of the branch is opened, or brought up to date.
     const fn pulls(self) -> bool {
         matches!(self, Self::Pull)
     }
@@ -68,7 +72,7 @@ impl Into {
 pub(crate) struct Options {
     pub(crate) asked: Asked,
     pub(crate) into: Into,
-    /// The branch to make, for `branch` and `pull`.
+    /// The branch, for `branch` and `pull`.
     pub(crate) branch: Option<String>,
     /// The branch a pull request is to be merged into.
     pub(crate) base: Option<String>,
@@ -225,16 +229,25 @@ async fn run(
     text: &str,
     environment: &Environment,
 ) -> (u8, String) {
-    match ran(root, options, text, environment).await {
+    let forge = client(Policy::STANDARD).map_err(prefixed("no client"));
+    let http = match forge.map_err(stopped) {
+        Ok(http) => http,
+        Err(stop) => return stop,
+    };
+    let timer = SystemResolver::within(Policy::STANDARD.connect.get());
+    match ran(root, options, text, environment, (&http, &timer)).await {
         Ok(said) | Err(said) => said,
     }
 }
 
-async fn ran(
+/// The run, which reaches the forge through `http` and waits for it on
+/// `timer`.
+async fn ran<H: Http, T: Timer>(
     root: &Path,
     options: &Options,
     text: &str,
     environment: &Environment,
+    (http, timer): (&H, &T),
 ) -> Result<Stop, Stop> {
     let file = options.config.as_deref().unwrap_or("reef.toml");
     let config = reef_config::read(file, text).map_err(|errors| mistaken(&errors))?;
@@ -248,6 +261,18 @@ async fn ran(
             Some(Upstream::of(environment, &all).await.map_err(stopped)?)
         }
     };
+    let named = || forge.as_ref().map(Upstream::branch);
+    let branch = options.branch.clone().or_else(named).unwrap_or_default();
+    let base = options.base.as_deref();
+    // To look at the branch may bring it up to date, which a dry run does not.
+    let earlier = match &forge {
+        Some(forge) if !options.dry_run => {
+            let earlier = forge.earlier(http, timer, &branch, base);
+            earlier.await.map_err(stopped)?
+        }
+        _ => Earlier::default(),
+    };
+    let paths = walk::untested(root, &config, earlier.paths(paths));
     let tokens = tokens(forge.as_ref(), environment);
     let secrets = engine_secrets(&config, environment, &tokens).map_err(stopped)?;
     let redactor = redactor(&config, &secrets, tokens).await.map_err(stopped)?;
@@ -263,23 +288,28 @@ async fn ran(
             .as_ref()
             .map(|scanned| scanned as &(dyn Code + Sync)),
     };
-    let plan = project::plan(&project, &options.asked, &redactor, &SystemClock)
-        .await
-        .map_err(|error| stopped(error.to_string()))?;
+    let plan = project::plan_over(
+        &project,
+        &earlier.holds,
+        &options.asked,
+        &redactor,
+        &SystemClock,
+    )
+    .await
+    .map_err(|error| stopped(error.to_string()))?;
     if options.dry_run {
         return Ok((0, report::planned(&plan)));
     }
-    let (translated, said) = asked(&config, &files, &secrets, &redactor, plan)
+    let (translated, said) = asked(&config, (&files, &earlier.holds), &secrets, &redactor, plan)
         .await
         .map_err(stopped)?;
     let delivered = match &forge {
         None => Delivered::Files(project::apply(&files, &translated.files).await),
         Some(forge) => {
             let pull = options.into.pulls();
-            let branch = options.branch.clone().unwrap_or_else(|| forge.branch());
-            let base = options.base.as_deref();
+            let pull = pull.then(|| Upstream::text(&translated, &redactor, &said));
             forge
-                .deliver(&translated, &branch, base, pull, &redactor, &said)
+                .deliver(http, &translated.files, (&branch, &earlier), base, pull)
                 .await
         }
     };
@@ -296,14 +326,14 @@ async fn ran(
 /// has to say so far.
 async fn asked(
     config: &Config,
-    files: &Directory,
+    (files, instead): (&Directory, &Instead),
     secrets: &EnvSecrets,
     redactor: &Redactor,
     plan: Plan,
 ) -> Result<(Translated, report::Said), String> {
     let (engines, unbuilt) =
         reef_engines::build(config, secrets, lunarlight_egress_reqwest::client).await;
-    let answers = Answers::read(files).await?;
+    let answers = Answers::read_over(files, instead).await?;
     let human = Human::default();
     let run = Run::new(&engines, &human, answers.cache(), config);
     let done = run.translate(plan.jobs()).await;

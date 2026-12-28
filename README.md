@@ -53,10 +53,9 @@ steps:
   runs only in a job a `push`, a `schedule` or `workflow_dispatch` starts,
   which needs `contents: write` and `pull-requests: write`. With
   `pull-request: false`, what it wrote stays in the working tree, and reef
-  is handed no token.
-  `reef translate` and those options come with R3.5; until then this command
-  stops with reef's usage. The engines' keys are given to the step as
-  environment variables, under the names `reef.toml` gives them.
+  is handed no token. A later run adds to the pull request that is open. The
+  engines' keys are given to the step as environment variables, under the
+  names `reef.toml` gives them.
 
 Every input is checked before anything is built, and a refusal is the
 `refused` output. `binary` and `version` name the `reef` the Action put on

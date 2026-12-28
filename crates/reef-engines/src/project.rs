@@ -214,6 +214,11 @@ pub struct Project<'p, F> {
     pub code: Option<&'p (dyn Code + Sync)>,
 }
 
+/// What some files of a project hold in place of what its files say, by their
+/// paths, and nothing for one that is not there: as a branch has them that a
+/// run goes on from.
+pub type Instead = BTreeMap<String, Option<Vec<u8>>>;
+
 /// A file a run needs and cannot read, which stops it before anything is
 /// asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -369,9 +374,26 @@ pub async fn plan<F: Files>(
     redactor: &Redactor,
     clock: &impl Clock,
 ) -> Result<Plan, Unread> {
+    plan_over(project, &Instead::new(), asked, redactor, clock).await
+}
+
+/// What [`plan`] says of `project` where each file `instead` names is as that
+/// has it. The project's paths are the caller's to have as `instead` leaves
+/// them.
+///
+/// # Errors
+///
+/// As [`plan`] says.
+pub async fn plan_over<F: Files>(
+    project: &Project<'_, F>,
+    instead: &Instead,
+    asked: &Asked,
+    redactor: &Redactor,
+    clock: &impl Clock,
+) -> Result<Plan, Unread> {
     let config = project.config;
     let targets = asked.targets(config);
-    let mut reader = Reader::new(project.files);
+    let mut reader = Reader::over(project.files, instead);
     let material = reader.material(config, &targets, true).await?;
     let pictures = if asked.wants_pictures(config) {
         let read = Pictures::read(project.files, config.screenshots.send).await;

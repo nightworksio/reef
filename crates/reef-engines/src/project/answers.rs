@@ -4,7 +4,7 @@
 use lunarlight_files::{Below, Files};
 
 use super::finish::{Written, appended};
-use super::saying;
+use super::{Instead, saying};
 use crate::cache::Jsonl;
 
 /// Where the engines' answers are kept, from the project's root.
@@ -27,8 +27,22 @@ impl Answers {
     ///
     /// Why the cache cannot be read, or which line of it is no answer.
     pub async fn read<F: Files>(files: &F) -> Result<Self, String> {
-        let path = Below::new(CACHE).map_err(saying(CACHE))?;
-        let before = files.read(&path, MOST).await.map_err(saying(CACHE))?;
+        Self::read_over(files, &Instead::new()).await
+    }
+
+    /// The answers `files` keep, where `instead` does not hold others in
+    /// their place.
+    ///
+    /// # Errors
+    ///
+    /// As [`read`](Self::read) says.
+    pub async fn read_over<F: Files>(files: &F, instead: &Instead) -> Result<Self, String> {
+        let before = if let Some(held) = instead.get(CACHE) {
+            held.clone()
+        } else {
+            let path = Below::new(CACHE).map_err(saying(CACHE))?;
+            files.read(&path, MOST).await.map_err(saying(CACHE))?
+        };
         let text = before
             .as_deref()
             .map(String::from_utf8_lossy)

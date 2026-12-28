@@ -33,7 +33,7 @@ say besides, as that an engine cannot be set up, goes to the standard error.
 While it serves, whatever else the process prints goes there too, except on
 Windows. The command ends with exit code 0 when its input ends, once what is under way
 is answered (30 seconds at most), and at ctrl-c or SIGTERM, which stop what is
-under way.
+under way: how many requests that were is said on the standard error.
 
 ## What is whose
 
@@ -46,7 +46,7 @@ A client that greets (`initialize`) is served in the revision it asks for:
 `2025-03-26`, `2025-06-18` or `2025-11-25`. One that asks for another is
 answered with `2025-11-25`. `2026-07-28` has no greeting and no session: each of
 its requests says its revision and is answered by itself, `server/discover`
-among them. A request that says none before a greeting is refused (`-32600`).
+among them. A request that says none before a greeting is refused (`-32602`).
 
 It is over standard input and output alone for now. Over HTTP it is the
 container layer's (SPEC §3), and to come.

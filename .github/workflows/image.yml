@@ -10,8 +10,9 @@ on:
 permissions:
   contents: read
 
+# One release at a time: two at once could each move a tag the other reads.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}
   cancel-in-progress: false
 
 env:

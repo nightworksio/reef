@@ -509,3 +509,24 @@ fn a_file_that_changed_since_is_left_and_not_recorded_as_written() {
     assert_eq!(text(&project, "lang/en_XA.json"), "{\"Save\": \"Mine\"}\n");
     assert!(!project.paths().contains(&RECORD.to_owned()));
 }
+
+#[test]
+fn a_place_that_cannot_be_read_stops_it_and_a_record_that_cannot_be_written_is_named() {
+    let config = read(JSON);
+    let project = files(&[("lang/en.json", "{\"Save\": \"Save\"}\n")]);
+    project
+        .hold_directory(&below("lang/en_XA.json"), 0o755)
+        .unwrap();
+    let said = made(&config, &project, false).unwrap_err().to_string();
+    assert!(
+        said.starts_with("lang/en_XA.json: it cannot be read: "),
+        "{said}"
+    );
+
+    let project = files(&[("lang/en.json", "{\"Save\": \"Save\"}\n")]);
+    let ready = made(&config, &project, false).unwrap();
+    project.hold_directory(&below(RECORD), 0o755).unwrap();
+    let left = now(ready.write(&project));
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].0, RECORD);
+}

@@ -11,7 +11,7 @@ impl Reader<'_> {
     /// none of whose languages is the test language.
     pub(super) fn pseudo(&mut self, written: Written, project: &Project) -> Pseudo {
         let locale = written.locale.map(|language| language.0);
-        let locale = locale.unwrap_or_else(|| preset(&project.source));
+        let locale = locale.unwrap_or_else(|| preset(project.source.clone()));
         let writes = self.writes(
             written.preset,
             written.accents,
@@ -107,10 +107,10 @@ impl Reader<'_> {
 
 /// The test language of a project whose texts are written in `source`: that
 /// language, whose plurals the texts have, in the region of nobody.
-fn preset(source: &Locale) -> Locale {
+fn preset(source: Locale) -> Locale {
     let script = source.script().map(|script| format!("-{script}"));
     let language = source.language().unwrap_or("en");
     let tag = format!("{language}{}-{REGION}", script.unwrap_or_default());
     // A language and a script that were read are read again.
-    tag.parse().unwrap_or_else(|_| source.clone())
+    tag.parse().unwrap_or(source)
 }

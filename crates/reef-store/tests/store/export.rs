@@ -214,10 +214,7 @@ fn a_file_silent_on_a_text_is_told_what_is_recorded_of_it() {
     };
     let (_, out) = recorded(&project, XLIFF, &machine, |stored| stored);
     let out = out.unwrap();
-    assert!(
-        out.contains("<target state=\"translated\">Hallo<"),
-        "{out}"
-    );
+    assert!(out.contains("<target state=\"translated\">Hallo<"), "{out}");
     // Said once, it is the same bytes.
     let (_, again) = recorded(&project, &out, &machine, |stored| stored);
     assert_eq!(again.unwrap(), out);

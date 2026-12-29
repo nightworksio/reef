@@ -187,6 +187,42 @@ fn a_list_of_files_that_is_not_whole_stops_the_run() {
 }
 
 #[test]
+fn a_forge_that_refuses_on_the_way_stops_the_run_and_says_where() {
+    let refusing = |http: ScriptedHttp, path: &str| {
+        http.answering(Method::Get, format!("{API}/{path}"), answer(500, ""))
+    };
+    let open = || branch(&pull("main", OURS, true));
+    let listed = r#"[{"filename":"de.json","status":"modified"}]"#;
+    for (http, said) in [
+        (
+            refusing(open(), "compare/main...reef%2Fx?per_page=1"),
+            "`reef/x` compared with `main`: ",
+        ),
+        (
+            refusing(compared(open(), "main", 2, 0), "pulls/7/files?per_page=100"),
+            "the files `reef/x` changes: ",
+        ),
+        (
+            refusing(
+                changing(compared(open(), "main", 2, 0), listed),
+                "contents/de.json?ref=reef%2Fx",
+            ),
+            "de.json on `reef/x`: ",
+        ),
+        (
+            refusing(
+                branch(&pull("main", OURS, false)),
+                &format!("compare/{SHA}...reef%2Fx?per_page=1"),
+            ),
+            "the branch `reef/x`: ",
+        ),
+    ] {
+        let why = stands(&http).unwrap_err();
+        assert!(why.starts_with(said), "{why}");
+    }
+}
+
+#[test]
 fn a_branch_whose_pull_request_was_merged_is_used_again() {
     let merged = || branch(&pull("main", OURS, false));
     let http = compared(merged(), SHA, 0, 4).answering(

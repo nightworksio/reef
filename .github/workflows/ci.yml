@@ -100,6 +100,21 @@ jobs:
       - run: .github/scripts/wasm.sh
       - run: .github/scripts/worker.sh
 
+  # The image, built as a release builds it, and run as deploy/compose runs it.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults: *in-reef
+    steps:
+      - *reef
+      - *lunarlight
+      - run: .github/scripts/install-tool.sh wasm-bindgen
+      - run: rustup target add wasm32-unknown-unknown
+      - run: .github/scripts/editor.sh
+      - run: .github/scripts/static-binary.sh
+      - run: docker build --tag reef:ci --file Containerfile .
+      - run: .github/scripts/image-smoke.sh
+
   # The editor: its page drawn for wasm32, embedded in the binary, and asked of
   # a browser as somebody who translates uses it, against `reef edit` and
   # `reef serve`.

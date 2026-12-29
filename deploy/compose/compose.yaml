@@ -1,0 +1,21 @@
+# The editor of the project in PROJECT, with its store in DATA. The proxy in
+# front of it speaks HTTPS: people reach it at REEF_URL alone.
+name: reef
+
+services:
+  reef:
+    image: ${REEF_IMAGE:-ghcr.io/nightworksio/reef:0}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Who owns both directories, which the server writes.
+    user: ${REEF_USER:-65532:65532}
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      REEF_URL: ${REEF_URL:?the address people reach the editor at, as https://translate.example.com}
+      REEF_KEY: ${REEF_KEY:?32 random characters or more, as openssl rand -hex 32 writes}
+    volumes:
+      - ${PROJECT:?the directory reef.toml is in}:/project
+      - ${DATA:?a directory for the store, which nobody else reads}:/data

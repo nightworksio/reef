@@ -4,7 +4,7 @@
 # one it lists; where it lists none, the one first downloaded.
 set -euo pipefail
 
-tool="${1:?usage: install-tool.sh <cargo-nextest|cargo-llvm-cov|cargo-deny|cargo-audit|cargo-mutants|gitleaks|actionlint|zizmor|wasm-bindgen>}"
+tool="${1:?usage: install-tool.sh <cargo-nextest|cargo-llvm-cov|cargo-deny|cargo-audit|cargo-mutants|gitleaks|cosign|actionlint|zizmor|wasm-bindgen>}"
 
 case "$tool" in
   cargo-nextest)
@@ -42,6 +42,12 @@ case "$tool" in
     url="https://github.com/gitleaks/gitleaks/releases/download/v${version}/gitleaks_${version}_linux_x64.tar.gz"
     sha256="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
     member="gitleaks"
+    ;;
+  cosign)
+    version="3.1.5"
+    url="https://github.com/sigstore/cosign/releases/download/v${version}/cosign-linux-amd64"
+    sha256="912502def4baf810eaf36b210a4f51e1da214f9f6d664e2a9a2154cfc67ee0d6"
+    member=""
     ;;
   actionlint)
     version="1.7.12"

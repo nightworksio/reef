@@ -57,10 +57,8 @@ pub fn export(
             (Some(_), None) if !text => Some(&flow.workflow().untracked),
             _ => says,
         };
-        let agrees = |table: &StateMap| match (state, says) {
-            (Some(state), Some(says)) => table.agrees(state, says),
-            _ => true,
-        };
+        // A file that is silent on a text says nothing of it that is recorded.
+        let agrees = |table: &StateMap| state.is_none_or(|state| table.says(state, says));
         if !same || !table.as_ref().is_none_or(agrees) {
             let entry = Entry {
                 state: state.cloned(),

@@ -39,7 +39,8 @@ from that branch is never edited, and stops it.
   given; elsewhere, a pull request needs it.
 - A catalog the store holds no message of is left as it is, and never emptied.
 - A file that says states, as PO and XLIFF do, says of each translation where
-  the store has it. A new text the store has no record of is `untracked`, and
+  the store has it, also where the file said
+  nothing. A new text the store has no record of is `untracked`, and
   not what the text before it was. A format that says none, as JSON, is given
   every text, whatever its state.
 - In `files` truth git publishes the catalogs. In `hybrid` truth `reef sync`

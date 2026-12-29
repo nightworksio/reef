@@ -158,9 +158,14 @@ impl<C: Clock> Stand<'_, C> {
         let there = entries.get(key);
         let (held, stands) = settled.of(key);
         let same = says_the_same(there.map(Held::of).as_ref(), held.as_ref());
+        // A file that is silent on a text is told of a move too.
+        let told = |state: &State, there: &Entry| {
+            let table = self.table;
+            table.is_none_or(|table| table.says(state, there.state.as_ref()))
+        };
         let moved = stands.as_ref().is_some_and(|stands| {
             change(key, kept, Some(stands)).is_some()
-                && there.is_some_and(|there| !self.agrees(&stands.state, there))
+                && there.is_some_and(|there| !told(&stands.state, there))
         });
         if same && !moved {
             return None;

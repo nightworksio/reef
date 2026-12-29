@@ -204,6 +204,23 @@ const XLIFF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 "#;
 
 #[test]
+fn a_file_silent_on_a_text_is_told_what_is_recorded_of_it() {
+    let project = (project("xliff", "l10n/{locale}.xlf"), "l10n/en.xlf");
+    let (_, out) = exported(&project, XLIFF, |stored| stored);
+    assert_eq!(out.unwrap(), XLIFF);
+    let machine = Kept {
+        standings: BTreeMap::from([(Key::new("Hello"), of("Hallo", standing("machine", 1)))]),
+        ..Kept::default()
+    };
+    let (_, out) = recorded(&project, XLIFF, &machine, |stored| stored);
+    let out = out.unwrap();
+    assert!(out.contains("<target state=\"translated\">Hallo<"), "{out}");
+    // Said once, it is the same bytes.
+    let (_, again) = recorded(&project, &out, &machine, |stored| stored);
+    assert_eq!(again.unwrap(), out);
+}
+
+#[test]
 fn a_new_message_comes_with_its_source_where_the_file_keeps_one() {
     let project = (project("xliff", "l10n/{locale}.xlf"), "l10n/en.xlf");
     let (_, out) = exported(&project, XLIFF, |mut stored| {

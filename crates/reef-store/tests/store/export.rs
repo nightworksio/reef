@@ -4,8 +4,10 @@ use std::collections::BTreeMap;
 
 use reef_model::{Entry, Key};
 use reef_store::{CatalogFile, Stored, catalogs, export};
+use reef_workflow::Kept;
 
-use crate::{held, locale};
+use crate::rig::of;
+use crate::{held, locale, standing};
 
 /// A project translated into Dutch, whose one catalog is of `format`, at
 /// `path`.
@@ -27,10 +29,21 @@ fn dutch<'c>(config: &'c reef_config::Config, source: &str) -> CatalogFile<'c> {
 
 type Entries = BTreeMap<Key, Entry>;
 
-/// What `text` reads as, and what it is exported as from `stored`.
+/// What `text` reads as, and what it is exported as from `stored`, of which
+/// nothing is recorded.
 fn exported(
+    project: &(reef_config::Config, &str),
+    text: &str,
+    stored: impl FnOnce(Stored) -> Stored,
+) -> (Entries, Result<String, reef_formats::Error>) {
+    recorded(project, text, &Kept::default(), stored)
+}
+
+/// The same, where the store has a `record` of it.
+fn recorded(
     (config, source): &(reef_config::Config, &str),
     text: &str,
+    record: &Kept,
     stored: impl FnOnce(Stored) -> Stored,
 ) -> (Entries, Result<String, reef_formats::Error>) {
     let file = dutch(config, source);
@@ -43,7 +56,7 @@ fn exported(
     let english = Stored {
         messages: BTreeMap::from([(Key::new("Thanks"), held("Thanks"))]),
     };
-    let out = export(&file, text, &stored, &english);
+    let out = export(config, &file, text, (&stored, record), &english);
     (entries, out)
 }
 
@@ -96,6 +109,52 @@ fn a_message_keeps_the_state_and_the_references_its_file_gives_it() {
     let out = out.unwrap();
     assert!(out.contains("#: src/a.c:3\n#, fuzzy\n"), "{out}");
     assert!(out.contains("msgstr \"Hoi\""), "{out}");
+}
+
+/// A PO file whose Dutch of `Hello` is `text`, after `flags`.
+fn po(flags: &str, text: &str) -> String {
+    format!(
+        "msgid \"\"\nmsgstr \"\"\n\"Language: nl\\n\"\n\n{flags}msgid \"Hello\"\nmsgstr \"{text}\"\n"
+    )
+}
+
+#[test]
+fn a_file_says_of_a_text_what_is_recorded_of_it_and_of_no_other() {
+    const FUZZY: &str = "#, fuzzy\n";
+    let project = (project("po", "po/{locale}.po"), "po/en.po");
+    let record = |text: &str, state: &str| Kept {
+        standings: BTreeMap::from([(Key::new("Hello"), of(text, standing(state, 1)))]),
+        ..Kept::default()
+    };
+    for (there, record, now, flags) in [
+        // An approved text gives its approval to no other.
+        ("", Kept::default(), "Hoi", FUZZY),
+        ("", record("Hallo", "approved"), "Hoi", FUZZY),
+        ("", record("Hoi", "machine"), "Hoi", FUZZY),
+        // One that is approved says so, where the file did not.
+        (FUZZY, record("Hoi", "approved"), "Hoi", ""),
+        // The text is the same, and where it stands moved.
+        (FUZZY, record("Hallo", "approved"), "Hallo", ""),
+        ("", record("Hallo", "machine"), "Hallo", FUZZY),
+        // The file alone knows of a text nothing is recorded of.
+        ("", Kept::default(), "Hallo", ""),
+        (FUZZY, Kept::default(), "Hallo", FUZZY),
+        ("", record("Hoi", "machine"), "Hallo", ""),
+    ] {
+        let (_, out) = recorded(&project, &po(there, "Hallo"), &record, |mut stored| {
+            stored.messages.insert(Key::new("Hello"), held(now));
+            stored
+        });
+        assert_eq!(out.unwrap(), po(flags, now), "{there:?} {record:?}");
+    }
+    // Nor is a text new in the file taken for a finished one.
+    let (_, out) = exported(&project, &po("", "Hallo"), |mut stored| {
+        stored.messages.insert(Key::new("Thanks"), held("Bedankt"));
+        stored
+    });
+    let out = out.unwrap();
+    assert!(out.starts_with(&po("", "Hallo")), "{out}");
+    assert!(out.contains("fuzzy\nmsgid \"Thanks\""), "{out}");
 }
 
 #[test]
@@ -161,7 +220,7 @@ fn a_file_not_in_its_format_is_not_exported() {
     let config = project("laravel-json", "lang/{locale}.json");
     let file = dutch(&config, "lang/en.json");
     let nothing = Stored::default();
-    assert!(export(&file, "{", &nothing, &nothing).is_err());
+    assert!(export(&config, &file, "{", (&nothing, &Kept::default()), &nothing).is_err());
 }
 
 #[test]

@@ -17,6 +17,14 @@ use crate::{Held, Stored};
 /// Where the file's messages stand, and what of it only someone can decide.
 pub(crate) type Stands = (BTreeMap<Key, Standing>, BTreeMap<Key, Standings>);
 
+/// Whether `stands` is the record of what `held` says: one there is, and not
+/// of another text. A record that keeps no text is taken at its word, as
+/// reconciling takes it.
+pub(crate) fn is_of(stands: Option<&Standing>, held: &Held) -> bool {
+    let said = Fingerprint::of_message(&held.message);
+    stands.is_some_and(|stands| stands.text.as_ref().is_none_or(|text| *text == said))
+}
+
 /// What tells where the messages of a file stand, and what it takes.
 pub(crate) struct Stand<'j, C> {
     pub(crate) config: &'j Config,
@@ -107,6 +115,36 @@ impl<C: Clock> Stand<'_, C> {
     fn agrees(&self, state: &State, entry: &Entry) -> bool {
         let says = self.table.zip(entry.state.as_ref());
         says.is_none_or(|(table, says)| table.agrees(state, says))
+    }
+
+    /// Where a text of the store stands that its file is to be given, and that
+    /// the store has no record of: `untracked`, as nobody is known to have
+    /// looked at it. A file that says states would say one of it all the same,
+    /// and in most a text with nothing beside it is a finished one.
+    ///
+    /// Nothing where there is a record of it, where the file holds the text
+    /// already and says itself how it stands, and where files say no states.
+    pub(crate) fn unrecorded(
+        &self,
+        key: &Key,
+        settled: &Holding,
+        entries: &BTreeMap<Key, Entry>,
+    ) -> Option<Standing> {
+        self.table?;
+        let (held, stands) = settled.of(key);
+        let held = held?;
+        let there = entries.get(key).map(Held::of);
+        if is_of(stands.as_ref(), &held) || says_the_same(there.as_ref(), Some(&held)) {
+            return None;
+        }
+        let flow = Flow::of(self.config, &self.file.sheet.locale);
+        Some(Standing {
+            state: flow.workflow().untracked.clone(),
+            fingerprint: self.source.messages.get(key).map(Held::fingerprint),
+            text: Some(Fingerprint::of_message(&held.message)),
+            at: Some(self.clock.now()),
+            ..Standing::missing()
+        })
     }
 
     /// What the file is to hold of `key`, where that is not what it holds: a

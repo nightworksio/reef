@@ -3,9 +3,9 @@ use std::path::PathBuf;
 
 use lunarlight_http::{Headers, Method, Response};
 use lunarlight_testkit::ScriptedHttp;
-use reef_model::{Key, Locale, Message, Syntax};
+use reef_model::{Fingerprint, Key, Locale, Message, State, Syntax};
 use reef_store::{Edit, Held};
-use reef_workflow::Sheet;
+use reef_workflow::{Change, Sheet, Standing};
 
 use super::*;
 
@@ -230,4 +230,70 @@ fn the_command_reaches_no_forge_without_a_project() {
     let root = std::env::temp_dir().join(format!("reef-publish-none-{}", std::process::id()));
     let stopped = publish(&root, &[], &Environment::default()).unwrap_err();
     assert!(stopped.to_string().starts_with("reef.toml cannot be read"));
+}
+
+#[test]
+fn where_a_translation_stands_is_published_with_it() {
+    // `msgid "a"` with `msgstr "Aap"`, and the same after a `#, fuzzy`.
+    const FINISHED: &str =
+        "bXNnaWQgIiIKbXNnc3RyICIiCiJMYW5ndWFnZTogbmxcbiIKCm1zZ2lkICJhIgptc2dzdHIgIkFhcCIK";
+    const FUZZY: &str = "bXNnaWQgIiIKbXNnc3RyICIiCiJMYW5ndWFnZTogbmxcbiIKCiMsIGZ1enp5Cm1zZ2lkICJhIgptc2dzdHIgIkFhcCIK";
+    let toml = PROJECT
+        .replace("laravel-json", "po")
+        .replace("lang/{locale}.json", "po/{locale}.po")
+        .replace("base = ", "into = \"commit\"\nbase = ");
+    let (root, environment) = project("stands", &toml);
+    fs::create_dir_all(root.join("po")).unwrap();
+    let english = "msgid \"\"\nmsgstr \"\"\n\nmsgid \"a\"\nmsgstr \"\"\n";
+    fs::write(root.join("po/en.po"), english).unwrap();
+    let config = reef_config::read("reef.toml", &toml).unwrap();
+    let stored = server::blocking(async {
+        let (kv, space) = database::opened(&config, &environment).await?;
+        let sheet = Sheet {
+            path: "po/nl.po".to_owned(),
+            locale: "nl".parse::<Locale>().unwrap(),
+        };
+        let (key, message) = (Key::new("a"), Message::new(Syntax::Plain, "Aap"));
+        let text = Some(Fingerprint::of_message(&message));
+        let stands = Standing {
+            state: State::new("machine"),
+            text,
+            ..Standing::missing()
+        };
+        let change = Change {
+            key: key.clone(),
+            was: Vec::new(),
+            now: Some(stands),
+        };
+        let edit = Edit {
+            key,
+            was: None,
+            now: Some(Held {
+                message,
+                description: None,
+            }),
+        };
+        let sheets = Sheets::new(&kv, space.clone());
+        sheets.write(&sheet, &[edit]).await.map_err(refused)?;
+        let ledger = StoreLedger::new(&kv, space);
+        ledger.write(&sheet, &[change]).await.map_err(refused)
+    });
+    stored.unwrap();
+    let held = format!(
+        r#"{{"type":"file","sha":"r1","size":60,"content":"{FINISHED}","encoding":"base64"}}"#
+    );
+    let url = format!("{API}/contents/po/nl.po");
+    let http = ScriptedHttp::default()
+        .answering(Method::Get, format!("{url}?ref=main"), answer(200, &held))
+        .answering(
+            Method::Put,
+            url,
+            answer(200, r#"{"content":{"sha":"r2"},"commit":{"sha":"c1"}}"#),
+        );
+    let done = run(&root, &[], &environment, &http);
+    assert_eq!(done.unwrap(), "Committed to `main`: c1.");
+    let sent = http.sent().pop().unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&sent.body).unwrap();
+    assert_eq!(body["content"], FUZZY);
+    let _ = fs::remove_dir_all(root);
 }

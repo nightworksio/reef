@@ -14,7 +14,10 @@ use lunarlight_redact::Redactor;
 use lunarlight_secret::{EnvSecrets, Secret};
 use lunarlight_store::Kv;
 use reef_config::{Config, Onto};
-use reef_store::{CatalogFile, Family, Mode, Published, Sheets, Stored, catalogs, export};
+use reef_store::{
+    CatalogFile, Family, Mode, Published, Sheets, StoreLedger, Stored, catalogs, export,
+};
+use reef_workflow::{Kept, Ledger as _};
 
 use crate::server::{self, Stopped, refused};
 use crate::translate::Environment;
@@ -82,7 +85,9 @@ async fn ran<H: Http>(
     let redactor = Redactor::builder().known(withheld.collect()).build();
     let redactor = redactor.map_err(refused)?;
     let (kv, space) = database::opened(&config, environment).await?;
-    let exported = exported(root, &config, &Sheets::new(&kv, space)).await?;
+    let sheets = Sheets::new(&kv, space.clone());
+    let ledger = StoreLedger::new(&kv, space);
+    let exported = exported(root, &config, &sheets, &ledger).await?;
     let paths: Vec<String> = exported.keys().cloned().collect();
     if paths.is_empty() {
         return Err(refused(
@@ -92,7 +97,7 @@ async fn ran<H: Http>(
     }
     let mut make = |path: &str, there: Option<&[u8]>| {
         let sheets = exported.get(path);
-        made(sheets.into_iter().flatten(), there)
+        made(&config, sheets.into_iter().flatten(), there)
     };
     let account = account.unwrap_or_default();
     let settings = &config.publish;
@@ -108,6 +113,8 @@ async fn ran<H: Http>(
 struct Exported<'c> {
     file: CatalogFile<'c>,
     stored: Stored,
+    /// Where its messages stand.
+    record: Kept,
     origin: Arc<Origin<'c>>,
 }
 
@@ -126,6 +133,7 @@ async fn exported<'c, K: Kv>(
     root: &Path,
     config: &'c Config,
     sheets: &Sheets<K>,
+    ledger: &StoreLedger<K>,
 ) -> Result<BTreeMap<String, Vec<Exported<'c>>>, Stopped> {
     let files = Directory::new(root);
     let mut exported: BTreeMap<String, Vec<Exported<'c>>> = BTreeMap::new();
@@ -147,11 +155,13 @@ async fn exported<'c, K: Kv>(
             if stored.messages.is_empty() {
                 continue;
             }
+            let record = ledger.read(&file.sheet).await.map_err(refused)?;
             let origin = Arc::clone(&origin);
             let of = exported.entry(file.sheet.path.clone()).or_default();
             of.push(Exported {
                 file,
                 stored,
+                record,
                 origin,
             });
         }
@@ -162,6 +172,7 @@ async fn exported<'c, K: Kv>(
 /// What a file that holds what is `there` is to hold, with each of `sheets`
 /// exported into it.
 fn made<'e, 'c: 'e>(
+    config: &Config,
     sheets: impl Iterator<Item = &'e Exported<'c>>,
     there: Option<&[u8]>,
 ) -> Result<Option<Vec<u8>>, String> {
@@ -172,11 +183,12 @@ fn made<'e, 'c: 'e>(
     for Exported {
         file,
         stored,
+        record,
         origin,
     } in sheets
     {
         let from = text.unwrap_or_else(|| origin.file.start(&origin.text, file));
-        let made = export(file, &from, stored, &origin.stored);
+        let made = export(config, file, &from, (stored, record), &origin.stored);
         text = Some(made.map_err(|error| error.to_string())?);
     }
     Ok(text.map(String::into_bytes))

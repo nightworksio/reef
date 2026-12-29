@@ -38,6 +38,10 @@ from that branch is never edited, and stops it.
   it opened before. In the Action it is `github-actions[bot]` unless it is
   given; elsewhere, a pull request needs it.
 - A catalog the store holds no message of is left as it is, and never emptied.
+- A file that says states, as PO and XLIFF do, says of each translation where
+  the store has it. A new text the store has no record of is `untracked`, and
+  not what the text before it was. A format that says none, as JSON, is given
+  every text, whatever its state.
 - In `files` truth git publishes the catalogs. In `hybrid` truth `reef sync`
   writes them in the checkout, and they are committed as any other change.
 
@@ -69,6 +73,8 @@ the file and its sidecar hold, and what the store holds.
 - What a file cannot hold, such as a description in JSON, is left on both
   sides and named. What a file says more than the store, such as a PO comment,
   the store takes.
+- A text of the store that nothing is recorded of is `untracked` as it is
+  written into a file that says states, and is never approved by being there.
 - The base of a message advances only once both sides hold it.
 
 The exit code is 1 where anything is in conflict, left or not synced, and 2

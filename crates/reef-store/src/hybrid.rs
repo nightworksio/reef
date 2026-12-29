@@ -384,6 +384,14 @@ impl<'s, F: Files, K: Kv> Hybrid<'s, F, K> {
             clock,
         };
         let mut agreed = Agreed::of(&judge, origin.is_some(), &read);
+        if origin.is_some() {
+            for key in &agreed.keys {
+                if let Some(stands) = judge.unrecorded(key, &agreed.settled, &read.entries) {
+                    let (held, _) = agreed.settled.of(key);
+                    agreed.settled.set(key, (held, Some(stands)));
+                }
+            }
+        }
         let there = (&read.entries, &read.kept);
         let wanted = agreed.keys.iter();
         let wanted = wanted.filter_map(|key| judge.wanted(key, &agreed.settled, there));

@@ -412,17 +412,45 @@ fn a_file_written_before_its_sidecar_is_not_a_move_of_its_own() {
 }
 
 #[test]
-fn a_message_new_in_the_store_is_recorded_as_its_file_says_it() {
+fn a_text_nothing_is_recorded_of_is_not_approved_by_being_written() {
     let empty = "msgid \"\"\nmsgstr \"\"\n\"Language: nl\\n\"\n\n#. A greeting\nmsgid \"Hello\"\nmsgstr \"\"\n";
     let rig = gettext(empty);
     let nl = dutch(PO);
     rig.store(&nl, "Hello", Some(held("Hallo")));
     rig.settle();
     let states = rig.stand(&nl, "Hello").map(|one| one.unwrap().state);
-    assert_eq!(states.each_ref().map(State::as_str), ["approved"; 2]);
+    assert_eq!(states.each_ref().map(State::as_str), ["machine"; 2]);
+    assert!(rig.text(PO).unwrap().contains("#, fuzzy\n"));
     let after = rig.all();
     rig.settle();
     assert_eq!(rig.all(), after);
+
+    // Nor by the approval of the text before it.
+    let approved = of("Hallo", standing("approved", 5));
+    rig.move_store(&nl, "Hello", Some(&approved));
+    rig.settle();
+    assert!(!rig.text(PO).unwrap().contains("fuzzy"));
+    rig.store(&nl, "Hello", Some(held("Hoi")));
+    rig.settle();
+    assert!(rig.text(PO).unwrap().contains("#, fuzzy\n"));
+    let stands = rig.stand(&nl, "Hello").map(Option::unwrap);
+    assert_eq!(
+        stands.each_ref().map(|one| one.state.as_str()),
+        ["machine"; 2]
+    );
+    let hoi = of("Hoi", standing("machine", 1)).text;
+    assert!(
+        stands
+            .iter()
+            .all(|one| one.text == hoi && one.fingerprint.is_some())
+    );
+
+    // One the file has already is as the file says.
+    let rig = gettext(&po("", "Hallo"));
+    rig.store(&nl, "Hello", Some(held("Hallo")));
+    rig.settle();
+    let states = rig.stand(&nl, "Hello").map(|one| one.unwrap().state);
+    assert_eq!(states.each_ref().map(State::as_str), ["approved"; 2]);
 }
 
 #[test]

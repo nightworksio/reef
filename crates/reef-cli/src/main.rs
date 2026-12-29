@@ -14,6 +14,7 @@ mod pages;
 mod pseudo;
 mod publish;
 mod report;
+mod screenshots;
 mod serve;
 mod server;
 mod sync;
@@ -53,11 +54,12 @@ fn run(arguments: &[&str]) -> (u8, String, String) {
         let translate = translate::USAGE.trim_start_matches("usage: ");
         let typed = typed::USAGE;
         let (edit, serve, invite) = (edit::USAGE, serve::USAGE, invite::USAGE);
-        let (pseudo, mcp) = (pseudo::USAGE, mcp::USAGE);
+        let (pseudo, screenshots, mcp) = (pseudo::USAGE, screenshots::USAGE, mcp::USAGE);
         let (sync, publish) = (sync::USAGE, publish::USAGE);
         let said = format!(
             "{USAGE}\n       {check}\n       {translate}\n       {typed}\n       {pseudo}\n       \
-             {sync}\n       {publish}\n       {edit}\n       {serve}\n       {invite}\n       {mcp}"
+             {screenshots}\n       {sync}\n       {publish}\n       {edit}\n       {serve}\n       \
+             {invite}\n       {mcp}"
         );
         (2, String::new(), said)
     };
@@ -127,6 +129,11 @@ fn run(arguments: &[&str]) -> (u8, String, String) {
         ["publish", options @ ..] => ended(
             "publish",
             publish::publish(".".as_ref(), options, &variables()),
+        ),
+        // The pictures go to files, and which texts have none is said.
+        ["screenshots", options @ ..] => ended(
+            "screenshots",
+            screenshots::screenshots(".".as_ref(), options, &variables(), &screenshots::browse),
         ),
         // A server says what it does on the standard error as it runs, and
         // what stopped it there too.

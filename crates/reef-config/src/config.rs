@@ -53,6 +53,8 @@ pub struct Config {
     pub mcp: crate::Mcp,
     /// The test language `reef pseudo` writes.
     pub pseudo: crate::Pseudo,
+    /// How `reef screenshots` takes its pictures.
+    pub screenshots: crate::Screenshots,
     /// Who may sign in to it without an invite, by the id each is known by.
     pub people: BTreeMap<String, Member>,
     /// How long whoever signed in stays signed in.

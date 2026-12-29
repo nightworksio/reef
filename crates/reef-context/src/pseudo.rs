@@ -13,8 +13,9 @@
 
 use std::ops::Range;
 
+use lunarlight_messageformat::laravel::Choice;
 use lunarlight_messageformat::placeholder::{Style, lenient};
-use lunarlight_messageformat::{Pseudo, PseudoError, Syntax as Mf};
+use lunarlight_messageformat::{Message, Pseudo, PseudoError, Syntax as Mf};
 use lunarlight_prose::{Kind, Thresholds, kind};
 use reef_model::{FormatId, Syntax};
 
@@ -67,6 +68,57 @@ pub fn pseudo(
         return Err("its placeholders would not be those of its source".to_owned());
     }
     Ok(written)
+}
+
+/// `text`, of a catalog of `format` in `syntax`, with `name` around it in
+/// characters nothing shows, so that a page it is on tells which it is. One of
+/// several texts it says at once, as Laravel's, is marked by itself, and a
+/// value the app reads is as it was.
+///
+/// # Errors
+///
+/// Why it cannot be marked: it does not read, or its placeholders would no
+/// longer be those it has.
+pub fn marked(text: &str, syntax: Syntax, format: FormatId, name: &str) -> Result<String, String> {
+    if is_value(text) {
+        return Ok(text.to_owned());
+    }
+    let style = reef_formats::placeholders::style(format, syntax);
+    let said_in = |syntax| {
+        let said = Message::said_in(text, syntax);
+        said.map_err(|errors| {
+            let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
+            errors.join("; ")
+        })
+    };
+    let mut parts = match syntax {
+        Syntax::Icu => said_in(Mf::One)?,
+        Syntax::Mf2 => said_in(Mf::Two)?,
+        Syntax::Plain if style == Some(Style::Laravel) => {
+            let choice = Choice::parse(text);
+            let segments = choice.segments().iter();
+            segments.map(|segment| segment.text.clone()).collect()
+        }
+        Syntax::Plain => {
+            // vue-i18n would read what follows a link as part of its key.
+            let last = merged(placeholders(text, style)).pop();
+            let link = last.filter(|range| {
+                range.end == text.len() && text.get(range.clone()).is_some_and(is_linked)
+            });
+            let end = link.map_or(text.len(), |link| link.start);
+            vec![Range { start: 0, end }]
+        }
+    };
+    parts.retain(|part| {
+        text.get(part.clone())
+            .is_some_and(|said| !said.trim().is_empty())
+    });
+    let marked = lunarlight_textmark::mark_each(text, name, &parts);
+    let marked = marked.map_err(|error| error.to_string())?;
+    let same = syntax != Syntax::Plain || values(text, style) == values(&marked, style);
+    let kept = same.then_some(marked);
+    kept.ok_or("its placeholders would not be those it has")
+        .map_err(str::to_owned)
 }
 
 /// Whether `text` is a value the app reads, and no text for a person. A number

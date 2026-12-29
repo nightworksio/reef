@@ -66,17 +66,12 @@ something, change it there first. Don't write a private copy.
       incl. Ollama) with structured output and validate-then-retry-once; DeepL
       (glossaries, formality); Google; Azure; LibreTranslate; human queue.
       Chains. The cache. Cassette tests per engine.
-- [ ] **R3.4** Pseudo-locale (`reef pseudo`) and level-3 screenshots
-      (Playwright flow, key markers, bounding boxes, crops, storage).
-      Built: `reef pseudo`, the test language beside each source catalog,
-      which no other command takes for a translation. To come: the key
-      markers and the screenshots.
-- [ ] **R3.5** `reef translate` end to end, writing back in place, into a
-      branch or PR in the Action.
-      Built: in place, and into a new branch and pull request. Waits on
-      `lunarlight-forge`: bringing a branch that is there up to date, and
-      updating or closing its pull request, so that a later run updates
-      the one it opened.
+- [x] **R3.4** Pseudo-locale (`reef pseudo`) and level-3 screenshots
+      (`reef screenshots`): marked texts, a box around each in its picture,
+      storage by digest, and the picture to an LLM where the project says so.
+- [x] **R3.5** `reef translate` end to end, writing back in place, into a
+      branch or PR in the Action. A later run goes on from the pull request it
+      opened.
 
 ## R4 — Workflow, stores, sync (agent: `reef-server`)
 
@@ -146,8 +141,8 @@ something, change it there first. Don't write a private copy.
 - [ ] **R6.3** `reef doctor --layer` with the capability table of SPEC §3;
       the GitHub Action (check, and optionally translate into a PR). Built:
       the doctor, the table and the Action. The Action's `check` runs
-      `reef check` (R2.3) with its `locales`, and its `translate` once R3.5
-      brings `reef translate --pull-request`.
+      `reef check` (R2.3) with its `locales`, and its `translate` runs
+      `reef translate --pull-request` (R3.5).
 
 ## R7 — Dogfood (agent: `reef-engines`)
 

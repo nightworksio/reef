@@ -1790,6 +1790,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-browser"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "lunarlight-clock",
+ "lunarlight-encoding",
+ "lunarlight-http",
+ "lunarlight-json",
+ "lunarlight-lines",
+ "lunarlight-port",
+ "lunarlight-secret",
+ "lunarlight-socket",
+ "lunarlight-textmark",
+ "lunarlight-url",
+]
+
+[[package]]
 name = "lunarlight-bytes"
 version = "0.0.0"
 
@@ -2090,7 +2107,9 @@ dependencies = [
 name = "lunarlight-gitconfig"
 version = "0.0.0"
 dependencies = [
+ "lunarlight-lines",
  "lunarlight-named",
+ "lunarlight-said",
 ]
 
 [[package]]
@@ -2575,6 +2594,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-shots"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "lunarlight-browser",
+ "lunarlight-clock",
+ "lunarlight-egress",
+ "lunarlight-egress-tokio",
+ "lunarlight-http",
+ "lunarlight-json",
+ "lunarlight-named",
+ "lunarlight-secret",
+ "lunarlight-socket",
+ "serde_json",
+]
+
+[[package]]
 name = "lunarlight-shown"
 version = "0.0.0"
 dependencies = [
@@ -2734,6 +2770,10 @@ dependencies = [
  "lunarlight-signin",
  "lunarlight-store",
 ]
+
+[[package]]
+name = "lunarlight-textmark"
+version = "0.0.0"
 
 [[package]]
 name = "lunarlight-token"
@@ -3605,9 +3645,9 @@ dependencies = [
 
 [[package]]
 name = "quick-xml"
-version = "0.42.0"
+version = "0.43.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
+checksum = "d2163a4eb88ec81db00536d33b0a98bc395555c95c6df9da1e5e12b9733b40d7"
 dependencies = [
  "memchr",
 ]
@@ -3823,11 +3863,13 @@ dependencies = [
  "lunarlight-redact",
  "lunarlight-secret",
  "lunarlight-settings",
+ "lunarlight-shots",
  "lunarlight-shown",
  "lunarlight-signin",
  "lunarlight-signin-mailer",
  "lunarlight-store",
  "lunarlight-testkit",
+ "lunarlight-textmark",
  "lunarlight-token",
  "reef-auth",
  "reef-checks",
@@ -3841,6 +3883,7 @@ dependencies = [
  "reef-store",
  "reef-typed",
  "reef-workflow",
+ "serde",
  "serde_json",
  "tokio",
 ]
@@ -3868,6 +3911,7 @@ dependencies = [
  "lunarlight-prose",
  "lunarlight-redact",
  "lunarlight-secret",
+ "lunarlight-textmark",
  "reef-config",
  "reef-formats",
  "reef-memory",

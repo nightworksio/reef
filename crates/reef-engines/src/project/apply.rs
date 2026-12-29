@@ -89,7 +89,11 @@ pub async fn commit<F: Files>(files: &F, written: &[Written]) -> Result<(), Unco
 }
 
 /// The file at `path` made to hold `bytes`, or removed for none.
-async fn put<F: Files>(files: &F, path: &str, bytes: Option<&Vec<u8>>) -> Result<(), String> {
+pub(super) async fn put<F: Files>(
+    files: &F,
+    path: &str,
+    bytes: Option<&Vec<u8>>,
+) -> Result<(), String> {
     let path = Below::new(path).map_err(saying(PLACELESS))?;
     match bytes {
         Some(bytes) => files.write(&path, bytes.clone(), Kept::SHARED).await,

@@ -29,6 +29,7 @@ use reef_model::{CatalogFiles, Entry, FormatId, Key, Message, Variant, When};
 
 use super::apply::replaced;
 use super::finish::Written;
+use super::pictures::MARKS;
 use super::read::{Reader, bytes};
 use super::walk::{Read, walk};
 use super::{Note, Project, Unread};
@@ -60,6 +61,9 @@ pub struct Pseudo {
     before: Option<Vec<u8>>,
     /// The digest of each file that needs no writing.
     kept: BTreeMap<String, String>,
+    /// The key of each marked text, the first being number 1, where its texts
+    /// are marked and not of the test language.
+    marks: Option<Vec<Key>>,
 }
 
 /// A message that is not written in the test language.
@@ -167,6 +171,36 @@ pub async fn pseudo<F: Files>(
     remove: bool,
     clock: &impl Clock,
 ) -> Result<Pseudo, Unmade> {
+    let made = Pseudo::default();
+    written(project, made, remove, clock).await
+}
+
+/// The source's own texts in the place of the test language of `project`,
+/// each with a number around it that no page shows, and the file [`MARKS`] of
+/// the key each number is: what the app runs in while its texts are
+/// photographed. [`pseudo`] writes the test language over it, or removes it.
+///
+/// # Errors
+///
+/// As [`pseudo`] says.
+pub async fn marked<F: Files>(
+    project: &Project<'_, F>,
+    clock: &impl Clock,
+) -> Result<Pseudo, Unmade> {
+    let made = Pseudo {
+        marks: Some(Vec::new()),
+        ..Pseudo::default()
+    };
+    written(project, made, false, clock).await
+}
+
+/// `made`, which says how each text is written, with what it writes.
+async fn written<F: Files>(
+    project: &Project<'_, F>,
+    made: Pseudo,
+    remove: bool,
+    clock: &impl Clock,
+) -> Result<Pseudo, Unmade> {
     let unread = |path: &str, what| {
         let path = path.to_owned();
         Unmade::Unread(Unread { path, what })
@@ -175,10 +209,7 @@ pub async fn pseudo<F: Files>(
     let before = before.map_err(|what| unread(RECORD, what))?;
     let record = recorded(before.as_deref().unwrap_or(b"{}"));
     let mut record = record.map_err(|what| unread(RECORD, what))?;
-    let mut made = Pseudo {
-        before,
-        ..Pseudo::default()
-    };
+    let mut made = Pseudo { before, ..made };
     let texts = if remove {
         BTreeMap::new()
     } else {
@@ -267,6 +298,12 @@ impl Pseudo {
         }
         self.ignored = ignored.into_iter().collect();
         self.ignored.push(format!("/{RECORD}"));
+        if let Some(marks) = &self.marks {
+            let keys: Vec<&str> = marks.iter().map(Key::as_str).collect();
+            let keys = serde_json::to_string_pretty(&keys).unwrap_or_default();
+            texts.insert(MARKS.to_owned(), keys + "\n");
+            self.ignored.push(format!("/{MARKS}"));
+        }
         texts
     }
 
@@ -304,7 +341,11 @@ impl Pseudo {
             if texts.all(|variant| variant.text.is_empty()) || !seen.insert(&entry.key) {
                 continue;
             }
-            match message(config, files.format, entry) {
+            let name = self.marks.as_mut().map(|marks| {
+                marks.push(entry.key.clone());
+                marks.len().to_string()
+            });
+            match message(config, files.format, entry, name.as_deref()) {
                 Ok(message) => entries.push((entry, message)),
                 Err(why) => self.pass(&place.path, &entry.key, why),
             }
@@ -399,12 +440,18 @@ fn pattern(config: &Config, files: &CatalogFiles) -> String {
 }
 
 /// The message of `entry`, of a catalog of `format`, in the test language of
-/// `config`: a text for each category that language needs.
+/// `config`: a text for each category that language needs, or its own texts
+/// marked as `name` where there is one.
 ///
 /// # Errors
 ///
 /// Why one of its texts cannot be written.
-fn message(config: &Config, format: FormatId, entry: &Entry) -> Result<Message, String> {
+fn message(
+    config: &Config,
+    format: FormatId,
+    entry: &Entry,
+    name: Option<&str>,
+) -> Result<Message, String> {
     let syntax = entry.message.syntax;
     let counted = matches!(format, FormatId::LaravelPhp | FormatId::LaravelJson);
     let texts: Vec<(Vec<When>, String)> = if counted {
@@ -416,7 +463,10 @@ fn message(config: &Config, format: FormatId, entry: &Entry) -> Result<Message, 
         texts.collect()
     };
     let variants = texts.into_iter().map(|(when, text)| {
-        let text = reef_context::pseudo(&text, syntax, format, &config.pseudo.writes)?;
+        let text = match name {
+            Some(name) => reef_context::marked(&text, syntax, format, name)?,
+            None => reef_context::pseudo(&text, syntax, format, &config.pseudo.writes)?,
+        };
         Ok(Variant { when, text })
     });
     Ok(Message {

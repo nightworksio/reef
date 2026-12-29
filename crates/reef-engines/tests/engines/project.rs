@@ -909,3 +909,56 @@ fn a_file_of_every_language_is_given_a_language_it_did_not_have() {
 
 mod bounds;
 mod documents;
+
+#[test]
+fn a_picture_is_read_for_an_engine_only_where_the_project_sends_it() {
+    let index = r#"{"Pay":{"digest":"ab12","page":"/","whole":true}}"#;
+    let files = files(&[
+        ("lang/en.json", "{\"Pay\": \"Pay\"}\n"),
+        (".reef/screens/index.json", index),
+        (".reef/screens/ab12.png", "png"),
+    ]);
+    let picture = |level: u8, send: bool| {
+        let config = read(&format!(
+            "[[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{{locale}}.json\"\n\
+             [route]\ndefault = \"human\"\n[context]\nlevel = {level}\n\
+             [screenshots]\nsend = {send}\n"
+        ));
+        let paths = files.paths();
+        let whole = project::Project {
+            config: &config,
+            files: &files,
+            paths: &paths,
+            code: None,
+        };
+        let plan = now(project::plan(
+            &whole,
+            &Asked::default(),
+            &redactor(),
+            &clock(),
+        ));
+        let plan = plan.unwrap();
+        let shown = plan.jobs()[0].shown().unwrap();
+        let shot = shown.screenshot.as_ref();
+        shot.map(|shot| shot.bytes.as_ref().map(|picture| picture.bytes().to_vec()))
+    };
+    assert_eq!(picture(2, true), None);
+    assert_eq!(picture(3, false), Some(None));
+    assert_eq!(picture(3, true), Some(Some(b"png".to_vec())));
+
+    put(&files, ".reef/screens/index.json", b"[");
+    let config = read("[context]\nlevel = 3\n");
+    let whole = project::Project {
+        config: &config,
+        files: &files,
+        paths: &[],
+        code: None,
+    };
+    let plan = now(project::plan(
+        &whole,
+        &Asked::default(),
+        &redactor(),
+        &clock(),
+    ));
+    assert_eq!(plan.unwrap_err().path, ".reef/screens");
+}

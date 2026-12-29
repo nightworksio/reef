@@ -12,6 +12,7 @@ mod mcp;
 mod providers;
 mod pseudo;
 mod read;
+mod screenshots;
 mod typed;
 mod workflow;
 
@@ -29,5 +30,6 @@ pub use mcp::{Mcp, McpTool};
 pub use pseudo::Pseudo;
 pub use read::{is_reserved, read};
 pub use reef_model::{Errors, Mistake};
+pub use screenshots::Screenshots;
 pub use typed::{Typed, TypedLanguage, TypedPhp, TypedRust, TypedTs};
 pub use workflow::{OpenTo, Transition, UnknownAuthor, Workflow};

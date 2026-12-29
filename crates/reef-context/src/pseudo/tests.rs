@@ -122,3 +122,70 @@ fn a_text_that_cannot_be_written_says_why() {
         Err("it has too many placeholders".to_owned())
     );
 }
+
+/// What a page shows of `text` marked `7`, and what is marked in it.
+fn shown(text: &str, syntax: Syntax, format: FormatId) -> (String, Vec<String>) {
+    let marked = marked(text, syntax, format, "7").unwrap();
+    let reading = lunarlight_textmark::read(&marked);
+    let plain = reading.plain().to_owned();
+    let marks = reading.marks().iter().map(|mark| {
+        assert_eq!(mark.name(), "7");
+        plain[mark.plain()].to_owned()
+    });
+    let marks = marks.collect();
+    (plain, marks)
+}
+
+#[test]
+fn a_marked_text_shows_what_it_did_and_says_which_it_is() {
+    for (text, syntax, format, marks) in [
+        (
+            "Hi {{name}}",
+            Syntax::Plain,
+            FormatId::I18next,
+            &["Hi {{name}}"][..],
+        ),
+        // After a link the mark would be part of the key it links to.
+        ("Hi @:terms", Syntax::Plain, FormatId::VueI18n, &["Hi"]),
+        (
+            "@:terms and",
+            Syntax::Plain,
+            FormatId::VueI18n,
+            &["@:terms and"],
+        ),
+        ("@:terms", Syntax::Plain, FormatId::VueI18n, &[]),
+        // Laravel shows one of them, without its condition.
+        (
+            "{0} None|[1,*] :count days",
+            Syntax::Plain,
+            FormatId::LaravelPhp,
+            &["None", ":count days"],
+        ),
+        (
+            "{n, plural, one {# day} other {# days}}",
+            Syntax::Icu,
+            FormatId::IcuJson,
+            &["{n, plural, one {# day} other {# days}}"],
+        ),
+        (
+            ".input {$n :number} .match $n one {{One}} * {{Many}}",
+            Syntax::Mf2,
+            FormatId::IcuJson,
+            &["One", "Many"],
+        ),
+        // No text for a person.
+        ("https://beatrax.app", Syntax::Plain, FormatId::Po, &[]),
+    ] {
+        let (plain, found) = shown(text, syntax, format);
+        assert_eq!(plain, text);
+        assert_eq!(found, marks, "{text}");
+    }
+}
+
+#[test]
+fn a_text_that_cannot_be_marked_says_why() {
+    let unread = marked("{n, plural", Syntax::Icu, FormatId::IcuJson, "7");
+    assert!(unread.is_err_and(|why| !why.is_empty()));
+    let nameless = marked("Save it", Syntax::Plain, FormatId::Po, "");
+    assert!(nameless.is_err());
+}

@@ -13,8 +13,8 @@ use crate::fit::fit;
 use crate::input::{Material, Subject};
 use crate::keep::{kept, style as written_by};
 use crate::payload::{
-    Fit, Form, FormKind, Neighbour, Payload, Place, Placeholder, PlaceholderKind, Remembered, Rule,
-    Shot, Snippet, Source, Style, Term, Text,
+    Fit, Form, FormKind, Neighbour, Payload, Picture, Place, Placeholder, PlaceholderKind,
+    Remembered, Rule, Shot, Snippet, Source, Style, Term, Text,
 };
 use crate::plan::Plan;
 
@@ -130,6 +130,7 @@ fn gathered(
         payload.screenshot = shot.map(|shot| Shot {
             digest: redaction.clean(&shot.digest),
             media_type: redaction.clean(&shot.media_type),
+            bytes: shot.bytes.map(Picture),
         });
     }
     payload

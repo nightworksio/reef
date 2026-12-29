@@ -15,6 +15,8 @@ lunarlight-messageformat.workspace = true
 # What of a text is a link, an address or a pattern, which no test language
 # writes anew.
 lunarlight-prose.workspace = true
+# `reef screenshots --mark`: a text that carries its number unseen.
+lunarlight-textmark.workspace = true
 lunarlight-redact.workspace = true
 reef-config.workspace = true
 # How a catalog's format writes its placeholders.

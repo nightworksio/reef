@@ -3,13 +3,26 @@
 What belongs in Lunarlight is never built in Reef (AGENTS.md, rule 7). This is
 what is asked for, and what Reef does itself until it lands.
 
+## Not asked for yet, from R3.5
+
+| Component | What | Until then |
+|---|---|---|
+| `forge` | `move_branch` by force only from the commit the caller names, as `commit_files` holds a branch to its head | `reef translate` never moves a branch by force: one whose pull request was squashed has to be removed first |
+
+## Not asked for yet, from R3.4
+
+| Component | What | Until then |
+|---|---|---|
+| `shots` | A browser found where macOS keeps one, in `/Applications`, and not on the `PATH` alone: `find` finds no installed Chrome there | `reef screenshots --binary` |
+
 ## Asked for on 2026-12-28, for R3.4
 
 For `reef pseudo` and the screenshots. All that was asked for has landed: a text
 of a syntax `messageformat` does not know, written around the ranges it is to
 keep, which `reef pseudo` uses; a name around a text that nothing shows, in
 `textmark`; and the picture of each marked text, behind a sign-in where there is
-one, in `browser` and `shots`. Reef does not take the pictures yet.
+one, in `browser` and `shots`. `reef screenshots` uses
+both.
 
 What is left is not asked for yet:
 

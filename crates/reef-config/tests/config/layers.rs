@@ -355,6 +355,14 @@ const EVERY_LAYER: &[&str] = &[
     "editor",
     "store",
     "publish",
+    "screenshots",
+    "screenshots.base_url",
+    "screenshots.pages",
+    "screenshots.steps",
+    "screenshots.browser",
+    "screenshots.viewport",
+    "screenshots.margin",
+    "screenshots.send",
     "project.source",
     "project.locales",
     "project.layer",
@@ -537,6 +545,7 @@ const TABLES: &[(&str, &str)] = &[
     ("typed.rust", "[typed.rust]\nzzz = 1\n"),
     ("pseudo", "[pseudo]\nzzz = 1\n"),
     ("mcp", "[mcp]\nzzz = true\n"),
+    ("screenshots", "[screenshots]\nzzz = 1\n"),
 ];
 
 /// Tables whose keys are the project's own, such as a locale or an

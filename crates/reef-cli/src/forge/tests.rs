@@ -6,15 +6,15 @@ use lunarlight_testkit::{FakeSecrets, ScriptedHttp};
 
 use super::*;
 
-fn now<F: Future>(future: F) -> F::Output {
+pub(super) fn now<F: Future>(future: F) -> F::Output {
     match pin!(future).poll(&mut Context::from_waker(Waker::noop())) {
         Poll::Ready(answer) => answer,
         Poll::Pending => panic!("a future of these tests answers at once"),
     }
 }
 
-const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
-const API: &str = "https://api.github.com/repos/acme/app";
+pub(super) const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
+pub(super) const API: &str = "https://api.github.com/repos/acme/app";
 
 fn environment(more: &[(&str, &str)]) -> Environment {
     let mut vars: Vec<(&str, &str)> = vec![
@@ -35,11 +35,11 @@ fn secrets() -> FakeSecrets {
     FakeSecrets::default().with("GITHUB_TOKEN", "ghs_job_token_of_the_run")
 }
 
-fn upstream() -> Upstream {
+pub(super) fn upstream() -> Upstream {
     now(Upstream::of(&environment(&[]), &secrets())).unwrap()
 }
 
-fn answer(status: u16, body: &str) -> Response {
+pub(super) fn answer(status: u16, body: &str) -> Response {
     Response::new(status, Headers::new(), body)
 }
 
@@ -53,7 +53,7 @@ fn written(path: &str, before: Option<&str>, after: &str) -> Written {
 
 /// What GitHub's contents API answers for a file of `text`, which is `{}`
 /// or `{"b": "B"}`, at `sha`.
-fn content(text: &str, sha: &str) -> String {
+pub(super) fn content(text: &str, sha: &str) -> String {
     let encoded = if text == "{}" {
         "e30="
     } else {
@@ -138,7 +138,8 @@ fn what_was_translated_is_committed_to_a_new_branch_and_opened_as_a_pull_request
     let branch = upstream.branch();
     assert_eq!(branch, "reef/translate-0123456789ab");
     let http = committing();
-    let delivered = now(upstream.deliver_through(&http, &files(), &branch, None, None));
+    let delivered =
+        now(upstream.deliver(&http, &files(), (&branch, &Earlier::default()), None, None));
     assert_eq!(
         delivered,
         Delivered::Branch {
@@ -150,7 +151,8 @@ fn what_was_translated_is_committed_to_a_new_branch_and_opened_as_a_pull_request
 
     let http = committing().answering(Method::Post, format!("{API}/pulls"), answer(201, PULL));
     let body = Some("Translated".to_owned());
-    let delivered = now(upstream.deliver_through(&http, &files(), &branch, None, body));
+    let delivered =
+        now(upstream.deliver(&http, &files(), (&branch, &Earlier::default()), None, body));
     assert_eq!(
         delivered,
         Delivered::Branch {
@@ -163,35 +165,23 @@ fn what_was_translated_is_committed_to_a_new_branch_and_opened_as_a_pull_request
     let opened = sent.last().unwrap();
     let opened = String::from_utf8(opened.body.clone()).unwrap();
     assert!(opened.contains(r#""base":"main""#), "{opened}");
-    assert!(opened.contains(r#""body":"Translated""#), "{opened}");
+    assert!(
+        opened.contains(r#""body":"Translated\n\n<!-- reef-translate -->""#),
+        "{opened}"
+    );
 }
 
 #[test]
 fn nothing_is_committed_where_nothing_changed() {
     let http = ScriptedHttp::default();
-    let delivered = now(upstream().deliver_through(&http, &[], "reef/x", None, None));
+    let delivered =
+        now(upstream().deliver(&http, &[], ("reef/x", &Earlier::default()), None, None));
     assert_eq!(delivered, Delivered::Nothing);
     http.finish().unwrap();
 }
 
 #[test]
-fn a_branch_that_is_there_is_left_as_it_is() {
-    let http = ScriptedHttp::default().answering(
-        Method::Post,
-        format!("{API}/git/refs"),
-        answer(422, r#"{"message":"Reference already exists"}"#),
-    );
-    let Delivered::Undelivered(why) =
-        now(upstream().deliver_through(&http, &files(), "reef/x", None, None))
-    else {
-        panic!("it was delivered");
-    };
-    http.finish().unwrap();
-    assert!(
-        why.contains("it is there already, and is left as it is"),
-        "{why}"
-    );
-
+fn a_branch_that_cannot_be_made_is_said() {
     let http = ScriptedHttp::default().answering(
         Method::Post,
         format!("{API}/git/refs"),
@@ -200,8 +190,8 @@ fn a_branch_that_is_there_is_left_as_it_is() {
             r#"{"message":"Resource not accessible by integration"}"#,
         ),
     );
-    let Delivered::Undelivered(why) =
-        now(upstream().deliver_through(&http, &files(), "reef/x", None, None))
+    let new = ("reef/x", &Earlier::default());
+    let Delivered::Undelivered(why) = now(upstream().deliver(&http, &files(), new, None, None))
     else {
         panic!("it was delivered");
     };
@@ -210,7 +200,53 @@ fn a_branch_that_is_there_is_left_as_it_is() {
         why.starts_with("the branch `reef/x` cannot be made: "),
         "{why}"
     );
-    assert!(!why.contains("there already"), "{why}");
+}
+
+/// The commit of a new `nl.json` to a branch that is there.
+fn adding() -> ScriptedHttp {
+    ScriptedHttp::default().answering(
+        Method::Put,
+        format!("{API}/contents/nl.json"),
+        answer(201, r#"{"content":{"sha":"b1"},"commit":{"sha":"c2"}}"#),
+    )
+}
+
+#[test]
+fn a_pull_request_that_is_there_is_added_to_and_given_its_new_text() {
+    let created = [written("nl.json", None, "{}")];
+    let url = "https://github.com/acme/app/pull/7";
+    let earlier = Earlier {
+        there: true,
+        pull: Some((7, url.to_owned())),
+        ..Earlier::default()
+    };
+    let on = ("reef/x", &earlier);
+    let came = Delivered::Branch {
+        branch: "reef/x".to_owned(),
+        pull: Some(url.to_owned()),
+    };
+    // Its text is left as it is where none is asked for.
+    let http = adding();
+    let delivered = now(upstream().deliver(&http, &created, on, None, None));
+    http.finish().unwrap();
+    assert_eq!(delivered, came);
+
+    let http = adding().answering(Method::Patch, format!("{API}/pulls/7"), answer(200, PULL));
+    let text = Some("Translated".to_owned());
+    let delivered = now(upstream().deliver(&http, &created, on, None, text.clone()));
+    http.finish().unwrap();
+    assert_eq!(delivered, came);
+    let sent = String::from_utf8(http.sent().last().unwrap().body.clone()).unwrap();
+    assert_eq!(sent, r#"{"body":"Translated\n\n<!-- reef-translate -->"}"#);
+
+    let http = adding().answering(Method::Patch, format!("{API}/pulls/7"), answer(403, "{}"));
+    let delivered = now(upstream().deliver(&http, &created, on, None, text));
+    http.finish().unwrap();
+    assert!(
+        matches!(&delivered, Delivered::Undelivered(why)
+            if why.starts_with(&format!("the pull request {url} cannot be given its text: "))),
+        "{delivered:?}"
+    );
 }
 
 #[test]
@@ -226,15 +262,15 @@ fn a_file_the_branch_holds_otherwise_is_not_overwritten() {
         answer(200, &content("{\"b\": \"B\"}", "r1")),
     );
     let Delivered::Undelivered(why) =
-        now(upstream().deliver_through(&http, &files(), "reef/x", None, None))
+        now(upstream().deliver(&http, &files(), ("reef/x", &Earlier::default()), None, None))
     else {
         panic!("it was delivered");
     };
     http.finish().unwrap();
     assert_eq!(
         why,
-        "de.json on `reef/x` is not what the checkout holds, and is left as it is; commit what \
-         the checkout changed first"
+        "de.json on `reef/x` is not what the run read, and is left as it is; commit what the \
+         checkout changed first, or run again"
     );
     let http = ScriptedHttp::default()
         .answering(Method::Post, format!("{API}/git/refs"), answer(201, MADE))
@@ -244,7 +280,7 @@ fn a_file_the_branch_holds_otherwise_is_not_overwritten() {
             answer(500, ""),
         );
     let Delivered::Undelivered(why) =
-        now(upstream().deliver_through(&http, &files(), "reef/x", None, None))
+        now(upstream().deliver(&http, &files(), ("reef/x", &Earlier::default()), None, None))
     else {
         panic!("it was delivered");
     };
@@ -260,7 +296,8 @@ fn what_the_forge_refuses_is_said() {
     let upstream = upstream();
     // A name git gives no branch.
     let none = ScriptedHttp::default();
-    let delivered = now(upstream.deliver_through(&none, &files(), "a..b", None, None));
+    let delivered =
+        now(upstream.deliver(&none, &files(), ("a..b", &Earlier::default()), None, None));
     none.finish().unwrap();
     assert!(
         matches!(&delivered, Delivered::Undelivered(why) if why.starts_with("the branch `a..b`: "))
@@ -272,7 +309,7 @@ fn what_the_forge_refuses_is_said() {
         format!("{API}/git/refs"),
         answer(201, MADE),
     );
-    let delivered = now(upstream.deliver_through(&http, &bad, "reef/x", None, None));
+    let delivered = now(upstream.deliver(&http, &bad, ("reef/x", &Earlier::default()), None, None));
     http.finish().unwrap();
     assert!(
         matches!(&delivered, Delivered::Undelivered(why) if why.starts_with("a//b: ")),
@@ -284,7 +321,7 @@ fn what_the_forge_refuses_is_said() {
         format!("{API}/git/refs"),
         answer(201, MADE),
     );
-    let delivered = now(upstream.deliver_through(&http, &bad, "reef/x", None, None));
+    let delivered = now(upstream.deliver(&http, &bad, ("reef/x", &Earlier::default()), None, None));
     http.finish().unwrap();
     assert!(
         matches!(&delivered, Delivered::Undelivered(_)),
@@ -299,7 +336,8 @@ fn what_the_forge_refuses_is_said() {
             answer(404, ""),
         );
     let created = [written("nl.json", None, "{}")];
-    let delivered = now(upstream.deliver_through(&http, &created, "reef/x", None, None));
+    let delivered =
+        now(upstream.deliver(&http, &created, ("reef/x", &Earlier::default()), None, None));
     http.finish().unwrap();
     assert!(
         matches!(&delivered, Delivered::Undelivered(why) if why.starts_with("the commit to `reef/x`: ")),
@@ -320,10 +358,10 @@ fn what_the_forge_refuses_is_said() {
         format!("{API}/pulls"),
         answer(422, r#"{"message":"A pull request already exists"}"#),
     );
-    let delivered = now(upstream.deliver_through(
+    let delivered = now(upstream.deliver(
         &http,
         &created,
-        "reef/x",
+        ("reef/x", &Earlier::default()),
         Some("next"),
         Some("x".to_owned()),
     ));
@@ -359,8 +397,13 @@ fn a_pull_request_needs_a_branch_to_go_into() {
     ))
     .unwrap();
     let http = committed();
-    let delivered =
-        now(detached.deliver_through(&http, &created, "reef/x", None, Some("x".to_owned())));
+    let delivered = now(detached.deliver(
+        &http,
+        &created,
+        ("reef/x", &Earlier::default()),
+        None,
+        Some("x".to_owned()),
+    ));
     http.finish().unwrap();
     assert_eq!(
         delivered,
@@ -370,8 +413,13 @@ fn a_pull_request_needs_a_branch_to_go_into() {
         )
     );
     let http = committed();
-    let delivered =
-        now(upstream.deliver_through(&http, &created, "reef/x", Some(""), Some(String::new())));
+    let delivered = now(upstream.deliver(
+        &http,
+        &created,
+        ("reef/x", &Earlier::default()),
+        Some(""),
+        Some(String::new()),
+    ));
     http.finish().unwrap();
     assert!(
         matches!(&delivered, Delivered::Undelivered(_)),

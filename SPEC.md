@@ -112,12 +112,12 @@ that does not want a translation SaaS.
 |---|---|---|---|
 | **CLI / Action** | the binary, locally or in GitHub Actions | git files | scan, check, translate, pseudo-locale, typed keys, import/export, `reef edit` (local editor, no auth), MCP over stdio |
 | **Serverless** | Cloudflare Workers (Rust → wasm, as Herald does) | D1 or a Durable Object (+ git via the forge API) | the deployed editor, auth, review workflow, drafts, push webhooks that trigger a check/translate run |
-| **Container** | a signed image, Compose/Kubernetes | SQLite on a volume or Postgres | everything above, plus screenshots (Playwright), long translate runs, MCP over HTTP |
+| **Container** | a signed image, Compose/Kubernetes | SQLite on a volume or Postgres | everything above, plus screenshots (a browser), long translate runs, MCP over HTTP |
 
 Each layer serves everything the one before it does. `reef doctor --layer
 <l>` names every feature `reef.toml` asks for that the layer cannot serve,
 and the first layer that does. For example, context level 3 is not available
-on Workers, because Playwright needs a container.
+on Workers, because a browser needs a container.
 
 These are the settings that ask for something not every layer serves, as
 `crates/reef-config/src/layers.rs` has them. A test holds this table to that
@@ -646,17 +646,16 @@ What each check reads and says:
   gives the same bytes, and the payload's hash is the context hash the engine
   cache keys on.
 
-- **Screenshots** (level 3, container): Reef generates a **pseudo-locale**
-  where every message is wrapped in invisible zero-width markers that encode
-  its key. A configured Playwright flow (`[screenshots] base_url`, routes,
-  optional login script) visits the app in that locale. Reef finds each marked
-  string's bounding box in the DOM, captures a cropped, highlighted screenshot
-  per key, and stores it in `.reef/screens/` (content-addressed, git-LFS
-  optional) or in the store.
+- **Screenshots** (level 3, container): `reef screenshots --mark` puts a number
+  that no page shows around each text, and `reef screenshots` visits the pages
+  of `[screenshots]` by `lunarlight-shots`, finds each text by its number and
+  keeps a picture of it, by its digest, in `.reef/screens/`:
+  [screenshots](.docs/spec/screenshots.md).
 - The **pseudo-locale** is also a feature on its own, `reef pseudo`: accented,
   longer and bracketed texts, never a translation: [pseudo](.docs/spec/pseudo.md).
 - Context is assembled per engine, as engine-neutral structured data that is
-  rendered as text or JSON for an LLM. LLMs get text plus, at level 3, images.
+  rendered as text or JSON for an LLM. LLMs get text plus, at level 3 and where
+  `[screenshots] send` says so, images, which no redactor reads.
   MT engines get only what their API takes: DeepL the key, description and
   neighbours as `context`, the glossary and the formality; Google the
   glossary; Azure and LibreTranslate the text alone.
@@ -906,38 +905,10 @@ dir = ".reef/state"
 `reef export|import --format xliff|po|tmx`, `reef typed`, `reef mcp`. Plus a
 composite GitHub Action running `check` and, optionally, `translate` into a PR.
 
-`reef translate` asks each message that has no translation (and, with
-`--outdated`, each whose source changed since) of its route, validates
-what comes back, and writes what passed: into its catalog, touching no other
-message, with its state in the sidecar and the pair in the memory. A
-proposal that fails a check is reported and never written; one for people
-waits for them. `reef_engines::project` does the work, on the files port, so
-the Worker can run it too. Options, with their presets:
-
-- `--config <file>`: `reef.toml`, from the project's root.
-- `--locale de,nl` (repeatable): every language of `locales`.
-- `--engine <id>`: the route of `[route]`. `tm-exact` and `human` name the
-  memory and people.
-- `--level 0-3`: the level of `[context]`. Level 2 or more scans the code.
-- `--outdated`: off; only missing translations are asked for.
-- `--dry-run`: off; says what would be asked, and asks and writes nothing.
-- `--into files|branch|pull`: `files`, in place. `branch` and `pull` commit
-  through `lunarlight-forge` to a new branch (`--branch`, preset
-  `reef/translate-<12 of GITHUB_SHA>`) made at the checked-out commit, and
-  `pull` opens a pull request into `--base` (preset `GITHUB_REF_NAME`). Each
-  file is compared with what the branch holds first, and the request's text
-  passes the redactor. `--pull-request`, as the Action writes it, is
-  `--into pull`.
-- An engine's key is never a forge's or a runner's token: its variable is
-  not one `reef_config::is_reserved` names, and its value is none of
-  `GITHUB_TOKEN`, `GH_TOKEN`, `GH_ENTERPRISE_TOKEN`,
-  `GITHUB_ENTERPRISE_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN`,
-  `ACTIONS_RUNTIME_TOKEN` or the token a branch is made with, each of which
-  is also redacted. Engines see only the variables they name.
-- A file changed since it was read is left as it is, and named.
-
-The report is `lunarlight-doctor`'s: lines, and annotations in the Action.
-The exit code is 1 where a translation failed or was not kept.
+`reef translate` ([translate](.docs/spec/translate.md)) asks each message that
+has no translation of its route, validates what comes back, and writes what
+passed: in place, or into a branch and a pull request, which a later run goes
+on from.
 
 `reef check [--config <file>] [--locale de,nl] [--format
 text|json|github|markdown|sarif]` reads the catalogs, their sidecars, the

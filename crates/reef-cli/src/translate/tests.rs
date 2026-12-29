@@ -1,5 +1,7 @@
 use std::path::PathBuf;
 
+use lunarlight_http::{Headers, Method, Response};
+use lunarlight_testkit::ScriptedHttp;
 use reef_engines::project::CACHE;
 
 use super::*;
@@ -301,16 +303,102 @@ fn a_pull_request_that_cannot_be_made_is_said() {
         &["--into", "pull", "--engine", "tm-exact"],
         &vars,
     );
-    assert_eq!(code, 1, "{said}");
+    // Known before anything is translated, or paid for.
+    assert_eq!(code, 2, "{said}");
     assert!(
-        said.contains(
-            "nothing was committed: the branch `reef/translate-0123456789ab` cannot be made"
-        ),
+        said.contains("reef translate: the branch `reef/translate-0123456789ab`: "),
         "{said}"
     );
     assert!(!said.contains("ghs_job_token_of_the_test"), "{said}");
     // Nothing was written in place.
     assert!(!directory.join("lang/de").exists());
+    let _ = fs::remove_dir_all(directory);
+}
+
+/// A timer no run of these tests waits on.
+struct Unasked;
+
+impl Timer for Unasked {
+    async fn sleep(&self, _: std::time::Duration) {
+        panic!("nothing is waited for");
+    }
+}
+
+#[test]
+fn what_somebody_changed_on_the_branch_is_not_translated_again() {
+    const API: &str = "https://api.github.com/repos/acme/app";
+    const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
+    let directory = laravel("goes-on");
+    let vars = environment(&[
+        ("GITHUB_REPOSITORY", "acme/app"),
+        ("GITHUB_SHA", SHA),
+        ("GITHUB_REF_NAME", "main"),
+        ("GITHUB_TOKEN", "ghs_job_token_of_the_test"),
+    ]);
+    let asked = |more: &[&str]| {
+        let given = [
+            "--into", "pull", "--engine", "tm-exact", "--locale", "de", "--branch", "reef/x",
+        ];
+        options(&[&given, more].concat()).unwrap()
+    };
+    // The memory has `Speichern` for it, and the branch what somebody made of
+    // it: `<?php return ['save' => 'Sichern'];`.
+    let file = r#"{"type":"file","sha":"r1","size":44,"content":"PD9waHAKCnJldHVybiBbCiAgICAnc2F2ZScgPT4gJ1NpY2hlcm4nLApdOwo=","encoding":"base64"}"#;
+    let pull = format!(
+        r#"[{{"number":7,"title":"x","body":"<!-- reef-translate -->","html_url":"https://github.com/acme/app/pull/7","state":"open","created_at":"2026-12-22T10:00:00Z","base":{{"ref":"main"}},"head":{{"ref":"reef/x","sha":"{SHA}"}}}}]"#
+    );
+    let answers = [
+        (
+            "branches/reef%2Fx",
+            format!(r#"{{"name":"reef/x","commit":{{"sha":"{SHA}"}}}}"#),
+        ),
+        (
+            "pulls?state=all&head=acme:reef%2Fx&sort=updated&direction=desc&per_page=100",
+            pull,
+        ),
+        (
+            "compare/main...reef%2Fx?per_page=1",
+            r#"{"status":"ahead","ahead_by":1,"behind_by":0}"#.to_owned(),
+        ),
+        (
+            "pulls/7/files?per_page=100",
+            r#"[{"filename":"lang/de/app.php","status":"added"}]"#.to_owned(),
+        ),
+        ("contents/lang/de/app.php?ref=reef%2Fx", file.to_owned()),
+    ];
+    let http = answers
+        .iter()
+        .fold(ScriptedHttp::default(), |http, (path, body)| {
+            let answer = Response::new(200, Headers::new(), body.as_str());
+            http.answering(Method::Get, format!("{API}/{path}"), answer)
+        });
+    let text = read(&directory, "reef.toml");
+    let run = |options: Options, http: &ScriptedHttp| {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        runtime
+            .block_on(ran(&directory, &options, &text, &vars, (http, &Unasked)))
+            .unwrap()
+    };
+    let (code, said) = run(asked(&[]), &http);
+    // Everything asked of the forge only read from it.
+    http.finish().unwrap();
+    assert!(said.contains("nothing was to be written"), "{code}: {said}");
+    assert!(!said.contains("translated into de"), "{said}");
+
+    // A dry run asks the forge nothing.
+    let none = ScriptedHttp::default();
+    let (code, said) = run(asked(&["--dry-run"]), &none);
+    none.finish().unwrap();
+    assert_eq!(code, 0, "{said}");
+
+    // One into the files asks it nothing either, and knows of no branch.
+    let given = ["--engine", "tm-exact", "--locale", "de"];
+    let none = ScriptedHttp::default();
+    run(options(&given).unwrap(), &none);
+    none.finish().unwrap();
+    assert!(read(&directory, "lang/de/app.php").contains("Speichern"));
     let _ = fs::remove_dir_all(directory);
 }
 

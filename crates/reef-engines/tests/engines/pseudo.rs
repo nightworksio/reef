@@ -530,3 +530,28 @@ fn a_place_that_cannot_be_read_stops_it_and_a_record_that_cannot_be_written_is_n
     assert_eq!(left.len(), 1);
     assert_eq!(left[0].0, RECORD);
 }
+
+#[test]
+fn the_marked_texts_are_written_in_its_place_with_the_key_of_each_number() {
+    let config = read(JSON);
+    let files = files(&[("lang/en.json", "{\"Save\": \"Save\", \"d\": \"d-m-Y\"}\n")]);
+    let paths = listed(&config, &files);
+    let whole = project::Project {
+        config: &config,
+        files: &files,
+        paths: &paths,
+        code: None,
+    };
+    let marked = now(project::marked(&whole, &clock())).unwrap();
+    assert_eq!(now(marked.write(&files)), []);
+    let keys = now(project::marks(&files)).unwrap();
+    assert_eq!(keys, [Key::new("Save"), Key::new("d")]);
+    let there = text(&files, "lang/en_XA.json");
+    assert!(there.contains("\"d-m-Y\""), "{there}");
+    assert!(!there.contains("\"Save\": \"Save\""), "{there}");
+
+    // The test language takes their place, and the numbers go.
+    wrote(&config, &files);
+    assert!(text(&files, "lang/en_XA.json").contains("[Šáṽé~~]"));
+    assert!(now(project::marks(&files)).is_err());
+}

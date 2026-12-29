@@ -87,13 +87,15 @@ the SQLite store is in `/data`, both of which the server writes.
 [`compose.yaml`](../../deploy/compose/compose.yaml) runs it:
 
 ```sh
-PROJECT=/srv/app REEF_USER="$(id -u):$(id -g)" REEF_URL=https://translate.example.com \
+mkdir -m 0700 /srv/reef
+PROJECT=/srv/app DATA=/srv/reef REEF_USER="$(id -u):$(id -g)" REEF_URL=https://translate.example.com \
   REEF_KEY="$(openssl rand -hex 32)" docker compose -f deploy/compose/compose.yaml up -d
 ```
 
 Keep the key: another one, set without the old in `REEF_OLD_KEYS`, ends every
 link that was sent. The files of the project belong to whoever `REEF_USER`
-names, or the server cannot write a translation.
+names, and so does the directory of the store, or the server cannot write to
+them.
 
 Each release's image is signed by the workflow that built it:
 

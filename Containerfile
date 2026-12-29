@@ -7,8 +7,7 @@ LABEL org.opencontainers.image.title="reef" \
       org.opencontainers.image.description="Translate an app: the editor, its checks and its engines." \
       org.opencontainers.image.source="https://github.com/nightworksio/reef"
 COPY --chmod=0555 dist/${TARGETARCH}/reef /usr/local/bin/reef
-# Whoever the server is run as writes here: the owner of the project's files.
-COPY --chown=65532:65532 --chmod=1777 deploy/image/data/ /data/
+COPY --chown=65532:65532 --chmod=0700 deploy/image/data/ /data/
 ENV DATABASE_URL=sqlite:/data/reef.db \
     LISTEN=0.0.0.0:8080
 WORKDIR /project

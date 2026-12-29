@@ -49,6 +49,16 @@ pub trait StateTable {
     fn agrees(&self, kept: &State, file: &State) -> bool {
         kept == file || self.writes(kept).is_empty() || self.round_trip(kept).contains(&file)
     }
+
+    /// Whether a file that says `file` of a translation, or nothing, says what
+    /// is recorded of it, `kept`: as [`agrees`](Self::agrees), and a file that
+    /// is silent does only where the format cannot say `kept`.
+    fn says(&self, kept: &State, file: Option<&State>) -> bool {
+        file.map_or_else(
+            || self.writes(kept).is_empty(),
+            |file| self.agrees(kept, file),
+        )
+    }
 }
 
 impl StateTable for StateMap {

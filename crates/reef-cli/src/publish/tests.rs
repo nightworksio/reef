@@ -235,9 +235,8 @@ fn the_command_reaches_no_forge_without_a_project() {
 #[test]
 fn where_a_translation_stands_is_published_with_it() {
     // `msgid "a"` with `msgstr "Aap"`, and the same after a `#, fuzzy`.
-    const FINISHED: &str =
-        "bXNnaWQgIiIKbXNnc3RyICIiCiJMYW5ndWFnZTogbmxcbiIKCm1zZ2lkICJhIgptc2dzdHIgIkFhcCIK";
-    const FUZZY: &str = "bXNnaWQgIiIKbXNnc3RyICIiCiJMYW5ndWFnZTogbmxcbiIKCiMsIGZ1enp5Cm1zZ2lkICJhIgptc2dzdHIgIkFhcCIK";
+    const FINISHED: &str = "bXNnaWQgIiIKbXNnc3RyICIiCgptc2dpZCAiYSIKbXNnc3RyICJBYXAiCg==";
+    const FUZZY: &str = "bXNnaWQgIiIKbXNnc3RyICIiCgojLCBmdXp6eQptc2dpZCAiYSIKbXNnc3RyICJBYXAiCg==";
     let toml = PROJECT
         .replace("laravel-json", "po")
         .replace("lang/{locale}.json", "po/{locale}.po")
@@ -280,7 +279,7 @@ fn where_a_translation_stands_is_published_with_it() {
     });
     stored.unwrap();
     let held = format!(
-        r#"{{"type":"file","sha":"r1","size":60,"content":"{FINISHED}","encoding":"base64"}}"#
+        r#"{{"type":"file","sha":"r1","size":43,"content":"{FINISHED}","encoding":"base64"}}"#
     );
     let url = format!("{API}/contents/po/nl.po");
     let http = ScriptedHttp::default()

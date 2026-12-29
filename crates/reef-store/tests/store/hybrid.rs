@@ -382,6 +382,35 @@ fn a_file_that_writes_states_is_given_the_stores_and_heard_on_its_own() {
 }
 
 #[test]
+fn a_file_silent_on_a_text_is_told_where_the_store_moved_it() {
+    let units = |state: &str| {
+        format!(
+            "<xliff version=\"1.2\" xmlns=\"urn:oasis:names:tc:xliff:document:1.2\">\
+             <file original=\"a\" source-language=\"en\" target-language=\"nl\" datatype=\"plaintext\">\
+             <body><trans-unit id=\"a\"><source>Bear</source><target{state}>Beer</target></trans-unit>\
+             </body></file></xliff>\n"
+        )
+    };
+    let english = units("")
+        .replace("<target>Beer</target>", "")
+        .replace("target-language=\"nl\" ", "");
+    let files = [
+        ("l10n/en.xlf", english.as_str()),
+        ("l10n/nl.xlf", &units("")),
+    ];
+    let rig = Rig::new("xliff", "l10n/{locale}.xlf", &files);
+    let nl = dutch("l10n/nl.xlf");
+    rig.settle();
+    assert_eq!(rig.text("l10n/nl.xlf").unwrap(), units(""));
+    rig.move_store(&nl, "a", Some(&of("Beer", standing("machine", 5))));
+    rig.settle();
+    let told = units(" state=\"translated\"");
+    assert_eq!(rig.text("l10n/nl.xlf").unwrap(), told);
+    rig.settle();
+    assert_eq!(rig.text("l10n/nl.xlf").unwrap(), told);
+}
+
+#[test]
 fn a_state_a_file_is_believed_on_is_followed() {
     let mut rig = gettext(&po("", "Hallo"));
     let believed = "[project]\nsource = \"en\"\nlocales = [\"nl\"]\n\n[[catalog]]\nformat = \"po\"\n\

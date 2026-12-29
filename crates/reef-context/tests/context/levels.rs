@@ -130,6 +130,12 @@ fn level_3_adds_the_screenshot() {
     );
     assert_eq!(shot("invoices.count", ContextLevel::Code), None);
     assert_eq!(shot("invoices.title", ContextLevel::Screenshots), None);
+    // Its bytes go with it, and a log is told no more than how many.
+    let plan = llm(ContextLevel::Screenshots);
+    let payload = project.payload_with("invoices.count", &plan, &material);
+    let picture = payload.screenshot.unwrap().bytes.unwrap();
+    assert_eq!(picture.bytes(), [137, 80]);
+    assert_eq!(format!("{picture:?}"), "Picture(2 bytes)");
     let without = project.payload("invoices.count", &llm(ContextLevel::Screenshots));
     assert_eq!(without.screenshot, None);
 }

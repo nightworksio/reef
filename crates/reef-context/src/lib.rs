@@ -64,9 +64,9 @@ pub use fit::tokens;
 pub use input::{Code, Material, Scanned, Screens, Screenshot, Subject};
 pub use keep::kept;
 pub use payload::{
-    Fit, Form, FormKind, Neighbour, Part, Payload, Place, Placeholder, PlaceholderKind, Remembered,
-    Rule, Shot, Snippet, Source, Style, Term, Text,
+    Fit, Form, FormKind, Neighbour, Part, Payload, Picture, Place, Placeholder, PlaceholderKind,
+    Remembered, Rule, Shot, Snippet, Source, Style, Term, Text,
 };
 pub use plan::{Audience, Plan, Takes};
-pub use pseudo::pseudo;
+pub use pseudo::{marked, pseudo};
 pub use reef_config::{ContextPreset, PerRequest};

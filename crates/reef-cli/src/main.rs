@@ -12,6 +12,7 @@ mod mcp;
 mod pages;
 mod pseudo;
 mod report;
+mod screenshots;
 mod serve;
 mod server;
 mod translate;
@@ -50,9 +51,9 @@ fn run(arguments: &[&str]) -> (u8, String, String) {
         let translate = translate::USAGE.trim_start_matches("usage: ");
         let typed = typed::USAGE;
         let (edit, serve, invite) = (edit::USAGE, serve::USAGE, invite::USAGE);
-        let (pseudo, mcp) = (pseudo::USAGE, mcp::USAGE);
+        let (pseudo, screenshots, mcp) = (pseudo::USAGE, screenshots::USAGE, mcp::USAGE);
         let said = format!(
-            "{USAGE}\n       {check}\n       {translate}\n       {typed}\n       {pseudo}\n       \
+            "{USAGE}\n       {check}\n       {translate}\n       {typed}\n       {pseudo}\n       {screenshots}\n       \
              {edit}\n       {serve}\n       {invite}\n       {mcp}"
         );
         (2, String::new(), said)
@@ -110,6 +111,11 @@ fn run(arguments: &[&str]) -> (u8, String, String) {
         },
         // The test language goes to files, and what became of each is said.
         ["pseudo", options @ ..] => ended("pseudo", pseudo::pseudo(".".as_ref(), options)),
+        // The pictures go to files, and which texts have none is said.
+        ["screenshots", options @ ..] => ended(
+            "screenshots",
+            screenshots::screenshots(".".as_ref(), options, &variables(), &screenshots::browse),
+        ),
         // A server says what it does on the standard error as it runs, and
         // what stopped it there too.
         ["edit", options @ ..] => ended("edit", edit::edit(".".as_ref(), options, &variables())),

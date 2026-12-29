@@ -50,6 +50,8 @@ pub(crate) struct File {
     pub(crate) mcp: crate::mcp::WrittenMcp,
     #[serde(default)]
     pub(crate) pseudo: crate::pseudo::Written,
+    #[serde(default)]
+    pub(crate) screenshots: crate::Screenshots,
 }
 
 #[derive(Deserialize)]

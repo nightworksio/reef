@@ -66,11 +66,9 @@ something, change it there first. Don't write a private copy.
       incl. Ollama) with structured output and validate-then-retry-once; DeepL
       (glossaries, formality); Google; Azure; LibreTranslate; human queue.
       Chains. The cache. Cassette tests per engine.
-- [ ] **R3.4** Pseudo-locale (`reef pseudo`) and level-3 screenshots
-      (Playwright flow, key markers, bounding boxes, crops, storage).
-      Built: `reef pseudo`, the test language beside each source catalog,
-      which no other command takes for a translation. To come: the key
-      markers and the screenshots.
+- [x] **R3.4** Pseudo-locale (`reef pseudo`) and level-3 screenshots
+      (`reef screenshots`): marked texts, a box around each in its picture,
+      storage by digest, and the picture to an LLM where the project says so.
 - [x] **R3.5** `reef translate` end to end, writing back in place, into a
       branch or PR in the Action. A later run goes on from the pull request it
       opened.

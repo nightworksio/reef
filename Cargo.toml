@@ -126,6 +126,9 @@ lunarlight-crypto-rustcrypto = { path = "../lunarlight/crates/lunarlight-crypto-
 lunarlight-secret = { path = "../lunarlight/crates/lunarlight-secret" }
 lunarlight-shown = { path = "../lunarlight/crates/lunarlight-shown" }
 # An invite's link, signed for that purpose alone.
+# Texts that carry their name unseen, and their pictures (R3.4).
+lunarlight-textmark = { path = "../lunarlight/crates/lunarlight-textmark" }
+lunarlight-shots = { path = "../lunarlight/crates/lunarlight-shots" }
 lunarlight-token = { path = "../lunarlight/crates/lunarlight-token" }
 # The key-value port the serverless and container layers keep their state
 # behind, and its backends, which the store's tests run on.

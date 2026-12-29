@@ -3,14 +3,14 @@
 How people sign in to a deployed editor, and what they may do there
 ([SPEC §4.11](../../SPEC.md)). `reef edit` on this machine signs nobody in.
 
-Sessions, sign-in links and the check that a request is the editor's own are
-`lunarlight-signin`'s. `reef-auth` says who may sign in, and as whom. It is
+Sessions, sign-in links, the sign-in at a provider and the check that a request
+is the editor's own are `lunarlight-signin`'s. `reef-auth` says who may sign in, and as whom. It is
 mounted on the application `reef-server` makes (`Gate::guard`), and puts
 whoever signed in beside each request, where the server's handlers read them.
 
 ## Who may sign in
 
-`[editor] auth` lists the ways. Two are built:
+`[editor] auth` lists the ways:
 
 - **`magic-link`**: whoever `reef.toml` names asks for a link by email.
 
@@ -42,8 +42,79 @@ whoever signed in beside each request, where the server's handlers read them.
   it, in any browser, until then or until it is revoked, so it is sent to that
   person alone.
 
-`github`, `gitlab`, `forgejo` and `oidc` are refused as the sign-in starts,
-until they are built.
+- **`github`, `gitlab`, `forgejo` and `oidc`**: whoever `reef.toml` names signs
+  in at a provider, which says who they are.
+
+## Providers
+
+Each way that asks a provider has a table of its own, and each table a way in
+`auth`; one without the other is an error.
+
+```toml
+[editor]
+auth = ["github", "oidc", "invite"]
+
+[editor.github]
+client_id = "the-id-github-shows"
+
+[editor.oidc]
+issuer = "https://id.example.com"
+client_id = "reef"
+name = "Example"
+```
+
+| Setting | What it is | Unless it is set |
+|---|---|---|
+| `client_id` | the id of the application made for the editor there | needed |
+| `url` | a forge of one's own, by the root of its pages: `https://git.example.com` | github.com, gitlab.com or codeberg.org |
+| `issuer` | the OpenID provider, letter for letter as it names itself, for `oidc` alone | needed |
+| `name` | what the sign-in page calls it | GitHub, GitLab or Codeberg, or the host of `url` or `issuer` |
+
+The application is made at the provider with
+`https://<the editor>/auth/with/<way>/back` as the address it sends people back
+to, such as `https://translate.example.com/auth/with/github/back`. On GitHub it
+is an OAuth app. Its secret is in the environment, never in `reef.toml`:
+
+| Way | Secret |
+|---|---|
+| `github` | `REEF_GITHUB_SECRET` |
+| `gitlab` | `REEF_GITLAB_SECRET` |
+| `forgejo` | `REEF_FORGEJO_SECRET` |
+| `oidc` | `REEF_OIDC_SECRET` |
+
+- **By a verified address alone.** The person is the one of `[editor.people]`
+  whose `email` the provider says is verified: the primary address of an account
+  at a forge, and the `email` of an ID token whose `email_verified` is true. No
+  other address, name or login counts. Nobody is let in who is not named there,
+  and no account is made. Whom an invite names has no address, so they follow
+  its link.
+- **What the provider's word is worth.** A self-hosted GitLab or Forgejo that is
+  set up to confirm no address marks each one as verified, and an OpenID
+  provider may too. Offer one only where whoever runs it is trusted to say whose
+  an address is.
+- **An ID token has to carry the address.** One that carries no `email` or no
+  `email_verified`, as where a provider tells them at its UserInfo endpoint
+  alone, signs nobody in.
+- **What is sent where.** Each sign-in has a state and a PKCE challenge of its
+  own, and at an OpenID provider a nonce. It is held to the browser that began
+  it by a cookie of that provider, is finished once, and lasts ten minutes. The
+  application's secret goes to the host of the provider's token endpoint alone,
+  and a forge's token to that of its API, over `https`. The token is used to read
+  the account once and is kept nowhere.
+- **On one's own network.** Only a provider whose address `reef.toml` writes may
+  be at an internal one.
+- **An OpenID provider is asked what it says of itself as the server starts.**
+  One that does not answer, or names another issuer, stops it. Its keys are
+  fetched as they are needed, and again once it changes them; its endpoints are
+  read again as the server is started again.
+- A forge below a path of its host, as `https://example.com/gitlab`, is refused.
+
+Whoever is not signed in is sent back to the page to sign in on, which says one
+of five things: that nobody may sign in here with that account, whether its
+address is not verified or is nobody's here; that the provider did not sign them
+in; that the sign-in is over or another browser's; that the provider could not
+be asked; or that the editor could not. Why is on the standard error of `reef
+serve`, without who it was, where whoever runs it can do something about it.
 
 ## What a session holds
 
@@ -55,11 +126,16 @@ A person's session is of their id and their address together. An id given to
 somebody else, with another address, hands them no session of whoever had it
 before, and leaves that one signed in as nobody.
 
+A session begun at a provider is told from one begun by a link. It ends once
+`auth` no longer offers that provider, whatever other way its person has, and
+`POST /auth/out/everywhere` ends them all.
+
 A session lasts a week unused and a month in all, unless `idle_days` and
 `session_days` in `[editor]` say otherwise.
 
 Sessions, spent links and invites are each project's own in a store that
-serves several.
+serves several. Each hour the server removes the sessions, the links and the
+sign-ins that are past their time.
 
 ## Who invites
 
@@ -110,7 +186,9 @@ invite, revoked or not. Whoever `reef.toml` names is called by their id.
 
 | Route | Who | What it answers |
 |---|---|---|
-| `GET /auth/ways` | anybody | `ways`, in the order they are offered |
+| `GET /auth/ways` | anybody | `ways`, in the order they are offered, and `providers`: what each that is a provider's is called |
+| `GET /auth/with/<way>` | anybody | the browser sent to the provider, where the project offers it |
+| `GET /auth/with/<way>/back` | the browser that began it | the browser sent to the messages with the session's cookie, or to `/sign-in?refused=…` |
 | `GET /auth/me` | whoever is signed in | `id`, `roles`, and `locales` with the roles held in each; `name` for whom an invite let in, and `invites` for whoever may make one |
 | `POST /auth/link` | anybody | takes `email`; 202, whoever the address is of |
 | `POST /auth/link/check` | who holds the link | takes `token`; whom it signs in, with nothing spent |

@@ -33,7 +33,7 @@ pub(crate) fn invite(
     let (file, asked) = asked(arguments).map_err(|why| Stopped::Usage(why, USAGE))?;
     let config = server::configured(root, file)?;
     server::blocking(async {
-        let (_, gate) = serve::opened(&config, environment).await?;
+        let (_, gate, _) = serve::opened(&config, environment).await?;
         done(&gate, asked).await
     })
 }

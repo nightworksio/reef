@@ -7,29 +7,10 @@ use lunarlight_secret::Secret;
 use lunarlight_store::StoreError;
 use lunarlight_testkit::answered;
 use lunarlight_token::Keys;
-use reef_config::SignIn;
 use serde_json::json;
 
 use super::*;
 use crate::testing::{Ground, PEOPLE, URL, config, over};
-
-#[test]
-fn a_way_that_is_not_built_is_refused_by_name() {
-    for (name, way) in [
-        ("github", SignIn::Github),
-        ("gitlab", SignIn::Gitlab),
-        ("forgejo", SignIn::Forgejo),
-        ("oidc", SignIn::Oidc),
-    ] {
-        let config = config(&format!("[editor]\nauth = [\"invite\", \"{name}\"]\n"));
-        let refused = Gate::new(&config, Ground::new().ports()).unwrap_err();
-        assert_eq!(refused, Unready::Unbuilt(way));
-        let said = format!(
-            "signing in with `{name}` is not built yet; remove it from `auth` in `[editor]`"
-        );
-        assert_eq!(refused.to_string(), said);
-    }
-}
 
 #[test]
 fn a_url_that_is_no_origin_and_keys_that_read_no_link_are_refused() {

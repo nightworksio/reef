@@ -11,7 +11,7 @@ people who are no developers.
 | `/queue/{locale}?state=&find=` | the messages of a language, narrowed to a state and to words in a text, a key or a path; keys in conflict and records that do not read are named above them |
 | `/message/{locale}?path=&key=` | a message: its source, its translation by plural and condition, what the checks say as somebody types, a save, the states it may be moved to, and what is beside it |
 | `/invites` | the invites: who was let in, by whom and until when; one made, and one revoked |
-| `/sign-in` | a link asked for by email, and with `?token=` whom a mailed link signs in |
+| `/sign-in` | the providers to sign in at, a link asked for by email, and with `?token=` whom a mailed link signs in |
 | `/invite#…` | whom an invite signs in |
 
 `/` leads to the first language there is. The address says what is shown, so a

@@ -336,5 +336,34 @@ pub fn direction(project: Option<&Project>, locale: &str) -> String {
     language.map_or_else(|| "ltr".to_owned(), |language| language.direction.clone())
 }
 
+/// Why a provider signed nobody in, and what to do, by the word the sign-in
+/// says it in.
+#[must_use]
+pub fn turned(refused: &str) -> [&'static str; 2] {
+    match refused {
+        "nobody" => [
+            "Nobody may sign in here with that account.",
+            "Sign in with one whose own address, verified there, is the one you are known by \
+             here, or ask an admin.",
+        ],
+        "denied" => [
+            "The provider did not sign you in.",
+            "Try again, and allow it to tell who you are.",
+        ],
+        "again" => [
+            "That sign-in is over, or was begun in another browser.",
+            "Sign in once more.",
+        ],
+        "provider" => [
+            "The provider could not be asked who you are.",
+            "Try again in a moment, or sign in another way.",
+        ],
+        _ => [
+            "You could not be signed in.",
+            "Try again in a moment. If it stays so, ask whoever runs this editor.",
+        ],
+    }
+}
+
 #[cfg(test)]
 mod tests;

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use lunarlight_signin::{Addresses, Unkept};
 use lunarlight_token::Hash;
-use reef_config::Member;
+use reef_config::{Member, SignIn};
 use reef_workflow::{Person, Roles};
 
 /// The hex digits of an address's hash a subject holds: enough that no two
@@ -51,6 +51,41 @@ impl People {
     pub(crate) fn signed_in(&self, subject: &str) -> Option<&Person> {
         self.subjects.get(subject)
     }
+
+    /// The subject of the sessions begun at the provider of `way` by whoever
+    /// `address` is of, which the provider says is theirs.
+    ///
+    /// Letters of ASCII alone are taken in either case. Lowering any other
+    /// may make one of them, and so one address another's.
+    pub(crate) fn vouched(&self, address: &str, way: SignIn) -> Option<String> {
+        let subject = self.addresses.get(&address.to_ascii_lowercase())?;
+        Some(begun_at(subject, way))
+    }
+}
+
+/// The subject of the sessions of whoever `subject` is that were begun at the
+/// provider of `way`: their own, with the way after it. So the sessions of a
+/// way that is no longer offered are told from the rest.
+fn begun_at(subject: &str, way: SignIn) -> String {
+    format!("{subject}.{}", way.name())
+}
+
+/// Whose sessions `subject` is of, and the way they were begun by.
+pub(crate) fn begun(subject: &str) -> (&str, SignIn) {
+    let at = |way: SignIn| {
+        let before = subject.strip_suffix(way.name())?.strip_suffix('.')?;
+        Some((before, way))
+    };
+    let provided = SignIn::PROVIDED.into_iter().find_map(at);
+    provided.unwrap_or((subject, SignIn::MagicLink))
+}
+
+/// Every subject the sessions of whoever `subject` is may be of, whichever way
+/// each was begun.
+pub(crate) fn every(subject: &str) -> Vec<String> {
+    let (own, _) = begun(subject);
+    let provided = SignIn::PROVIDED.map(|way| begun_at(own, way));
+    [own.to_owned()].into_iter().chain(provided).collect()
 }
 
 /// The subject of the sessions of the person `id`, who signs in by `email`.

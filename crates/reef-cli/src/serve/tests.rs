@@ -1,3 +1,5 @@
+use lunarlight_egress::{Outward, Policy};
+
 use super::*;
 
 fn environment(of: &[(&str, &str)]) -> Environment {
@@ -104,4 +106,43 @@ fn mail_is_set_up_only_where_a_link_is_mailed_and_what_is_wrong_is_said_at_once(
              missing. What each is: {SETTINGS}"
         )
     );
+}
+
+#[test]
+fn each_provider_has_a_secret_and_a_client_that_goes_no_further_than_it_needs() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let told =
+        |more: &str, of: &[(&str, &str)]| runtime.block_on(told(&config(more), &environment(of)));
+    let more = "[editor]\nauth = [\"github\", \"gitlab\", \"oidc\"]\n\
+                [editor.github]\nclient_id = \"a\"\n\
+                [editor.gitlab]\nclient_id = \"b\"\nurl = \"https://git.example\"\n\
+                [editor.oidc]\nclient_id = \"c\"\nissuer = \"https://id.example\"\n";
+    let store = ("DATABASE_URL", "sqlite::memory:");
+    assert_eq!(
+        said(told(more, &[store, ("REEF_GITLAB_SECRET", "s3cr3t")])),
+        format!(
+            "2 settings cannot be used: REEF_GITHUB_SECRET is missing; REEF_OIDC_SECRET is \
+             missing. What each is: {SETTINGS}"
+        )
+    );
+    let all = [
+        store,
+        ("REEF_GITHUB_SECRET", "s3cr3t"),
+        ("REEF_GITLAB_SECRET", "s3cr3t"),
+        ("REEF_OIDC_SECRET", "s3cr3t"),
+    ];
+    let secrets = told(more, &all).unwrap().2;
+    assert!(!format!("{secrets:?}").contains("s3cr3t"), "{secrets:?}");
+    let config = config(more);
+    let reaches = providers::reaches(&config, secrets).unwrap();
+    assert_eq!(reaches.len(), 3);
+    assert!(!format!("{reaches:?}").contains("s3cr3t"), "{reaches:?}");
+    let outward = |way: SignIn| providers::policy(&config.providers[&way].at).outward;
+    assert_eq!(outward(SignIn::Github), Policy::STANDARD.outward);
+    for own in [SignIn::Gitlab, SignIn::Oidc] {
+        assert_eq!(outward(own), Outward::InternalAllowed, "{own:?}");
+    }
 }

@@ -7,6 +7,7 @@ use serde::Deserialize;
 use toml::Spanned;
 use toml::de::{DeTable, DeValue, Deserializer};
 
+use crate::SignIn;
 use crate::config::{
     Authority, Budget, Call, Check, Checks, Config, Context, Engine, EngineContext, Framework,
     GlossaryUse, Hardcoded, Limits, PerLocale, PerRequest, Proposer, Provider, Scan, Service,
@@ -16,6 +17,7 @@ use crate::file::{self, File, Kind, Language, Layout, Or, RouteKey, Rule};
 
 mod people;
 mod pseudo;
+mod sign_in;
 mod typed;
 mod workflow;
 
@@ -144,6 +146,12 @@ impl Reader<'_> {
         let workflow = self.workflow(file.workflow);
         let session = self.session(file.editor.idle_days, file.editor.session_days);
         let people = self.people(file.editor.people, &file.editor.auth, &workflow);
+        let forges = [
+            (SignIn::Github, file.editor.github),
+            (SignIn::Gitlab, file.editor.gitlab),
+            (SignIn::Forgejo, file.editor.forgejo),
+        ];
+        let providers = self.providers(forges, file.editor.oidc, &file.editor.auth);
         let typed = self.typed(file.typed, &project.catalogs);
         let mcp = self.mcp(file.mcp);
         let pseudo = self.pseudo(file.pseudo, &project);
@@ -165,6 +173,7 @@ impl Reader<'_> {
             checks: self.checks(file.checks),
             glossary: file.glossary.file,
             auth: file.editor.auth,
+            providers,
             people,
             session,
             typed,

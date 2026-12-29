@@ -13,8 +13,12 @@ use crate::queue::Narrowed;
 pub enum Route {
     /// Where somebody arrives: the first language there is.
     Home,
-    /// Where they ask for a link to sign in with.
-    SignIn,
+    /// Where they choose how to sign in.
+    SignIn {
+        /// Why the provider they came back from did not sign them in, as the
+        /// sign-in says it in a word.
+        refused: Option<String>,
+    },
     /// What a link opens: whom it signs in, and the button that does.
     Followed {
         /// Which link.
@@ -70,7 +74,9 @@ impl Route {
                     link: Link::Mailed,
                     token: Some(Secret::new(token)),
                 },
-                None => Self::SignIn,
+                None => Self::SignIn {
+                    refused: said("refused"),
+                },
             },
             ("invite", None) => Self::Followed {
                 link: Link::Invite,
@@ -98,7 +104,7 @@ impl Route {
     pub fn href(&self) -> String {
         match self {
             Self::Home | Self::Nowhere => "/".to_owned(),
-            Self::SignIn
+            Self::SignIn { .. }
             | Self::Followed {
                 link: Link::Mailed, ..
             } => "/sign-in".to_owned(),
@@ -126,7 +132,7 @@ impl Route {
     /// Whether it is where somebody signs in.
     #[must_use]
     pub const fn signs_in(&self) -> bool {
-        matches!(self, Self::SignIn | Self::Followed { .. })
+        matches!(self, Self::SignIn { .. } | Self::Followed { .. })
     }
 
     /// The language it is in, where it is in one.

@@ -115,3 +115,17 @@ fn the_tools_an_assistant_is_given_are_named_and_one_that_can_do_nothing_is_a_wa
     let none = "search = false\nshow = false\ncheck = false\nadd = false\n";
     assert_eq!(said(none), ["ok  reef.toml can be read", &open("nothing")]);
 }
+
+#[test]
+fn a_way_that_signs_in_whom_is_named_needs_somebody_named() {
+    let text = |auth: &str| {
+        format!("{LEAST}[editor]\nauth = [{auth}]\n[editor.gitlab]\nclient_id = \"reef-1\"\n")
+    };
+    let both = text("\"invite\", \"magic-link\", \"gitlab\"");
+    let warning = "warn reef.toml `[editor.people]` names nobody who could sign in by \
+                   `magic-link`, `gitlab`";
+    let expected = [warning, "ok  reef.toml can be read", MCP];
+    assert_eq!(found(&both), (true, expected.map(str::to_owned).to_vec()));
+    let named = format!("{both}[editor.people.ada]\nemail = \"ada@example.test\"\n");
+    assert_eq!(found(&named), (true, found(LEAST).1));
+}

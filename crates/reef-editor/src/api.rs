@@ -405,6 +405,9 @@ pub struct Each {
 pub struct Ways {
     /// Each by its name in `reef.toml`.
     pub ways: Vec<String>,
+    /// What each that is a provider's is called.
+    #[serde(default)]
+    pub providers: BTreeMap<String, String>,
 }
 
 impl Ways {
@@ -412,6 +415,15 @@ impl Ways {
     #[must_use]
     pub fn mailed(&self) -> bool {
         self.ways.iter().any(|way| way == "magic-link")
+    }
+
+    /// The providers people sign in at, in the order they are offered: what
+    /// each is called, and the address a browser is sent to it from.
+    pub fn provided(&self) -> impl Iterator<Item = (&str, String)> {
+        self.ways.iter().filter_map(|way| {
+            let name = self.providers.get(way)?;
+            Some((name.as_str(), format!("/auth/with/{}", escaped(way))))
+        })
     }
 
     /// Whether an invite signs somebody in.

@@ -530,3 +530,54 @@ fn serve_says_what_it_does_without_and_names_no_address() {
         .collect();
     assert_eq!(again, [""; 0]);
 }
+
+#[test]
+fn serve_sends_a_browser_to_the_providers_reef_toml_offers() {
+    let more = "[editor]\nauth = [\"github\", \"forgejo\"]\n[editor.github]\nclient_id = \"reef-1\"\n\
+                [editor.forgejo]\nclient_id = \"reef-2\"\nurl = \"https://git.example\"\n";
+    let directory = project("serve-providers", more);
+    let mut with = environment(&directory);
+    with.push(("REEF_GITHUB_SECRET", "s3cr3t-of-github".to_owned()));
+    let (code, _, err) = ran(&directory, &["serve"], &borrowed(&with));
+    assert_eq!(code, Some(1));
+    assert!(err.contains("REEF_FORGEJO_SECRET is missing"), "{err}");
+
+    with.push(("REEF_FORGEJO_SECRET", "s3cr3t-of-forgejo".to_owned()));
+    let running = serving(&directory, &with);
+    let here = ["host: translate.example"];
+    let (status, _, ways) = running.asked("GET /auth/ways", &here, "");
+    let providers = r#""providers":{"forgejo":"git.example","github":"GitHub"}"#;
+    assert_eq!((status, ways.contains(providers)), (200, true), "{ways}");
+    for (way, at) in [
+        ("github", "https://github.com/login/oauth/authorize?"),
+        ("forgejo", "https://git.example/login/oauth/authorize?"),
+    ] {
+        let (status, head, _) = running.asked(&format!("GET /auth/with/{way}"), &here, "");
+        assert_eq!(status, 303);
+        assert!(head.contains(&format!("location: {at}")), "{head}");
+        assert!(head.contains("code_challenge_method=S256"), "{head}");
+        assert!(!head.contains("s3cr3t"), "{head}");
+    }
+    let (_, head, _) = running.asked("GET /auth/with/github/back?code=c&state=s", &here, "");
+    assert!(head.contains("location: /sign-in?refused=again"), "{head}");
+    assert_eq!(running.stop(), (Some(0), String::new()));
+}
+
+#[test]
+fn serve_stops_where_an_openid_provider_does_not_answer_and_invite_does_not_ask_it() {
+    let issuer = format!("https://127.0.0.1:{}", free());
+    let more = format!(
+        "[editor]\nauth = [\"oidc\", \"invite\"]\n[editor.oidc]\nclient_id = \"reef-1\"\n\
+         issuer = \"{issuer}\"\n"
+    );
+    let directory = project("serve-openid", &more);
+    let mut with = environment(&directory);
+    with.push(("REEF_OIDC_SECRET", "s3cr3t-of-oidc".to_owned()));
+    let (code, _, err) = ran(&directory, &["serve"], &borrowed(&with));
+    assert_eq!(code, Some(1));
+    let said = format!("reef serve: nobody can sign in with `oidc`: `{issuer}` does not say how: ");
+    assert!(err.starts_with(&said), "{err}");
+    assert!(!err.contains("s3cr3t"), "{err}");
+    let invite = ["invite", "--name", "Eve", "--role", "admin"];
+    assert_eq!(ran(&directory, &invite, &borrowed(&with)).0, Some(0));
+}

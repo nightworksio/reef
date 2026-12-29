@@ -51,6 +51,8 @@ lunarlight-files = { path = "../lunarlight/crates/lunarlight-files" }
 lunarlight-files-std = { path = "../lunarlight/crates/lunarlight-files-std" }
 # A branch, a commit and a pull request made through a forge's API.
 lunarlight-forge = { path = "../lunarlight/crates/lunarlight-forge" }
+# A forge named as every component names one.
+lunarlight-gitconfig = { path = "../lunarlight/crates/lunarlight-gitconfig" }
 lunarlight-glob = { path = "../lunarlight/crates/lunarlight-glob" }
 # A request and a response as values, and the port one is sent through.
 lunarlight-http = { path = "../lunarlight/crates/lunarlight-http" }
@@ -88,12 +90,18 @@ lunarlight-dom = { path = "../lunarlight/crates/lunarlight-dom" }
 lunarlight-parts = { path = "../lunarlight/crates/lunarlight-parts" }
 # Of several requests of a kind under way, the last alone answered.
 lunarlight-client = { path = "../lunarlight/crates/lunarlight-client" }
-# The editor's sign-in: sessions, links, and a state-changing request from
-# another site refused, by `Sec-Fetch-Site` and `Origin`. Nobody has a password,
-# a passkey or an access key.
-lunarlight-signin = { path = "../lunarlight/crates/lunarlight-signin", default-features = false, features = ["problem"] }
-# The same, joined to the application.
-lunarlight-moth-auth = { path = "../lunarlight/crates/lunarlight-moth-auth", default-features = false, features = ["problem"] }
+# The editor's sign-in: sessions, links, a forge or an OpenID provider asked,
+# and a state-changing request from another site refused, by `Sec-Fetch-Site`
+# and `Origin`. Nobody has a password, a passkey or an access key.
+lunarlight-signin = { path = "../lunarlight/crates/lunarlight-signin", default-features = false, features = ["oauth", "problem"] }
+# The same, joined to the application, with the job that sweeps what is past its
+# time.
+lunarlight-moth-auth = { path = "../lunarlight/crates/lunarlight-moth-auth", default-features = false, features = ["oauth", "problem", "schedule"] }
+# Where a forge is asked for a sign-in, and what an OpenID provider says of
+# itself and signs with.
+lunarlight-oauth = { path = "../lunarlight/crates/lunarlight-oauth", features = ["vendors"] }
+# When that job runs.
+lunarlight-schedule = { path = "../lunarlight/crates/lunarlight-schedule" }
 # The mail of a sign-in link, over SMTP or a provider's API, set up by the
 # environment, and what sends a sign-in's notices by it.
 lunarlight-mailer = { path = "../lunarlight/crates/lunarlight-mailer" }

@@ -105,7 +105,7 @@ fn within(page: Page, who: &Who) -> AnyView {
         Route::Queue { locale, narrowed } => queue::queue(page, &project, locale, narrowed),
         Route::Message { place, narrowed } => message::message(page, &project, place, narrowed),
         Route::Nowhere => nowhere(page, "There is no such page.").into_any(),
-        Route::Home | Route::SignIn | Route::Followed { .. } | Route::Invites => {
+        Route::Home | Route::SignIn { .. } | Route::Followed { .. } | Route::Invites => {
             home(page, &project)
         }
     }

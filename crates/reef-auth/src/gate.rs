@@ -9,18 +9,20 @@ use std::time::Duration;
 
 use http::HeaderMap;
 use http::request::Parts;
+use jiff::tz::TimeZone;
 use lunarlight_clock::Clock;
 use lunarlight_crypto::{DynSigner, DynVerifier};
 use lunarlight_http::SetCookie;
 use lunarlight_moth::{Answered, App, Before, Extract, Holds, Need, Peer, Wiring};
 use lunarlight_moth_auth::{AppAuth as _, Session};
 use lunarlight_rand::Random;
+use lunarlight_schedule::{Cron, Schedule};
 use lunarlight_secret::Secret;
 use lunarlight_signin::{
-    Csrf, Followed, LinkMail, LinkPorts, MagicLinks, Outbox, Sessions, SignInRefusal, Started,
-    Unusable,
+    Callback, Csrf, Followed, LinkMail, LinkPorts, MagicLinks, Outbox, Sessions, SignInRefusal,
+    Started, Unusable,
 };
-use lunarlight_store::{CurrentKv, RecordError};
+use lunarlight_store::{CurrentKv, PageSize, RecordError};
 use lunarlight_token::{Expect, Keys, Kind, Mint, Signing, Token};
 use reef_config::{Config, Member, SignIn, Workflow};
 use reef_model::{Locale, Role};
@@ -29,7 +31,8 @@ use reef_workflow::Person;
 
 use crate::invite::{INVITE_PURPOSE, Invite, Invites, Kept, is_invited};
 use crate::make::HOST_MAKER;
-use crate::people::People;
+use crate::people::{self, People};
+use crate::provider::{Door, Log, Reach, Turned};
 use crate::routes;
 
 /// The page of the editor a sign-in link opens, which asks before it signs
@@ -90,8 +93,11 @@ pub type Naming = Pin<Box<dyn Future<Output = BTreeMap<String, String>> + Send>>
 #[derive(Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Unready {
-    /// `[editor] auth` offers a way that is not built yet.
-    Unbuilt(SignIn),
+    /// `[editor] auth` offers a provider that [`Gate::reach`] was not told how
+    /// to reach.
+    Unreached(SignIn),
+    /// A provider cannot be signed in at, for the reason beside it.
+    Provider(SignIn, String),
     /// A setting the host handed over is none a sign-in is made with.
     Setting(SignInRefusal),
 }
@@ -99,11 +105,14 @@ pub enum Unready {
 impl fmt::Display for Unready {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unbuilt(way) => write!(
+            Self::Unreached(way) => write!(
                 f,
-                "signing in with `{}` is not built yet; remove it from `auth` in `[editor]`",
+                "`auth` in `[editor]` offers `{}`, and nothing says how to reach it",
                 way.name()
             ),
+            Self::Provider(way, why) => {
+                write!(f, "nobody can sign in with `{}`: {why}", way.name())
+            }
             Self::Setting(refusal) => write!(f, "the sign-in cannot be set up: {refusal}"),
         }
     }
@@ -127,6 +136,7 @@ pub struct Gate {
     sessions: Sessions,
     links: MagicLinks,
     csrf: Csrf,
+    doors: Vec<Arc<Door>>,
     ports: Ports,
 }
 
@@ -144,19 +154,12 @@ impl Gate {
     ///
     /// # Errors
     ///
-    /// [`Unready::Unbuilt`] where `[editor] auth` offers a way that is not
-    /// built yet, and [`Unready::Setting`] where the url is no origin of
-    /// `https`, or of `http` on this machine, or the keys do not read what
-    /// `signing` signs.
+    /// [`Unready::Setting`] where the url is no origin of `https`, or of
+    /// `http` on this machine, or the keys do not read what `signing` signs.
     pub fn new(config: &Config, mut ports: Ports) -> Result<Self, Unready> {
-        for way in &config.auth {
-            if !matches!(way, SignIn::MagicLink | SignIn::Invite) {
-                return Err(Unready::Unbuilt(*way));
-            }
-        }
         ports.url = origin(ports.url)?;
         let csrf = Csrf::new([ports.url.as_str()])?;
-        let prefix = format!("reef/{}/auth", ports.space.project());
+        let prefix = prefix(&ports.space);
         let callback = format!("{}{SIGN_IN}", ports.url);
         let (signing, keys) = (ports.signing.clone(), ports.keys.clone());
         let links = MagicLinks::new(signing, keys, &callback, ports.mail.clone())?;
@@ -172,8 +175,36 @@ impl Gate {
                 .absolute(days(config.session.most)),
             links: links.prefix(&prefix),
             csrf,
+            doors: Vec::new(),
             ports,
         })
+    }
+
+    /// It, signing people in at the providers `config` offers, each reached
+    /// as `reaches` says. An `OpenID` provider is asked what it says of itself.
+    /// `log` is told why somebody could not be signed in at one, and never
+    /// who.
+    ///
+    /// # Errors
+    ///
+    /// [`Unready::Unreached`] where a provider that is offered is not in
+    /// `reaches`, and [`Unready::Provider`] where one cannot be signed in at,
+    /// as an `OpenID` provider that does not answer.
+    pub async fn reach(
+        mut self,
+        config: &Config,
+        mut reaches: BTreeMap<SignIn, Reach>,
+        log: impl Fn(&str) + Send + Sync + 'static,
+    ) -> Result<Self, Unready> {
+        let log: Log = Arc::new(log);
+        let place = (self.ports.url.as_str(), prefix(&self.ports.space));
+        for (way, provider) in &config.providers {
+            let reach = reaches.remove(way).ok_or(Unready::Unreached(*way))?;
+            let place = (place.0, place.1.as_str());
+            let door = Door::open(*way, provider, reach, place, Arc::clone(&log));
+            self.doors.push(Arc::new(door.await?));
+        }
+        Ok(self)
     }
 
     /// The check that a request which changes something is the editor's own:
@@ -184,23 +215,36 @@ impl Gate {
     }
 
     /// `app`, signing people in: the [`routes`], whoever signed in put beside
-    /// each request, as `reef-server`'s handlers read them, and a link's mail
-    /// sent once whoever asked for it was answered.
+    /// each request, as `reef-server`'s handlers read them, a link's mail sent
+    /// once whoever asked for it was answered, and what is past its time
+    /// removed from the store each hour, as anybody may begin a sign-in that
+    /// they never finish.
     ///
     /// # Errors
     ///
-    /// None the routes meet, unless `app` has one of them already.
+    /// [`Unready::Unreached`] where a provider is offered that
+    /// [`Gate::reach`] did not set up. None the routes meet, unless `app` has
+    /// one of them already.
     pub fn guard<C>(self, app: App<C>) -> Result<App<C>, Box<dyn Error>>
     where
         C: Holds<Csrf> + Send + Sync + 'static,
     {
+        let set_up = |way: &SignIn| self.doors.iter().any(|door| door.way() == *way);
+        let mut offered = self.ways.iter().filter(|way| way.secret().is_some());
+        if let Some(way) = offered.find(|way| !set_up(way)) {
+            return Err(Unready::Unreached(*way).into());
+        }
         let sessions = self.sessions.clone();
         let (kv, clock) = (Arc::clone(&self.ports.kv), Arc::clone(&self.ports.clock));
+        let hourly = Schedule::new(Cron::parse(HOURLY)?, TimeZone::UTC);
+        let every = (hourly, PageSize::new(PAGE)?);
+        let doors = self.doors.clone();
         let app = app
+            .sweep_sign_ins(sessions.clone(), Arc::clone(&kv), Arc::clone(&clock), every)?
             .sessions(sessions, kv, clock)
             .outbox(self.ports.outbox.clone())
             .before(Admitting(Arc::new(self)));
-        routes::on(app)
+        routes::on(app, &doors)
     }
 
     /// What people are called, by their ids: what the host hands
@@ -228,6 +272,16 @@ impl Gate {
     /// The ways to sign in, in the order `reef.toml` offers them.
     pub(crate) fn ways(&self) -> &[SignIn] {
         &self.ways
+    }
+
+    /// The providers people sign in at.
+    pub(crate) fn doors(&self) -> impl Iterator<Item = &Door> {
+        self.doors.iter().map(AsRef::as_ref)
+    }
+
+    /// What the host handed over.
+    pub(crate) const fn ports(&self) -> &Ports {
+        &self.ports
     }
 
     pub(crate) fn offers(&self, way: SignIn) -> bool {
@@ -317,8 +371,9 @@ impl Gate {
     /// their invite stands no more, or their way in is no longer offered.
     pub(crate) async fn person(&self, subject: &str) -> Result<Option<Person>, RecordError> {
         if !is_invited(subject) {
-            let offered = self.offers(SignIn::MagicLink);
-            return Ok(self.people.signed_in(subject).filter(|_| offered).cloned());
+            let (own, way) = people::begun(subject);
+            let offered = self.offers(way);
+            return Ok(self.people.signed_in(own).filter(|_| offered).cloned());
         }
         if !self.offers(SignIn::Invite) {
             return Ok(None);
@@ -460,7 +515,34 @@ impl Gate {
         Ok(started.await?)
     }
 
-    /// `session` ended, and with `everywhere` every other of whoever it is:
+    /// A session of whoever came back from the provider of `door` in the
+    /// browser that sent `headers`, and the cookie that takes the sign-in's
+    /// name from it.
+    ///
+    /// They are found by the address the provider says is verified. One with
+    /// no such address is turned away as one nobody here has, before anybody
+    /// is looked for.
+    pub(crate) async fn admit(
+        &self,
+        door: &Door,
+        callback: &Callback,
+        headers: &HeaderMap,
+    ) -> Result<(Started, SetCookie), Turned> {
+        let (address, cleared) = door.vouched(&self.ports, callback).await?;
+        let subject = self.people.vouched(&address, door.way());
+        let subject = subject.ok_or(Turned::Unnamed)?;
+        let Ports {
+            kv, random, clock, ..
+        } = &self.ports;
+        let proven = self.sessions.proving(&**kv, &subject).await?.held();
+        let started = self
+            .sessions
+            .start(&**kv, &**random, &**clock, headers, &proven);
+        Ok((started.await?, cleared))
+    }
+
+    /// `session` ended, and with `everywhere` every other of whoever it is,
+    /// whichever way each was begun:
     /// the cookie that takes it from the browser.
     pub(crate) async fn leave(
         &self,
@@ -470,11 +552,24 @@ impl Gate {
         let kv = &*self.ports.kv;
         if everywhere {
             let clock = &*self.ports.clock;
-            self.sessions.end_all(kv, clock, session.subject()).await?;
+            for subject in people::every(session.subject()) {
+                self.sessions.end_all(kv, clock, &subject).await?;
+            }
         }
         self.sessions.end(kv, session).await
     }
 }
+
+/// Below what the sign-in keeps its records in the store.
+fn prefix(space: &Space) -> String {
+    format!("reef/{}/auth", space.project())
+}
+
+/// When what is past its time is removed from the store: each hour.
+const HOURLY: &str = "7 * * * *";
+
+/// How many records are looked at in one read of the store.
+const PAGE: usize = 200;
 
 /// `url` as an origin, which a page's path is written after: a `/` it ends
 /// with left out, and one with a path of its own refused.

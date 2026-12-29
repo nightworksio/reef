@@ -3,6 +3,8 @@
 //! | Route | What it answers |
 //! | --- | --- |
 //! | `GET /auth/ways` | the ways to sign in, to anybody |
+//! | `GET /auth/with/{way}` | the browser sent to a provider the project offers |
+//! | `GET /auth/with/{way}/back` | the browser that came back from it, signed in or told why not |
 //! | `GET /auth/me` | who is signed in, the roles they hold and what they may give by an invite |
 //! | `POST /auth/link` | a sign-in link asked for: the same answer whoever the address is of |
 //! | `POST /auth/link/check` | whom a sign-in link signs in, with nothing spent |
@@ -27,11 +29,11 @@ use std::convert::Infallible;
 use std::error::Error;
 use std::sync::Arc;
 
-use http::header::SET_COOKIE;
+use http::header::{CACHE_CONTROL, LOCATION, SET_COOKIE};
 use http::{HeaderMap, HeaderValue, StatusCode};
 use lunarlight_http::SetCookie;
 use lunarlight_moth::{App, Extract, Holds, Incoming, Json, Peer, Response, Wiring};
-use lunarlight_moth_auth::{SameOrigin, Session};
+use lunarlight_moth_auth::{Callback, SameOrigin, Session};
 use lunarlight_problem::Problem;
 use lunarlight_secret::Secret;
 use lunarlight_signin::{Csrf, Followed, SignInRefusal, Started};
@@ -44,12 +46,26 @@ use crate::gate::{Gate, guarded};
 use crate::invite::{Invite, Kept};
 use crate::make::{self, Gives, HOST_MAKER, Maker, Wanted};
 use crate::problem::{self, Refused};
+use crate::provider::{Door, Turned};
 
-/// `app`, with the routes above.
-pub(crate) fn on<C>(app: App<C>) -> Result<App<C>, Box<dyn Error>>
+/// `app`, with the routes above, and those of each provider of `doors`.
+pub(crate) fn on<C>(mut app: App<C>, doors: &[Arc<Door>]) -> Result<App<C>, Box<dyn Error>>
 where
     C: Holds<Csrf> + Send + Sync + 'static,
 {
+    for door in doors {
+        let (out, back) = (Arc::clone(door), Arc::clone(door));
+        app = app
+            .get(&door.path(), move |gate: Passed| {
+                leave_for(Arc::clone(&out), gate)
+            })?
+            .get(
+                &door.back(),
+                move |gate: Passed, callback: Callback, headers: HeaderMap| {
+                    come_back(Arc::clone(&back), gate, callback, headers)
+                },
+            )?;
+    }
     Ok(app
         .get("/auth/ways", ways)?
         .get("/auth/me", me)?
@@ -101,11 +117,62 @@ impl<C> Extract<C> for Signed {
 pub struct Ways {
     /// Each by its name in `[editor] auth`, in the order it is offered.
     pub ways: Vec<&'static str>,
+    /// Those of them that are a provider's, and what each is called.
+    pub providers: BTreeMap<&'static str, String>,
 }
 
 async fn ways(Passed(gate): Passed) -> Json<Ways> {
-    let ways = gate.ways().iter().map(|way| way.name()).collect();
-    Json(Ways { ways })
+    let called = |door: &Door| (door.way().name(), door.name().to_owned());
+    Json(Ways {
+        ways: gate.ways().iter().map(|way| way.name()).collect(),
+        providers: gate.doors().map(called).collect(),
+    })
+}
+
+/// The browser sent to the provider of `door`, or told why it is not.
+async fn leave_for(door: Arc<Door>, Passed(gate): Passed) -> Response {
+    let begun = door.begin(gate.ports()).await;
+    begun.unwrap_or_else(|refused| turned(&door, &refused.into()))
+}
+
+/// The browser that came back from the provider of `door`, signed in and sent
+/// to the messages, or told why it is not. It is a page somebody is looking
+/// at, so each answer sends it to one of the editor's.
+async fn come_back(
+    door: Arc<Door>,
+    Passed(gate): Passed,
+    callback: Callback,
+    headers: HeaderMap,
+) -> Response {
+    let entered = gate.admit(&door, &callback, &headers).await;
+    let entered = entered.and_then(|(started, cleared)| {
+        let mut response = sent(HOME);
+        started.set(&mut response)?;
+        put(&mut response, &cleared);
+        Ok(response)
+    });
+    entered.unwrap_or_else(|why| turned(&door, &why))
+}
+
+/// Where whoever signed in is sent.
+const HOME: &str = "/";
+
+/// The browser sent to the page to sign in on, which says `why` in words of
+/// its own. The log is told more, where whoever runs the server can do
+/// something about it.
+fn turned(door: &Door, why: &Turned) -> Response {
+    door.log(why);
+    sent(why.page())
+}
+
+/// The browser sent on to the editor's own page at `path`.
+fn sent(path: &'static str) -> Response {
+    let mut response = empty();
+    *response.status_mut() = StatusCode::SEE_OTHER;
+    let headers = response.headers_mut();
+    headers.insert(LOCATION, HeaderValue::from_static(path));
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 /// Somebody, and the roles they hold.
@@ -343,11 +410,16 @@ fn begun(started: &Started) -> Result<Response, SignInRefusal> {
 /// from the browser. The session is ended whether or not it does.
 fn ended(cookie: &SetCookie) -> Response {
     let mut response = empty();
+    put(&mut response, cookie);
+    response
+}
+
+/// Sets `cookie` on `response`.
+fn put(response: &mut Response, cookie: &SetCookie) {
     // A cookie `lunarlight-signin` makes is one a header holds as it is.
     if let Ok(value) = HeaderValue::from_str(&cookie.header().expose()) {
         response.headers_mut().append(SET_COOKIE, value);
     }
-    response
 }
 
 /// An answer with no body.

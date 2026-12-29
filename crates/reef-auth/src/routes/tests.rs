@@ -31,9 +31,12 @@ fn ada() -> (Ground, Host, String) {
 fn the_ways_are_told_to_anybody() {
     let ground = Ground::new();
     let told = ground.host(PEOPLE).ask("/auth/ways", None, "");
-    assert_eq!(told.body, json!({"ways": ["magic-link", "invite"]}));
+    assert_eq!(
+        told.body,
+        json!({"ways": ["magic-link", "invite"], "providers": {}})
+    );
     let told = ground.host("").ask("/auth/ways", None, "");
-    assert_eq!(told.body, json!({"ways": ["invite"]}));
+    assert_eq!(told.body, json!({"ways": ["invite"], "providers": {}}));
 }
 
 #[test]
@@ -466,7 +469,7 @@ fn ada_s(ground: &Ground) -> String {
 
 #[test]
 fn an_application_of_these_routes_with_no_gate_before_them_does_not_start() {
-    let app = on(App::new(Context(Csrf::new([URL]).unwrap()))).unwrap();
+    let app = on(App::new(Context(Csrf::new([URL]).unwrap())), &[]).unwrap();
     let refused = answered(TestHost::start(app)).unwrap().unwrap_err();
     let said = refused.to_string();
     assert!(

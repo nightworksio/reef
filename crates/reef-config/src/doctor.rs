@@ -39,6 +39,22 @@ pub fn check(file: &str, text: &str, report: &mut Report) -> Option<Config> {
             "add the languages to `locales` in `[project]`",
         );
     }
+    let by_address: Vec<String> = config
+        .auth
+        .iter()
+        .filter(|way| way.by_address())
+        .map(|way| format!("`{}`", way.name()))
+        .collect();
+    if !by_address.is_empty() && config.people.is_empty() {
+        warn(
+            format!(
+                "`[editor.people]` names nobody who could sign in by {}",
+                by_address.join(", ")
+            ),
+            "That way signs in whoever is named there, by their address, and nobody else.",
+            "add an `[editor.people.<id>]` with an `email` for each person, or invite them",
+        );
+    }
     let chains = config.route.locales.values().chain([&config.route.default]);
     let asked: BTreeSet<&Proposer> = chains.flatten().collect();
     for id in config.engines.keys() {

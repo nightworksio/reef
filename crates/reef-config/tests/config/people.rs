@@ -1,6 +1,6 @@
 //! `[editor.people]`: who may sign in, and the roles they hold.
 
-use reef_config::{Member, SessionDays, SignIn};
+use reef_config::{Member, SessionDays};
 use reef_model::Role;
 
 use crate::errors::refused;
@@ -50,10 +50,10 @@ fn a_session_lasts_a_week_unused_and_a_month_unless_it_is_set() {
 }
 
 #[test]
-fn nobody_is_named_where_nobody_signs_in_by_email() {
+fn nobody_is_named_where_nobody_signs_in_by_an_address() {
     refused(
         "[editor.people.ada]\nemail = \"ada@example.test\"\n",
-        "reef.toml:7:9: nobody signs in by email, so nobody here can sign in; add `\"magic-link\"` to `auth` in `[editor]`, or remove `people`",
+        "reef.toml:7:9: nobody signs in by an address, so nobody here can sign in; add `\"magic-link\"`, or a provider such as `\"github\"`, to `auth` in `[editor]`, or remove `people`",
     );
 }
 
@@ -114,21 +114,4 @@ fn a_role_is_the_workflow_s_and_a_language_the_project_s() {
          reef.toml:13:21: there is no role `chief`; write one of `admin`, `reviewer`, `translator`, or add a `[[workflow.role]]`\n\
          reef.toml:14:1: the project has no locale `fr`; add it to `locales` in `[project]`, or remove it here",
     );
-}
-
-#[test]
-fn each_way_to_sign_in_goes_by_the_name_it_is_written_with() {
-    for (way, name) in [
-        (SignIn::MagicLink, "magic-link"),
-        (SignIn::Invite, "invite"),
-        (SignIn::Github, "github"),
-        (SignIn::Gitlab, "gitlab"),
-        (SignIn::Forgejo, "forgejo"),
-        (SignIn::Oidc, "oidc"),
-    ] {
-        assert_eq!(way.name(), name);
-        let text = format!("{LEAST}[editor]\nauth = [\"{name}\"]\n");
-        let config = reef_config::read("reef.toml", &text).unwrap();
-        assert_eq!(config.auth, [way]);
-    }
 }

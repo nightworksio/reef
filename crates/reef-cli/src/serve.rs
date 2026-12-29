@@ -3,6 +3,7 @@
 //! What it is run with is in its environment, as `.docs/spec/serve.md` says:
 //! `reef.toml` is in git, and holds no secret.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -26,6 +27,7 @@ use crate::server::{self, Stopped, refused};
 use crate::translate::Environment;
 
 mod mail;
+mod providers;
 
 /// How it is used.
 pub(crate) const USAGE: &str = "reef serve [--config <file>]";
@@ -61,7 +63,9 @@ pub(crate) fn serve(
     let options = options.map_err(|why| Stopped::Usage(why, USAGE))?;
     let config = server::configured(root, options.last().map(|(_, file)| *file))?;
     server::blocking(async {
-        let (host, gate) = opened(&config, environment).await?;
+        let (host, gate, secrets) = opened(&config, environment).await?;
+        let reaches = providers::reaches(&config, secrets)?;
+        let gate = gate.reach(&config, reaches, log).await.map_err(refused)?;
         let space = space(environment);
         let notes = Notes::new(Arc::new(store(&host).await?) as Store, space.clone());
         let project = (root, &space);
@@ -88,13 +92,14 @@ pub(crate) fn serve(
     })
 }
 
-/// The process's database, and the sign-in over it, as `config` and
-/// `environment` say.
+/// The process's database, the sign-in over it, as `config` and `environment`
+/// say, and the secrets of the providers people sign in at, which are not
+/// asked anything yet.
 pub(crate) async fn opened(
     config: &Config,
     environment: &Environment,
-) -> Result<(Host, Gate), Stopped> {
-    let (process, outbox) = told(config, environment).await?;
+) -> Result<(Host, Gate, Secrets), Stopped> {
+    let (process, outbox, secrets) = told(config, environment).await?;
     agreed(config, &process.backend)?;
     let (signing, keys) = keys(environment)?;
     let host = Host::open(process).await.map_err(refused)?;
@@ -112,7 +117,7 @@ pub(crate) async fn opened(
         mail: words()?,
     };
     let gate = Gate::new(config, ports).map_err(refused)?;
-    Ok((host, gate))
+    Ok((host, gate, secrets))
 }
 
 /// The store the sign-in, the comments and the history are kept in, its
@@ -189,13 +194,16 @@ fn words() -> Result<LinkMail, Stopped> {
     LinkMail::new("Sign in to the translations", &text).map_err(refused)
 }
 
-/// What a process of `environment` is told of itself and, where `[editor]
-/// auth` offers `magic-link`, of its mail, each setting that is missing or
-/// wrong named at once.
+/// The secret of the application at each provider people sign in at.
+type Secrets = BTreeMap<SignIn, Secret<String>>;
+
+/// What a process of `environment` is told of itself, of its mail where
+/// `[editor] auth` offers `magic-link`, and of each provider it offers, each
+/// setting that is missing or wrong named at once.
 async fn told(
     config: &Config,
     environment: &Environment,
-) -> Result<(Process, Option<Outbox>), Stopped> {
+) -> Result<(Process, Option<Outbox>, Secrets), Stopped> {
     let secrets = EnvSecrets::from_vars(environment.vars.clone());
     let mut from = Reader::new(&secrets);
     let process = Process::read(&mut from).await;
@@ -204,7 +212,14 @@ async fn told(
     } else {
         Ok(None)
     };
-    let settings = from.finish(|| Ok((process?, outbox?)));
+    let mut held = Vec::new();
+    for way in config.providers.keys() {
+        if let Some(name) = way.secret() {
+            held.push((*way, from.needed::<Secret<String>>(name).await));
+        }
+    }
+    let held = held.into_iter().map(|(way, secret)| Ok((way, secret?)));
+    let settings = from.finish(|| Ok((process?, outbox?, held.collect::<Result<_, _>>()?)));
     settings.map_err(|error| refused(format!("{error}. What each is: {SETTINGS}")))
 }
 

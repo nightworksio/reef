@@ -1,6 +1,6 @@
 // `reef serve`: the editor deployed, with a store and sign-in.
 
-import { Project, expect, kept, mailbox, message, serve, standing, test } from "../support.mjs";
+import { Project, expect, kept, mailbox, mailing, message, serve, standing, test } from "../support.mjs";
 
 const translation = (page) => page.getByRole("textbox", { name: "Translation" });
 
@@ -136,4 +136,35 @@ test("a mailed link signs in whom reef.toml names, by its button", async ({ page
   await page.goto(link);
   await expect(page.getByRole("heading", { name: "This link signs nobody in" })).toBeVisible();
   expect(running.said).not.toContain(link.split("token=")[1]);
+});
+
+test("a provider is a link out of the editor, and whoever it turns away is told why", async ({ page, serving }) => {
+  const project = new Project().configure(`
+[editor]
+auth = ["github", "gitlab", "magic-link"]
+[editor.github]
+client_id = "reef-1"
+[editor.gitlab]
+client_id = "reef-2"
+url = "https://git.example"
+name = "Our code"
+`);
+  const mail = await mailbox();
+  const secrets = { REEF_GITHUB_SECRET: "a-secret", REEF_GITLAB_SECRET: "a-secret" };
+  const { url } = await serving(serve(project, { ...mailing(mail), ...secrets }));
+  await page.goto(url);
+  await expect(page.getByRole("link", { name: "Sign in with GitHub" })).toBeVisible();
+  await expect(page.getByLabel("Your email address")).toBeVisible();
+
+  const own = page.getByRole("link", { name: "Sign in with Our code" });
+  await expect(own).toHaveAttribute("href", "/auth/with/gitlab");
+
+  // A browser that comes back with an answer to nothing it asked.
+  await page.goto(`${url}/auth/with/gitlab/back?code=c&state=another`);
+  await expect(page.getByRole("alert")).toContainText("That sign-in is over, or was begun in another browser.");
+  await expect(page.getByRole("link", { name: "Sign in with GitHub" })).toBeVisible();
+
+  await page.goto(`${url}/sign-in?refused=nobody`);
+  await expect(page.getByRole("alert")).toContainText("Nobody may sign in here with that account.");
+  mail.close();
 });

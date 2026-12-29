@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 use reef_model::Role;
 
 use super::Reader;
-use crate::config::{Member, PerLocale, SessionDays, SignIn};
+use crate::config::{Member, PerLocale, SessionDays};
 use crate::file;
+use crate::sign_in::SignIn;
 use crate::workflow::Workflow;
 
 /// The id of the one person of `reef edit`, whom nobody signs in as.
@@ -44,11 +45,12 @@ impl Reader<'_> {
         let roles = &workflow.default.roles;
         let mut people = BTreeMap::new();
         let mut addresses: BTreeMap<String, String> = BTreeMap::new();
-        if !written.is_empty() && !auth.contains(&SignIn::MagicLink) {
+        if !written.is_empty() && !auth.iter().any(|way| way.by_address()) {
             self.wrong(
                 "editor/people",
-                "nobody signs in by email, so nobody here can sign in",
-                "add `\"magic-link\"` to `auth` in `[editor]`, or remove `people`",
+                "nobody signs in by an address, so nobody here can sign in",
+                "add `\"magic-link\"`, or a provider such as `\"github\"`, to `auth` in \
+                 `[editor]`, or remove `people`",
             );
         }
         for (id, member) in written {

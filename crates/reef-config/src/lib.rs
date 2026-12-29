@@ -12,6 +12,7 @@ mod mcp;
 mod providers;
 mod pseudo;
 mod read;
+mod sign_in;
 mod typed;
 mod workflow;
 
@@ -20,7 +21,7 @@ pub use config::{
     Authority, Backend, Budget, Call, Check, Checks, Config, Context, ContextPreset, Engine,
     EngineContext, Framework, GlossaryUse, Hardcoded, IgnorePreset, Layer, Limits, LoneWords,
     Member, Onto, PerLocale, PerRequest, Proposer, Provider, Publish, Scan, Service, SessionDays,
-    Settings, Severity, Shows, SignIn, States, Store, Truth,
+    Settings, Severity, Shows, States, Store, Truth,
 };
 pub use doctor::check;
 pub use init::{Init, init};
@@ -29,5 +30,6 @@ pub use mcp::{Mcp, McpTool};
 pub use pseudo::Pseudo;
 pub use read::{is_reserved, read};
 pub use reef_model::{Errors, Mistake};
+pub use sign_in::{ProviderAt, SignIn, SignInProvider};
 pub use typed::{Typed, TypedLanguage, TypedPhp, TypedRust, TypedTs};
 pub use workflow::{OpenTo, Transition, UnknownAuthor, Workflow};

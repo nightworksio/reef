@@ -10,7 +10,7 @@
 use std::time::Duration;
 
 use lunarlight_clock::Timer;
-use lunarlight_forge::{Error, FileStatus, Kind, PullRequest, State, Update, Which, run};
+use lunarlight_forge::{Error, FileStatus, Kind, Listed, PullRequest, State, Update, Which, run};
 use lunarlight_http::Http;
 use reef_engines::project::Instead;
 
@@ -71,7 +71,7 @@ impl Upstream {
         };
         let listing = repository.pulls_from(Which::All, branch).map_err(said)?;
         let listed = run(listing, http).await.map_err(said)?;
-        let pulls = listed.map(|listed| listed.into_items()).unwrap_or_default();
+        let pulls = listed.map(Listed::into_items).unwrap_or_default();
         let ours = |pull: &&PullRequest| pull.body().is_some_and(|body| body.contains(MARKER));
         let into = base.or(self.on.as_deref());
         let open = |pull: &&PullRequest| pull.state() == State::Open && pull.base() == into;
@@ -173,7 +173,7 @@ impl Upstream {
         let listing = self.repository.changed_files(number).map_err(said)?;
         let listed = run(listing, http).await.map_err(said)?;
         let listed = listed
-            .filter(|listed| listed.whole())
+            .filter(Listed::whole)
             .ok_or_else(|| format!("the forge does not list every file `{branch}` changes"))?;
         let mut holds = Instead::new();
         for file in listed.items() {

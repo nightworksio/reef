@@ -14,7 +14,7 @@ use lunarlight_redact::Redactor;
 use lunarlight_shown::Shown;
 use lunarlight_signin::Csrf;
 use lunarlight_token::Hash;
-use reef_config::Config;
+use reef_config::{Config, SignIn};
 use reef_engines::DynEngine;
 use reef_server::assist::Retranslate;
 use reef_server::hook::Pushed;
@@ -27,8 +27,9 @@ use crate::walk;
 /// The configuration, from the project's root, unless `--config` says.
 const CONFIG: &str = "reef.toml";
 
-/// The variables of `reef serve` that hold a secret of its own, each value of
-/// which is no engine's under any name, and is withheld from everything sent.
+/// The variables of `reef serve` that hold a secret of its own, beside those of
+/// the providers people sign in at: each value is no engine's under any name,
+/// and is withheld from everything an engine is sent.
 const OWN: &[&str] = &[
     "DATABASE_URL",
     "REEF_KEY",
@@ -173,7 +174,9 @@ pub(crate) fn blocking<T>(work: impl Future<Output = Result<T, Stopped>>) -> Res
 fn own(environment: &Environment) -> impl Iterator<Item = String> {
     let several = environment.get(OWN_SEVERAL).unwrap_or_default().split(',');
     let several = several.map(str::trim).filter(|key| !key.is_empty());
-    let single = OWN.iter().filter_map(|name| environment.get(name));
+    let providers = SignIn::PROVIDED.into_iter().filter_map(SignIn::secret);
+    let names = OWN.iter().copied().chain(providers);
+    let single = names.filter_map(|name| environment.get(name));
     // Read as leniently as a database's client may: a `%` that escapes
     // nothing stands for itself, and hides none of the rest.
     let address = environment.get(ADDRESS);

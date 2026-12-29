@@ -107,9 +107,11 @@ something, change it there first. Don't write a private copy.
       `lunarlight-moth-auth`, `-oauth` and `-session` have of it.
       Built: magic links for the people `reef.toml` names, invites an admin
       makes, lists and revokes, roles looked up at each request, sessions as
-      long as `[editor]` says. Waits on Lunarlight: each forge's OAuth
-      addresses, and an OpenID provider's keys fetched and kept. To come
-      after: the forges, OIDC, and passkeys as an option.
+      long as `[editor]` says, and signing in with GitHub, GitLab, Forgejo and
+      an OpenID provider by the address each says is verified. Waits on
+      Lunarlight: an address an OpenID provider tells at its UserInfo endpoint
+      alone, and a forge below a path of its host. To come: passkeys as an
+      option.
 - [ ] **R5.3** `reef-editor` (Leptos CSR): queue, string view, plural
       editor, live checks, suggestions, TM/glossary, code usage, screenshot,
       comments, history, conflict queue, bulk actions. Embedded in binary and

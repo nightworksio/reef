@@ -14,6 +14,11 @@
 //!   until when. Its link signs them in as often as they follow it, until its
 //!   time is up or an admin revokes it.
 //!
+//! - [`Gate::reach`] sets up the providers people sign in at: a forge, or an
+//!   `OpenID` provider. Whoever comes back from one is found by the address it
+//!   says is verified, among those `[editor.people]` names, and by nothing
+//!   else.
+//!
 //! A session says who signed in and nothing of what they may do. That is
 //! looked up at each request, so a role taken away in `reef.toml` and an
 //! invite revoked hold from the next one.
@@ -25,6 +30,7 @@ mod invite;
 mod make;
 mod people;
 pub mod problem;
+mod provider;
 pub mod routes;
 #[cfg(test)]
 mod testing;
@@ -33,3 +39,4 @@ pub use gate::{Gate, Naming, Ports, Unready};
 pub use invite::{INVITE_PURPOSE, Invite, MOST_DAYS};
 pub use make::{Gives, Wanted};
 pub use problem::Refused;
+pub use provider::Reach;

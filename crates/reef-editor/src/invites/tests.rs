@@ -115,6 +115,7 @@ fn a_link_is_read_and_never_shown_by_what_holds_it() {
 fn why_somebody_invites_nobody_is_told_apart() {
     let ways = |way: &str| Ways {
         ways: texts(&[way]),
+        providers: [].into(),
     };
     let somebody = Answer {
         status: 200,

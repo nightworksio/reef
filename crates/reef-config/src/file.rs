@@ -10,9 +10,9 @@ use serde::de::{self, DeserializeOwned, IntoDeserializer, MapAccess, SeqAccess, 
 use serde::{Deserialize, Deserializer};
 
 use crate::Callee;
+use crate::SignIn;
 use crate::config::{
-    Authority, Check, ContextPreset, Framework, Hardcoded, IgnorePreset, Layer, Severity, SignIn,
-    Truth,
+    Authority, Check, ContextPreset, Framework, Hardcoded, IgnorePreset, Layer, Severity, Truth,
 };
 use crate::workflow::{Preset, Transition};
 
@@ -295,9 +295,35 @@ impl Default for Glossary {
 #[serde(deny_unknown_fields, default)]
 pub(crate) struct Editor {
     pub(crate) auth: Vec<SignIn>,
+    pub(crate) github: Option<ForgeClient>,
+    pub(crate) gitlab: Option<ForgeClient>,
+    pub(crate) forgejo: Option<ForgeClient>,
+    pub(crate) oidc: Option<OidcClient>,
     pub(crate) people: BTreeMap<String, Member>,
     pub(crate) idle_days: u16,
     pub(crate) session_days: u16,
+}
+
+/// `[editor.github]`, `[editor.gitlab]` and `[editor.forgejo]`: the
+/// application people sign in to at a forge.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ForgeClient {
+    pub(crate) client_id: String,
+    pub(crate) url: Option<String>,
+    /// Whether the instance at `url` has each address confirmed by a mail.
+    #[serde(default)]
+    pub(crate) confirms_email: bool,
+    pub(crate) name: Option<String>,
+}
+
+/// `[editor.oidc]`: the application people sign in to at an `OpenID` provider.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct OidcClient {
+    pub(crate) issuer: String,
+    pub(crate) client_id: String,
+    pub(crate) name: Option<String>,
 }
 
 /// `[editor.people.<id>]`: one person who may sign in.
@@ -317,6 +343,10 @@ impl Default for Editor {
         let session = crate::SessionDays::default();
         Self {
             auth: vec![SignIn::Invite],
+            github: None,
+            gitlab: None,
+            forgejo: None,
+            oidc: None,
             people: BTreeMap::new(),
             idle_days: session.idle,
             session_days: session.most,

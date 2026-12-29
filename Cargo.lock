@@ -2343,10 +2343,14 @@ dependencies = [
  "http",
  "lunarlight-clock",
  "lunarlight-crypto",
+ "lunarlight-http",
  "lunarlight-moth",
+ "lunarlight-oauth",
  "lunarlight-port",
  "lunarlight-problem",
  "lunarlight-rand",
+ "lunarlight-said",
+ "lunarlight-schedule",
  "lunarlight-signin",
  "lunarlight-store",
 ]
@@ -2422,6 +2426,24 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "webpki-roots",
+ "zeroize",
+]
+
+[[package]]
+name = "lunarlight-oauth"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "lunarlight-clock",
+ "lunarlight-crypto",
+ "lunarlight-gitconfig",
+ "lunarlight-http",
+ "lunarlight-json",
+ "lunarlight-lock",
+ "lunarlight-rand",
+ "lunarlight-said",
+ "lunarlight-secret",
+ "sha2 0.11.3",
  "zeroize",
 ]
 
@@ -2639,6 +2661,7 @@ dependencies = [
  "lunarlight-http",
  "lunarlight-json",
  "lunarlight-locale",
+ "lunarlight-oauth",
  "lunarlight-port",
  "lunarlight-problem",
  "lunarlight-rand",
@@ -2647,6 +2670,7 @@ dependencies = [
  "lunarlight-session",
  "lunarlight-store",
  "lunarlight-token",
+ "lunarlight-webhook",
 ]
 
 [[package]]
@@ -2858,6 +2882,7 @@ dependencies = [
  "lunarlight-clock",
  "lunarlight-crypto",
  "lunarlight-encoding",
+ "lunarlight-glob",
  "lunarlight-http",
  "lunarlight-json",
  "lunarlight-named",
@@ -3817,16 +3842,20 @@ dependencies = [
  "lunarlight-clock",
  "lunarlight-crypto",
  "lunarlight-crypto-rustcrypto",
+ "lunarlight-forge",
  "lunarlight-http",
  "lunarlight-moth",
  "lunarlight-moth-auth",
+ "lunarlight-oauth",
  "lunarlight-problem",
  "lunarlight-rand",
+ "lunarlight-schedule",
  "lunarlight-secret",
  "lunarlight-signin",
  "lunarlight-store",
  "lunarlight-testkit",
  "lunarlight-token",
+ "lunarlight-webhook",
  "reef-config",
  "reef-model",
  "reef-store",
@@ -3909,8 +3938,11 @@ version = "0.0.0"
 dependencies = [
  "lunarlight-doctor",
  "lunarlight-facts",
+ "lunarlight-gitconfig",
  "lunarlight-glob",
+ "lunarlight-http",
  "lunarlight-messageformat",
+ "lunarlight-oauth",
  "reef-model",
  "serde",
  "serde_json",

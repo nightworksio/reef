@@ -253,6 +253,17 @@ fn the_ways_to_sign_in_are_told_apart() {
     assert!(ways.mailed() && !ways.invited());
     let ways: Ways = answer(200, r#"{"ways":["invite"]}"#).read().unwrap();
     assert!(!ways.mailed() && ways.invited());
+    assert_eq!(ways.provided().count(), 0);
+    let ways = r#"{"ways":["oidc","magic-link","github"],"providers":{"github":"GitHub","oidc":"Example"}}"#;
+    let ways: Ways = answer(200, ways).read().unwrap();
+    let provided: Vec<(&str, String)> = ways.provided().collect();
+    assert_eq!(
+        provided,
+        [
+            ("Example", "/auth/with/oidc".to_owned()),
+            ("GitHub", "/auth/with/github".to_owned()),
+        ]
+    );
 }
 
 #[test]

@@ -69,7 +69,20 @@ fn a_token_is_read_and_never_written_or_shown() {
         Route::Followed { token: None, .. }
     ));
     assert!(!at("/invite").carries());
-    assert!(matches!(at("/sign-in?token="), Route::SignIn));
+    assert!(matches!(
+        at("/sign-in?token="),
+        Route::SignIn { refused: None }
+    ));
+}
+
+#[test]
+fn why_a_provider_signed_nobody_in_is_read_and_kept_in_no_address() {
+    let route = at("/sign-in?refused=nobody");
+    assert_eq!(route.href(), "/sign-in");
+    let Route::SignIn { refused } = route else {
+        panic!("it is the page to sign in on");
+    };
+    assert_eq!(refused.as_deref(), Some("nobody"));
 }
 
 #[test]

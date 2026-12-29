@@ -11,7 +11,11 @@ publish.workspace = true
 
 [dependencies]
 lunarlight-doctor.workspace = true
+lunarlight-gitconfig.workspace = true
 lunarlight-glob.workspace = true
+# An address a sign-in is asked at, read as the sign-in reads it.
+lunarlight-http.workspace = true
+lunarlight-oauth.workspace = true
 lunarlight-facts.workspace = true
 # How the texts of the test language are written.
 lunarlight-messageformat.workspace = true

@@ -53,8 +53,17 @@ Where `[editor] auth` offers `magic-link`:
 | `RESEND_API_KEY` | Resend's key |
 | `MAILGUN_API_KEY` | Mailgun's key, with `MAILGUN_DOMAIN`, and `MAILGUN_BASE` outside the United States |
 
-These are `lunarlight-mailer`'s names, and took the place of `REEF_MAIL_…` and
+The mail's are `lunarlight-mailer`'s names, and took the place of `REEF_MAIL_…` and
 `REEF_SMTP_…`, which are read no more.
+
+Where `[editor] auth` offers a provider ([sign-in](sign-in.md#providers)):
+
+| Variable | What it is |
+|---|---|
+| `REEF_GITHUB_SECRET` | the secret of the application at GitHub |
+| `REEF_GITLAB_SECRET` | the one at GitLab |
+| `REEF_FORGEJO_SECRET` | the one at Forgejo |
+| `REEF_OIDC_SECRET` | the one at the OpenID provider |
 
 What is missing or cannot be read stops it, and is named without its value.
 None of it is an engine's: a `reef.toml` whose engine names `DATABASE_URL`, a
@@ -71,6 +80,8 @@ environment that holds nothing else.
   another, so the limit of the links one client asks for is one for everybody.
   The limit of each address stands. The header is believed of a proxy it names
   alone, whoever else sends it.
+- An OpenID provider people sign in at is asked for its endpoints as the server
+  starts. One that does not answer stops it, and is named.
 - `GET /health` answers `ok` to anybody.
 - `SIGTERM` and ctrl-c stop it once the requests under way are answered.
 - A sign-in link is mailed after its request is answered, within the time a

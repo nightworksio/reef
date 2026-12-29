@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use reef_model::{ContextLevel, FormatId, Locale, Project, Role};
 use serde::{Deserialize, Serialize};
 
-use crate::{Callee, Workflow};
+use crate::{Callee, SignIn, SignInProvider, Workflow};
 
 /// A project's whole configuration.
 #[derive(Debug, Clone, PartialEq)]
@@ -47,6 +47,9 @@ pub struct Config {
     pub glossary: String,
     /// How translators sign in to a deployed editor.
     pub auth: Vec<SignIn>,
+    /// Who is asked who somebody is, for each way of `auth` that asks a
+    /// provider.
+    pub providers: BTreeMap<SignIn, SignInProvider>,
     /// What `reef typed` writes.
     pub typed: crate::Typed,
     /// What `reef mcp` opens to a coding assistant.
@@ -94,7 +97,8 @@ impl Default for SessionDays {
 /// A person who holds none reads and comments, and changes nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
-    /// The address they are sent a sign-in link at, in lower case.
+    /// The address they sign in by, in lower case: a link is mailed to it, or a
+    /// provider says it is theirs.
     pub email: String,
     /// The roles they hold in every language.
     pub roles: Vec<Role>,
@@ -807,37 +811,4 @@ pub enum Severity {
     Warn,
     /// It fails the gate.
     Error,
-}
-
-/// A way to sign in to a deployed editor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum SignIn {
-    /// A link sent by email.
-    MagicLink,
-    /// A link made for one person.
-    Invite,
-    /// GitHub.
-    Github,
-    /// GitLab.
-    Gitlab,
-    /// Forgejo.
-    Forgejo,
-    /// Any provider that speaks OIDC.
-    Oidc,
-}
-
-impl SignIn {
-    /// Its name in `[editor] auth`.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::MagicLink => "magic-link",
-            Self::Invite => "invite",
-            Self::Github => "github",
-            Self::Gitlab => "gitlab",
-            Self::Forgejo => "forgejo",
-            Self::Oidc => "oidc",
-        }
-    }
 }

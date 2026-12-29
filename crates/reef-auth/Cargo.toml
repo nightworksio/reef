@@ -18,17 +18,24 @@ jiff = { workspace = true, features = ["serde"] }
 lunarlight-clock.workspace = true
 # The ports a link is signed and checked through.
 lunarlight-crypto.workspace = true
-# A cookie taken from the browser as somebody signs out.
+# Whose account a forge's token is.
+lunarlight-forge.workspace = true
+# A cookie taken from the browser as somebody signs out, and the client a
+# provider is asked through.
 lunarlight-http.workspace = true
 # The routes, and the admission that puts who asks beside each request.
 lunarlight-moth.workspace = true
 # What the application gains of the sign-in: a session found, a request from
 # another site refused, and a mail sent once its request was answered.
 lunarlight-moth-auth.workspace = true
+# Who the editor is to a provider, and what an OpenID provider says of itself.
+lunarlight-oauth.workspace = true
 # Each error answered as a problem document.
 lunarlight-problem.workspace = true
 # Where an invite's id and a session's are drawn from.
 lunarlight-rand.workspace = true
+# When what is past its time is swept.
+lunarlight-schedule.workspace = true
 # A link, held so that nothing prints it.
 lunarlight-secret.workspace = true
 # Sessions and sign-in links.
@@ -37,6 +44,8 @@ lunarlight-signin.workspace = true
 lunarlight-store.workspace = true
 # An invite's link, signed for that purpose alone.
 lunarlight-token.workspace = true
+# What an OpenID provider's ID token has to say.
+lunarlight-webhook = { workspace = true, features = ["id-token"] }
 # Who may sign in, and how.
 reef-config.workspace = true
 # Languages and roles.
@@ -51,10 +60,10 @@ serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 
 [dev-dependencies]
-# Links signed and checked in the tests.
+# Links signed and checked in the tests, and an ID token as a provider signs it.
 lunarlight-crypto-rustcrypto.workspace = true
 # A store, a clock and random bytes, without a host.
-lunarlight-testkit = { workspace = true, features = ["clock", "rand", "signin", "store"] }
+lunarlight-testkit = { workspace = true, features = ["clock", "http", "rand", "signin", "store"] }
 
 [lints]
 workspace = true

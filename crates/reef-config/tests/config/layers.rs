@@ -18,7 +18,7 @@ const ASKING: [(Feature, &str, &str); 6] = [
     ),
     (
         Feature::SignIn,
-        "[project]\nsource = \"en\"\n[editor]\nauth = [\"github\"]\n",
+        "[project]\nsource = \"en\"\n[editor]\nauth = [\"magic-link\"]\n",
         "reef.toml:4:1 `editor.auth`",
     ),
     (
@@ -211,7 +211,7 @@ fn a_store_is_asked_for_by_each_backend_but_the_files() {
 #[test]
 fn every_gap_is_named_in_the_order_the_file_asks() {
     let text = "[project]\nsource = \"en\"\nlocales = [\"nl\", \"uk\"]\n\
-                [editor]\nauth = [\"oidc\"]\n\
+                [editor]\nauth = [\"magic-link\"]\n\
                 [context]\nlevel = 3\n\
                 [context.locale.nl]\nlevel = 1\n\
                 [context.locale.uk]\nlevel = 3\n";
@@ -328,10 +328,14 @@ fn spec_holds_the_table_of_what_each_layer_serves() {
 }
 
 /// The settings that may ask for a feature, and the feature each asks for.
-const ASKS: [(&str, Feature); 8] = [
+const ASKS: [(&str, Feature); 12] = [
     ("project.truth", Feature::Store),
     ("editor.auth", Feature::SignIn),
     ("editor.people", Feature::SignIn),
+    ("editor.github", Feature::SignIn),
+    ("editor.gitlab", Feature::SignIn),
+    ("editor.forgejo", Feature::SignIn),
+    ("editor.oidc", Feature::SignIn),
     ("store.backend", Feature::Cloudflare),
     ("store.backend", Feature::Database),
     ("store.backend", Feature::WorkersKv),
@@ -475,6 +479,21 @@ const EVERY_LAYER: &[&str] = &[
     "editor.people.<id>.email",
     "editor.people.<id>.roles",
     "editor.people.<id>.locales",
+    "editor.github.client_id",
+    "editor.github.confirms_email",
+    "editor.github.url",
+    "editor.github.name",
+    "editor.gitlab.client_id",
+    "editor.gitlab.confirms_email",
+    "editor.gitlab.url",
+    "editor.gitlab.name",
+    "editor.forgejo.client_id",
+    "editor.forgejo.confirms_email",
+    "editor.forgejo.url",
+    "editor.forgejo.name",
+    "editor.oidc.issuer",
+    "editor.oidc.client_id",
+    "editor.oidc.name",
     "typed",
     "typed.ts",
     "typed.php",
@@ -537,6 +556,10 @@ const TABLES: &[(&str, &str)] = &[
     ("glossary", "[glossary]\nzzz = 1\n"),
     ("editor", "[editor]\nzzz = 1\n"),
     ("editor.people.<id>", "[editor.people.a]\nzzz = 1\n"),
+    ("editor.github", "[editor.github]\nzzz = 1\n"),
+    ("editor.gitlab", "[editor.gitlab]\nzzz = 1\n"),
+    ("editor.forgejo", "[editor.forgejo]\nzzz = 1\n"),
+    ("editor.oidc", "[editor.oidc]\nzzz = 1\n"),
     ("store", "[store]\nzzz = 1\n"),
     ("publish", "[publish]\nzzz = 1\n"),
     ("typed", "[typed]\nzzz = 1\n"),
@@ -609,8 +632,9 @@ fn every_setting_is_served_everywhere_or_named_with_its_feature() {
 
 #[test]
 fn whoever_may_sign_in_is_asked_of_a_layer_that_signs_people_in() {
-    let text = "[project]\nsource = \"en\"\n[editor]\nauth = [\"magic-link\"]\n\
-                [editor.people.ada]\nemail = \"ada@example.test\"\n";
+    let text = "[project]\nsource = \"en\"\n[editor]\nauth = [\"github\"]\n\
+                [editor.people.ada]\nemail = \"ada@example.test\"\n\
+                [editor.github]\nclient_id = \"reef-1\"\n";
     let config = reef_config::read("reef.toml", text).unwrap();
     let asked = reef_config::asked(&config, text);
     let settings: Vec<(Feature, &str)> = asked
@@ -620,6 +644,10 @@ fn whoever_may_sign_in_is_asked_of_a_layer_that_signs_people_in() {
     let sign_in = Feature::SignIn;
     assert_eq!(
         settings,
-        [(sign_in, "editor.auth"), (sign_in, "editor.people")]
+        [
+            (sign_in, "editor.auth"),
+            (sign_in, "editor.people"),
+            (sign_in, "editor.github"),
+        ]
     );
 }

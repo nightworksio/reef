@@ -134,7 +134,11 @@ impl Ground {
 
 /// The same over `ports`.
 pub(crate) fn over(more: &str, ports: Ports) -> Host {
-    let gate = Gate::new(&config(more), ports).unwrap();
+    hosted(Gate::new(&config(more), ports).unwrap())
+}
+
+/// The application `gate` signs people in to.
+pub(crate) fn hosted(gate: Gate) -> Host {
     let app = App::new(Context(gate.csrf()));
     Host(
         answered(TestHost::start(gate.guard(app).unwrap()))
@@ -150,6 +154,8 @@ pub(crate) struct Told {
     pub(crate) body: Value,
     /// The cookie it sets, as a browser sends it back.
     pub(crate) cookie: Option<String>,
+    /// Where it sends the browser on to.
+    pub(crate) location: Option<String>,
 }
 
 impl Told {
@@ -192,7 +198,10 @@ impl Host {
         let response = answered(self.0.answer(request)).unwrap();
         let cookie = response.headers().get("set-cookie");
         let cookie = cookie.map(|set| set.to_str().unwrap().split(';').next().unwrap().to_owned());
+        let location = response.headers().get("location");
+        let location = location.map(|to| to.to_str().unwrap().to_owned());
         Told {
+            location,
             status: response.status(),
             body: serde_json::from_slice(response.body()).unwrap_or_default(),
             cookie,

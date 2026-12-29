@@ -80,11 +80,19 @@ client behind a proxy it trusts, a mail sent once its request was answered
 
 ## Asked for on 2026-12-26, for R5.2
 
-For the sign-in. Both have landed, in `oauth`: each forge's endpoints, of the
-public hosts and of an instance of one's own, as `vendors::forge::Instance`, and
-an OpenID provider's key set, fetched, kept and asked again a bounded number of
-times, as `ProviderKeys`. Reef uses neither yet: `reef-auth` refuses `github`,
-`gitlab`, `forgejo` and `oidc` as it starts.
+For the sign-in. Both have landed, in `oauth`, and `reef-auth` uses them: each
+forge's endpoints, of the public hosts and of an instance of one's own, as
+`vendors::forge::Instance`, and an OpenID provider's key set, fetched, kept and
+asked again a bounded number of times, as `ProviderKeys`.
+
+What using them met is not asked for yet:
+
+| Component | What | Until then |
+|---|---|---|
+| `oauth` or `signin` | What an OpenID provider answers at its `userinfo_endpoint`, held to the `sub` of the ID token (OpenID Connect Core 1.0, section 5.3): `Metadata` names the endpoint, and nothing asks it. A provider may tell the `email` that the scope asks for there alone (section 5.4) | whoever comes back with an ID token without `email` and `email_verified` is signed in nowhere |
+| `forge` | The API of an instance below a path of its host: `api_of` takes a host alone, where `vendors::forge::Instance::at` takes `https://example.com/gitlab` | such a `url` is refused in `reef.toml` |
+| `oauth` | An OpenID provider's metadata kept and read again as it is due, as `ProviderKeys` keeps its keys | read once as `reef serve` starts, which stops where the provider does not answer |
+| `signin` | A sign-in begun at a provider held to a limit for each client, as `MagicLinks::ask` holds a link: anybody has `Provider::begin` keep a record | each is removed within three hours, by `sweep_sign_ins` |
 
 ## Asked for on 2026-12-26
 

@@ -1,4 +1,4 @@
-//! Signing in: a link asked for, and the page a link opens, which signs
+//! Signing in: a provider chosen or a link asked for, and the page a link opens, which signs
 //! nobody in before they saw whom and said so.
 
 use leptos::ev::SubmitEvent;
@@ -24,6 +24,13 @@ pub fn sign(page: Page) -> impl IntoView {
                     followed(link, StoredValue::new(token)).into_any()
                 }
                 Route::Followed { token: None, .. } => again().into_any(),
+                Route::SignIn { refused: Some(refused) } => {
+                    view! {
+                        {turned(&refused)}
+                        {asked()}
+                    }
+                        .into_any()
+                }
                 _ => asked().into_any(),
             }}
         </main>
@@ -41,6 +48,34 @@ fn again() -> impl IntoView {
     }
 }
 
+/// That the provider somebody came back from did not sign them in, and why.
+fn turned(refused: &str) -> impl IntoView + use<> {
+    let [what, todo] = words::turned(refused);
+    view! {
+        <div class="note bad" role="alert">
+            <p>{what}</p>
+            <p>{todo}</p>
+        </div>
+    }
+}
+
+/// The providers of `ways`, each a link the browser follows out of the editor.
+fn provided(ways: &Ways) -> impl IntoView + use<> {
+    let links: Vec<_> = ways
+        .provided()
+        .map(|(name, href)| {
+            let name = name.to_owned();
+            view! {
+                <a class="provider" href=href>
+                    "Sign in with "
+                    <bdi>{name}</bdi>
+                </a>
+            }
+        })
+        .collect();
+    links
+}
+
 /// The ways to sign in.
 fn asked() -> impl IntoView {
     let ways = RwSignal::new(None::<Result<Ways, _>>);
@@ -55,6 +90,7 @@ fn asked() -> impl IntoView {
             Some(Err(trouble)) => troubled(&trouble).into_any(),
             Some(Ok(ways)) => {
                 view! {
+                    {provided(&ways)}
                     {ways.mailed().then(mailed)}
                     {ways
                         .invited()

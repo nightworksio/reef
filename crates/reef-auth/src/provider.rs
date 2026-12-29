@@ -191,6 +191,11 @@ impl Door {
     }
 }
 
+/// What `error` says.
+fn text(error: impl fmt::Display) -> String {
+    error.to_string()
+}
+
 /// A sign-in at the forge `instance`, as the client `known`: its id and its
 /// secret.
 fn at_forge(
@@ -200,7 +205,7 @@ fn at_forge(
 ) -> Result<(Provider, Vouches), String> {
     let forge = instance.forge();
     let (_, authority) = parted(instance.base())?;
-    let api = api_of(forge, &authority).map_err(|error| error.to_string())?;
+    let api = api_of(forge, &authority).map_err(text)?;
     let client = Client::post(id, bound(secret, &instance.token_url())?);
     let (authorize, token) = (instance.authorize_url(), instance.token_url());
     let flow = Provider::new(client, &authorize, &token, back);
@@ -215,19 +220,21 @@ async fn at_issuer(
     back: &str,
     http: &(dyn DynHttp + Send),
 ) -> Result<(Provider, Vouches), String> {
-    let unread = |why: &dyn fmt::Display| {
+    let unread = |why: String| {
         format!("`{issuer}` does not say how: {why}; look at `issuer` in `[editor.oidc]`")
     };
     let request = WellKnown::OpenIdConfiguration.request(issuer);
-    let answer = http.send(request.map_err(|error| unread(&error))?).await;
-    let answer = answer.map_err(|error| unread(&error))?;
+    let answer = http.send(request.map_err(text).map_err(unread)?).await;
+    let answer = answer.map_err(text).map_err(unread)?;
     let metadata = Metadata::read_endpoints(&answer, issuer, &ENDPOINTS);
-    let metadata = metadata.map_err(|error| unread(&error))?;
-    let keys = ProviderKeys::new(&metadata).map_err(|error| unread(&error))?;
+    let metadata = metadata.map_err(text).map_err(unread)?;
+    let keys = ProviderKeys::new(&metadata).map_err(text).map_err(unread)?;
     let (Some(authorize), Some(token)) =
         (metadata.authorization_endpoint(), metadata.token_endpoint())
     else {
-        return Err(unread(&"it names no authorization or no token endpoint"));
+        return Err(unread(text(
+            "it names no authorization or no token endpoint",
+        )));
     };
     let secret = bound(secret, token)?;
     // Basic is what a provider takes that says nothing of it (OpenID Connect
@@ -239,7 +246,7 @@ async fn at_issuer(
     } else if takes(POST) {
         Client::post(id, secret)
     } else {
-        return Err(unread(&"it takes no client's secret"));
+        return Err(unread(text("it takes no client's secret")));
     };
     let mut flow = Provider::new(client, authorize, token, back)
         .scope("email")
@@ -252,18 +259,20 @@ async fn at_issuer(
 
 /// The host of `url`, and the same with its port where it has one.
 fn parted(url: &str) -> Result<(String, String), String> {
-    let unfit = |why: &dyn fmt::Display| format!("no secret is sent to its address: {why}");
-    let origin = Base::endpoint(url, Plain::Refused).map_err(|error| unfit(&error))?;
+    let unfit = |why: String| format!("no secret is sent to its address: {why}");
+    let origin = Base::endpoint(url, Plain::Refused)
+        .map_err(text)
+        .map_err(unfit)?;
     let origin = origin.origin();
     let authority = origin.trim_start_matches("https://");
-    let (host, _) = host_and_port(authority).map_err(|error| unfit(&error))?;
+    let (host, _) = host_and_port(authority).map_err(text).map_err(unfit)?;
     Ok((host.to_owned(), authority.to_owned()))
 }
 
 /// `secret`, sent to the host of `url` and to no other.
 fn bound(secret: Secret<String>, url: &str) -> Result<Secret<String>, String> {
     let (host, _) = parted(url)?;
-    secret.only_to([host]).map_err(|error| error.to_string())
+    secret.only_to([host]).map_err(text)
 }
 
 /// The address `forge` says is verified of the account whose token `signed_in`
@@ -274,14 +283,13 @@ async fn account(
     signed_in: &SignedIn,
     http: &(dyn DynHttp + Send),
 ) -> Result<Option<String>, Turned> {
-    let unread = |why: String| Turned::Unread(why);
     let token = signed_in.token().access_token().clone();
-    let token = bound(token, api).map_err(unread)?;
+    let token = bound(token, api).map_err(Turned::Unread)?;
     let asked =
         Api::at(forge, api).and_then(|api| api.identified(AGENT).token(Token::Access(token)));
-    let asked = asked.map_err(|error| unread(error.to_string()))?;
+    let asked = asked.map_err(text).map_err(Turned::Unread)?;
     let found = lunarlight_http::run(asked.identity(), http).await;
-    let found = found.map_err(|error| unread(error.to_string()))?;
+    let found = found.map_err(text).map_err(Turned::Unread)?;
     Ok(found.email().map(str::to_owned))
 }
 

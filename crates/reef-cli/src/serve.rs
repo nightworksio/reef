@@ -213,10 +213,9 @@ async fn told(
         Ok(None)
     };
     let mut held = Vec::new();
-    for way in config.providers.keys() {
-        if let Some(name) = way.secret() {
-            held.push((*way, from.needed::<Secret<String>>(name).await));
-        }
+    let asked = config.providers.keys();
+    for (way, name) in asked.filter_map(|way| Some((*way, way.secret()?))) {
+        held.push((way, from.needed::<Secret<String>>(name).await));
     }
     let held = held.into_iter().map(|(way, secret)| Ok((way, secret?)));
     let settings = from.finish(|| Ok((process?, outbox?, held.collect::<Result<_, _>>()?)));

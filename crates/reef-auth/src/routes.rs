@@ -55,16 +55,11 @@ where
 {
     for door in doors {
         let (out, back) = (Arc::clone(door), Arc::clone(door));
-        app = app
-            .get(&door.path(), move |gate: Passed| {
-                leave_for(Arc::clone(&out), gate)
-            })?
-            .get(
-                &door.back(),
-                move |gate: Passed, callback: Callback, headers: HeaderMap| {
-                    come_back(Arc::clone(&back), gate, callback, headers)
-                },
-            )?;
+        let leave = move |gate: Passed| leave_for(Arc::clone(&out), gate);
+        let come = move |gate: Passed, callback: Callback, headers: HeaderMap| {
+            come_back(Arc::clone(&back), gate, callback, headers)
+        };
+        app = app.get(&door.path(), leave)?.get(&door.back(), come)?;
     }
     Ok(app
         .get("/auth/ways", ways)?

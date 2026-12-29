@@ -18,12 +18,13 @@ pub(super) fn reaches(
     mut secrets: Secrets,
 ) -> Result<BTreeMap<SignIn, Reach>, Stopped> {
     let mut reaches = BTreeMap::new();
-    for (way, provider) in &config.providers {
-        if let Some(secret) = secrets.remove(way) {
-            let http = lunarlight_egress_reqwest::client(policy(&provider.at));
-            let http = Arc::new(http.map_err(refused)?);
-            reaches.insert(*way, Reach { secret, http });
-        }
+    let offered = config.providers.iter();
+    for (way, provider, secret) in
+        offered.filter_map(|(way, provider)| Some((*way, provider, secrets.remove(way)?)))
+    {
+        let http = lunarlight_egress_reqwest::client(policy(&provider.at));
+        let http = Arc::new(http.map_err(refused)?);
+        reaches.insert(way, Reach { secret, http });
     }
     Ok(reaches)
 }

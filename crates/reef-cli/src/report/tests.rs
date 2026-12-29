@@ -87,6 +87,18 @@ fn each_thing_that_came_of_a_run_is_said() {
 }
 
 #[test]
+fn a_pull_request_says_what_was_translated_and_no_secret() {
+    let refused = format!("its file holds {TOKEN}");
+    let translated = Translated {
+        files: Vec::new(),
+        messages: vec![reported("c", Came::Refused(refused))],
+    };
+    let text = crate::forge::Upstream::text(&translated, &redactor(), &said(0));
+    assert!(text.contains("into de is not written"), "{text}");
+    assert!(!text.contains(TOKEN), "{text}");
+}
+
+#[test]
 fn where_the_files_went_is_said() {
     let translated = Translated::default();
     let cases = [

@@ -392,6 +392,13 @@ fn what_somebody_changed_on_the_branch_is_not_translated_again() {
     let (code, said) = run(asked(&["--dry-run"]), &none);
     none.finish().unwrap();
     assert_eq!(code, 0, "{said}");
+
+    // One into the files asks it nothing either, and knows of no branch.
+    let given = ["--engine", "tm-exact", "--locale", "de"];
+    let none = ScriptedHttp::default();
+    run(options(&given).unwrap(), &none);
+    none.finish().unwrap();
+    assert!(read(&directory, "lang/de/app.php").contains("Speichern"));
     let _ = fs::remove_dir_all(directory);
 }
 

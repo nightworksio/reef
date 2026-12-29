@@ -400,7 +400,8 @@ impl reef_context::Screens for Pictured {
 
 #[test]
 fn a_model_is_sent_the_picture_of_a_message_only_where_there_are_bytes_to_send() {
-    let (project, config) = (Project::new(), config("[context]\nlevel = 3\n"));
+    let (project, mut config) = (Project::new(), config(""));
+    config.context.levels.default = reef_model::ContextLevel::Screenshots;
     let sent = |bytes: Option<Vec<u8>>| {
         let screens = Pictured(bytes);
         let material = Material {

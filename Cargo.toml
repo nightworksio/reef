@@ -69,6 +69,8 @@ lunarlight-unicode = { path = "../lunarlight/crates/lunarlight-unicode" }
 lunarlight-mcp = { path = "../lunarlight/crates/lunarlight-mcp" }
 # The same, served over a process's standard input and output.
 lunarlight-mcp-tokio = { path = "../lunarlight/crates/lunarlight-mcp-tokio" }
+# The three-way merge of the files and the store, by key.
+lunarlight-merge = { path = "../lunarlight/crates/lunarlight-merge" }
 lunarlight-messageformat = { path = "../lunarlight/crates/lunarlight-messageformat" }
 # What an outside engine is sent passes it first (AGENTS.md, rule 2).
 lunarlight-redact = { path = "../lunarlight/crates/lunarlight-redact" }

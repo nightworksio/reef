@@ -18,10 +18,13 @@ postgres = ["dep:lunarlight-store-postgres"]
 [dependencies]
 # When a comment was made, and an event happened.
 jiff = { workspace = true, features = ["serde"] }
+# When a record is made of the state a file says.
+lunarlight-clock.workspace = true
 lunarlight-doctor.workspace = true
 lunarlight-files.workspace = true
 lunarlight-forge.workspace = true
 lunarlight-http.workspace = true
+lunarlight-merge.workspace = true
 lunarlight-shown.workspace = true
 lunarlight-store.workspace = true
 # Only for the tests the `postgres` feature runs.

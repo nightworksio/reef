@@ -53,6 +53,41 @@ pub(crate) struct Upstream {
     on: Option<String>,
 }
 
+/// The repository `environment` names, on GitHub or an instance of it, asked
+/// with the token of `secrets`, and that token.
+///
+/// # Errors
+///
+/// What is not set, or not a repository on a forge.
+pub(crate) async fn repository(
+    environment: &Environment,
+    secrets: &impl Secrets,
+) -> Result<(Repository, Secret<String>), String> {
+    let path = needed(environment, "GITHUB_REPOSITORY")?;
+    let token = secrets.get("GITHUB_TOKEN").await.map_err(|error| {
+        format!(
+            "GITHUB_TOKEN: {error}; give the step `GITHUB_TOKEN: ${{{{ github.token }}}}`, \
+             with `contents: write` and `pull-requests: write`"
+        )
+    })?;
+    let base = environment.get("GITHUB_API_URL").unwrap_or(GITHUB);
+    let repository = Api::at(Forge::GitHub, base)
+        .and_then(|api| api.token(Token::Job(token.clone())))
+        .and_then(|api| api.identified("reef").repository(path))
+        .map_err(|error| format!("the repository `{path}` at {base}: {error}"))?;
+    Ok((repository, token))
+}
+
+/// The variable `name`, which the GitHub Action sets.
+fn needed<'e>(environment: &'e Environment, name: &str) -> Result<&'e str, String> {
+    environment.get(name).ok_or_else(|| {
+        format!(
+            "{name} is not set; a branch or a pull request is made in the GitHub Action, which \
+             sets it"
+        )
+    })
+}
+
 impl Upstream {
     /// The repository, the commit and the token the Action's `environment`
     /// and `secrets` give.
@@ -64,27 +99,8 @@ impl Upstream {
         environment: &Environment,
         secrets: &impl Secrets,
     ) -> Result<Self, String> {
-        let needed = |name: &str| {
-            environment.get(name).map(str::to_owned).ok_or_else(|| {
-                format!(
-                    "{name} is not set; a branch or a pull request is made in the GitHub Action, \
-                     which sets it"
-                )
-            })
-        };
-        let path = needed("GITHUB_REPOSITORY")?;
-        let sha = needed("GITHUB_SHA")?;
-        let token = secrets.get("GITHUB_TOKEN").await.map_err(|error| {
-            format!(
-                "GITHUB_TOKEN: {error}; give the step `GITHUB_TOKEN: ${{{{ github.token }}}}`, \
-                 with `contents: write` and `pull-requests: write`"
-            )
-        })?;
-        let base = environment.get("GITHUB_API_URL").unwrap_or(GITHUB);
-        let repository = Api::at(Forge::GitHub, base)
-            .and_then(|api| api.token(Token::Job(token.clone())))
-            .and_then(|api| api.identified("reef").repository(&path))
-            .map_err(|error| format!("the repository `{path}` at {base}: {error}"))?;
+        let (repository, token) = repository(environment, secrets).await?;
+        let sha = needed(environment, "GITHUB_SHA")?.to_owned();
         Ok(Self {
             repository,
             token,

@@ -93,13 +93,29 @@ fn conflicts() -> impl Strategy<Value = Conflict> {
         }),
         (
             keys(),
-            prop::option::of(any_held()),
-            prop::option::of(any_held()),
-            prop::option::of(any_held())
+            (
+                prop::option::of(any_held()),
+                prop::option::of(any_held()),
+                prop::option::of(any_held())
+            ),
+            (
+                prop::option::of(standings()),
+                prop::option::of(standings()),
+                prop::option::of(standings())
+            )
         )
-            .prop_map(|(key, base, file, store)| Conflict::Message {
+            .prop_map(|(key, held, stand)| Conflict::Message {
                 key,
-                sides: Sides { base, file, store },
+                sides: Sides {
+                    base: held.0,
+                    file: held.1,
+                    store: held.2
+                },
+                standings: Box::new(Sides {
+                    base: stand.0,
+                    file: stand.1,
+                    store: stand.2
+                }),
             }),
     ]
 }

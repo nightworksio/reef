@@ -125,13 +125,30 @@ pub(crate) fn options<'a>(
 }
 
 /// The configuration of the project at `root`, which `file` names from it
-/// where it is not `reef.toml`.
+/// where it is not `reef.toml`, for what works on its files.
 ///
 /// # Errors
 ///
 /// One that cannot be read, or that has a mistake; and one whose truth is
 /// not in the files, which the API does not serve yet.
 pub(crate) fn configured(root: &Path, file: Option<&str>) -> Result<Config, Stopped> {
+    let config = read(root, file)?;
+    let truth = match Mode::of(config.truth) {
+        Mode::Files => return Ok(config),
+        Mode::Store => "store",
+        Mode::Hybrid => "hybrid",
+    };
+    Err(refused(format!(
+        "`truth = \"{truth}\"` is not served yet; set `truth = \"files\"` in `[project]`"
+    )))
+}
+
+/// The configuration of the project at `root`, whatever its truth.
+///
+/// # Errors
+///
+/// One that cannot be read, or that has a mistake.
+pub(crate) fn read(root: &Path, file: Option<&str>) -> Result<Config, Stopped> {
     let file = file.unwrap_or(CONFIG);
     let text = fs::read_to_string(root.join(file)).map_err(|error| {
         refused(format!(
@@ -139,14 +156,7 @@ pub(crate) fn configured(root: &Path, file: Option<&str>) -> Result<Config, Stop
             Shown(file)
         ))
     })?;
-    let config = reef_config::read(file, &text).map_err(|errors| refused(mistakes(&errors)))?;
-    match Mode::of(config.truth) {
-        Ok(Mode::Files) => Ok(config),
-        Ok(Mode::Store) => Err(refused(
-            "`truth = \"store\"` is not served yet; set `truth = \"files\"` in `[project]`",
-        )),
-        Err(waits) => Err(refused(waits)),
-    }
+    reef_config::read(file, &text).map_err(|errors| refused(mistakes(&errors)))
 }
 
 /// Runs `work` on a runtime of this thread's.

@@ -2293,6 +2293,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-merge"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-lines",
+ "lunarlight-said",
+]
+
+[[package]]
 name = "lunarlight-messageformat"
 version = "0.0.0"
 dependencies = [
@@ -4102,10 +4110,12 @@ name = "reef-store"
 version = "0.0.0"
 dependencies = [
  "jiff",
+ "lunarlight-clock",
  "lunarlight-doctor",
  "lunarlight-files",
  "lunarlight-forge",
  "lunarlight-http",
+ "lunarlight-merge",
  "lunarlight-secret",
  "lunarlight-shown",
  "lunarlight-store",

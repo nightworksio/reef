@@ -173,10 +173,17 @@ how commits and pull requests are batched.
 
 | Component | What | Until then |
 |---|---|---|
-| `merge` | A three-way merge by key, with its conflicts and its laws | landed as `merge`, and Reef does not use it yet: `reef doctor` refuses `hybrid` |
+| `merge` | A three-way merge by key, with its conflicts and its laws | landed as `merge`, which `reef sync` merges the files and the store with |
 | `forge` or new | Files on a branch as plain bytes, many committed at once, each on its revision, past `MOST_CHANGED` and only where their bytes change | landed as `Repository::write_files`, which `reef publish` writes with, and as `lunarlight-files-forge`, which files truth on Workers is served from once Reef's Worker is there (R5.4) |
 | `forge` | A pull request edited, closed or kept one per branch; a branch deleted or reset | landed as `Repository::keep_pull`, `edit_pull`, `delete_branch` and `move_branch`; `reef publish` keeps its pull request with the first |
 | `store` | `Kv::list` page by page | landed as `Kv::page`; the conflict queue is still read whole, as it is listed in an order of its own |
+
+Met while building `reef sync` and `reef publish`, and not asked for yet:
+
+| Component | What | Until then |
+|---|---|---|
+| `forge` | The login of the account a token is of, for a job's token too and without its addresses: `Api::identity` reads `/user` and then `/user/emails`, which need `read:user` and `user:email`, and `keep_pull` needs no more than the login | `reef publish` takes `--account`, and `github-actions[bot]` in the Action |
+| `store` | Several keys of a `Kv` written together, each on its versionstamp, or none | a sync writes a sheet, its record and its base one after another, in an order the next sync can finish |
 
 ## Asked for on 2026-12-04
 

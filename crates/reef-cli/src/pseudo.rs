@@ -123,7 +123,7 @@ pub(crate) fn ignoring(made: &Pseudo) -> String {
 }
 
 /// `count` of `what`, in as many words.
-fn counted(count: usize, what: &str) -> String {
+pub(crate) fn counted(count: usize, what: &str) -> String {
     let plural = if count == 1 { "" } else { "s" };
     format!("{count} {what}{plural}")
 }

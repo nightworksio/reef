@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc d82f51e196084303e0f194acdb5db9da44909afc7cd5e7524a181fadf40488a6 # shrinks to base = Holding { messages: Stored { messages: {Key("a"): Held { message: Message { syntax: Plain, variants: [Variant { when: [], text: "Kat" }] }, description: None }} }, standings: {} }, one = Holding { messages: Stored { messages: {Key("a"): Held { message: Message { syntax: Plain, variants: [Variant { when: [], text: "Kat" }] }, description: None }} }, standings: {Key("a"): Standing { state: State("machine"), fingerprint: None, by: Some(Reef), author: None, text: None, at: Some(1970-01-01T00:00:00Z) }} }, other = Holding { messages: Stored { messages: {Key("a"): Held { message: Message { syntax: Plain, variants: [Variant { when: [], text: "Kat" }] }, description: None }} }, standings: {Key("a"): Standing { state: State("outdated"), fingerprint: None, by: Some(Reef), author: None, text: None, at: Some(1970-01-01T00:00:00Z) }} }

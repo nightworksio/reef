@@ -16,13 +16,16 @@
 //!   its comments and its history, in every truth mode.
 //! - [`Mode`], what each truth mode reads and writes, and [`Truthful`], the
 //!   ledger it keeps.
+//! - [`Hybrid`], `hybrid` truth: the files and the store brought together
+//!   by a three-way merge of each message ([`merge`]), with what someone chose
+//!   for a conflict.
 //! - [`export()`], the store's messages written into a catalog's file, and
 //!   [`publish()`], what was exported committed through a forge's API, straight
 //!   onto a branch or with a pull request.
+//! - [`catalogs()`], the files of a project's catalogs, each with the sheet
+//!   it holds.
 //! - [`check`], what `reef doctor` says of the truth, the layer and the
 //!   backend together.
-//! - [`merge`], what a message is to the three-way merge of `hybrid` truth.
-//!   The merge itself is `lunarlight-merge`'s, and `hybrid` waits for it.
 //!
 //! Everything is under one project's [`Space`], so one store serves several
 //! projects. A store that holds only small values, as a Durable Object does,
@@ -34,8 +37,10 @@
 
 #![forbid(unsafe_code)]
 
+mod catalogs;
 mod doctor;
 mod export;
+mod hybrid;
 mod ledger;
 pub mod merge;
 pub mod notes;
@@ -43,14 +48,19 @@ mod publish;
 mod queue;
 mod sheet;
 mod space;
+mod stand;
+mod synced;
 mod truth;
 
+pub use catalogs::{CatalogFile, Family, catalogs};
 pub use doctor::{ID, check};
 pub use export::export;
+pub use hybrid::Hybrid;
 pub use ledger::StoreLedger;
 pub use notes::{Comment, Event, Notes};
 pub use publish::{PublishError, Published, publish};
-pub use queue::{Choice, Conflict, Listing, Mismatch, Queue, Queued, Resolution, Settled};
+pub use queue::{Choice, Conflict, Listing, Mismatch, Queue, Queued, Settled};
 pub use sheet::{Edit, Held, SheetError, Sheets, Stored};
 pub use space::{Kind, Space};
-pub use truth::{Mode, Truthful, Unreached, Waits};
+pub use synced::{Synced, SyncedSheet, Unchosen};
+pub use truth::{Mode, Truthful, Unreached};

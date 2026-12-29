@@ -9,7 +9,7 @@ use reef_workflow::{Change, Kept, Ledger, LedgerError, Sheet, Sidecars};
 
 use crate::StoreLedger;
 
-/// Where the truth about a translation is, of the modes Reef serves.
+/// Where the truth about a translation is.
 ///
 /// - **`files`**: the catalog files in git are the truth, and where each
 ///   translation stands is in their state sidecars ([`Sidecars`]). A store,
@@ -18,6 +18,11 @@ use crate::StoreLedger;
 /// - **`store`**: the store is the truth: the messages are its
 ///   [`Sheets`](crate::Sheets) and where each stands its [`StoreLedger`].
 ///   The files are exported from it ([`export`]) and published.
+/// - **`hybrid`**: both are written, the files by whoever works on the code
+///   and the store by the editor, each as it is written where it alone is the
+///   truth, and a sync brings them together ([`Hybrid`](crate::Hybrid)).
+///
+/// Which of them a layer serves is [`check`](crate::check())'s to say.
 ///
 /// [`publish`]: crate::publish()
 /// [`export`]: crate::export()
@@ -27,46 +32,25 @@ pub enum Mode {
     Files,
     /// The store is the truth.
     Store,
+    /// Both are, kept in step.
+    Hybrid,
 }
 
 impl Mode {
     /// The mode `truth` asks for.
-    ///
-    /// # Errors
-    ///
-    /// [`Waits`] for `hybrid`, whose sync is a three-way merge
-    /// `lunarlight-merge` has yet to make.
-    pub const fn of(truth: Truth) -> Result<Self, Waits> {
+    #[must_use]
+    pub const fn of(truth: Truth) -> Self {
         match truth {
-            Truth::Files => Ok(Self::Files),
-            Truth::Store => Ok(Self::Store),
-            Truth::Hybrid => Err(Waits {
-                what: "`hybrid` truth",
-                on: "lunarlight-merge, the three-way merge its sync is made of",
-            }),
+            Truth::Files => Self::Files,
+            Truth::Store => Self::Store,
+            Truth::Hybrid => Self::Hybrid,
         }
     }
 }
 
-/// What Reef cannot do yet, and what it waits for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Waits {
-    /// What cannot be done.
-    pub what: &'static str,
-    /// What it waits for.
-    pub on: &'static str,
-}
-
-impl fmt::Display for Waits {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} waits for {}", self.what, self.on)
-    }
-}
-
-impl std::error::Error for Waits {}
-
 /// The ledger of a project's truth mode: its sidecars in `files` truth, the
-/// store in `store` truth.
+/// store in `store` truth. In `hybrid` truth each side has its own, which a
+/// sync keeps in step.
 #[derive(Debug, Clone)]
 pub enum Truthful<F, K> {
     /// The state sidecars, in `files` truth.

@@ -10,9 +10,7 @@ use lunarlight_files::Files;
 use reef_config::Config;
 use reef_formats::{File, Format, Place, places};
 use reef_model::{Catalog, CatalogFiles, Entry, Fingerprint, FormatId, Key, Locale};
-use reef_workflow::{
-    By, Flow, Kept, Reconcile, Reconciled, Sheet, Sidecar, Standing, StateTable, fingerprints,
-};
+use reef_workflow::{Flow, Kept, Reconcile, Reconciled, Sheet, Sidecar, StateTable, fingerprints};
 
 use super::read::Reader;
 use super::{Note, Project, UNPLACED, same, saying};
@@ -359,16 +357,6 @@ impl Walk<'_> {
     }
 }
 
-/// Where a message stands whose place in a new file holds its source's text,
-/// `source`, until it is translated.
-pub(super) fn copied(source: Fingerprint) -> Standing {
-    Standing {
-        fingerprint: Some(source),
-        by: Some(By::Reef),
-        ..Standing::missing()
-    }
-}
-
 /// What `kept` knows of translations, without the records of the texts Reef
 /// copied from the source. A text that is still the one copied is taken out of
 /// `translated`; one that is not was written by somebody since, whom no record
@@ -376,13 +364,11 @@ pub(super) fn copied(source: Fingerprint) -> Standing {
 fn uncopied(translated: &mut Catalog, kept: &Kept) -> Kept {
     let mut known = kept.clone();
     known.standings.retain(|key, standing| {
-        let Some(source) = standing.fingerprint.clone() else {
-            return true;
-        };
-        if *standing != copied(source.clone()) {
+        if !standing.is_copy() {
             return true;
         }
-        let is = |entry: &Entry| entry.key == *key && Fingerprint::of(entry) == source;
+        let source = standing.fingerprint.as_ref();
+        let is = |entry: &Entry| entry.key == *key && Some(&Fingerprint::of(entry)) == source;
         translated.entries.retain(|entry| !is(entry));
         false
     });

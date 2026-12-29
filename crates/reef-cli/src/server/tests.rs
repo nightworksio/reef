@@ -36,7 +36,9 @@ fn a_truth_the_api_does_not_serve_is_refused_and_so_is_a_mistake() {
         store.starts_with("`truth = \"store\"` is not served yet"),
         "{store}"
     );
-    assert!(read("[project]\nsource = \"en\"\ntruth = \"hybrid\"\n").is_err());
+    let hybrid = read("[project]\nsource = \"en\"\ntruth = \"hybrid\"\n").unwrap_err();
+    let said = "`truth = \"hybrid\"` is not served yet; set `truth = \"files\"` in `[project]`";
+    assert_eq!(hybrid.to_string(), said);
     let mistake = read("[project]\n").unwrap_err();
     let none = configured(&root, None).unwrap_err().to_string();
     fs::remove_dir_all(&root).unwrap();

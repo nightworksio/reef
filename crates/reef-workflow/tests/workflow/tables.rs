@@ -49,3 +49,16 @@ fn a_file_agrees_with_a_record_it_cannot_tell_from_its_own_state() {
     assert!(!agrees("reviewed", "machine"));
     assert!(!agrees("machine", "approved"));
 }
+
+#[test]
+fn a_silent_file_says_only_what_its_format_cannot() {
+    let po = po();
+    let says = |kept: &str, file: Option<&str>| {
+        let file = file.map(State::new);
+        po.says(&State::new(kept), file.as_ref())
+    };
+    assert!(says("legal", None));
+    assert!(!says("machine", None));
+    assert!(says("reviewed", Some("approved")));
+    assert!(!says("machine", Some("approved")));
+}

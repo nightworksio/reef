@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 use lunarlight_clock::SystemClock;
 use lunarlight_files_std::Directory;
+use lunarlight_rand::{Random, SystemRandom};
 use lunarlight_shots::{Host, MANIFEST};
 use lunarlight_shown::Shown;
 use reef_config::{Config, Screenshots};
@@ -182,17 +183,28 @@ fn report(kept: &Pictures, keys: &[Key]) -> String {
 }
 
 /// Where the browser's run writes, which goes with it: a whole page is shot
-/// too, and is kept by nobody.
+/// too, and is kept by nobody. The pages may be of somebody signed in, and the
+/// system's temporary directory is everybody's: only its owner reads it, and one
+/// that stands there already is never used.
 struct Shots(PathBuf);
 
 impl Shots {
     fn new() -> Result<Self, String> {
-        let name = format!("reef-screenshots-{}", std::process::id());
-        let directory = std::env::temp_dir().join(name);
-        let _ = fs::remove_dir_all(&directory);
-        let made = fs::create_dir_all(&directory);
+        let mut drawn = [0; 8];
+        let filled = SystemRandom.fill(&mut drawn);
+        filled.map_err(|error| format!("the pictures have no place to go: {error}"))?;
+        let name = format!("reef-screenshots-{:016x}", u64::from_ne_bytes(drawn));
+        Self::at(std::env::temp_dir().join(name))
+    }
+
+    /// The directory at `path`, made now, which nothing stands at.
+    fn at(path: PathBuf) -> Result<Self, String> {
+        let mut making = fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut making, 0o700);
+        let made = making.create(&path);
         made.map_err(|error| format!("the pictures have no place to go: {error}"))?;
-        Ok(Self(directory))
+        Ok(Self(path))
     }
 
     /// The arguments of `lunarlight-shots` that `settings` of the project at
@@ -240,6 +252,9 @@ impl Shots {
                 let (Some(key), Some(file)) = (key, text.file) else {
                     continue;
                 };
+                if Path::new(&file).file_name() != Some(OsStr::new(&file)) {
+                    return Err(format!("{file} is no picture of this run"));
+                }
                 let png = fs::read(self.0.join(&file))
                     .map_err(|error| format!("{file} cannot be read: {error}"))?;
                 taken.push(Taken {

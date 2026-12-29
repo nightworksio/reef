@@ -158,6 +158,12 @@ fn what_stops_it_is_said() {
     let gone = r#"{"pages":[{"index":0,"texts":[{"name":"1","whole":true,"file":"gone.png"}]}]}"#;
     let why = made.run(&[], &shooting(gone, 0)).unwrap_err();
     assert!(why.starts_with("gone.png cannot be read: "), "{why}");
+    let out = r#"{"pages":[{"index":0,"texts":[{"name":"1","whole":true,"file":"../a.png"}]}]}"#;
+    let why = made.run(&[], &shooting(out, 0)).unwrap_err();
+    assert!(
+        why.starts_with("../a.png is no picture of this run"),
+        "{why}"
+    );
     let bare = REEF.split("[screenshots]").next().unwrap();
     fs::write(made.0.join("reef.toml"), bare).unwrap();
     let why = made.run(&[], &none).unwrap_err();
@@ -165,6 +171,28 @@ fn what_stops_it_is_said() {
         why.starts_with("it is not said where the app runs"),
         "{why}"
     );
+}
+
+#[test]
+fn what_the_browser_writes_is_its_owners_alone_and_goes_with_the_run() {
+    let shots = Shots::new().unwrap();
+    let path = shots.0.clone();
+    assert_ne!(path, Shots::new().unwrap().0);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+    }
+    // One that stands there is somebody else's, and is left as it is.
+    let why = Shots::at(path.clone()).err().unwrap();
+    assert!(
+        why.starts_with("the pictures have no place to go: "),
+        "{why}"
+    );
+    assert!(path.exists());
+    drop(shots);
+    assert!(!path.exists());
 }
 
 #[test]

@@ -236,7 +236,11 @@ fn where_a_message_stands_moves_with_it() {
     assert_eq!(rig.stand(&nl, "a")[0], Some(machine.clone()));
     let approved = of("Aap", standing("approved", 5));
     rig.move_store(&nl, "a", Some(&approved));
-    rig.settle();
+    let moved = rig.sync().sheets.remove(1);
+    assert_eq!(
+        (moved.to_store, moved.to_file),
+        (vec![], vec![Key::new("a")])
+    );
     assert_eq!(rig.stand(&nl, "a")[1], Some(approved.clone()));
 
     // A record that was lost is given again, and never taken away alone.
@@ -390,7 +394,9 @@ fn a_file_that_writes_states_is_given_the_stores_and_heard_on_its_own() {
     rig.sync();
     // Found again, it is the same.
     let waiting = rig.all();
-    rig.sync();
+    rig.stop_after(0);
+    assert_eq!(rig.sync().failed, []);
+    rig.stop_after(usize::MAX);
     assert_eq!(rig.all(), waiting);
     let queued = rig.queued().remove(0);
     assert!(

@@ -207,6 +207,8 @@ fn a_long_list_of_texts_without_a_picture_is_cut() {
     let said = report(&Pictures::default(), &keys);
     assert!(said.starts_with("0 of 22 texts have a picture."), "{said}");
     assert!(said.ends_with("\n  k19\n  and 2 more"), "{said}");
+    let said = report(&Pictures::default(), &keys[..20]);
+    assert!(said.ends_with("\n  k19"), "{said}");
     assert_eq!(
         report(&Pictures::default(), &[]),
         "0 of 0 texts have a picture."

@@ -5,7 +5,7 @@ use lunarlight_store::StoreError;
 use lunarlight_testkit::{Fails, answered};
 use reef_model::{Fingerprint, Key, State, When};
 use reef_store::merge::Side;
-use reef_store::{Choice, Conflict, Held, Kind, Settled, Unchosen};
+use reef_store::{Choice, Conflict, Held, Kind, Settled, SyncedSheet, Unchosen};
 use reef_workflow::{By, Conflict as Standings, Ledger as _, Sheet, Standing};
 
 use crate::rig::{Rig, below, dutch, english, entry, of, put};
@@ -106,9 +106,12 @@ fn a_message_both_changed_waits_with_its_three_sides() {
     assert!(rig.text(NL).unwrap().contains("Kat"));
     assert_eq!(rig.stored(&nl, "a").as_deref(), Some("Hond"));
 
-    // Found again it is the same, and what else changed is not held up.
+    // Found again it is the same, and nothing is written of it. What else
+    // changed is not held up.
     let queued = rig.all();
-    rig.sync();
+    rig.stop_after(0);
+    assert_eq!(rig.sync().failed, []);
+    rig.stop_after(usize::MAX);
     assert_eq!(rig.all(), queued);
     rig.store(&nl, "b", Some(held("Beer")));
     rig.sync();
@@ -150,6 +153,26 @@ fn what_someone_chose_is_written_to_both_sides() {
         let approved = says == Some("Vos");
         assert_eq!(rig.stand(&nl, "a").map(|one| one.is_some()), [approved; 2]);
     }
+}
+
+#[test]
+fn a_message_written_anew_takes_the_place_of_one_with_a_record() {
+    let (rig, nl) = synced();
+    let stands = |text: &str| of(text, standing("machine", 3));
+    rig.write(NL, "{\n    \"a\": \"Kat\"\n}\n");
+    rig.move_file(&nl, "a", Some(&stands("Kat")));
+    rig.store(&nl, "a", Some(held("Hond")));
+    rig.move_store(&nl, "a", Some(&stands("Hond")));
+    rig.sync();
+    let seen = rig.queued().remove(0);
+    let vos = Choice::Message(Box::new((Some(held("Vos")), Some(stands("Vos")))));
+    assert_eq!(rig.choose(&seen, vos), Ok(Settled::Done));
+    rig.settle();
+    assert_eq!(rig.stored(&nl, "a").as_deref(), Some("Vos"));
+    assert_eq!(
+        rig.stand(&nl, "a"),
+        [Some(stands("Vos")), Some(stands("Vos"))]
+    );
 }
 
 #[test]
@@ -205,11 +228,19 @@ fn where_a_message_stands_moves_with_it() {
     let (rig, nl) = synced();
     let machine = of("Aap", standing("machine", 3));
     rig.move_file(&nl, "a", Some(&machine));
-    rig.settle();
+    let moved = rig.sync().sheets.remove(1);
+    assert_eq!(
+        (moved.to_store, moved.to_file),
+        (vec![Key::new("a")], vec![])
+    );
     assert_eq!(rig.stand(&nl, "a")[0], Some(machine.clone()));
     let approved = of("Aap", standing("approved", 5));
     rig.move_store(&nl, "a", Some(&approved));
-    rig.settle();
+    let moved = rig.sync().sheets.remove(1);
+    assert_eq!(
+        (moved.to_store, moved.to_file),
+        (vec![], vec![Key::new("a")])
+    );
     assert_eq!(rig.stand(&nl, "a")[1], Some(approved.clone()));
 
     // A record that was lost is given again, and never taken away alone.
@@ -281,6 +312,22 @@ fn a_move_of_reefs_own_gives_way_to_a_change() {
     rig.settle();
     assert_eq!(rig.stand(&nl, "a"), [Some(kat.clone()), Some(kat)]);
 
+    // The other side's text changed alone, or moved alone.
+    let (rig, nl) = synced();
+    rig.move_store(&nl, "a", Some(&outdated));
+    rig.write(NL, "{\n    \"a\": \"Kat\"\n}\n");
+    rig.settle();
+    assert_eq!(rig.stored(&nl, "a").as_deref(), Some("Kat"));
+    let (rig, nl) = synced();
+    let approved = of("Aap", standing("approved", 7));
+    rig.move_file(&nl, "a", Some(&outdated));
+    rig.move_store(&nl, "a", Some(&approved));
+    rig.settle();
+    assert_eq!(
+        rig.stand(&nl, "a"),
+        [Some(approved.clone()), Some(approved)]
+    );
+
     // Alone, it is a move like any other.
     let (rig, nl) = synced();
     rig.move_file(&nl, "a", Some(&outdated));
@@ -347,7 +394,9 @@ fn a_file_that_writes_states_is_given_the_stores_and_heard_on_its_own() {
     rig.sync();
     // Found again, it is the same.
     let waiting = rig.all();
-    rig.sync();
+    rig.stop_after(0);
+    assert_eq!(rig.sync().failed, []);
+    rig.stop_after(usize::MAX);
     assert_eq!(rig.all(), waiting);
     let queued = rig.queued().remove(0);
     assert!(
@@ -408,6 +457,14 @@ fn a_file_silent_on_a_text_is_told_where_the_store_moved_it() {
     assert_eq!(rig.text("l10n/nl.xlf").unwrap(), told);
     rig.settle();
     assert_eq!(rig.text("l10n/nl.xlf").unwrap(), told);
+
+    // One nobody moved is left as it is.
+    let rig = Rig::new("xliff", "l10n/{locale}.xlf", &files);
+    let machine = of("Beer", standing("machine", 5));
+    rig.move_file(&nl, "a", Some(&machine));
+    rig.settle();
+    assert_eq!(rig.stand(&nl, "a")[0], Some(machine));
+    assert_eq!(rig.text("l10n/nl.xlf").unwrap(), units(""));
 }
 
 #[test]
@@ -471,8 +528,18 @@ fn a_text_nothing_is_recorded_of_is_not_approved_by_being_written() {
     assert!(
         stands
             .iter()
-            .all(|one| one.text == hoi && one.fingerprint.is_some())
+            .all(|one| one.text == hoi && one.fingerprint.is_some() && one.at.is_some())
     );
+
+    // What describes it goes with it.
+    let rig = gettext(empty);
+    let described = Held {
+        description: Some("A greeting".to_owned()),
+        ..held("Hallo")
+    };
+    rig.store(&nl, "Hello", Some(described));
+    rig.settle();
+    assert!(rig.text(PO).unwrap().contains("msgstr \"Hallo\""));
 
     // One the file has already is as the file says.
     let rig = gettext(&po("", "Hallo"));
@@ -573,6 +640,18 @@ fn a_new_document_copies_what_is_not_translated_and_says_so() {
     assert_eq!(record, [None, Some(Standing::copied(copy))]);
     assert_eq!(rig.stored(&nl, &copied), None);
 
+    // Translated by hand in the file, it is a translation and no copy.
+    let by_hand = Rig::new("markdown", DOCS, &files);
+    by_hand.settle();
+    let (key, held) = translated("The first.", "De eerste.");
+    by_hand.store(&nl, &key, Some(held));
+    by_hand.settle();
+    let text = by_hand.text(path).unwrap();
+    by_hand.write(path, &text.replace("The second.", "De tweede."));
+    by_hand.settle();
+    assert_eq!(by_hand.stored(&nl, &copied).as_deref(), Some("De tweede."));
+    assert_eq!(by_hand.stand(&nl, &copied), [None, None]);
+
     // Translated since, in the store, it takes the place of the copy.
     let (key, held) = translated("The second.", "De tweede.");
     rig.store(&nl, &key, Some(held));
@@ -651,6 +730,49 @@ fn a_sheet_that_cannot_be_read_is_said_so_and_left() {
     let clock = lunarlight_testkit::FakeClock::default();
     let out = answered(odd.hybrid().sync(&paths, &clock, false)).unwrap();
     assert_eq!(out.failed.len(), 1);
+}
+
+#[test]
+fn a_catalog_that_does_not_read_holds_up_no_other_and_a_store_away_does() {
+    let files = [("lang/a/en.json", "{"), ("lang/b/en.json", EN)];
+    let rig = Rig::new("laravel-json", "lang/*/{locale}.json", &files);
+    let synced = rig.sync();
+    assert_eq!(
+        (synced.sheets.len(), synced.failed.len()),
+        (2, 1),
+        "{synced:?}"
+    );
+    rig.write("lang/a/en.json", EN);
+    rig.kv.kv.fail_next(StoreError::unavailable("no answer"));
+    let stopped = rig.sync();
+    assert_eq!(
+        (stopped.sheets.len(), stopped.failed.len()),
+        (0, 1),
+        "{stopped:?}"
+    );
+}
+
+#[test]
+fn what_came_of_a_sheet_is_nothing_only_where_nothing_did() {
+    let (rig, _) = synced();
+    let same = rig.sync().sheets.remove(1);
+    assert!(same.is_unchanged());
+    let a = || vec![Key::new("a")];
+    let to_file = SyncedSheet {
+        to_file: a(),
+        ..same.clone()
+    };
+    let to_store = SyncedSheet {
+        to_store: a(),
+        ..same.clone()
+    };
+    let unwritten = SyncedSheet {
+        unwritten: vec![(Key::new("a"), String::new())],
+        ..same
+    };
+    for changed in [to_file, to_store, unwritten] {
+        assert!(!changed.is_unchanged(), "{changed:?}");
+    }
 }
 
 #[test]

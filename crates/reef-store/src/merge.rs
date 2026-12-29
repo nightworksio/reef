@@ -182,7 +182,7 @@ pub(crate) fn change(key: &Key, kept: &Kept, now: Option<&Standing>) -> Option<C
 /// Whether two messages are the same: their fingerprints are.
 #[must_use]
 pub fn says_the_same(one: Option<&Held>, other: Option<&Held>) -> bool {
-    one == other || one.map(Held::fingerprint) == other.map(Held::fingerprint)
+    one.map(Held::fingerprint) == other.map(Held::fingerprint)
 }
 
 /// Tells the merge which messages changed.

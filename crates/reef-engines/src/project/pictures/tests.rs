@@ -2,6 +2,7 @@ use lunarlight_files::{Below, Kept};
 use lunarlight_testkit::{FakeFiles, answered};
 
 use super::*;
+use crate::project::Asked;
 
 fn files(held: &[(&str, &str)]) -> FakeFiles {
     let files = FakeFiles::new();
@@ -80,6 +81,11 @@ fn a_text_that_is_gone_from_the_app_loses_its_picture_where_every_page_was_shot(
     );
     let some = keep(&files, vec![taken("a", true, "3")], false);
     assert_eq!((some.len(), pngs(&files)), (2, 2));
+    // Those there are, are those the texts have.
+    for text in ["3", "2"] {
+        let path = format!("{SCREENS}/{}.png", Digest::of(text).hex());
+        assert!(files.paths().contains(&path), "{text}");
+    }
     let every = keep(&files, vec![taken("a", true, "3")], true);
     assert_eq!((every.len(), pngs(&files)), (1, 1));
 }
@@ -108,6 +114,22 @@ fn a_picture_that_was_removed_is_none_and_an_index_no_picture_is_read_by() {
         .unwrap()
         .unwrap_err();
     assert!(why.ends_with("take the pictures again"), "{why}");
+}
+
+#[test]
+fn pictures_are_read_for_a_language_shown_them_and_for_no_other() {
+    assert!(Pictures::default().is_empty());
+    let toml = "[project]\nsource = \"en\"\nlocales = [\"nl\", \"uk\"]\n\n\
+                [[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{locale}.json\"\n\n\
+                [context]\nlevel = 2\n\n[context.locale.uk]\nlevel = 3\n";
+    let config = reef_config::read("reef.toml", toml).unwrap();
+    let asked = |locale: &str| Asked {
+        locales: vec![locale.parse().unwrap()],
+        ..Asked::default()
+    };
+    assert!(!asked("nl").wants_pictures(&config));
+    assert!(asked("uk").wants_pictures(&config));
+    assert!(Asked::default().wants_pictures(&config));
 }
 
 #[test]

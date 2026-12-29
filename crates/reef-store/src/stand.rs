@@ -223,8 +223,10 @@ impl<C: Clock> Stand<'_, C> {
     /// say more of a message than the store does: what a file tells
     /// translators of a message is its own.
     fn holds(&self, wanted: &Wanted, back: Option<&Entry>) -> bool {
-        let (Some(entry), Some(back)) = (&wanted.entry, back) else {
-            return wanted.entry.is_none() && back.is_none();
+        let (entry, back) = match (&wanted.entry, back) {
+            (Some(entry), Some(back)) => (entry, back),
+            (None, None) => return true,
+            _ => return false,
         };
         let text = |entry: &Entry| Fingerprint::of_message(&entry.message);
         let described = entry.description.is_none() || entry.description == back.description;

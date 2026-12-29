@@ -249,3 +249,12 @@ proptest! {
         prop_assert_eq!(stopped.all(), whole.all());
     }
 }
+
+#[test]
+fn records_are_alike_whenever_they_were_made() {
+    let (one, later) = (standing_at("machine", 1), standing_at("machine", 9));
+    assert!(alike(Some(&one), Some(&later)));
+    assert!(alike(None, None));
+    assert!(!alike(Some(&one), Some(&standing_at("approved", 1))));
+    assert!(!alike(Some(&one), None) && !alike(None, Some(&one)));
+}

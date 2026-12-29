@@ -404,7 +404,7 @@ impl<'s, F: Files, K: Kv> Hybrid<'s, F, K> {
         let mut entries = file.read(&text)?;
         let asked: BTreeSet<Key> = wanted.into_iter().map(|one| one.key).collect();
         let back = entries.iter();
-        let back = back.filter(|(key, _)| asked.contains(*key) && agreed.keys.contains(*key));
+        let back = back.filter(|(key, _)| agreed.keys.contains(*key));
         let back: BTreeMap<Key, Entry> = back.map(|(k, e)| (k.clone(), e.clone())).collect();
         // Both sides hold a message as its file reads it back, and one without
         // a record stands as its file says.

@@ -284,3 +284,15 @@ fn a_sidecar_read_through_the_ledger_is_the_sidecar_read_alone() {
     let ledger = Sidecars::new(".reef/state", files(text.as_bytes()));
     assert_eq!(read(&ledger), Ok(Sidecar::parse(&text).unwrap().kept()));
 }
+
+#[test]
+fn a_text_copied_from_its_source_is_told_from_a_translation() {
+    let source = crate::fingerprint("Save");
+    let copied = Standing::copied(source.clone());
+    assert_eq!(copied.fingerprint, Some(source));
+    assert_eq!(copied.by, Some(By::Reef));
+    assert!(copied.is_copy());
+    assert!(!Standing::missing().is_copy());
+    let by_nobody = Standing { by: None, ..copied };
+    assert!(!by_nobody.is_copy());
+}

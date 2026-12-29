@@ -82,7 +82,11 @@ fn the_marked_texts_say_what_they_did_and_go_with_the_test_language() {
     assert_ne!(marked, ENGLISH);
     let reading = lunarlight_textmark::read(&marked);
     assert_eq!(reading.plain(), ENGLISH);
-    let names: Vec<&str> = reading.marks().iter().map(|mark| mark.name()).collect();
+    let names: Vec<&str> = reading
+        .marks()
+        .iter()
+        .map(lunarlight_textmark::Mark::name)
+        .collect();
     assert_eq!(names, ["1", "2"]);
 
     crate::pseudo::pseudo(&made.0, &["--remove"]).unwrap_or_else(|why| panic!("{why}"));
@@ -130,20 +134,21 @@ fn the_browser_is_told_what_reef_toml_says() {
                 "48",
                 "--steps",
                 &root.join("steps.json").to_string_lossy(),
+                "--binary",
+                "/opt/browser",
                 "http://127.0.0.1:8000/login",
                 "http://127.0.0.1:8000/pay",
             ]
         );
         let steps = r##"[{"go":"http://127.0.0.1:8000/"},{"fill":"#a","with":"APP_EMAIL"}]"##;
         fs::write(root.join("steps.json"), steps).unwrap();
-        // This machine's own browser is looked for on the PATH alone.
         browse(arguments, environment)
     };
-    let why = made.run(&[], &told).unwrap_err();
-    assert!(
-        why.starts_with("no page was shot\nlunarlight-shots: "),
-        "{why}"
-    );
+    let why = made.run(&["--binary", "/opt/browser"], &told).unwrap_err();
+    // What is filled in is asked of the environment.
+    let unset = "step 1 is filled with the variable APP_EMAIL, which is not set";
+    let said = format!("no page was shot\nlunarlight-shots: {unset}");
+    assert!(why.starts_with(&said), "{why}");
 }
 
 #[test]

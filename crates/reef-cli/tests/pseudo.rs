@@ -232,7 +232,10 @@ fn the_texts_are_marked_in_its_place_to_be_photographed_and_go_with_it() {
     );
     let (code, said, error) = reef(&directory, &["screenshots", "--mark"]);
     assert_eq!((code, error.as_str()), (Some(0), ""));
-    assert!(said.starts_with("Wrote .reef/screens/marks.json\n"), "{said}");
+    assert!(
+        said.starts_with("Wrote .reef/screens/marks.json\n"),
+        "{said}"
+    );
     assert!(said.contains("1 texts are marked."), "{said}");
     // No app is said to run anywhere.
     let (code, _, error) = reef(&directory, &["screenshots"]);

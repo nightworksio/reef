@@ -9,6 +9,12 @@ what is asked for, and what Reef does itself until it lands.
 |---|---|---|
 | `forge` | `move_branch` by force only from the commit the caller names, as `commit_files` holds a branch to its head | `reef translate` never moves a branch by force: one whose pull request was squashed has to be removed first |
 
+## Not asked for yet, from R3.4
+
+| Component | What | Until then |
+|---|---|---|
+| `shots` | A browser found where macOS keeps one, in `/Applications`, and not on the `PATH` alone: `find` finds no installed Chrome there | `reef screenshots --binary` |
+
 ## Asked for on 2026-12-28, for R3.4
 
 For `reef pseudo` and the screenshots. All that was asked for has landed: a text

@@ -7,7 +7,7 @@
 //! picture of each text it finds.
 
 use std::ffi::OsStr;
-use std::fmt::Write as _;
+use std::fmt::{Display, Write as _};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -27,7 +27,7 @@ use crate::translate::Environment;
 use crate::walk;
 
 /// How it is used.
-pub(crate) const USAGE: &str = "reef screenshots [--config <file>] [--mark]";
+pub(crate) const USAGE: &str = "reef screenshots [--config <file>] [--binary <browser>] [--mark]";
 
 /// The most texts without a picture that are named.
 const MOST_NAMED: usize = 20;
@@ -81,10 +81,13 @@ pub(crate) fn screenshots(
     environment: &Environment,
     browse: &Browse,
 ) -> Result<String, Stopped> {
-    let given = options(arguments, &["--config"], &["--mark"]);
+    let given = options(arguments, &["--config", "--binary"], &["--mark"]);
     let given = given.map_err(|why| Stopped::Usage(why, USAGE))?;
-    let file = given.iter().rfind(|(name, _)| *name == "--config");
-    let config = configured(root, file.map(|(_, file)| *file))?;
+    let last = |wanted| {
+        let found = given.iter().rfind(|(name, _)| *name == wanted);
+        found.map(|(_, value)| *value)
+    };
+    let config = configured(root, last("--config"))?;
     let runtime = tokio::runtime::Builder::new_current_thread().build();
     let runtime = runtime.map_err(refused)?;
     if given.iter().any(|(name, _)| *name == "--mark") {
@@ -94,7 +97,8 @@ pub(crate) fn screenshots(
     let keys = runtime.block_on(project::marks(&files)).map_err(refused)?;
     let shots = Shots::new().map_err(refused)?;
     let settings = &config.screenshots;
-    let arguments = shots.arguments(root, settings).map_err(refused)?;
+    let arguments = shots.arguments(root, settings, last("--binary"));
+    let arguments = arguments.map_err(refused)?;
     let (code, said) = browse(&arguments, environment);
     let taken = shots.taken(settings, &keys);
     let taken = taken.map_err(|why| refused(format!("{why}\n{said}")))?;
@@ -168,11 +172,16 @@ fn report(kept: &Pictures, keys: &[Key]) -> String {
 /// that stands there already is never used.
 struct Shots(PathBuf);
 
+/// That the browser has nowhere to write, as `error` says.
+fn placeless(error: impl Display) -> String {
+    format!("the pictures have no place to go: {error}")
+}
+
 impl Shots {
     fn new() -> Result<Self, String> {
         let mut drawn = [0; 8];
         let filled = SystemRandom.fill(&mut drawn);
-        filled.map_err(|error| format!("the pictures have no place to go: {error}"))?;
+        filled.map_err(placeless)?;
         let name = format!("reef-screenshots-{:016x}", u64::from_ne_bytes(drawn));
         Self::at(std::env::temp_dir().join(name))
     }
@@ -183,13 +192,18 @@ impl Shots {
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut making, 0o700);
         let made = making.create(&path);
-        made.map_err(|error| format!("the pictures have no place to go: {error}"))?;
+        made.map_err(placeless)?;
         Ok(Self(path))
     }
 
     /// The arguments of `lunarlight-shots` that `settings` of the project at
-    /// `root` come to.
-    fn arguments(&self, root: &Path, settings: &Screenshots) -> Result<Vec<String>, String> {
+    /// `root` come to, with the browser at `binary` where one is given.
+    fn arguments(
+        &self,
+        root: &Path,
+        settings: &Screenshots,
+        binary: Option<&str>,
+    ) -> Result<Vec<String>, String> {
         let base = settings.base_url.as_deref().ok_or(
             "it is not said where the app runs; write `base_url = \"http://127.0.0.1:8000\"` in \
              `[screenshots]`",
@@ -210,6 +224,9 @@ impl Shots {
         if let Some(steps) = &settings.steps {
             let steps = root.join(steps).to_string_lossy().into_owned();
             arguments.extend(["--steps".to_owned(), steps]);
+        }
+        if let Some(binary) = binary {
+            arguments.extend(["--binary", binary].map(str::to_owned));
         }
         let base = base.trim_end_matches('/');
         arguments.extend(settings.pages.iter().map(|page| format!("{base}{page}")));

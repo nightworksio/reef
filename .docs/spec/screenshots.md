@@ -11,6 +11,13 @@ such as `Open`, which is a button here and a state there.
    texts by their numbers, and keeps a picture of each, with a box around it.
 4. `reef pseudo --remove` takes the marked texts away.
 
+The browser is looked for on the `PATH`. `--binary <file>` names one that is not
+there, as on a Mac:
+
+```sh
+reef screenshots --binary "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+```
+
 It says how many texts have a picture and names those that have none: a text no
 page showed, or one the app never uses.
 

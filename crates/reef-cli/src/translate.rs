@@ -229,13 +229,13 @@ async fn run(
     text: &str,
     environment: &Environment,
 ) -> (u8, String) {
-    let forge = client(Policy::STANDARD).map_err(prefixed("no client"));
-    let http = match forge.map_err(stopped) {
-        Ok(http) => http,
-        Err(stop) => return stop,
-    };
     let timer = SystemResolver::within(Policy::STANDARD.connect.get());
-    match ran(root, options, text, environment, (&http, &timer)).await {
+    let running = async {
+        let http = client(Policy::STANDARD).map_err(prefixed("no client"));
+        let http = http.map_err(stopped)?;
+        ran(root, options, text, environment, (&http, &timer)).await
+    };
+    match running.await {
         Ok(said) | Err(said) => said,
     }
 }

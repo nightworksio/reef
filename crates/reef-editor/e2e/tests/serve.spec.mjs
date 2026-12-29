@@ -147,6 +147,7 @@ client_id = "reef-1"
 [editor.gitlab]
 client_id = "reef-2"
 url = "https://git.example"
+confirms_email = true
 name = "Our code"
 `);
   const mail = await mailbox();

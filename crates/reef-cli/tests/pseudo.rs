@@ -216,3 +216,33 @@ fn a_file_that_cannot_be_written_is_named() {
         "{wrong}"
     );
 }
+
+#[test]
+fn the_texts_are_marked_in_its_place_to_be_photographed_and_go_with_it() {
+    let directory = project(
+        "marked",
+        &[
+            (
+                "reef.toml",
+                "[project]\nsource = \"en\"\nlocales = [\"nl\"]\n\n[[catalog]]\n\
+                 format = \"laravel-json\"\npath = \"lang/{locale}.json\"\n",
+            ),
+            ("lang/en.json", "{\"Save\": \"Save\"}\n"),
+        ],
+    );
+    let (code, said, error) = reef(&directory, &["screenshots", "--mark"]);
+    assert_eq!((code, error.as_str()), (Some(0), ""));
+    assert!(said.starts_with("Wrote .reef/screens/marks.json\n"), "{said}");
+    assert!(said.contains("1 texts are marked."), "{said}");
+    // No app is said to run anywhere.
+    let (code, _, error) = reef(&directory, &["screenshots"]);
+    assert_eq!(code, Some(1));
+    assert!(
+        error.starts_with("reef screenshots: it is not said where the app runs"),
+        "{error}"
+    );
+    let (code, ..) = reef(&directory, &["pseudo", "--remove"]);
+    assert_eq!(code, Some(0));
+    assert!(!directory.join(".reef/screens/marks.json").exists());
+    assert!(!directory.join("lang/en_XA.json").exists());
+}

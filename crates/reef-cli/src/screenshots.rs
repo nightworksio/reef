@@ -21,6 +21,7 @@ use reef_engines::project::{self, Pictures, Project, Taken};
 use reef_model::Key;
 use serde::Deserialize;
 
+use crate::pseudo::{ignoring, left_out, written};
 use crate::server::{Stopped, configured, options, refused};
 use crate::translate::Environment;
 use crate::walk;
@@ -126,36 +127,15 @@ async fn mark(root: &Path, config: &Config) -> Result<String, Stopped> {
     for file in &made.files {
         let _ = writeln!(said, "Wrote {}", Shown(&file.path));
     }
-    for passed in &made.passed {
-        let (path, key) = (Shown(&passed.path), Shown(passed.key.as_str()));
-        let _ = writeln!(said, "{path}: `{key}` is not marked: {}", passed.why);
-    }
-    for note in &made.notes {
-        let _ = writeln!(said, "{}: {}", Shown(&note.path), note.what);
-    }
+    said.push_str(&left_out(&made));
     let _ = write!(
         said,
         "{} texts are marked. Run the app in `{}`, then `reef screenshots`. After that, \
          `reef pseudo --remove` takes them away.",
         made.messages, config.pseudo.locale,
     );
-    if made.is_first() && !made.files.is_empty() {
-        let _ = write!(
-            said,
-            "\n\nSo that git leaves them out, add this to .gitignore:\n\n{}",
-            made.ignored.join("\n")
-        );
-    }
-    let left = made.write(&files).await;
-    if left.is_empty() {
-        return Ok(said);
-    }
-    let left = left.iter().map(|(path, why)| format!("{path}: {why}"));
-    let left: Vec<String> = left.collect();
-    Err(refused(format!(
-        "not all of it was written: {}",
-        left.join("; ")
-    )))
+    said.push_str(&ignoring(&made));
+    written(made, &files, said).await
 }
 
 /// Which texts have a picture, and which have none.

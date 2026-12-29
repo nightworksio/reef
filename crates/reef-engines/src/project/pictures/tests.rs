@@ -31,7 +31,7 @@ fn keep(files: &FakeFiles, taken: Vec<Taken>, every: bool) -> Pictures {
 /// The pictures there are, but for the index.
 fn pngs(files: &FakeFiles) -> usize {
     let paths = files.paths();
-    paths.iter().filter(|path| path.ends_with(".png")).count()
+    paths.iter().filter(|path| path.as_str() != INDEX).count()
 }
 
 #[test]

@@ -134,7 +134,8 @@ fn the_browser_is_told_what_reef_toml_says() {
                 "http://127.0.0.1:8000/pay",
             ]
         );
-        fs::write(root.join("steps.json"), "[]").unwrap();
+        let steps = r##"[{"go":"http://127.0.0.1:8000/"},{"fill":"#a","with":"APP_EMAIL"}]"##;
+        fs::write(root.join("steps.json"), steps).unwrap();
         // This machine's own browser is looked for on the PATH alone.
         browse(arguments, environment)
     };

@@ -115,10 +115,10 @@ pub fn marked(text: &str, syntax: Syntax, format: FormatId, name: &str) -> Resul
     });
     let marked = lunarlight_textmark::mark_each(text, name, &parts);
     let marked = marked.map_err(|error| error.to_string())?;
-    if syntax == Syntax::Plain && values(text, style) != values(&marked, style) {
-        return Err("its placeholders would not be those it has".to_owned());
-    }
-    Ok(marked)
+    let same = syntax != Syntax::Plain || values(text, style) == values(&marked, style);
+    let kept = same.then_some(marked);
+    kept.ok_or("its placeholders would not be those it has")
+        .map_err(str::to_owned)
 }
 
 /// Whether `text` is a value the app reads, and no text for a person. A number

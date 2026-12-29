@@ -67,6 +67,9 @@ fn a_forge_is_its_public_instance_unless_a_url_says() {
             "url = \"https://git.example\"\nconfirms_email = true\nname = \"Our code\"\n",
         );
         assert_eq!(named.name, "Our code");
+        let longest = "a".repeat(64);
+        let named = provider(way, &format!("name = \"{longest}\"\n"));
+        assert_eq!(named.name, longest);
     }
 }
 

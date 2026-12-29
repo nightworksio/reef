@@ -309,6 +309,9 @@ pub(crate) struct Editor {
 pub(crate) struct ForgeClient {
     pub(crate) client_id: String,
     pub(crate) url: Option<String>,
+    /// Whether the instance at `url` has each address confirmed by a mail.
+    #[serde(default)]
+    pub(crate) confirms_email: bool,
     pub(crate) name: Option<String>,
 }
 

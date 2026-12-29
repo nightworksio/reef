@@ -534,7 +534,7 @@ fn serve_says_what_it_does_without_and_names_no_address() {
 #[test]
 fn serve_sends_a_browser_to_the_providers_reef_toml_offers() {
     let more = "[editor]\nauth = [\"github\", \"forgejo\"]\n[editor.github]\nclient_id = \"reef-1\"\n\
-                [editor.forgejo]\nclient_id = \"reef-2\"\nurl = \"https://git.example\"\n";
+                [editor.forgejo]\nclient_id = \"reef-2\"\nurl = \"https://git.example\"\nconfirms_email = true\n";
     let directory = project("serve-providers", more);
     let mut with = environment(&directory);
     with.push(("REEF_GITHUB_SECRET", "s3cr3t-of-github".to_owned()));

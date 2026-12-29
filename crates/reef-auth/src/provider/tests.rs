@@ -293,7 +293,9 @@ fn github(email: &str, verified: bool) -> ScriptedHttp {
 #[test]
 fn whoever_a_forge_vouches_for_is_signed_in_as_whom_reef_toml_names() {
     let own = |way: &str, url: &str| {
-        let more = format!("[editor.{way}]\nclient_id = \"reef-1\"\nurl = \"{url}\"\n");
+        let more = format!(
+            "[editor.{way}]\nclient_id = \"reef-1\"\nurl = \"{url}\"\nconfirms_email = true\n"
+        );
         offering(&format!("[\"{way}\"]"), &more)
     };
     for (way, forge, toml, authorize, token, api, scope) in [

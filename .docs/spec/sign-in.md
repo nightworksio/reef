@@ -67,6 +67,7 @@ name = "Example"
 |---|---|---|
 | `client_id` | the id of the application made for the editor there | needed |
 | `url` | a forge of one's own, by the root of its pages: `https://git.example.com` | github.com, gitlab.com or codeberg.org |
+| `confirms_email` | `true` says that forge has each address confirmed by a mail, and nothing but the project can say so | needed beside `url` |
 | `issuer` | the OpenID provider, letter for letter as it names itself, for `oidc` alone | needed |
 | `name` | what the sign-in page calls it | GitHub, GitLab or Codeberg, or the host of `url` or `issuer` |
 
@@ -89,9 +90,11 @@ is an OAuth app. Its secret is in the environment, never in `reef.toml`:
   and no account is made. Whom an invite names has no address, so they follow
   its link.
 - **What the provider's word is worth.** A self-hosted GitLab or Forgejo that is
-  set up to confirm no address marks each one as verified, and an OpenID
-  provider may too. Offer one only where whoever runs it is trusted to say whose
-  an address is.
+  set up to confirm no address marks each one as verified, so whoever may
+  register there could sign in as anybody. So one at a `url` is refused without
+  `confirms_email = true`: check first that it sends a mail to confirm each
+  address. An OpenID provider may mark an address so too; offer one only where
+  whoever runs it is trusted to say whose an address is.
 - **An ID token has to carry the address.** One that carries no `email` or no
   `email_verified`, as where a provider tells them at its UserInfo endpoint
   alone, signs nobody in.

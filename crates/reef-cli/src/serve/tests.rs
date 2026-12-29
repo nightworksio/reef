@@ -118,7 +118,7 @@ fn each_provider_has_a_secret_and_a_client_that_goes_no_further_than_it_needs() 
         |more: &str, of: &[(&str, &str)]| runtime.block_on(told(&config(more), &environment(of)));
     let more = "[editor]\nauth = [\"github\", \"gitlab\", \"oidc\"]\n\
                 [editor.github]\nclient_id = \"a\"\n\
-                [editor.gitlab]\nclient_id = \"b\"\nurl = \"https://git.example\"\n\
+                [editor.gitlab]\nclient_id = \"b\"\nurl = \"https://git.example\"\nconfirms_email = true\n\
                 [editor.oidc]\nclient_id = \"c\"\nissuer = \"https://id.example\"\n";
     let store = ("DATABASE_URL", "sqlite::memory:");
     assert_eq!(

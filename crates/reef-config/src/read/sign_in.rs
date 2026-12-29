@@ -31,7 +31,8 @@ impl Reader<'_> {
                 _ => Forge::GitHub,
             };
             if let Some(written) = written {
-                let instance = self.instance(way, forge, written.url.as_deref());
+                let confirms = written.confirms_email;
+                let instance = self.instance(way, forge, written.url.as_deref(), confirms);
                 let preset = if written.url.is_some() {
                     host(instance.base())
                 } else {
@@ -103,7 +104,17 @@ impl Reader<'_> {
     /// The instance of `forge` at `url`, or its public one where there is
     /// none. What is wrong with an address is said without it: it may hold a
     /// login.
-    fn instance(&mut self, way: SignIn, forge: Forge, url: Option<&str>) -> Instance {
+    ///
+    /// One of one's own is taken where the project says it `confirms` each
+    /// address: a forge set up to confirm none marks every one as verified, and
+    /// whoever may register there would sign in as anybody.
+    fn instance(
+        &mut self,
+        way: SignIn,
+        forge: Forge,
+        url: Option<&str>,
+        confirms: bool,
+    ) -> Instance {
         let public = Instance::public(forge);
         let Some(url) = url else {
             return public;
@@ -124,6 +135,13 @@ impl Reader<'_> {
                 &path,
                 "an instance below a path of its host is not signed in at yet",
                 fix,
+            );
+        } else if !confirms {
+            self.wrong(
+                &path,
+                "nothing says this instance confirms the address of an account, and one that \
+                 does not lets whoever registers there sign in as anybody",
+                "have it confirm each address by a mail, and then add `confirms_email = true`",
             );
         }
         instance

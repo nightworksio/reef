@@ -54,12 +54,18 @@ fn a_forge_is_its_public_instance_unless_a_url_says() {
         assert_eq!(public.at, ProviderAt::Forge(Instance::public(forge)));
         assert!(!public.at.own());
 
-        let own = provider(way, "url = \"https://git.example:8443/\"\n");
+        let own = provider(
+            way,
+            "url = \"https://git.example:8443/\"\nconfirms_email = true\n",
+        );
         let at = Instance::at(forge, "https://git.example:8443").unwrap();
         assert_eq!(own.name, "git.example:8443");
         assert_eq!(own.at, ProviderAt::Forge(at));
         assert!(own.at.own());
-        let named = provider(way, "url = \"https://git.example\"\nname = \"Our code\"\n");
+        let named = provider(
+            way,
+            "url = \"https://git.example\"\nconfirms_email = true\nname = \"Our code\"\n",
+        );
         assert_eq!(named.name, "Our code");
     }
 }
@@ -113,8 +119,20 @@ fn what_a_provider_is_told_by_is_what_it_takes() {
     // The secret is no setting, and is not repeated where somebody writes it.
     refused(
         &table("client_secret = \"s3cr3t\"\n"),
-        "reef.toml:10:1: unknown field `client_secret`; write one of `client_id`, `url`, `name`",
+        "reef.toml:10:1: unknown field `client_secret`; write one of `client_id`, `url`, `confirms_email`, `name`",
     );
+}
+
+#[test]
+fn a_forge_of_ones_own_is_taken_where_it_confirms_each_address() {
+    for way in ["github", "gitlab", "forgejo"] {
+        for said in ["", "confirms_email = false\n"] {
+            refused(
+                &offering(way, &format!("url = \"https://git.example\"\n{said}")),
+                "reef.toml:11:1: nothing says this instance confirms the address of an account, and one that does not lets whoever registers there sign in as anybody; have it confirm each address by a mail, and then add `confirms_email = true`",
+            );
+        }
+    }
 }
 
 #[test]

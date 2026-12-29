@@ -7,9 +7,8 @@ use reef_config::{Check, Config};
 use reef_formats::{Change, Counted, File};
 use reef_memory::{Origin, Provenance};
 use reef_model::{Entry, Fingerprint, Key, Locale, Message, State};
-use reef_workflow::{Change as Moved, Flow, Sidecar};
+use reef_workflow::{Change as Moved, Flow, Sidecar, Standing};
 
-use super::walk::copied;
 use super::{Pending, Plan, Remembered, Target};
 use crate::chain::{Done, MEMORY, Outcome};
 use crate::error::EngineError;
@@ -361,7 +360,7 @@ impl Files<'_> {
                 moves.extend(copies.map(|(key, source)| Moved {
                     key: key.clone(),
                     was: kept.of(key).to_vec(),
-                    now: Some(copied(source.clone())),
+                    now: Some(Standing::copied(source.clone())),
                 }));
                 Written {
                     path: path.to_owned(),

@@ -192,9 +192,9 @@ fingerprint and of a kept answer), `doctor`, `egress`, `egress-reqwest` (the
 binary's client), `facts`, `files`, `files-std` (the binary's files), `forge`
 (the branch and pull request of `reef translate`, and what a store publishes),
 `glob` (where catalogs are, and what is scanned), `http`, `lines` (where a
-mistake is), `llm`, `lock`, `locale`, `mcp`, `markdown`, `messageformat`, `redact`, `secret`,
-`shown`, `store`, `testkit`, `xml` and `codegen` (the code `reef typed` writes).
-Those to come are `merge` (R4.3), `moth` (R5.1) and `webhook` (forge push hooks).
+mistake is), `llm`, `lock`, `locale`, `mcp`, `markdown`, `merge` (the sync of `hybrid` truth),
+`messageformat`, `redact`, `secret`, `shown`, `store`, `testkit`, `xml` and `codegen` (the code
+`reef typed` writes). Those to come are `moth` (R5.1) and `webhook` (forge push hooks).
 
 ### 4.2 `reef.toml`
 
@@ -781,11 +781,11 @@ What each check reads and says:
   through the forge API.
 - **store**: the database is the truth. Files are exported on `reef publish`
   or on a schedule, into a PR or a direct commit.
-- **hybrid**: both are written. Sync is a per-key three-way merge, by
-  `lunarlight-merge`, of the base, the file's value and the store's value. A
-  message merges whole, plural forms and all, and is compared by its
-  fingerprint. The store keeps the base itself and not only its fingerprint,
-  so a conflict shows all three sides. A real conflict goes to the editor's
+- **hybrid**: both are written, and `reef sync` is a per-key three-way merge,
+  by `lunarlight-merge`, of the base, the file's value and the store's. A
+  message merges whole, plural forms and all, with the record of where it
+  stands. The store keeps the base itself and not only its fingerprint, so a
+  conflict shows all three sides. A real conflict goes to the editor's
   conflict queue and is never overwritten silently.
 
 On Workers the store is D1, or a Durable Object where it must be strongly
@@ -793,8 +793,8 @@ consistent. Workers KV cannot compare and set, so it never holds the truth:
 `reef doctor` refuses it.
 
 `[store] backend` is the layer's own unless it is set: none on `actions`, D1
-on `serverless`, SQLite on `container`. How a store keeps its records, and how
-`reef publish` commits, is in [the truth and its records](.docs/spec/truth.md).
+on `serverless`, SQLite on `container`. How a store keeps its records, how a sync
+writes and `reef publish` commits: [the truth and its records](.docs/spec/truth.md).
 
 ```toml
 [store]

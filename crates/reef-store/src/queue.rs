@@ -2,16 +2,17 @@
 
 use std::fmt;
 
+use lunarlight_shown::Shown;
 use lunarlight_store::{Change as Made, Kv, Record, RecordError, Records, Unfit};
 use reef_model::{Key, Locale, State};
 use reef_workflow::sidecar::encode;
 use reef_workflow::{Change, Conflict as Standings, Sheet, Sidecar, Standing};
 use serde::{Deserialize, Serialize};
 
-use crate::merge::{Side, Sides};
+use crate::Held;
+use crate::merge::{Side, Sides, Unit, alike, says_the_same};
 use crate::sheet::WireMessage;
 use crate::space::{Kind, Space};
-use crate::{Edit, Held};
 
 /// What is in conflict.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +27,8 @@ pub enum Conflict {
         key: Key,
         /// What each side holds.
         sides: Sides,
+        /// Where it stands on each side.
+        standings: Box<Sides<Standing>>,
     },
 }
 
@@ -40,6 +43,38 @@ impl Conflict {
     }
 }
 
+/// In one line, whatever its key holds.
+impl fmt::Display for Conflict {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (key, sides, standings) = match self {
+            Self::State(standings) => return standings.fmt(f),
+            Self::Message {
+                key,
+                sides,
+                standings,
+            } => (Shown(key.as_str()), sides, standings),
+        };
+        let state = |side| {
+            let stands: Option<&Standing> = standings.get(side);
+            stands.map_or("untracked", |stands| stands.state.as_str())
+        };
+        match (&sides.file, &sides.store) {
+            (Some(_), None) => write!(f, "`{key}` changed in the file, and is gone from the store"),
+            (None, Some(_)) => write!(f, "`{key}` is gone from the file, and changed in the store"),
+            (file, store) if says_the_same(file.as_ref(), store.as_ref()) => write!(
+                f,
+                "`{key}` says the same, and stands at `{}` by the file and at `{}` by the store",
+                Shown(state(Side::File)),
+                Shown(state(Side::Store))
+            ),
+            _ => write!(
+                f,
+                "`{key}` says one thing in the file and another in the store"
+            ),
+        }
+    }
+}
+
 /// A conflict in the queue: the sheet it is in, and what it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Queued {
@@ -49,29 +84,15 @@ pub struct Queued {
     pub conflict: Conflict,
 }
 
-/// What someone chose for a conflict.
+/// What someone chose for a message in conflict
+/// ([`Hybrid::choose`](crate::Hybrid::choose)).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Choice {
-    /// Where the translation stands from now: one of the standings kept, the
-    /// one the file says, or another, as the workflow lets them move it.
-    Standing(Standing),
-    /// What one side of a message holds.
+    /// What one side holds, standing where it stands there.
     Side(Side),
-    /// A message written anew, or none, to take it out.
-    Message(Option<Held>),
-}
-
-/// What to write to settle a conflict, as its writer saw it, so that it is
-/// refused where someone moved the key since.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Resolution {
-    /// The change to the ledger. It saw every standing the conflict kept.
-    /// Where the file said another state, the file is written to say the
-    /// chosen one too, as reconciling writes it.
-    Ledger(Change),
-    /// The edit to the sheet's messages in the store. It saw what the store
-    /// held. In `hybrid` truth the file is written the same.
-    Sheet(Edit),
+    /// A message written anew, or none to take it out, and where it stands,
+    /// as the workflow lets its writer.
+    Message(Box<Unit>),
 }
 
 /// A choice that is not one for its conflict: a standing for a message, or
@@ -91,42 +112,52 @@ impl fmt::Display for Mismatch {
 impl std::error::Error for Mismatch {}
 
 impl Queued {
-    /// What to write where `choice` settles it.
+    /// Whether this is `found` again: the same in every way, but for when a
+    /// move read from a file was found.
+    pub(crate) fn is_still(&self, found: &Self) -> bool {
+        let (
+            Conflict::Message {
+                sides, standings, ..
+            },
+            Conflict::Message {
+                sides: now,
+                standings: stand,
+                ..
+            },
+        ) = (&self.conflict, &found.conflict)
+        else {
+            return self == found;
+        };
+        let same = |side| alike(standings.get(side), stand.get(side));
+        self.sheet == found.sheet
+            && self.conflict.key() == found.conflict.key()
+            && sides == now
+            && [Side::Base, Side::File, Side::Store].into_iter().all(same)
+    }
+
+    /// The change to the ledger the conflict was found in, the sidecars',
+    /// that has the translation stand at `now` from here: one of the
+    /// standings kept, the one the file says, or another, as the workflow
+    /// lets them move it. It saw every standing the conflict kept, so it is
+    /// refused where someone moved the key since. Where the file said
+    /// another state, the file is written to say the chosen one too, as
+    /// reconciling writes it.
     ///
     /// # Errors
     ///
-    /// [`Mismatch`] where `choice` is not one for this conflict.
-    pub fn resolve(&self, choice: Choice) -> Result<Resolution, Mismatch> {
-        match (&self.conflict, choice) {
-            (Conflict::State(standings), Choice::Standing(now)) => {
-                let (key, was) = match standings {
-                    Standings::Twice { key, kept } => (key, kept.clone()),
-                    Standings::Disagree { key, kept, .. } => (key, vec![kept.clone()]),
-                };
-                Ok(Resolution::Ledger(Change {
-                    key: key.clone(),
-                    was,
-                    now: Some(now),
-                }))
-            }
-            (Conflict::Message { key, sides }, Choice::Side(side)) => {
-                Ok(edit(key, sides, sides.get(side).cloned()))
-            }
-            (Conflict::Message { key, sides }, Choice::Message(now)) => Ok(edit(key, sides, now)),
-            (Conflict::State(_), _) | (Conflict::Message { .. }, Choice::Standing(_)) => {
-                Err(Mismatch)
-            }
-        }
+    /// [`Mismatch`] for a message in conflict.
+    pub fn stand(&self, now: Standing) -> Result<Change, Mismatch> {
+        let (key, was) = match &self.conflict {
+            Conflict::State(Standings::Twice { key, kept }) => (key, kept.clone()),
+            Conflict::State(Standings::Disagree { key, kept, .. }) => (key, vec![kept.clone()]),
+            Conflict::Message { .. } => return Err(Mismatch),
+        };
+        Ok(Change {
+            key: key.clone(),
+            was,
+            now: Some(now),
+        })
     }
-}
-
-/// The edit that makes `key` hold `now`, made by someone who saw `sides`.
-fn edit(key: &Key, sides: &Sides, now: Option<Held>) -> Resolution {
-    Resolution::Sheet(Edit {
-        key: key.clone(),
-        was: sides.store.clone(),
-        now,
-    })
 }
 
 /// The conflicts listed, in order of sheet and key.
@@ -157,8 +188,8 @@ pub enum Settled {
 /// A conflict is put in the queue as it is found, and replaces what was
 /// there for its key: a sync that finds it again finds it as it is now. It
 /// is settled in two steps, so that it is never lost: what someone chose is
-/// written first ([`Queued::resolve`]), conditional on what they saw, and
-/// then the conflict is taken out ([`Queue::settle`]), only where it is
+/// written first ([`Queued::stand`], [`Hybrid::choose`](crate::Hybrid::choose)),
+/// conditional on what they saw, and then the conflict is taken out ([`Queue::settle`]), only where it is
 /// still what they saw.
 ///
 /// The queue is read whole, as it is listed by sheet and key: a store's
@@ -267,6 +298,12 @@ enum WireConflict {
         base: Option<WireMessage>,
         file: Option<WireMessage>,
         store: Option<WireMessage>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        base_stands: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file_stands: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        store_stands: Option<String>,
     },
 }
 
@@ -295,12 +332,22 @@ impl Record for Queued {
                 kept: encode(key, kept),
                 file: file.as_str().to_owned(),
             },
-            Conflict::Message { key, sides } => WireConflict::Message {
-                key: key.as_str().to_owned(),
-                base: message(&sides.base),
-                file: message(&sides.file),
-                store: message(&sides.store),
-            },
+            Conflict::Message {
+                key,
+                sides,
+                standings,
+            } => {
+                let line = |stands: &Option<Standing>| stands.as_ref().map(|one| encode(key, one));
+                WireConflict::Message {
+                    key: key.as_str().to_owned(),
+                    base: message(&sides.base),
+                    file: message(&sides.file),
+                    store: message(&sides.store),
+                    base_stands: line(&standings.base),
+                    file_stands: line(&standings.file),
+                    store_stands: line(&standings.store),
+                }
+            }
         };
         let wire = Wire {
             locale: self.sheet.locale.to_string(),
@@ -336,14 +383,27 @@ impl Record for Queued {
                 base,
                 file,
                 store,
-            } => Conflict::Message {
-                key: Key::new(key),
-                sides: Sides {
-                    base: message(base),
-                    file: message(file),
-                    store: message(store),
-                },
-            },
+                base_stands,
+                file_stands,
+                store_stands,
+            } => {
+                let key = Key::new(key);
+                let read =
+                    |line: Option<String>| line.map(|line| standing(&key, &line)).transpose();
+                Conflict::Message {
+                    sides: Sides {
+                        base: message(base),
+                        file: message(file),
+                        store: message(store),
+                    },
+                    standings: Box::new(Sides {
+                        base: read(base_stands)?,
+                        file: read(file_stands)?,
+                        store: read(store_stands)?,
+                    }),
+                    key,
+                }
+            }
         };
         let sheet = Sheet {
             path: wire.path,

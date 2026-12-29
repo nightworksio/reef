@@ -83,18 +83,15 @@ something, change it there first. Don't write a private copy.
 - [x] **R4.1** `reef-workflow`: configurable states, transitions and roles;
       presets; `outdated` on source change; ship rules in the gate.
 - [x] **R4.2** State sidecars (`.reef/state/`) and the XLIFF/PO state mapping.
-- [ ] **R4.3** `reef-store` on `lunarlight-store`: git files
+- [x] **R4.3** `reef-store` on `lunarlight-store`: git files
       (`lunarlight-store-forge` keeps a branch), SQLite, Postgres, D1 or a
       Durable Object; truth modes files/store/hybrid; the three-way merge of
       messages on `lunarlight-merge`, with property tests; the conflict queue;
       commits and PRs via `lunarlight-forge`.
-      Built: the store ledger (passing the sidecars' suite on memory,
-      pieces, SQLite and, in CI, Postgres), the sheets of `store` truth, the
-      conflict queue, the truth modes `files` and `store`, the export, `reef
-      publish` as a commit or one pull request kept up to date, and the
-      doctor's checks. Waits on `lunarlight-merge` for hybrid sync and its
-      property tests, on Reef's Worker (R5.4) for `files` truth there, and on
-      an egress client in `reef-cli` for the CLI's `reef publish`.
+      `reef sync` keeps `hybrid` truth and `reef publish` exports `store`
+      truth, both on the container layer; `files` and `hybrid` truth on Workers
+      come with Reef's Worker (R5.4), and a conflict is chosen in the editor
+      once the store is the API's truth (R5.1).
 
 ## R5 — Server, auth, editor (agents: `reef-server`, `reef-editor`)
 

@@ -1,61 +1,70 @@
 //! The store's messages, written into a catalog's file.
 
-use reef_formats::{File, Format, Place, format, places};
-use reef_model::{Catalog, Key};
-use reef_store::{Stored, export};
+use std::collections::BTreeMap;
+
+use reef_model::{Entry, Key};
+use reef_store::{CatalogFile, Stored, catalogs, export};
 
 use crate::{held, locale};
 
-/// The project of one catalog of `format`, at `path`, and the file of
-/// Dutch at `file`.
-fn project(format: &str, path: &str, file: &str) -> (reef_config::Config, Place) {
+/// A project translated into Dutch, whose one catalog is of `format`, at
+/// `path`.
+fn project(format: &str, path: &str) -> reef_config::Config {
     let text = format!(
         "[project]\nsource = \"en\"\nlocales = [\"nl\"]\n\n\
          [[catalog]]\nformat = \"{format}\"\npath = \"{path}\"\n"
     );
-    let config = reef_config::read("reef.toml", &text).unwrap();
-    let place = places(
-        &config.project,
-        &config.project.catalogs[0],
-        &[file.to_owned()],
-    );
-    (config, place.into_iter().next().expect("the file's place"))
+    reef_config::read("reef.toml", &text).unwrap()
 }
+
+/// Its Dutch, beside its English, which is at `source`.
+fn dutch<'c>(config: &'c reef_config::Config, source: &str) -> CatalogFile<'c> {
+    let mut found = catalogs(config, &[source.to_owned()]);
+    let file = found.remove(0).translations.remove(0);
+    assert_eq!(file.sheet.locale, locale("nl"));
+    file
+}
+
+type Entries = BTreeMap<Key, Entry>;
 
 /// What `text` reads as, and what it is exported as from `stored`.
 fn exported(
-    (config, place): &(reef_config::Config, Place),
+    (config, source): &(reef_config::Config, &str),
     text: &str,
     stored: impl FnOnce(Stored) -> Stored,
-) -> (Catalog, Result<String, reef_formats::Error>) {
-    let files = &config.project.catalogs[0];
-    let format: &dyn Format = format(files.format).unwrap();
-    let file = File {
-        files,
-        place,
-        source: &config.project.source,
-        text,
+) -> (Entries, Result<String, reef_formats::Error>) {
+    let file = dutch(config, source);
+    let entries = file.read(text).unwrap();
+    let messages = entries.iter();
+    let messages = messages.map(|(key, entry)| (key.clone(), reef_store::Held::of(entry)));
+    let stored = stored(Stored {
+        messages: messages.collect(),
+    });
+    let english = Stored {
+        messages: BTreeMap::from([(Key::new("Thanks"), held("Thanks"))]),
     };
-    let mut catalogs = format.read(&file).unwrap().into_iter();
-    let dutch = catalogs.find(|catalog| catalog.locale == locale("nl"));
-    let catalog = dutch.expect("the file's Dutch");
-    let stored = stored(Stored::of(&catalog));
-    let out = export(format, &file, &locale("nl"), &stored);
-    (catalog, out)
+    let out = export(&file, text, &stored, &english);
+    (entries, out)
 }
 
 const JSON: &str = "{\n    \"Hello\": \"Hallo\",\n    \"Bye\": \"Dag\"\n}\n";
 
 #[test]
 fn a_file_that_says_what_the_store_holds_is_the_same_bytes() {
-    let project = project("laravel-json", "lang/{locale}.json", "lang/nl.json");
+    let project = (
+        project("laravel-json", "lang/{locale}.json"),
+        "lang/en.json",
+    );
     let (_, out) = exported(&project, JSON, |stored| stored);
     assert_eq!(out.unwrap(), JSON);
 }
 
 #[test]
 fn only_what_the_store_holds_otherwise_is_written() {
-    let project = project("laravel-json", "lang/{locale}.json", "lang/nl.json");
+    let project = (
+        project("laravel-json", "lang/{locale}.json"),
+        "lang/en.json",
+    );
     let (_, out) = exported(&project, JSON, |mut stored| {
         stored.messages.insert(Key::new("Hello"), held("Hoi"));
         stored.messages.remove(&Key::new("Bye"));
@@ -72,14 +81,14 @@ fn only_what_the_store_holds_otherwise_is_written() {
 fn a_message_keeps_the_state_and_the_references_its_file_gives_it() {
     let po = "msgid \"\"\nmsgstr \"\"\n\"Language: nl\\n\"\n\n\
               #: src/a.c:3\n#, fuzzy\nmsgid \"Hello\"\nmsgstr \"Hallo\"\n";
-    let project = project("po", "po/{locale}.po", "po/nl.po");
-    let (catalog, out) = exported(&project, po, |mut stored| {
+    let project = (project("po", "po/{locale}.po"), "po/en.po");
+    let (entries, out) = exported(&project, po, |mut stored| {
         for held in stored.messages.values_mut() {
             *held = crate::held("Hoi");
         }
         stored
     });
-    let entry = &catalog.entries[0];
+    let entry = &entries[&Key::new("Hello")];
     assert!(
         entry.state.is_some() && !entry.references.is_empty(),
         "{entry:?}"
@@ -91,9 +100,8 @@ fn a_message_keeps_the_state_and_the_references_its_file_gives_it() {
 
 #[test]
 fn a_description_the_store_holds_otherwise_is_written() {
-    let project = project(
-        "xcstrings",
-        "App/Localizable.xcstrings",
+    let project = (
+        project("xcstrings", "App/Localizable.xcstrings"),
         "App/Localizable.xcstrings",
     );
     let strings = r#"{
@@ -123,16 +131,48 @@ fn a_description_the_store_holds_otherwise_is_written() {
     assert_eq!(out.unwrap(), strings.replace("A button", "A menu"));
 }
 
+const XLIFF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file original="app" source-language="en" target-language="nl" datatype="plaintext">
+    <body>
+      <trans-unit id="Hello">
+        <source>Hello</source>
+        <target>Hallo</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>
+"#;
+
+#[test]
+fn a_new_message_comes_with_its_source_where_the_file_keeps_one() {
+    let project = (project("xliff", "l10n/{locale}.xlf"), "l10n/en.xlf");
+    let (_, out) = exported(&project, XLIFF, |mut stored| {
+        stored.messages.insert(Key::new("Thanks"), held("Bedankt"));
+        stored
+    });
+    let out = out.unwrap();
+    assert!(out.contains("<source>Thanks</source>"), "{out}");
+    assert!(out.contains(">Bedankt</target>"), "{out}");
+}
+
 #[test]
 fn a_file_not_in_its_format_is_not_exported() {
-    let (config, place) = project("laravel-json", "lang/{locale}.json", "lang/nl.json");
-    let files = &config.project.catalogs[0];
-    let file = File {
-        files,
-        place: &place,
-        source: &config.project.source,
-        text: "{",
-    };
-    let format = format(files.format).unwrap();
-    assert!(export(format, &file, &locale("nl"), &Stored::default()).is_err());
+    let config = project("laravel-json", "lang/{locale}.json");
+    let file = dutch(&config, "lang/en.json");
+    let nothing = Stored::default();
+    assert!(export(&file, "{", &nothing, &nothing).is_err());
+}
+
+#[test]
+fn a_catalog_two_sources_lead_to_is_read_once_and_a_language_without_a_place_is_said() {
+    let text = "[project]\nsource = \"en\"\nlocales = [\"nl\"]\n\n\
+                [[catalog]]\nformat = \"icu-json\"\npath = \"{locale}.json\"\nsource = \"base/*.json\"\n";
+    let config = reef_config::read("reef.toml", text).unwrap();
+    let paths = ["base/a.json", "base/b.json"].map(str::to_owned);
+    let found: Vec<(usize, usize)> = catalogs(&config, &paths)
+        .iter()
+        .map(|family| (family.translations.len(), family.placeless.len()))
+        .collect();
+    assert_eq!(found, [(1, 0), (0, 0)]);
 }

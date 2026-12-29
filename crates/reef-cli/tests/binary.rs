@@ -41,6 +41,8 @@ const USAGE: &str = "usage: reef init\n       reef doctor [--config <file>] \
                      [--base <branch>]\n       \
                      reef typed [--lang ts|php|rust] [--check]\n       \
                      reef pseudo [--config <file>] [--dry-run] [--remove]\n       \
+                     reef sync [--config <file>] [--dry-run]\n       \
+                     reef publish [--config <file>] [--account <login>]\n       \
                      reef edit [--config <file>] [--port <number>]\n       \
                      reef serve [--config <file>]\n       \
                      reef invite [--config <file>] (--name <name> [--role <role>]… \
@@ -343,6 +345,63 @@ fn check_writes_its_report_to_the_output_and_what_stops_it_to_the_error() {
     assert_eq!((code, err.as_str()), (Some(0), ""));
     assert!(
         said.ends_with("[ok]   reef check: 0 failed, 0 warned, 1 ok, 0 skipped\n"),
+        "{said}"
+    );
+}
+
+#[test]
+fn sync_and_publish_say_what_stops_them_to_the_error() {
+    let directory = directory("sync");
+    let (code, said, err) = reef(&directory, &["sync"]);
+    assert_eq!((code, said.as_str()), (Some(2), ""));
+    assert!(
+        err.starts_with("reef sync: reef.toml cannot be read: "),
+        "{err}"
+    );
+    let (code, said, err) = reef(&directory, &["publish"]);
+    assert_eq!((code, said.as_str()), (Some(1), ""));
+    assert!(
+        err.starts_with("reef publish: reef.toml cannot be read: "),
+        "{err}"
+    );
+
+    fs::create_dir(directory.join("lang")).unwrap();
+    fs::write(
+        directory.join("reef.toml"),
+        "[project]\nsource = \"en\"\nlocales = [\"nl\"]\ntruth = \"hybrid\"\nlayer = \"container\"\n\
+         [[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{locale}.json\"\n",
+    )
+    .unwrap();
+    fs::write(directory.join("lang/en.json"), "{\"a\": \"A\"}\n").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_reef"))
+        .args(["sync"])
+        .current_dir(&directory)
+        .env("DATABASE_URL", "sqlite::memory:")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let said = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        said.starts_with("lang/en.json (en)\n  to the store: `a`\n"),
+        "{said}"
+    );
+}
+
+#[test]
+fn doctor_says_where_the_truth_is_kept() {
+    let directory = directory("doctor-truth");
+    let hybrid = "[project]\nsource = \"en\"\nlocales = [\"nl\"]\ntruth = \"hybrid\"\n";
+    fs::write(directory.join("reef.toml"), hybrid).unwrap();
+    let (code, said, _) = reef(&directory, &["doctor", "--layer=container"]);
+    assert_eq!(code, Some(0), "{said}");
+    assert!(
+        said.contains("`hybrid` truth is kept in SQLite on `container`"),
+        "{said}"
+    );
+    let (code, said, _) = reef(&directory, &["doctor", "--layer=serverless"]);
+    assert_eq!(code, Some(1), "{said}");
+    assert!(
+        said.contains("`hybrid` truth on Workers waits for Reef's Worker"),
         "{said}"
     );
 }

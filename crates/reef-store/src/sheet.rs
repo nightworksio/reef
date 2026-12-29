@@ -231,8 +231,39 @@ impl<K: Kv> Sheets<K> {
 /// A sheet as JSON: its messages in order of key.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Wire {
+pub(crate) struct Wire {
     messages: Vec<WireHeld>,
+}
+
+impl Wire {
+    pub(crate) fn of(stored: &Stored) -> Self {
+        let messages = stored.messages.iter();
+        let messages = messages.map(|(key, held)| WireHeld::of(key, held));
+        Self {
+            messages: messages.collect(),
+        }
+    }
+
+    pub(crate) fn read(self) -> Result<Stored, Unfit> {
+        let mut stored = Stored::default();
+        for held in self.messages {
+            let (key, held) = held.read();
+            if stored.messages.insert(key, held).is_some() {
+                return Err(Unfit::new("a sheet holds a key twice"));
+            }
+        }
+        Ok(stored)
+    }
+}
+
+/// That a sheet is not JSON as Reef writes one: where, and never what, as a
+/// message may quote anything.
+pub(crate) fn misread(error: &serde_json::Error) -> Unfit {
+    Unfit::new(format_args!(
+        "a sheet is not JSON as Reef writes one, at line {} column {}",
+        error.line(),
+        error.column()
+    ))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -371,31 +402,11 @@ impl WireWhen {
 /// Kept as JSON, its messages in order of key.
 impl Record for Stored {
     fn to_bytes(&self) -> Result<Vec<u8>, Unfit> {
-        let messages = self.messages.iter();
-        let wire = Wire {
-            messages: messages
-                .map(|(key, held)| WireHeld::of(key, held))
-                .collect(),
-        };
-        serde_json::to_vec(&wire).map_err(Unfit::new)
+        serde_json::to_vec(&Wire::of(self)).map_err(Unfit::new)
     }
 
     fn from_bytes(bytes: &[u8]) -> Result<Self, Unfit> {
-        let wire: Wire = serde_json::from_slice(bytes).map_err(|error| {
-            // Where, never what: a message may quote anything.
-            Unfit::new(format_args!(
-                "a sheet is not JSON as Reef writes one, at line {} column {}",
-                error.line(),
-                error.column()
-            ))
-        })?;
-        let mut stored = Self::default();
-        for held in wire.messages {
-            let (key, held) = held.read();
-            if stored.messages.insert(key, held).is_some() {
-                return Err(Unfit::new("a sheet holds a key twice"));
-            }
-        }
-        Ok(stored)
+        let wire: Wire = serde_json::from_slice(bytes).map_err(|error| misread(&error))?;
+        wire.read()
     }
 }

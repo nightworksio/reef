@@ -3,10 +3,8 @@
 use lunarlight_store::{Kv as _, Record as _, RecordError, StoreError};
 use lunarlight_testkit::{FakeKv, answered};
 use reef_model::{Key, State};
-use reef_store::merge::{Side, Sides};
-use reef_store::{
-    Choice, Conflict, Edit, Kind, Listing, Mismatch, Queue, Queued, Resolution, Settled, Space,
-};
+use reef_store::merge::Sides;
+use reef_store::{Conflict, Kind, Listing, Mismatch, Queue, Queued, Settled, Space};
 use reef_workflow::{Conflict as Standings, Sheet};
 
 use crate::{change, held, locale, sheet, standing};
@@ -50,6 +48,7 @@ fn message(at: &Sheet, key: &str) -> Queued {
         conflict: Conflict::Message {
             key: Key::new(key),
             sides: sides(),
+            standings: Box::default(),
         },
     }
 }
@@ -133,61 +132,64 @@ fn a_record_that_is_no_conflict_is_counted_and_left_alone() {
 }
 
 #[test]
-fn a_choice_is_the_write_that_settles_its_conflict() {
+fn a_standing_chosen_is_a_move_that_saw_what_the_conflict_kept() {
     let at = sheet("lang/nl/auth.php");
     let chosen = standing("approved", 9);
     let both = [&standing("machine", 1), &standing("reviewed", 2)];
     assert_eq!(
-        twice(&at, "a").resolve(Choice::Standing(chosen.clone())),
-        Ok(Resolution::Ledger(change("a", &both, Some(&chosen))))
+        twice(&at, "a").stand(chosen.clone()),
+        Ok(change("a", &both, Some(&chosen)))
     );
     assert_eq!(
-        disagree(&at, "a").resolve(Choice::Standing(chosen.clone())),
-        Ok(Resolution::Ledger(change(
-            "a",
-            &[&standing("approved", 3)],
-            Some(&chosen)
-        )))
+        disagree(&at, "a").stand(chosen.clone()),
+        Ok(change("a", &[&standing("approved", 3)], Some(&chosen)))
     );
-    let edit = |now: Option<&str>| {
-        Ok(Resolution::Sheet(Edit {
-            key: Key::new("a"),
-            was: None,
-            now: now.map(held),
-        }))
-    };
-    assert_eq!(
-        message(&at, "a").resolve(Choice::Side(Side::File)),
-        edit(Some("File"))
-    );
-    assert_eq!(
-        message(&at, "a").resolve(Choice::Side(Side::Base)),
-        edit(Some("Base"))
-    );
-    assert_eq!(
-        message(&at, "a").resolve(Choice::Side(Side::Store)),
-        edit(None)
-    );
-    assert_eq!(
-        message(&at, "a").resolve(Choice::Message(Some(held("New")))),
-        edit(Some("New"))
-    );
-    assert_eq!(
-        message(&at, "a").resolve(Choice::Standing(chosen)),
-        Err(Mismatch)
-    );
-    assert_eq!(
-        twice(&at, "a").resolve(Choice::Side(Side::File)),
-        Err(Mismatch)
-    );
-    assert_eq!(
-        twice(&at, "a").resolve(Choice::Message(None)),
-        Err(Mismatch)
-    );
+    assert_eq!(message(&at, "a").stand(chosen), Err(Mismatch));
     assert_eq!(
         Mismatch.to_string(),
         "a conflict of where a translation stands is settled with a standing, and one of a \
          message with a message"
+    );
+}
+
+#[test]
+fn a_conflict_is_said_in_one_line() {
+    let said = |file: Option<&str>, store: Option<&str>| {
+        let conflict = Conflict::Message {
+            key: Key::new("a\nb"),
+            sides: Sides {
+                base: None,
+                file: file.map(held),
+                store: store.map(held),
+            },
+            standings: Box::new(Sides {
+                store: Some(standing("approved", 1)),
+                ..Sides::default()
+            }),
+        };
+        conflict.to_string()
+    };
+    assert_eq!(
+        said(Some("F"), None),
+        "`a\\nb` changed in the file, and is gone from the store"
+    );
+    assert_eq!(
+        said(None, Some("S")),
+        "`a\\nb` is gone from the file, and changed in the store"
+    );
+    assert_eq!(
+        said(Some("F"), Some("S")),
+        "`a\\nb` says one thing in the file and another in the store"
+    );
+    assert_eq!(
+        said(Some("F"), Some("F")),
+        "`a\\nb` says the same, and stands at `untracked` by the file and at `approved` by the \
+         store"
+    );
+    let at = sheet("lang/nl/auth.php");
+    assert_eq!(
+        twice(&at, "a").conflict.to_string(),
+        "`a` was moved on two branches, to `machine` and `reviewed`; choose where it stands"
     );
 }
 

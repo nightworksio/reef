@@ -98,6 +98,26 @@ impl Standing {
         }
     }
 
+    /// Where a message stands whose place in a new file holds its source's
+    /// text, `source`, until it is translated.
+    #[must_use]
+    pub fn copied(source: Fingerprint) -> Self {
+        Self {
+            fingerprint: Some(source),
+            by: Some(By::Reef),
+            ..Self::missing()
+        }
+    }
+
+    /// Whether this records a text Reef [`copied`](Self::copied) from its
+    /// source, and no translation. A message whose text is not the one copied
+    /// any more was written by somebody since, whom this does not know.
+    #[must_use]
+    pub fn is_copy(&self) -> bool {
+        let source = self.fingerprint.clone();
+        source.is_some_and(|source| *self == Self::copied(source))
+    }
+
     /// Who wrote its translation, as far as Reef knows: its author, and
     /// otherwise who made its last move, unless that was Reef, which writes
     /// no translation.

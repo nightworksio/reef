@@ -753,7 +753,7 @@ fn a_project_whose_truth_is_not_its_files_is_not_served_as_if_it_were() {
         ),
         (
             "hybrid",
-            "`hybrid` truth waits for lunarlight-merge, the three-way merge its sync is made of",
+            "`hybrid` truth is not served by the API yet: an edit there is one of the store, which `reef sync` brings to the files",
         ),
     ] {
         let toml = format!(

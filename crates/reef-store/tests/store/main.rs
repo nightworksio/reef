@@ -4,6 +4,7 @@
 
 mod doctor;
 mod export;
+mod hybrid;
 mod ledger;
 mod notes;
 #[cfg(feature = "postgres")]
@@ -11,8 +12,10 @@ mod postgres;
 mod properties;
 mod publish;
 mod queue;
+mod rig;
 mod sheets;
 mod suite;
+mod sync;
 mod truth;
 
 use jiff::Timestamp;

@@ -79,6 +79,32 @@ environment that holds nothing else.
 - One process writes a checkout: two would each hold their own lock of its
   files.
 
+## The image
+
+`ghcr.io/nightworksio/reef` is `reef serve` for amd64 and arm64, with nothing
+else in it, and runs as nobody (65532). The project is mounted at `/project` and
+the SQLite store is in `/data`, both of which the server writes.
+[`compose.yaml`](../../deploy/compose/compose.yaml) runs it:
+
+```sh
+mkdir -m 0700 /srv/reef
+PROJECT=/srv/app DATA=/srv/reef REEF_USER="$(id -u):$(id -g)" REEF_URL=https://translate.example.com \
+  REEF_KEY="$(openssl rand -hex 32)" docker compose -f deploy/compose/compose.yaml up -d
+```
+
+Keep the key: another one, set without the old in `REEF_OLD_KEYS`, ends every
+link that was sent. The files of the project belong to whoever `REEF_USER`
+names, and so does the directory of the store, or the server cannot write to
+them.
+
+Each release's image is signed by the workflow that built it:
+
+```sh
+cosign verify ghcr.io/nightworksio/reef:0.1.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github.com/nightworksio/reef/\.github/workflows/image\.yml@refs/tags/v'
+```
+
 ## `reef invite`
 
 What whoever runs the server does with invites, with the environment

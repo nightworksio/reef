@@ -3,13 +3,26 @@
 What belongs in Lunarlight is never built in Reef (AGENTS.md, rule 7). This is
 what is asked for, and what Reef does itself until it lands.
 
+## Not asked for yet, from R3.5
+
+| Component | What | Until then |
+|---|---|---|
+| `forge` | `move_branch` by force only from the commit the caller names, as `commit_files` holds a branch to its head | `reef translate` never moves a branch by force: one whose pull request was squashed has to be removed first |
+
+## Not asked for yet, from R3.4
+
+| Component | What | Until then |
+|---|---|---|
+| `shots` | A browser found where macOS keeps one, in `/Applications`, and not on the `PATH` alone: `find` finds no installed Chrome there | `reef screenshots --binary` |
+
 ## Asked for on 2026-12-28, for R3.4
 
 For `reef pseudo` and the screenshots. All that was asked for has landed: a text
 of a syntax `messageformat` does not know, written around the ranges it is to
 keep, which `reef pseudo` uses; a name around a text that nothing shows, in
 `textmark`; and the picture of each marked text, behind a sign-in where there is
-one, in `browser` and `shots`. Reef does not take the pictures yet.
+one, in `browser` and `shots`. `reef screenshots` uses
+both.
 
 What is left is not asked for yet:
 
@@ -168,10 +181,17 @@ how commits and pull requests are batched.
 
 | Component | What | Until then |
 |---|---|---|
-| `merge` | A three-way merge by key, with its conflicts and its laws | landed as `merge`, and Reef does not use it yet: `reef doctor` refuses `hybrid` |
+| `merge` | A three-way merge by key, with its conflicts and its laws | landed as `merge`, which `reef sync` merges the files and the store with |
 | `forge` or new | Files on a branch as plain bytes, many committed at once, each on its revision, past `MOST_CHANGED` and only where their bytes change | landed as `Repository::write_files`, which `reef publish` writes with, and as `lunarlight-files-forge`, which files truth on Workers is served from once Reef's Worker is there (R5.4) |
 | `forge` | A pull request edited, closed or kept one per branch; a branch deleted or reset | landed as `Repository::keep_pull`, `edit_pull`, `delete_branch` and `move_branch`; `reef publish` keeps its pull request with the first |
 | `store` | `Kv::list` page by page | landed as `Kv::page`; the conflict queue is still read whole, as it is listed in an order of its own |
+
+Met while building `reef sync` and `reef publish`, and not asked for yet:
+
+| Component | What | Until then |
+|---|---|---|
+| `forge` | The login of the account a token is of, for a job's token too and without its addresses: `Api::identity` reads `/user` and then `/user/emails`, which need `read:user` and `user:email`, and `keep_pull` needs no more than the login | `reef publish` takes `--account`, and `github-actions[bot]` in the Action |
+| `store` | Several keys of a `Kv` written together, each on its versionstamp, or none | a sync writes a sheet, its record and its base one after another, in an order the next sync can finish |
 
 ## Asked for on 2026-12-04
 

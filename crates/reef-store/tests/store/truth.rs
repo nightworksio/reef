@@ -5,7 +5,7 @@ use lunarlight_store::{RecordError, StoreError};
 use lunarlight_testkit::{FakeFiles, FakeKv, answered};
 use reef_config::Truth;
 use reef_model::Key;
-use reef_store::{Mode, Space, StoreLedger, Truthful, Unreached, Waits};
+use reef_store::{Mode, Space, StoreLedger, Truthful, Unreached};
 use reef_workflow::{Ledger, LedgerError, Sheet, Sidecars};
 
 use crate::{change, locale, sheet, standing};
@@ -13,23 +13,10 @@ use crate::{change, locale, sheet, standing};
 type Either = Truthful<FakeFiles, FakeKv>;
 
 #[test]
-fn files_and_store_are_served_and_hybrid_waits_for_the_merge() {
-    assert_eq!(Mode::of(Truth::Files), Ok(Mode::Files));
-    assert_eq!(Mode::of(Truth::Store), Ok(Mode::Store));
-    let waits = Mode::of(Truth::Hybrid).unwrap_err();
-    assert_eq!(
-        waits.to_string(),
-        "`hybrid` truth waits for lunarlight-merge, the three-way merge its sync is made of"
-    );
-    let error: &dyn std::error::Error = &waits;
-    assert!(error.source().is_none());
-    assert_eq!(
-        waits,
-        Waits {
-            what: "`hybrid` truth",
-            on: "lunarlight-merge, the three-way merge its sync is made of",
-        }
-    );
+fn every_truth_has_its_mode() {
+    assert_eq!(Mode::of(Truth::Files), Mode::Files);
+    assert_eq!(Mode::of(Truth::Store), Mode::Store);
+    assert_eq!(Mode::of(Truth::Hybrid), Mode::Hybrid);
 }
 
 #[test]

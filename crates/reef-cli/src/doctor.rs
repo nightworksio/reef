@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use lunarlight_doctor::{ExitCodes, Finding, Location, Report};
-use reef_config::Layer;
+use reef_config::{Config, Layer};
 
 /// How a report is written, each by `lunarlight-doctor`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,6 +109,8 @@ pub(crate) fn doctor(root: &Path, arguments: &[&str]) -> Option<(u8, String)> {
             if let Some(config) = reef_config::check(file, &text, &mut report) {
                 let layer = options.layer.unwrap_or(config.layer);
                 reef_config::served(file, &text, &config, layer, &mut report);
+                let config = Config { layer, ..config };
+                reef_store::check(file, &config, &mut report);
             }
         }
         Err(error) => {

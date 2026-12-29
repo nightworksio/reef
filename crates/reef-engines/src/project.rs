@@ -27,6 +27,7 @@ mod answers;
 mod apply;
 mod edit;
 mod finish;
+mod pictures;
 mod pseudo;
 mod read;
 mod walk;
@@ -38,7 +39,7 @@ use lunarlight_clock::Clock;
 use lunarlight_files::Files;
 use lunarlight_redact::Redactor;
 use reef_config::{Config, PerLocale, Proposer};
-use reef_context::{Code, Material, Subject};
+use reef_context::{Code, Material, Screens, Subject};
 use reef_formats::{File, Limit, Place};
 use reef_memory::{Glossary, Memory, StyleGuide};
 use reef_model::{ContextLevel, Entry, Fingerprint, FormatId, Key, Locale};
@@ -51,7 +52,8 @@ pub use edit::{
     Edit, Edited, Edits, Judged, Judging, Refused, Verdict, Wanted, edit, unknown, version,
 };
 pub use finish::{Came, Reported, Translated, Written, appended};
-pub use pseudo::{Passed, Pseudo, RECORD, Unmade, pseudo, untested};
+pub use pictures::{MARKS, Picture, Pictures, SCREENS, Taken, marks};
+pub use pseudo::{Passed, Pseudo, RECORD, Unmade, marked, pseudo, untested};
 
 use crate::chain::{Job, MEMORY, prepare};
 use read::Reader;
@@ -146,6 +148,16 @@ impl Asked {
             .any(|level| *level >= ContextLevel::Code)
     }
 
+    /// Whether a run of `config` shows the pictures of the texts, for a
+    /// context of level 3.
+    fn wants_pictures(&self, config: &Config) -> bool {
+        let mut levels = self
+            .targets(config)
+            .into_iter()
+            .map(|locale| config.context.levels.get(locale));
+        levels.any(|level| *level >= ContextLevel::Screenshots)
+    }
+
     /// Whether `locale` is one to translate into.
     fn wants(&self, locale: &Locale) -> bool {
         self.locales.is_empty() || self.locales.iter().any(|asked| same(asked, locale))
@@ -201,6 +213,11 @@ pub struct Project<'p, F> {
     /// project was scanned.
     pub code: Option<&'p (dyn Code + Sync)>,
 }
+
+/// What some files of a project hold in place of what its files say, by their
+/// paths, and nothing for one that is not there: as a branch has them that a
+/// run goes on from.
+pub type Instead = BTreeMap<String, Option<Vec<u8>>>;
 
 /// A file a run needs and cannot read, which stops it before anything is
 /// asked.
@@ -357,10 +374,36 @@ pub async fn plan<F: Files>(
     redactor: &Redactor,
     clock: &impl Clock,
 ) -> Result<Plan, Unread> {
+    plan_over(project, &Instead::new(), asked, redactor, clock).await
+}
+
+/// What [`plan`] says of `project` where each file `instead` names is as that
+/// has it. The project's paths are the caller's to have as `instead` leaves
+/// them.
+///
+/// # Errors
+///
+/// As [`plan`] says.
+pub async fn plan_over<F: Files>(
+    project: &Project<'_, F>,
+    instead: &Instead,
+    asked: &Asked,
+    redactor: &Redactor,
+    clock: &impl Clock,
+) -> Result<Plan, Unread> {
     let config = project.config;
     let targets = asked.targets(config);
-    let mut reader = Reader::new(project.files);
+    let mut reader = Reader::over(project.files, instead);
     let material = reader.material(config, &targets, true).await?;
+    let pictures = if asked.wants_pictures(config) {
+        let read = Pictures::read(project.files, config.screenshots.send).await;
+        read.map_err(|what| Unread {
+            path: SCREENS.to_owned(),
+            what,
+        })?
+    } else {
+        Pictures::default()
+    };
     let Walk {
         sources,
         pairs,
@@ -395,7 +438,11 @@ pub async fn plan<F: Files>(
         let context = Context {
             project,
             asked,
-            material: material.of(&pair.0, project.code.map(|code| code as &dyn Code)),
+            material: material.of(
+                &pair.0,
+                project.code.map(|code| code as &dyn Code),
+                &pictures,
+            ),
             redactor,
         };
         plan_into(read, pair, stood, &context, &mut plan);
@@ -662,7 +709,12 @@ struct Gathered {
 
 impl Gathered {
     /// What the messages translated into `locale` are given.
-    fn of<'g>(&'g self, locale: &Locale, code: Option<&'g dyn Code>) -> Material<'g> {
+    fn of<'g>(
+        &'g self,
+        locale: &Locale,
+        code: Option<&'g dyn Code>,
+        pictures: &'g Pictures,
+    ) -> Material<'g> {
         Material {
             glossary: self.glossary.as_ref(),
             style: self.styles.get(locale),
@@ -671,7 +723,7 @@ impl Gathered {
                 .get(locale)
                 .map(|remembered| &remembered.memory),
             code,
-            screens: None,
+            screens: (!pictures.is_empty()).then_some(pictures as &dyn Screens),
         }
     }
 }

@@ -78,8 +78,9 @@ The API reads and writes a project whose truth is its files. In `store`
 truth an edit writes a sheet's messages and its record of where they stand,
 two records of the store, which `lunarlight-store`'s `Kv` writes one at a
 time, each conditionally: the API does not serve it yet, and every route
-that reads or writes the project answers so (501). `hybrid` truth waits for
-`lunarlight-merge`, and is answered the same.
+that reads or writes the project answers so (501). An edit in `hybrid` truth
+is one of the store too, which `reef sync` brings to the files
+([truth](truth.md)), and is answered the same.
 
 ## Suggestions and translations again
 
@@ -318,5 +319,4 @@ nothing is written over (409).
 ### REEF-SERVER-19
 
 Not served in this truth: the API reads and writes a project whose truth
-is its files; `store` truth is not served yet, and `hybrid` truth waits for
-its merge (501).
+is its files; `store` and `hybrid` truth are not served yet (501).

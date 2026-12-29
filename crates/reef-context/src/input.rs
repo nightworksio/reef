@@ -5,6 +5,7 @@
 //! which a scan result and the files it names fill.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use reef_memory::{Glossary, Memory, StyleGuide};
 use reef_model::{Catalog, Entry, FormatId, Key, Locale, Usage};
@@ -93,8 +94,8 @@ impl Code for Scanned {
     }
 }
 
-/// Screenshots of messages in the running app: level 3, which `reef pseudo`
-/// and the container's capture fill (R3.4).
+/// Screenshots of messages in the running app: level 3, which
+/// `reef screenshots` takes.
 pub trait Screens {
     /// The screenshot of `key`, shown in `locale`, if one was taken.
     fn screenshot(&self, key: &Key, locale: &Locale) -> Option<Screenshot>;
@@ -108,4 +109,6 @@ pub struct Screenshot {
     pub digest: String,
     /// What kind of image it is, such as `image/png`.
     pub media_type: String,
+    /// Its bytes, only where an engine is to be sent it.
+    pub bytes: Option<Arc<[u8]>>,
 }

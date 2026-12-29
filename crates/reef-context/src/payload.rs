@@ -295,6 +295,29 @@ pub struct Shot {
     pub digest: Clean,
     /// What kind of image it is.
     pub media_type: Clean,
+    /// Its bytes, only where the project says an engine is sent them: no
+    /// redactor reads a picture. The digest stands for them in the hash.
+    #[serde(skip)]
+    pub bytes: Option<Picture>,
+}
+
+/// The bytes of a screenshot. A page may show what a log should not, so its
+/// `Debug` says how many there are alone.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Picture(pub(crate) std::sync::Arc<[u8]>);
+
+impl Picture {
+    /// The bytes.
+    #[must_use]
+    pub fn bytes(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for Picture {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Picture({} bytes)", self.0.len())
+    }
 }
 
 /// How a payload fits the request's budget.

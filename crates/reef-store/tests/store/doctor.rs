@@ -51,12 +51,30 @@ fn each_layer_keeps_its_truth_in_its_own_store() {
 }
 
 #[test]
-fn hybrid_waits_for_the_merge() {
+fn hybrid_is_served_where_there_are_files_and_a_store() {
     assert_eq!(
         found("hybrid", "container", ""),
+        ["ok `hybrid` truth is kept in SQLite on `container`"]
+    );
+    assert_eq!(
+        found("hybrid", "container", "backend = \"postgres\""),
+        ["ok `hybrid` truth is kept in Postgres on `container`"]
+    );
+    assert_eq!(
+        found("hybrid", "actions", ""),
         [
-            "fail `hybrid` truth waits for lunarlight-merge | No layer keeps the files and a store \
-             in step yet. | set `truth` to `files` or `store` until the three-way merge lands"
+            "fail `hybrid` truth needs a store, which the `actions` layer has none of | Nothing \
+             would hold what the files are kept in step with. | run Reef as `container`, or set \
+             `truth` to `files`"
+        ]
+    );
+    assert_eq!(
+        found("hybrid", "serverless", ""),
+        [
+            "fail `hybrid` truth on Workers waits for Reef's Worker to keep a branch's files \
+             through the forge | A Worker has no checkout, so the deployed editor cannot read the \
+             catalogs or commit what is accepted. | run Reef as `container`, or set `truth` to \
+             `store`"
         ]
     );
 }

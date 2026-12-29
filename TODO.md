@@ -66,35 +66,27 @@ something, change it there first. Don't write a private copy.
       incl. Ollama) with structured output and validate-then-retry-once; DeepL
       (glossaries, formality); Google; Azure; LibreTranslate; human queue.
       Chains. The cache. Cassette tests per engine.
-- [ ] **R3.4** Pseudo-locale (`reef pseudo`) and level-3 screenshots
-      (Playwright flow, key markers, bounding boxes, crops, storage).
-      Built: `reef pseudo`, the test language beside each source catalog,
-      which no other command takes for a translation. To come: the key
-      markers and the screenshots.
-- [ ] **R3.5** `reef translate` end to end, writing back in place, into a
-      branch or PR in the Action.
-      Built: in place, and into a new branch and pull request. Waits on
-      `lunarlight-forge`: bringing a branch that is there up to date, and
-      updating or closing its pull request, so that a later run updates
-      the one it opened.
+- [x] **R3.4** Pseudo-locale (`reef pseudo`) and level-3 screenshots
+      (`reef screenshots`): marked texts, a box around each in its picture,
+      storage by digest, and the picture to an LLM where the project says so.
+- [x] **R3.5** `reef translate` end to end, writing back in place, into a
+      branch or PR in the Action. A later run goes on from the pull request it
+      opened.
 
 ## R4 — Workflow, stores, sync (agent: `reef-server`)
 
 - [x] **R4.1** `reef-workflow`: configurable states, transitions and roles;
       presets; `outdated` on source change; ship rules in the gate.
 - [x] **R4.2** State sidecars (`.reef/state/`) and the XLIFF/PO state mapping.
-- [ ] **R4.3** `reef-store` on `lunarlight-store`: git files
+- [x] **R4.3** `reef-store` on `lunarlight-store`: git files
       (`lunarlight-store-forge` keeps a branch), SQLite, Postgres, D1 or a
       Durable Object; truth modes files/store/hybrid; the three-way merge of
       messages on `lunarlight-merge`, with property tests; the conflict queue;
       commits and PRs via `lunarlight-forge`.
-      Built: the store ledger (passing the sidecars' suite on memory,
-      pieces, SQLite and, in CI, Postgres), the sheets of `store` truth, the
-      conflict queue, the truth modes `files` and `store`, the export, `reef
-      publish` as a commit or one pull request kept up to date, and the
-      doctor's checks. Waits on `lunarlight-merge` for hybrid sync and its
-      property tests, on Reef's Worker (R5.4) for `files` truth there, and on
-      an egress client in `reef-cli` for the CLI's `reef publish`.
+      `reef sync` keeps `hybrid` truth and `reef publish` exports `store`
+      truth, both on the container layer; `files` and `hybrid` truth on Workers
+      come with Reef's Worker (R5.4), and a conflict is chosen in the editor
+      once the store is the API's truth (R5.1).
 
 ## R5 — Server, auth, editor (agents: `reef-server`, `reef-editor`)
 
@@ -151,8 +143,8 @@ something, change it there first. Don't write a private copy.
 - [ ] **R6.3** `reef doctor --layer` with the capability table of SPEC §3;
       the GitHub Action (check, and optionally translate into a PR). Built:
       the doctor, the table and the Action. The Action's `check` runs
-      `reef check` (R2.3) with its `locales`, and its `translate` once R3.5
-      brings `reef translate --pull-request`.
+      `reef check` (R2.3) with its `locales`, and its `translate` runs
+      `reef translate --pull-request` (R3.5).
 
 ## R7 — Dogfood (agent: `reef-engines`)
 

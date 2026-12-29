@@ -122,7 +122,7 @@ pub(crate) async fn opened(
 
 /// The store the sign-in, the comments and the history are kept in, its
 /// table made where there is none.
-async fn store(host: &Host) -> Result<impl Kv + Current + Send + use<>, Stopped> {
+pub(crate) async fn store(host: &Host) -> Result<impl Kv + Current + Send + use<>, Stopped> {
     let kv = host.kv("reef");
     kv.lay_out().await.map_err(refused)?;
     Ok(kv)
@@ -134,13 +134,13 @@ fn required<'e>(environment: &'e Environment, name: &str, what: &str) -> Result<
     set.ok_or_else(|| refused(format!("{name} is not set: {what}")))
 }
 
-fn space(environment: &Environment) -> Space {
+pub(crate) fn space(environment: &Environment) -> Space {
     Space::new(environment.get(PROJECT).unwrap_or("default"))
 }
 
 /// That `[store] backend` is the kind of database `DATABASE_URL` names, so
 /// that neither says one thing and does another.
-fn agreed(config: &Config, named: &Backend) -> Result<(), Stopped> {
+pub(crate) fn agreed(config: &Config, named: &Backend) -> Result<(), Stopped> {
     let asked = config.store.backend(Layer::Container);
     let agrees = match named {
         Backend::Postgres { .. } => asked == Kept::Postgres,

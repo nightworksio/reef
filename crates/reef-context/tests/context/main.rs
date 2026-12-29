@@ -320,6 +320,7 @@ impl Screens for Shots {
         (key.as_str() == "invoices.count" && locale.to_string() == "nl").then(|| Screenshot {
             digest: "sha256:5e1f".to_owned(),
             media_type: "image/png".to_owned(),
+            bytes: Some(vec![137, 80].into()),
         })
     }
 }

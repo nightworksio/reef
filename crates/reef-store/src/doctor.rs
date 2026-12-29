@@ -12,15 +12,14 @@ const TITLE: &str = "Where the truth is kept";
 /// its store, `config` being read from the file named `file`: each thing it
 /// cannot serve, and the first layer that serves it.
 ///
-/// - `hybrid` truth waits for `lunarlight-merge`, on every layer.
 /// - Workers KV is refused everywhere: it cannot compare and set, so it
 ///   cannot hold a record two people write.
 /// - A backend runs on its own layer: none on `actions`, D1 or a Durable
 ///   Object on `serverless`, SQLite or Postgres on `container`. The serverless
 ///   and container layers keep drafts, reviews and the conflict queue in a
 ///   store, so they need one whatever the truth.
-/// - `store` truth needs a store, which `actions` has none of.
-/// - `files` truth on `serverless` waits for Reef's Worker to keep a branch's
+/// - `store` and `hybrid` truth need a store, which `actions` has none of.
+/// - `files` and `hybrid` truth on `serverless` wait for Reef's Worker to keep a branch's
 ///   files through `lunarlight-files-forge`: a Worker has no checkout.
 pub fn check(file: &str, config: &Config, report: &mut Report) {
     let (truth, layer) = (config.truth, config.layer);
@@ -31,13 +30,6 @@ pub fn check(file: &str, config: &Config, report: &mut Report) {
         let finding = Finding::fail(what, means, fix).at(Location::in_file(file));
         report.push(ID, TITLE, finding);
     };
-    if truth == Truth::Hybrid {
-        fail(
-            format!("`{}` truth waits for lunarlight-merge", truth_name(truth)),
-            "No layer keeps the files and a store in step yet.",
-            "set `truth` to `files` or `store` until the three-way merge lands".to_owned(),
-        );
-    }
     if backend == Backend::WorkersKv {
         fail(
             format!("{} cannot keep Reef's state", backend_name(backend)),
@@ -63,18 +55,31 @@ pub fn check(file: &str, config: &Config, report: &mut Report) {
             ),
         );
     }
-    if truth == Truth::Store && layer == Layer::Actions {
+    let named = truth_name(truth);
+    if truth != Truth::Files && layer == Layer::Actions {
+        let (means, layers) = if truth == Truth::Store {
+            (
+                "Nothing would hold the messages the files are exported from.",
+                "`serverless` or `container`",
+            )
+        } else {
+            (
+                "Nothing would hold what the files are kept in step with.",
+                "`container`",
+            )
+        };
         fail(
-            "`store` truth needs a store, which the `actions` layer has none of".to_owned(),
-            "Nothing would hold the messages the files are exported from.",
-            "run Reef as `serverless` or `container`, or set `truth` to `files`".to_owned(),
+            format!("`{named}` truth needs a store, which the `actions` layer has none of"),
+            means,
+            format!("run Reef as {layers}, or set `truth` to `files`"),
         );
     }
-    if truth == Truth::Files && layer == Layer::Serverless {
+    if truth != Truth::Store && layer == Layer::Serverless {
         fail(
-            "`files` truth on Workers waits for Reef's Worker to keep a branch's files through \
-             the forge"
-                .to_owned(),
+            format!(
+                "`{named}` truth on Workers waits for Reef's Worker to keep a branch's files \
+                 through the forge"
+            ),
             "A Worker has no checkout, so the deployed editor cannot read the catalogs or commit \
              what is accepted.",
             "run Reef as `container`, or set `truth` to `store`".to_owned(),
@@ -82,8 +87,7 @@ pub fn check(file: &str, config: &Config, report: &mut Report) {
     }
     if !failed {
         let finding = Finding::ok(format!(
-            "`{}` truth is kept in {} on `{}`",
-            truth_name(truth),
+            "`{named}` truth is kept in {} on `{}`",
             backend_name(backend),
             name(layer)
         ));

@@ -17,6 +17,7 @@ use crate::file::{self, File, Kind, Language, Layout, Or, RouteKey, Rule};
 
 mod people;
 mod pseudo;
+mod screenshots;
 mod sign_in;
 mod typed;
 mod workflow;
@@ -155,6 +156,7 @@ impl Reader<'_> {
         let typed = self.typed(file.typed, &project.catalogs);
         let mcp = self.mcp(file.mcp);
         let pseudo = self.pseudo(file.pseudo, &project);
+        let screenshots = self.screenshots(file.screenshots);
         Config {
             project,
             truth: file.project.truth,
@@ -179,6 +181,7 @@ impl Reader<'_> {
             typed,
             mcp,
             pseudo,
+            screenshots,
         }
     }
 

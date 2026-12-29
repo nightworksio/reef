@@ -1790,6 +1790,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-browser"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "lunarlight-clock",
+ "lunarlight-encoding",
+ "lunarlight-http",
+ "lunarlight-json",
+ "lunarlight-lines",
+ "lunarlight-port",
+ "lunarlight-secret",
+ "lunarlight-socket",
+ "lunarlight-textmark",
+ "lunarlight-url",
+]
+
+[[package]]
 name = "lunarlight-bytes"
 version = "0.0.0"
 
@@ -2265,6 +2282,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-merge"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-lines",
+]
+
+[[package]]
 name = "lunarlight-messageformat"
 version = "0.0.0"
 dependencies = [
@@ -2590,6 +2614,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-shots"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "lunarlight-browser",
+ "lunarlight-clock",
+ "lunarlight-egress",
+ "lunarlight-egress-tokio",
+ "lunarlight-http",
+ "lunarlight-json",
+ "lunarlight-named",
+ "lunarlight-secret",
+ "lunarlight-socket",
+ "serde_json",
+]
+
+[[package]]
 name = "lunarlight-shown"
 version = "0.0.0"
 dependencies = [
@@ -2751,6 +2792,10 @@ dependencies = [
  "lunarlight-signin",
  "lunarlight-store",
 ]
+
+[[package]]
+name = "lunarlight-textmark"
+version = "0.0.0"
 
 [[package]]
 name = "lunarlight-token"
@@ -3845,11 +3890,13 @@ dependencies = [
  "lunarlight-redact",
  "lunarlight-secret",
  "lunarlight-settings",
+ "lunarlight-shots",
  "lunarlight-shown",
  "lunarlight-signin",
  "lunarlight-signin-mailer",
  "lunarlight-store",
  "lunarlight-testkit",
+ "lunarlight-textmark",
  "lunarlight-token",
  "reef-auth",
  "reef-checks",
@@ -3863,6 +3910,7 @@ dependencies = [
  "reef-store",
  "reef-typed",
  "reef-workflow",
+ "serde",
  "serde_json",
  "tokio",
 ]
@@ -3893,6 +3941,7 @@ dependencies = [
  "lunarlight-prose",
  "lunarlight-redact",
  "lunarlight-secret",
+ "lunarlight-textmark",
  "reef-config",
  "reef-formats",
  "reef-memory",
@@ -4076,10 +4125,12 @@ name = "reef-store"
 version = "0.0.0"
 dependencies = [
  "jiff",
+ "lunarlight-clock",
  "lunarlight-doctor",
  "lunarlight-files",
  "lunarlight-forge",
  "lunarlight-http",
+ "lunarlight-merge",
  "lunarlight-secret",
  "lunarlight-shown",
  "lunarlight-store",

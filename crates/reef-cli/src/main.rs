@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 mod check;
+mod database;
 mod doctor;
 mod edit;
 mod forge;
@@ -11,9 +12,12 @@ mod invite;
 mod mcp;
 mod pages;
 mod pseudo;
+mod publish;
 mod report;
+mod screenshots;
 mod serve;
 mod server;
+mod sync;
 mod translate;
 mod typed;
 mod walk;
@@ -50,10 +54,12 @@ fn run(arguments: &[&str]) -> (u8, String, String) {
         let translate = translate::USAGE.trim_start_matches("usage: ");
         let typed = typed::USAGE;
         let (edit, serve, invite) = (edit::USAGE, serve::USAGE, invite::USAGE);
-        let (pseudo, mcp) = (pseudo::USAGE, mcp::USAGE);
+        let (pseudo, screenshots, mcp) = (pseudo::USAGE, screenshots::USAGE, mcp::USAGE);
+        let (sync, publish) = (sync::USAGE, publish::USAGE);
         let said = format!(
             "{USAGE}\n       {check}\n       {translate}\n       {typed}\n       {pseudo}\n       \
-             {edit}\n       {serve}\n       {invite}\n       {mcp}"
+             {screenshots}\n       {sync}\n       {publish}\n       {edit}\n       {serve}\n       \
+             {invite}\n       {mcp}"
         );
         (2, String::new(), said)
     };
@@ -110,6 +116,25 @@ fn run(arguments: &[&str]) -> (u8, String, String) {
         },
         // The test language goes to files, and what became of each is said.
         ["pseudo", options @ ..] => ended("pseudo", pseudo::pseudo(".".as_ref(), options)),
+        // The report of a sync goes to the standard output, whatever it found,
+        // and what stopped it before it looked at a message, to the standard
+        // error.
+        ["sync", options @ ..] => match sync::sync(".".as_ref(), options, &variables()) {
+            Ok((code, said)) => (code, ShownLines(&said).to_string(), String::new()),
+            Err(stopped) => {
+                let said = format!("reef sync: {stopped}");
+                (2, String::new(), ShownLines(&said).to_string())
+            }
+        },
+        ["publish", options @ ..] => ended(
+            "publish",
+            publish::publish(".".as_ref(), options, &variables()),
+        ),
+        // The pictures go to files, and which texts have none is said.
+        ["screenshots", options @ ..] => ended(
+            "screenshots",
+            screenshots::screenshots(".".as_ref(), options, &variables(), &screenshots::browse),
+        ),
         // A server says what it does on the standard error as it runs, and
         // what stopped it there too.
         ["edit", options @ ..] => ended("edit", edit::edit(".".as_ref(), options, &variables())),

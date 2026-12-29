@@ -7,7 +7,7 @@ use reef_config::Config;
 use reef_memory::{Glossary, Memory, StyleGuide};
 use reef_model::Locale;
 
-use super::{Gathered, MEMORY_DIR, PLACELESS, Remembered, STYLE_DIR, Unread, saying};
+use super::{Gathered, Instead, MEMORY_DIR, PLACELESS, Remembered, STYLE_DIR, Unread, saying};
 
 /// The most bytes of one file that are read: more than any catalog, memory
 /// or sidecar a project keeps by hand.
@@ -17,6 +17,8 @@ pub(super) const MOST: u64 = 64 << 20;
 /// was read.
 pub(super) struct Reader<'f, F> {
     files: &'f F,
+    /// What some files hold in place of what `files` has of them.
+    instead: Option<&'f Instead>,
     /// Each file read, by its path: nothing for one that is not there.
     pub(super) texts: BTreeMap<String, Option<String>>,
 }
@@ -25,8 +27,49 @@ impl<'f, F: Files> Reader<'f, F> {
     pub(super) const fn new(files: &'f F) -> Self {
         Self {
             files,
+            instead: None,
             texts: BTreeMap::new(),
         }
+    }
+
+    /// One that reads each file `instead` names as that has it.
+    pub(super) const fn over(files: &'f F, instead: &'f Instead) -> Self {
+        Self {
+            files,
+            instead: Some(instead),
+            texts: BTreeMap::new(),
+        }
+    }
+
+    /// The bytes of the file at `path`, or nothing where there is none.
+    ///
+    /// # Errors
+    ///
+    /// Why it cannot be read.
+    async fn bytes(&self, path: &str) -> Result<Option<Vec<u8>>, String> {
+        match self.instead.and_then(|instead| instead.get(path)) {
+            Some(held) => Ok(held.clone()),
+            None => bytes(self.files, path).await,
+        }
+    }
+
+    /// The text of the file at `path`, which a run cannot do without where
+    /// it is there, or nothing where it is not.
+    ///
+    /// # Errors
+    ///
+    /// Why it cannot be read, or is no UTF-8 text.
+    async fn required(&self, path: &str) -> Result<Option<String>, Unread> {
+        let unread = |what: String| Unread {
+            path: path.to_owned(),
+            what,
+        };
+        let bytes = self.bytes(path).await.map_err(unread)?;
+        bytes
+            .map(|bytes| {
+                String::from_utf8(bytes).map_err(|_| unread("it is not UTF-8 text".to_owned()))
+            })
+            .transpose()
     }
 
     /// The text of the file at `path`, or nothing where there is none.
@@ -38,7 +81,7 @@ impl<'f, F: Files> Reader<'f, F> {
         if let Some(text) = self.texts.get(path) {
             return Ok(text.clone());
         }
-        let text = bytes(self.files, path).await?;
+        let text = self.bytes(path).await?;
         let text = text
             .map(|bytes| {
                 String::from_utf8(bytes)
@@ -69,7 +112,7 @@ impl<'f, F: Files> Reader<'f, F> {
         targets: &[&Locale],
         remembered: bool,
     ) -> Result<Gathered, Unread> {
-        let glossary = match required(self.files, &config.glossary).await? {
+        let glossary = match self.required(&config.glossary).await? {
             Some(text) => {
                 Some(
                     Glossary::read(&config.glossary, &text).map_err(|errors| Unread {
@@ -85,7 +128,7 @@ impl<'f, F: Files> Reader<'f, F> {
         let mut memories = BTreeMap::new();
         for target in targets {
             let path = format!("{STYLE_DIR}/{target}.md");
-            if let Some(text) = required(self.files, &path).await? {
+            if let Some(text) = self.required(&path).await? {
                 let style = StyleGuide::read(target, &path, &text).map_err(|errors| Unread {
                     path: path.clone(),
                     what: errors.to_string(),
@@ -96,7 +139,7 @@ impl<'f, F: Files> Reader<'f, F> {
                 continue;
             }
             let path = format!("{MEMORY_DIR}/{source}-{target}.jsonl");
-            let before = required(self.files, &path).await?;
+            let before = self.required(&path).await?;
             let memory = Memory::read(
                 source.clone(),
                 (*target).clone(),
@@ -133,23 +176,4 @@ pub(super) async fn bytes<F: Files>(files: &F, path: &str) -> Result<Option<Vec<
         .read(&below, MOST)
         .await
         .map_err(saying("it cannot be read"))
-}
-
-/// The text of the file at `path`, which a run cannot do without where it
-/// is there, or nothing where it is not.
-///
-/// # Errors
-///
-/// Why it cannot be read, or is no UTF-8 text.
-async fn required<F: Files>(files: &F, path: &str) -> Result<Option<String>, Unread> {
-    let unread = |what: String| Unread {
-        path: path.to_owned(),
-        what,
-    };
-    let bytes = bytes(files, path).await.map_err(unread)?;
-    bytes
-        .map(|bytes| {
-            String::from_utf8(bytes).map_err(|_| unread("it is not UTF-8 text".to_owned()))
-        })
-        .transpose()
 }

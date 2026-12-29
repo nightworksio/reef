@@ -384,3 +384,52 @@ fn a_request_carries_no_more_messages_than_a_batch() {
     let sent = |messages: usize| requests(&config, 2, &vec![ask; messages]);
     assert_eq!([0, 1, 2, 3, 4, 5].map(sent), [0, 1, 1, 2, 2, 3]);
 }
+
+/// A picture of every message, with `bytes` where an engine is to have it.
+struct Pictured(Option<Vec<u8>>);
+
+impl reef_context::Screens for Pictured {
+    fn screenshot(&self, _: &Key, _: &Locale) -> Option<reef_context::Screenshot> {
+        Some(reef_context::Screenshot {
+            digest: "5e1f".to_owned(),
+            media_type: "image/png".to_owned(),
+            bytes: self.0.clone().map(Into::into),
+        })
+    }
+}
+
+#[test]
+fn a_model_is_sent_the_picture_of_a_message_only_where_there_are_bytes_to_send() {
+    let (project, mut config) = (Project::new(), config(""));
+    config.context.levels.default = reef_model::ContextLevel::Screenshots;
+    let sent = |bytes: Option<Vec<u8>>| {
+        let screens = Pictured(bytes);
+        let material = Material {
+            screens: Some(&screens),
+            ..project.material(None)
+        };
+        let payload = project.payload_with(&config, "claude", "invoices.pay", "nl", &material);
+        assert!(
+            !format!("{payload:?}").contains("137, 80"),
+            "no log shows it"
+        );
+        let wire = Wire::new(r#"{"version": 1, "exchanges": []}"#).strays_answered();
+        let engines = engines(&config, &wire);
+        let asks = [Ask {
+            payload: &payload,
+            draft: None,
+        }];
+        now(engines["claude"].propose(&asks));
+        wire.finish();
+        wire.bodies().concat()
+    };
+    let with = sent(Some(vec![137, 80]));
+    assert!(with.contains("iVA="), "{with}");
+    assert!(
+        with.contains("Message 1 in the running app, in the box:"),
+        "{with}"
+    );
+    let without = sent(None);
+    assert!(!without.contains("in the running app"), "{without}");
+    assert!(!without.contains("\"image\""), "{without}");
+}

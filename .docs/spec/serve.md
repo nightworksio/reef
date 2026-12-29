@@ -2,8 +2,8 @@
 
 The server ([server](server.md)) as it is started ([SPEC §4.13](../../SPEC.md)).
 All three read `reef.toml` in the directory they are run in, or the file
-`--config` names. A project whose truth is in the store is refused, until the
-API serves one.
+`--config` names. A project whose truth is in the store, alone or beside the
+files, is refused, until the API serves one.
 
 An engine that cannot be set up, as one whose key is not in the environment,
 is named, and the server runs without it.

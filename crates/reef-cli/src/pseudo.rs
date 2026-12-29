@@ -44,7 +44,17 @@ async fn run(root: &Path, config: &Config, remove: bool, dry: bool) -> Result<St
     if dry {
         return Ok(said);
     }
-    let left = made.write(&files).await;
+    written(made, &files, said).await
+}
+
+/// Writes `made` through `files`, and answers what there is to say of it,
+/// `said`.
+pub(crate) async fn written(
+    made: Pseudo,
+    files: &Directory,
+    said: String,
+) -> Result<String, Stopped> {
+    let left = made.write(files).await;
     if left.is_empty() {
         return Ok(said);
     }
@@ -71,14 +81,7 @@ fn said(made: &Pseudo, config: &Config, dry: bool) -> String {
     for (path, _) in &made.gone {
         let _ = writeln!(said, "{removed} {}", Shown(path));
     }
-    for passed in &made.passed {
-        // A name with a line break in it must not start a line of its own.
-        let (path, key) = (Shown(&passed.path), Shown(passed.key.as_str()));
-        let _ = writeln!(said, "{path}: `{key}` is left out: {}", passed.why);
-    }
-    for note in &made.notes {
-        let _ = writeln!(said, "{}: {}", Shown(&note.path), note.what);
-    }
+    said.push_str(&left_out(made));
     let _ = write!(
         said,
         "`{}`: {} written, {} as they were, {} removed; {} in them, {} left out.",
@@ -89,19 +92,38 @@ fn said(made: &Pseudo, config: &Config, dry: bool) -> String {
         counted(made.messages, "message"),
         made.passed.len(),
     );
-    if made.is_first() && !made.files.is_empty() {
-        let _ = write!(
-            said,
-            "\n\nIt is made anew from the source at any time, and is no translation. So that git \
-             leaves it out,\nadd this to .gitignore:\n\n{}",
-            made.ignored.join("\n")
-        );
+    said.push_str(&ignoring(made));
+    said
+}
+
+/// Each message and each catalog of `made` that is left out, and why.
+pub(crate) fn left_out(made: &Pseudo) -> String {
+    let mut said = String::new();
+    for passed in &made.passed {
+        // A name with a line break in it must not start a line of its own.
+        let (path, key) = (Shown(&passed.path), Shown(passed.key.as_str()));
+        let _ = writeln!(said, "{path}: `{key}` is left out: {}", passed.why);
+    }
+    for note in &made.notes {
+        let _ = writeln!(said, "{}: {}", Shown(&note.path), note.what);
     }
     said
 }
 
+/// What git is to leave out, the first time there is any of it.
+pub(crate) fn ignoring(made: &Pseudo) -> String {
+    if !made.is_first() || made.files.is_empty() {
+        return String::new();
+    }
+    format!(
+        "\n\nIt is made anew from the source at any time, and is no translation. So that git \
+         leaves it out,\nadd this to .gitignore:\n\n{}",
+        made.ignored.join("\n")
+    )
+}
+
 /// `count` of `what`, in as many words.
-fn counted(count: usize, what: &str) -> String {
+pub(crate) fn counted(count: usize, what: &str) -> String {
     let plural = if count == 1 { "" } else { "s" };
     format!("{count} {what}{plural}")
 }

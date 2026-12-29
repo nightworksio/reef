@@ -496,15 +496,17 @@ fn asking(
 
 /// That the project's truth is its files, which the API reads and writes:
 /// in `store` truth an edit writes a sheet and its record, two records, and
-/// the API serves that yet as it serves none of it, and `hybrid` truth
-/// waits for its merge.
+/// the API serves none of that yet, nor `hybrid` truth, where an edit is
+/// made as in `store` truth and a sync brings it to the files.
 pub(crate) fn truthful(server: &Server) -> Result<(), Problem> {
     match Mode::of(server.config.truth) {
-        Ok(Mode::Files) => Ok(()),
-        Ok(Mode::Store) => Err(problem::untruthful(
+        Mode::Files => Ok(()),
+        Mode::Store => Err(problem::untruthful(
             "`store` truth is not served by the API yet: an edit there writes a sheet and its record, two records of the store",
         )),
-        Err(waits) => Err(problem::untruthful(&waits.to_string())),
+        Mode::Hybrid => Err(problem::untruthful(
+            "`hybrid` truth is not served by the API yet: an edit there is one of the store, which `reef sync` brings to the files",
+        )),
     }
 }
 

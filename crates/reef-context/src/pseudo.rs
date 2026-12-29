@@ -2,19 +2,19 @@
 //! [`Pseudo`], for the syntaxes it does not know.
 //!
 //! It writes ICU, `MessageFormat` 2 and Laravel, and keeps what each of those
-//! gives a meaning. Here, what a text has besides is taken out of it first,
-//! with one character of the private use area in the place of each, which it
-//! writes as it is: a link, an address and an HTML entity in every text, and in
-//! one of a syntax it does not know each placeholder and tag too. What is left
-//! of such a text is written as a pattern of `MessageFormat` 2 with nothing in
-//! it but text. What was taken out is put back byte for byte, and the
-//! placeholders are read again: a text that would no longer have those of its
-//! source is not written.
+//! gives a meaning. A text of a syntax it does not know it writes around what
+//! is to stay: each placeholder and tag, and, as in every text, a link, an
+//! address and an HTML entity. Those three are taken out of a text it does
+//! know first, with one character of the private use area in the place of
+//! each, which it writes as it is, and are put back byte for byte.
+//!
+//! The placeholders of a plain text are read again: one that would no longer
+//! have those of its source is not written.
 
 use std::ops::Range;
 
 use lunarlight_messageformat::placeholder::{Style, lenient};
-use lunarlight_messageformat::{Message, Part, Pseudo, PseudoError, Syntax as Mf};
+use lunarlight_messageformat::{Pseudo, PseudoError, Syntax as Mf};
 use lunarlight_prose::{Kind, Thresholds, kind};
 use reef_model::{FormatId, Syntax};
 
@@ -45,19 +45,24 @@ pub fn pseudo(
         let own = |range: &Range<usize>| laravel && text.get(range.start..).is_some_and(is_named);
         whole.extend(found.filter(|range| !own(range)));
     }
-    let taken = Taken::of(text, whole)?;
+    let whole = merged(whole);
     // One linked message of vue-i18n's alone is marked where it is kept.
-    if is_linked(text) && taken.text.chars().count() == 1 {
+    if is_linked(text) && whole.first() == Some(&(0..text.len())) {
         return Ok(text.to_owned());
     }
     let said = |error: PseudoError| error.to_string();
-    let written = match syntax {
-        Syntax::Icu => pseudo.write(&taken.text, Mf::One).map_err(said)?,
-        Syntax::Mf2 => pseudo.write(&taken.text, Mf::Two).map_err(said)?,
-        Syntax::Plain if laravel => pseudo.laravel(&taken.text).map_err(said)?,
-        Syntax::Plain => as_pattern(&taken.text, pseudo).map_err(said)?,
+    let written = if syntax == Syntax::Plain && !laravel {
+        let written = pseudo.keeping(text, &whole).map_err(said)?;
+        apart(written, text, whole.last())
+    } else {
+        let taken = Taken::of(text, whole)?;
+        let written = match syntax {
+            Syntax::Icu => pseudo.write(&taken.text, Mf::One),
+            Syntax::Mf2 => pseudo.write(&taken.text, Mf::Two),
+            Syntax::Plain => pseudo.laravel(&taken.text),
+        };
+        taken.restored(&written.map_err(said)?)
     };
-    let written = taken.restored(&taken.apart(written));
     if syntax == Syntax::Plain && values(text, style) != values(&written, style) {
         return Err("its placeholders would not be those of its source".to_owned());
     }
@@ -164,7 +169,8 @@ struct Taken<'t> {
 }
 
 impl<'t> Taken<'t> {
-    /// `text` without `ranges`, each marked by a character `text` has not.
+    /// `text` without `ranges`, which are in order and apart, each marked by
+    /// a character `text` has not.
     ///
     /// # Errors
     ///
@@ -176,7 +182,7 @@ impl<'t> Taken<'t> {
             parts: Vec::new(),
         };
         let mut at = 0;
-        for range in merged(ranges) {
+        for range in ranges {
             let mark = marks.next().ok_or("it has too many placeholders")?;
             let before = text.get(at..range.start).unwrap_or_default();
             taken.text.push_str(before);
@@ -187,20 +193,6 @@ impl<'t> Taken<'t> {
         }
         taken.text.push_str(text.get(at..).unwrap_or_default());
         Ok(taken)
-    }
-
-    /// `written`, with a space after the link to a message that the text ends
-    /// in: vue-i18n reads the key of one up to a space, and what was written
-    /// after it would be part of it.
-    fn apart(&self, written: String) -> String {
-        match self.parts.last() {
-            Some((mark, part))
-                if is_linked(part) && self.text.ends_with(*mark) && !written.ends_with(*mark) =>
-            {
-                written.replace(*mark, &format!("{mark} "))
-            }
-            _ => written,
-        }
     }
 
     /// `written`, with each part back in its place.
@@ -216,26 +208,18 @@ impl<'t> Taken<'t> {
     }
 }
 
-/// `text`, in which nothing has a meaning, as `pseudo` writes the pattern of
-/// `MessageFormat` 2 that says it.
-fn as_pattern(text: &str, pseudo: &Pseudo) -> Result<String, PseudoError> {
-    let mut pattern = "{{".to_owned();
-    for next in text.chars() {
-        if matches!(next, '\\' | '{' | '}') {
-            pattern.push('\\');
-        }
-        pattern.push(next);
+/// `written` from `text`, with a space after the link to a message that `text`
+/// ends in, where `last` is what was kept last: vue-i18n reads the key of one
+/// up to a space, and what was written after it would be part of it.
+fn apart(mut written: String, text: &str, last: Option<&Range<usize>>) -> String {
+    let link = last
+        .filter(|range| range.end == text.len())
+        .and_then(|range| text.get(range.clone()))
+        .filter(|link| is_linked(link) && !written.ends_with(link));
+    if let Some((link, at)) = link.and_then(|link| Some((link, written.rfind(link)?))) {
+        written.insert(at + link.len(), ' ');
     }
-    pattern.push_str("}}");
-    let written = pseudo.write(&pattern, Mf::Two)?;
-    let read = Message::parse(&written, Mf::Two).map_err(PseudoError::Unreadable)?;
-    let mut said = String::new();
-    for part in read.pattern() {
-        if let Part::Text(text) = part {
-            said.push_str(&text.text);
-        }
-    }
-    Ok(said)
+    written
 }
 
 #[cfg(test)]

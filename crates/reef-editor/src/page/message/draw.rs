@@ -84,6 +84,7 @@ fn written(open: Open) -> impl IntoView {
                 <span class="where">{path}</span>
             </p>
         </header>
+        <p class="settled" role="status">{move || open.settled().get().map(|(side, waits)| words::settled(side, waits))}</p>
         {move || held(open)}
         {move || open.offered.get().map(|beside| offered(open, &beside))}
         {move || open.moved.get().then(|| moved(open))}
@@ -142,15 +143,15 @@ fn held(open: Open) -> AnyView {
         let locale = place.locale.clone();
         return view! {
             <section class="note warn" aria-labelledby="conflict-title">
-                <h2 id="conflict-title">"Two branches moved this message apart"</h2>
-                <p>"It waits until you choose where its translation, below, stands."</p>
-                {settling(open.page, locale, Some(place), move || open.resettled())}
+                <h2 id="conflict-title">"This message is in conflict"</h2>
+                <p>"It was changed in two places, and waits until you choose."</p>
+                {settling(open.page, locale, Some(place), move |side| open.resettled(side))}
             </section>
         }
         .into_any();
     }
     let why = if conflict {
-        "Two branches moved this message apart, and it waits until that is settled. Tell \
+        "This message was changed in two places, and it waits until that is settled. Tell \
          whoever looks after the project."
     } else {
         "You can read this message and not change it. Ask an admin of the language for a role \

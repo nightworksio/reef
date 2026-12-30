@@ -3,7 +3,7 @@
 // refused something by the page's own policy.
 
 import { test as base, expect } from "@playwright/test";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
@@ -57,7 +57,8 @@ export class Project {
   write(path, content) {
     const file = join(this.directory, path);
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, typeof content === "string" ? content : `${JSON.stringify(content, null, 4)}\n`);
+    const raw = typeof content === "string" || Buffer.isBuffer(content);
+    writeFileSync(file, raw ? content : `${JSON.stringify(content, null, 4)}\n`);
   }
 
   // `more` at the end of reef.toml.
@@ -139,10 +140,22 @@ export async function edit(project) {
   return new Running(project, port, ["edit", "--port", String(port)], environment({})).listens();
 }
 
+// The store of a project that is served.
+const stored = (project) => ({ DATABASE_URL: `sqlite:${join(project.directory, "reef.db")}` });
+
+// What `reef sync` says of the project, which is well also where something is
+// in conflict.
+export function sync(project) {
+  const options = { cwd: project.directory, env: environment(stored(project)), encoding: "utf8" };
+  const { status, stdout, stderr } = spawnSync(reef, ["sync"], options);
+  expect([0, 1], stdout + stderr).toContain(status);
+  return stdout;
+}
+
 export async function serve(project, more = {}) {
   const port = await free();
   const env = environment({
-    DATABASE_URL: `sqlite:${join(project.directory, "reef.db")}`,
+    ...stored(project),
     LISTEN: `127.0.0.1:${port}`,
     REEF_URL: `http://localhost:${port}`,
     REEF_KEY: "a-key-of-the-tests-and-of-nothing-else",

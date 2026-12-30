@@ -78,7 +78,7 @@ What is left waits for these, which are not asked for yet:
 | `parts` | A list whose rows are links: `List::row` makes the element with the focus a `listitem`, and a link is a link no more. A step that says it is at the end, where the focus goes on to the field above. A step to the nearest row that fits, from one that does not | `reef-editor/src/walk.rs`, and the marks of a row in `reef-editor/src/page/queue.rs` |
 | `dom` | A key pressed with Shift, which selects as it walks: `pressed` answers none | `Look::pressed` in `reef-editor/src/page/queue.rs` |
 | `shortcuts` | A shortcut that holds in a text and not in a list to choose from, which opens by Alt with an arrow: `takes_text` says the same of both | `asking` in `reef-editor/src/page/browser.rs` |
-| `dom` | The focus on what is drawn next, once it is there; the address bar moved; a value kept in the browser's storage; a time and a language's name in the reader's words | the rest of `reef-editor/src/page/browser.rs` |
+| `dom` | The focus on what is drawn next, once it is there; the focus where a plan says, only where what had it went with what was drawn; the address bar moved; a value kept in the browser's storage; a time and a language's name in the reader's words | the rest of `reef-editor/src/page/browser.rs` |
 | `bundle` | Files served below a path of their own, as `/assets/`; a script that starts the app in a file of its own, as Reef's pages run none that is written into them; a page that is a crate's binary, beside its library | `.github/scripts/editor.sh`, and `reef-cli/build.rs` that embeds what it built |
 
 ## Asked for on 2026-12-26, for R5.4

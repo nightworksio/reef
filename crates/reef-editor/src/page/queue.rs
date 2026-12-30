@@ -3,15 +3,16 @@
 use leptos::ev::KeyboardEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use lunarlight_parts::{Dialog, Name, Plan};
 use reef_editor::api::{Act, Done, Listed, May, Noted, Project, Request, Trouble};
 use reef_editor::kept;
-use reef_editor::picked::{Picked, Sum};
+use reef_editor::picked::{Again, Picked, Sum};
 use reef_editor::queue::Narrowed;
 use reef_editor::route::Route;
 use reef_editor::walk::{Step, drawn, stepped};
 use reef_editor::words;
 
-use super::conflict::settling;
+use super::conflict::{Took, settling};
 use super::frame::{followed, troubled, waiting};
 use super::{Page, ask, browser};
 
@@ -31,12 +32,50 @@ const PICK: &str = "pick-";
 /// The id of what is said of the conflicts.
 const CONFLICTS: &str = "conflicts";
 
+/// The question asked before messages are translated again.
+const AGAIN: &str = "again";
+
+/// The id of the button that asks it.
+const ASK_AGAIN: &str = "ask-again";
+
+/// The id of the button that selects every message shown, which is there
+/// whatever is selected.
+const PICK_ALL: &str = "pick-all";
+
+/// The question, which gives the focus back to the button that asked it.
+fn asking_again() -> Dialog {
+    let name = Name::By("again-title".to_owned());
+    Dialog::new(AGAIN, name, Plan::new(PICK_ALL).or(ASK_AGAIN)).help("again-what")
+}
+
+/// What came of the last thing done with the messages selected.
+#[derive(Debug, Clone)]
+enum Acted {
+    /// It was done, with each of them or not.
+    Did(Act, Sum),
+    /// So many are queued to be translated again.
+    Queued(usize),
+    /// None of so many is one to translate again.
+    None(usize),
+    /// Nothing came of it.
+    Failed(Trouble),
+}
+
+/// The states of the language's workflow.
+struct States {
+    /// Every one, in their order.
+    all: Vec<String>,
+    /// Those in which an engine's translation may take the place of the one
+    /// there.
+    again: Vec<String>,
+}
+
 /// What the list is drawn from.
 #[derive(Clone, Copy)]
 struct Look {
     page: Page,
     locale: StoredValue<String>,
-    states: StoredValue<Vec<String>>,
+    states: StoredValue<States>,
     narrowed: RwSignal<Narrowed>,
     most: RwSignal<usize>,
     /// The messages looked for.
@@ -48,7 +87,10 @@ struct Look {
     /// Whether something is being done with those selected, and what came of
     /// the last.
     acting: RwSignal<bool>,
-    acted: RwSignal<Option<Result<(Act, Sum), Trouble>>>,
+    acted: RwSignal<Option<Acted>>,
+    /// What somebody is asked whether to translate again: what is sent is what
+    /// they were told of.
+    again: RwSignal<Again>,
 }
 
 impl Look {
@@ -79,8 +121,62 @@ impl Look {
     }
 
     /// Whether anything may be done with many messages at once.
-    const fn picks(self) -> bool {
-        self.may.approve || self.may.review
+    fn picks(self) -> bool {
+        self.may.approve || self.may.review || self.translates()
+    }
+
+    /// Whether they may have many translated again: where an engine is asked.
+    fn translates(self) -> bool {
+        self.may.translate && !self.states.with_value(|states| states.again.is_empty())
+    }
+
+    /// Asks whether the messages selected are to be translated again, by how
+    /// many the engines are asked for.
+    fn ask_again(self) {
+        if self.acting.get_untracked() {
+            return;
+        }
+        let again = match &self.page.read.read_untracked().queue {
+            Some(Ok(queue)) => {
+                let picked = self.picked.read_untracked();
+                self.states
+                    .with_value(|states| picked.again(queue, &states.again))
+            }
+            _ => Again::default(),
+        };
+        if again.messages.is_empty() {
+            self.acted.set(Some(Acted::None(again.kept)));
+            return;
+        }
+        self.acted.set(None);
+        self.again.set(again);
+        browser::question(AGAIN, &asking_again());
+    }
+
+    /// Has those it was asked of translated again, by a job.
+    fn translate_again(self) {
+        browser::answered(AGAIN);
+        let messages = self.again.get_untracked().messages;
+        if messages.is_empty() || self.acting.get_untracked() {
+            return;
+        }
+        self.acting.set(true);
+        let locale = self.locale.get_value();
+        spawn_local(async move {
+            let answer = ask::ask(&Request::again(&locale, &messages)).await;
+            let came = answer.and_then(|answer| answer.done());
+            if self.acting.try_set(false).is_some() {
+                return;
+            }
+            self.acted.set(Some(match came {
+                Ok(()) => {
+                    self.picked.update(|picked| picked.asked(&messages));
+                    Acted::Queued(messages.len())
+                }
+                Err(why) => Acted::Failed(why),
+            }));
+            browser::unlost(Plan::new(PICK_ALL));
+        });
     }
 
     /// The messages from `from` to `to`, whichever comes first, selected.
@@ -124,10 +220,11 @@ impl Look {
                     }
                     sum
                 });
-                (act, sum.unwrap_or(Sum { done: 0, left: 0 }))
+                Acted::Did(act, sum.unwrap_or(Sum { done: 0, left: 0 }))
             });
-            self.acted.set(Some(came));
+            self.acted.set(Some(came.unwrap_or_else(Acted::Failed)));
             self.acting.set(false);
+            browser::unlost(Plan::new(PICK_ALL));
         });
     }
 
@@ -185,11 +282,15 @@ pub fn queue(page: Page, project: &Project, locale: String, narrowed: Narrowed) 
     let name = browser::tongue(&words::tag(&locale));
     browser::title(&name);
     let states = project.language(&locale).map(|of| of.states.clone());
+    let again = project.language(&locale).map(|of| of.again.clone());
     let narrowed = RwSignal::new(narrowed);
     let look = Look {
         page,
         locale: StoredValue::new(locale.clone()),
-        states: StoredValue::new(states.unwrap_or_default()),
+        states: StoredValue::new(States {
+            all: states.unwrap_or_default(),
+            again: again.unwrap_or_default(),
+        }),
         narrowed,
         most: RwSignal::new(MOST),
         found: Memo::new(move |_| match &page.read.read().queue {
@@ -201,6 +302,7 @@ pub fn queue(page: Page, project: &Project, locale: String, narrowed: Narrowed) 
         picked: RwSignal::new(Picked::default()),
         acting: RwSignal::new(false),
         acted: RwSignal::new(None),
+        again: RwSignal::new(Again::default()),
     };
     let came = Memo::new(move |_| match &page.read.read().queue {
         None => None,
@@ -229,6 +331,7 @@ pub fn queue(page: Page, project: &Project, locale: String, narrowed: Narrowed) 
 type Written = (String, String);
 
 fn list(look: Look, source: Written, target: Written) -> impl IntoView {
+    let settled = RwSignal::new(None);
     // Somebody who comes back from a message goes on where it was, however
     // far down, unless they are elsewhere by now.
     let back = look.page.last.get_untracked().and_then(|(path, key)| {
@@ -255,7 +358,8 @@ fn list(look: Look, source: Written, target: Written) -> impl IntoView {
         count => format!("{count} messages."),
     };
     view! {
-        {held_back(look)}
+        <p class="settled" role="status">{move || settled.get().map(|(side, waits)| words::settled(side, waits))}</p>
+        {held_back(look, settled)}
         <div class="look" on:keydown=move |event| look.pressed(&event)>
             <div class="tools">
                 <label class="find">
@@ -284,6 +388,7 @@ fn list(look: Look, source: Written, target: Written) -> impl IntoView {
             </button>
         </Show>
         {look.picks().then(|| picking(look))}
+        {look.translates().then(|| question(look))}
     }
 }
 
@@ -311,8 +416,25 @@ fn picking(look: Look) -> impl IntoView {
     let all = move |_| look.pick(0, look.shown().saturating_sub(1));
     let came = move || match &*look.acted.read() {
         None => ().into_any(),
-        Some(Err(why)) => troubled(why).into_any(),
-        Some(Ok((act, sum))) => view! { <p role="status">{words::came(*act, *sum)}</p> }.into_any(),
+        Some(Acted::Failed(why)) => troubled(why).into_any(),
+        Some(Acted::Did(act, sum)) => {
+            view! { <p role="status">{words::came(*act, *sum)}</p> }.into_any()
+        }
+        Some(Acted::None(kept)) => {
+            view! { <p role="status">{words::unasked(*kept)}</p> }.into_any()
+        }
+        Some(Acted::Queued(count)) => view! {
+            <p role="status">{words::queued(*count)}</p>
+            <p>
+                <button
+                    type="button"
+                    on:click=move |_| look.page.look(&look.locale.get_value())
+                >
+                    "Read the list again"
+                </button>
+            </p>
+        }
+        .into_any(),
     };
     view! {
         <div class="picking" role="group" aria-label="With the messages selected">
@@ -331,6 +453,21 @@ fn picking(look: Look) -> impl IntoView {
                     <span role="status">{selected}</span>
                     {look.may.approve.then(|| button(Act::Approve, "Approve"))}
                     {look.may.review.then(|| button(Act::Outdated, "Mark outdated"))}
+                    {look
+                        .translates()
+                        .then(|| {
+                            view! {
+                                <button
+                                    type="button"
+                                    id=ASK_AGAIN
+                                    aria-disabled=still
+                                    aria-haspopup="dialog"
+                                    on:click=move |_| look.ask_again()
+                                >
+                                    "Translate again…"
+                                </button>
+                            }
+                        })}
                     <button
                         type="button"
                         on:click=move |_| look.picked.set(Picked::default())
@@ -338,11 +475,41 @@ fn picking(look: Look) -> impl IntoView {
                         "Select none"
                     </button>
                 </Show>
-                <button type="button" on:click=all>
+                <button type="button" id=PICK_ALL on:click=all>
                     "Select all shown"
                 </button>
             </div>
         </div>
+    }
+}
+
+/// The question asked once before messages are translated again: engines are
+/// paid, so it says of how many, and the focus starts where nothing is sent.
+fn question(look: Look) -> impl IntoView {
+    let count = move || look.again.read().messages.len();
+    let kept = move || {
+        let kept = words::unasked(look.again.read().kept);
+        kept.map(|kept| view! { <p class="hint">{kept}</p> })
+    };
+    view! {
+        <dialog id=AGAIN on:close=move |_| browser::back(&asking_again())>
+            <h2 id="again-title">{move || words::again(count())}</h2>
+            <div id="again-what">
+                <p>
+                    "The project's engines are asked for each of them, which may cost money. What \
+                     passes the checks takes the place of the translation there now."
+                </p>
+                {kept}
+            </div>
+            <div class="actions">
+                <button type="button" on:click=move |_| browser::answered(AGAIN)>
+                    "Not now"
+                </button>
+                <button type="button" class="main" on:click=move |_| look.translate_again()>
+                    "Translate again"
+                </button>
+            </div>
+        </dialog>
     }
 }
 
@@ -356,7 +523,7 @@ fn states(look: Look) -> impl IntoView {
     let narrowed = look.narrowed.read();
     let counts = look
         .states
-        .with_value(|states| queue.counts(states, &narrowed));
+        .with_value(|states| queue.counts(&states.all, &narrowed));
     let buttons = counts.into_iter().map(|count| {
         let pressed = count.state == narrowed.state;
         let name = count.state.as_deref().map(words::state);
@@ -384,7 +551,10 @@ fn states(look: Look) -> impl IntoView {
 }
 
 fn tone(look: Look, state: Option<&str>) -> &'static str {
-    let of = |state| look.states.with_value(|states| words::tone(state, states));
+    let of = |state| {
+        look.states
+            .with_value(|states| words::tone(state, &states.all))
+    };
     state.map_or("any", of)
 }
 
@@ -475,26 +645,38 @@ fn row(
 }
 
 /// What holds messages of the language back: keys in conflict, which whoever
-/// may settles here, and records that do not read.
-fn held_back(look: Look) -> impl IntoView {
+/// may settles here, and records that do not read. `settled` is told which side
+/// of a message they took.
+fn held_back(look: Look, settled: RwSignal<Option<Took>>) -> impl IntoView {
     // Drawn anew only where they are others: a list read again leaves whoever
     // is settling one where they are.
     let notes = Memo::new(move |_| match &look.page.read.read().queue {
         Some(Ok(queue)) => (queue.unkept.clone(), queue.conflicts.clone()),
         _ => (Vec::new(), Vec::new()),
     });
-    move || notes.with(|(unkept, conflicts)| held(look, unkept, conflicts))
+    move || notes.with(|(unkept, conflicts)| held(look, settled, unkept, conflicts))
 }
 
 /// As [`held_back`] says of `unkept` and `conflicts`.
-fn held(look: Look, unkept: &[Noted], conflicts: &[Noted]) -> AnyView {
+fn held(
+    look: Look,
+    settled: RwSignal<Option<Took>>,
+    unkept: &[Noted],
+    conflicts: &[Noted],
+) -> AnyView {
     let page = look.page;
     let settles = look.may.review && !conflicts.is_empty();
     let conflicts = if settles {
         let locale = look.locale.get_value();
-        let then = move || {
+        let then = move |side| {
+            settled.set(side);
             browser::focus(CONFLICTS.to_owned());
-            look.page.look(&look.locale.get_value());
+            let locale = look.locale.get_value();
+            spawn_local(async move {
+                look.page.reread(locale).await;
+                // They are drawn anew, and go with the last of them.
+                browser::unlost(Plan::new(FIND).or(CONFLICTS));
+            });
         };
         view! {
             <details
@@ -504,8 +686,7 @@ fn held(look: Look, unkept: &[Noted], conflicts: &[Noted]) -> AnyView {
             >
                 <summary id=CONFLICTS on:click=page.clicks(CONFLICTS)>
                     {conflicts.len()}
-                    " in conflict: two branches moved them apart, and they wait until you \
-                     settle where each stands."
+                    " in conflict: changed in two places, and held back until you settle each."
                 </summary>
                 {settling(page, locale, None, then)}
             </details>
@@ -514,8 +695,8 @@ fn held(look: Look, unkept: &[Noted], conflicts: &[Noted]) -> AnyView {
     } else {
         noted(
             conflicts,
-            "in conflict: two branches moved them apart, and they wait until that is settled. \
-             Tell whoever looks after the project.",
+            "in conflict: changed in two places, and held back until that is settled. Tell \
+             whoever looks after the project.",
         )
         .into_any()
     };

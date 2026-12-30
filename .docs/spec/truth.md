@@ -114,8 +114,8 @@ the base of the message. Then the side that was chosen is the one that changed
 it, and the next sync writes it. A side that changed again since is in conflict
 again. A message written anew, or the base taken back, is written to the store
 first, where it is still what was seen. A conflict of states is settled as in
-`files` truth, by a move in the sidecar. Neither the editor nor the CLI offers
-the choice yet: that comes with the store as the API's truth (R5.1).
+`files` truth, by a move in the sidecar. The editor offers
+the choice ([editor](editor.md#conflicts)); the CLI does not.
 
 ## State sidecars
 

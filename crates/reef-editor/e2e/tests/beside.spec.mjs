@@ -66,6 +66,41 @@ test("the glossary, the memory and the code are shown beside a message, as text"
   await expect(page.getByText("No place in the code was found that uses it.")).toBeVisible();
 });
 
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+test("the picture of a message is shown where one was taken, and to nobody else", async ({ page, serving }) => {
+  const digest = "ab12";
+  const index = {
+    Bye: { digest, page: "/<b>login</b>", whole: false },
+    Hello: { digest: "cd34", page: "/", whole: true },
+  };
+  const files = { ".reef/screens/index.json": index, [`.reef/screens/${digest}.png`]: PNG };
+  const running = await serving(serve(new Project(files)));
+  await entered(page, running, "--locale", "ar=translator");
+  await page.goto(message(running.url, "nl", "lang/nl.json", "Bye"));
+  const picture = part(page, "In the app").getByRole("img", {
+    name: "The page /<b>login</b> of the app, with a box around this text",
+  });
+  await expect(picture).toBeVisible();
+  await expect.poll(() => picture.evaluate((image) => image.naturalWidth)).toBe(1);
+  await expect(part(page, "In the app")).toContainText("a part of the text alone");
+
+  // One that is gone, and a message without one, say nothing.
+  const gone = page.waitForResponse((answer) => answer.url().includes("digest=cd34"));
+  await page.goto(message(running.url, "nl", "lang/nl.json", "Hello"));
+  expect((await gone).status()).toBe(404);
+  await expect(part(page, "In the app")).toHaveCount(0);
+  await page.goto(message(running.url, "nl", "lang/nl.json", "Sign out"));
+  await expect(page.getByText("No term of the glossary is in it.")).toBeVisible();
+  await expect(part(page, "In the app")).toHaveCount(0);
+
+  const signedOut = await fetch(`${running.url}/api/picture?digest=${digest}`);
+  expect(signedOut.status).toBe(401);
+});
+
 test("a match is put in by a key or a button, is a draft, and what it replaced comes back", async ({ page, serving }) => {
   const { url, project } = await serving(edit(beside()));
   await page.goto(message(url, "nl", "lang/nl.json", "Bye"));

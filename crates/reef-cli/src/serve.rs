@@ -7,17 +7,15 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use lunarlight_crypto::SharedKey;
 use lunarlight_crypto_rustcrypto::RustCrypto;
 use lunarlight_moth_tokio::{Backend, Config as Process, Host};
 use lunarlight_rand::SystemRandom;
 use lunarlight_secret::{EnvSecrets, Secret};
 use lunarlight_settings::Reader;
 use lunarlight_shown::Shown;
-use lunarlight_signin::{LINK_MARK, LinkMail, Notice, Notices, Outbox, Unsent};
+use lunarlight_signin::Outbox;
 use lunarlight_store::{Current, CurrentKv, Kv};
-use lunarlight_token::{Hash, Keys, Signing};
-use reef_auth::{Gate, Ports};
+use reef_auth::{Gate, KEY, KEY_IS, OLD_KEYS, Ports};
 use reef_config::{Backend as Kept, Config, Layer, SignIn};
 use reef_server::Store;
 use reef_store::Space;
@@ -27,7 +25,6 @@ use crate::server::{self, Stopped, refused};
 use crate::translate::Environment;
 
 mod mail;
-mod providers;
 
 /// How it is used.
 pub(crate) const USAGE: &str = "reef serve [--config <file>]";
@@ -38,20 +35,8 @@ const SETTINGS: &str = "https://github.com/nightworksio/reef/blob/main/.docs/spe
 /// The origin people reach it at.
 const URL: &str = "REEF_URL";
 
-/// The key its links are signed with.
-const KEY: &str = "REEF_KEY";
-
-/// The keys it replaced, whose links still open, with commas between them.
-const OLD_KEYS: &str = "REEF_OLD_KEYS";
-
 /// The project's name in a store that serves several.
 const PROJECT: &str = "REEF_PROJECT";
-
-/// The fewest bytes of a key: what an HMAC of SHA-256 is as strong as.
-const FEWEST: usize = 32;
-
-/// The hex digits of a key's hash that name it.
-const DIGITS: usize = 8;
 
 /// Serves the project at `root` until it is told to stop.
 pub(crate) fn serve(
@@ -64,8 +49,10 @@ pub(crate) fn serve(
     let config = server::read(root, options.last().map(|(_, file)| *file))?;
     server::blocking(async {
         let (host, gate, secrets) = opened(&config, environment).await?;
-        let reaches = providers::reaches(&config, secrets)?;
-        let gate = gate.reach(&config, reaches, log).await.map_err(refused)?;
+        let reaches = reef_auth::reaches(&config, secrets, lunarlight_egress_reqwest::client);
+        let reaches = reaches.map_err(refused)?;
+        let gate = gate.reach(&config, reaches, Arc::new(log));
+        let gate = gate.await.map_err(refused)?;
         let space = space(environment);
         let store = Arc::new(store(&host).await?) as Store;
         let project = (root, &space);
@@ -101,7 +88,9 @@ pub(crate) async fn opened(
 ) -> Result<(Host, Gate, Secrets), Stopped> {
     let (process, outbox, secrets) = told(config, environment).await?;
     agreed(config, &process.backend)?;
-    let (signing, keys) = keys(environment)?;
+    let key = required(environment, KEY, KEY_IS)?;
+    let old = environment.get(OLD_KEYS).unwrap_or_default();
+    let (signing, keys) = reef_auth::keys(key, old).map_err(refused)?;
     let host = Host::open(process).await.map_err(refused)?;
     let ports = Ports {
         url: required(environment, URL, "the origin people reach the editor at")?.to_owned(),
@@ -113,8 +102,8 @@ pub(crate) async fn opened(
         keys,
         signer: Arc::new(RustCrypto::new(SystemRandom)),
         verifier: Arc::new(RustCrypto::new(SystemRandom)),
-        outbox: outbox.unwrap_or_else(|| Outbox::new(Unasked, |_| ())),
-        mail: words()?,
+        outbox: outbox.unwrap_or_else(reef_auth::unmailed),
+        mail: reef_auth::letter().map_err(refused)?,
     };
     let gate = Gate::new(config, ports).map_err(refused)?;
     Ok((host, gate, secrets))
@@ -156,45 +145,6 @@ pub(crate) fn agreed(config: &Config, named: &Backend) -> Result<(), Stopped> {
     ))
 }
 
-/// What links are signed with, and what they are read under. A key is named
-/// by its hash, so that one replaced is found by its links.
-fn keys(environment: &Environment) -> Result<(Signing, Keys), Stopped> {
-    let what = "a random text of 32 characters or more that signs links, such as `openssl rand \
-                -hex 32` writes";
-    let current = required(environment, KEY, what)?;
-    let short = |name: &str| {
-        refused(format!(
-            "{name} is shorter than {FEWEST} characters: {what}"
-        ))
-    };
-    let read = |name: &str, text: &str| {
-        if text.len() < FEWEST {
-            return Err(short(name));
-        }
-        let id: String = Hash::of(text).hex().chars().take(DIGITS).collect();
-        let key = SharedKey::new(Secret::named(name, text.as_bytes().to_vec()));
-        Ok((id, key.map_err(refused)?))
-    };
-    let (id, key) = read(KEY, current)?;
-    let signing = Signing::hmac(&id, key.clone()).map_err(refused)?;
-    let mut keys = Keys::new().hmac(&id, key).map_err(refused)?;
-    let old = environment.get(OLD_KEYS).unwrap_or_default().split(',');
-    for text in old.map(str::trim).filter(|text| !text.is_empty()) {
-        let (id, key) = read(OLD_KEYS, text)?;
-        keys = keys.hmac(&id, key).map_err(refused)?;
-    }
-    Ok((signing, keys))
-}
-
-/// What a sign-in link's mail says.
-fn words() -> Result<LinkMail, Stopped> {
-    let text = format!(
-        "Follow this link to sign in to the translations:\n\n{LINK_MARK}\n\nIt works once, for \
-         fifteen minutes. If you did not ask for it, leave it: nobody is signed in without it.\n"
-    );
-    LinkMail::new("Sign in to the translations", &text).map_err(refused)
-}
-
 /// The secret of the application at each provider people sign in at.
 type Secrets = BTreeMap<SignIn, Secret<String>>;
 
@@ -221,15 +171,6 @@ async fn told(
     let held = held.into_iter().map(|(way, secret)| Ok((way, secret?)));
     let settings = from.finish(|| Ok((process?, outbox?, held.collect::<Result<_, _>>()?)));
     settings.map_err(|error| refused(format!("{error}. What each is: {SETTINGS}")))
-}
-
-/// The sender of a project that mails nobody.
-struct Unasked;
-
-impl Notices for Unasked {
-    fn send(&self, _: Notice) -> impl Future<Output = Result<(), Unsent>> + Send {
-        std::future::ready(Err(Unsent))
-    }
 }
 
 /// Says `what` on the process's standard error, on one line.

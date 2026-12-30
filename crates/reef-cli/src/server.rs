@@ -4,21 +4,20 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
+use std::future::ready;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use lunarlight_files::DynFiles;
 use lunarlight_http::percent::decode;
 use lunarlight_moth_tokio::Host;
-use lunarlight_queue::{Envelope, Message, Queue, QueueName};
 use lunarlight_redact::Redactor;
 use lunarlight_shown::Shown;
 use lunarlight_signin::Csrf;
-use lunarlight_token::Hash;
 use reef_config::{Config, SignIn};
 use reef_engines::DynEngine;
-use reef_server::assist::Retranslate;
-use reef_server::hook::Pushed;
-use reef_server::{Server, Store, Writing};
+use reef_engines::project::{self, Uncommitted, Written};
+use reef_server::{Checkout, Server, Store, Unlisted, Writing, queues};
 use reef_store::{Mode, Space};
 
 use crate::translate::{self, Environment, mistakes};
@@ -47,16 +46,6 @@ const ADDRESS: &str = "DATABASE_URL";
 
 /// The variable that holds several, with commas between them.
 const OWN_SEVERAL: &str = "REEF_OLD_KEYS";
-
-/// The hex digits of a project's hash in the names of its queues.
-const DIGITS: usize = 16;
-
-/// The queue of the pushes' runs, which nothing sends to yet: no hook is
-/// mounted until something consumes it.
-const PUSHES: &str = "pushes";
-
-/// The queue of the translations asked for again.
-const RETRANSLATIONS: &str = "retranslations";
 
 /// Why a command stopped.
 #[derive(Debug, PartialEq, Eq)]
@@ -214,7 +203,7 @@ pub(crate) struct Ready {
 pub(crate) async fn engines(config: &Config, environment: &Environment) -> Result<Ready, Stopped> {
     let tokens = secrets(environment);
     let secrets = translate::engine_secrets(config, environment, &tokens).map_err(refused)?;
-    let redactor = translate::redactor(config, &secrets, tokens);
+    let redactor = reef_engines::redactor(config, &secrets, tokens);
     let redactor = redactor.await.map_err(refused)?;
     let client = lunarlight_egress_reqwest::client;
     let (built, unbuilt) = reef_engines::build(config, &secrets, client).await;
@@ -227,15 +216,21 @@ pub(crate) async fn engines(config: &Config, environment: &Environment) -> Resul
     })
 }
 
-/// The queue `name` of the project `space`, whose messages are events of the
-/// type `event`. A database may serve several, and a job of one is done by no
-/// server of another.
-fn queue<T: Message>(name: &str, event: &str, space: &Space) -> Result<Queue<T>, Stopped> {
-    let hash = Hash::of(space.project()).hex();
-    let project: String = hash.chars().take(DIGITS).collect();
-    let name = QueueName::new(&format!("{name}-{project}"));
-    let envelope = Envelope::new(&format!("/reef/{project}"), event).map_err(refused)?;
-    Ok(Queue::new(name.map_err(refused)?, envelope))
+/// The project in a directory of the disk, which this process alone writes.
+struct Disk {
+    root: PathBuf,
+    config: Config,
+    files: Arc<dyn DynFiles + Send>,
+}
+
+impl Checkout for Disk {
+    fn paths(&self) -> impl Future<Output = Result<Vec<String>, Unlisted>> + Send {
+        ready(Ok(walk::files(&self.root, &self.config)))
+    }
+
+    async fn commit(&self, written: &[Written]) -> Result<(), Uncommitted> {
+        project::commit(&self.files, written).await
+    }
 }
 
 /// The server over the project at `root`, which its store knows as `space`,
@@ -260,14 +255,19 @@ pub(crate) async fn over(
 ) -> Result<(Server, Vec<String>), Stopped> {
     let engines = engines(&config, environment).await?;
     let code = translate::scan(root, &config, &walk::files(root, &config));
-    let listed = (PathBuf::from(root), config.clone());
+    let files: Arc<dyn DynFiles + Send> = Arc::new(host.files(root));
+    let queues = queues(space).map_err(refused)?;
     let server = Server {
-        files: Arc::new(host.files(root)),
-        listing: Arc::new(move || walk::files(&listed.0, &listed.1)),
+        checkout: Arc::new(Disk {
+            root: root.to_owned(),
+            config: config.clone(),
+            files: Arc::clone(&files),
+        }),
+        files,
         clock: Arc::new(host.clock()),
         csrf,
-        pushes: queue(PUSHES, Pushed::EVENT, space)?,
-        retranslations: queue(RETRANSLATIONS, Retranslate::EVENT, space)?,
+        pushes: queues.pushes,
+        retranslations: queues.retranslations,
         sender: host.queue(),
         random: Arc::new(host.random()),
         engines: engines.built,

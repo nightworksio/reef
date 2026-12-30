@@ -150,6 +150,16 @@ pub(crate) fn unread(why: &impl std::fmt::Display) -> Problem {
     )
 }
 
+/// That the project's files could not be listed.
+pub(crate) fn unlisted_files() -> Problem {
+    Problem::new(
+        UNREAD,
+        "The project's files could not be listed.",
+        UNDONE,
+        "Ask again; where it stays so, whoever runs the server reads why in its log.",
+    )
+}
+
 /// That the file at `path` was not written, and so none was.
 pub(crate) fn unwritten(path: &str) -> Problem {
     Problem::new(

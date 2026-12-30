@@ -9,8 +9,9 @@ use lunarlight_moth::{App, TestHost};
 use lunarlight_queue::{Envelope, Message, Outgoing, Queue, QueueName, Sender, SenderError};
 use lunarlight_testkit::{Fails, FakeClock, FakeFiles, answered};
 use reef_config::Config;
+use reef_engines::project::{Uncommitted, Written};
 
-use crate::Server;
+use crate::{Checkout, Server, Unlisted};
 
 /// The port `reef edit` listens on in these tests.
 pub(crate) const PORT: u16 = 7341;
@@ -137,13 +138,25 @@ pub(crate) fn text(files: &FakeFiles, path: &str) -> Option<String> {
         .map(|bytes| String::from_utf8(bytes).unwrap())
 }
 
+/// Files of this process, listed and written as those of the disk are.
+struct Held(Arc<FakeFiles>);
+
+impl Checkout for Held {
+    fn paths(&self) -> impl Future<Output = Result<Vec<String>, Unlisted>> + Send {
+        std::future::ready(Ok(self.0.paths()))
+    }
+
+    async fn commit(&self, written: &[Written]) -> Result<(), Uncommitted> {
+        reef_engines::project::commit(&self.0, written).await
+    }
+}
+
 /// The server over `files`, by `config`, sending to `sent`.
 pub(crate) fn server(config: Config, files: &Arc<FakeFiles>, sent: &Arc<Sent>) -> Server {
-    let listed = Arc::clone(files);
     Server {
         config,
         files: Arc::clone(files) as _,
-        listing: Arc::new(move || listed.paths()),
+        checkout: Arc::new(Held(Arc::clone(files))),
         clock: Arc::new(FakeClock::at(NOW.parse().unwrap())),
         csrf: crate::loopback(PORT).unwrap(),
         pushes: queue("pushes", crate::hook::Pushed::EVENT),

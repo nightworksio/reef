@@ -22,13 +22,12 @@ use std::sync::Arc;
 
 use lunarlight_clock::{Clock as _, Timestamp};
 use lunarlight_crypto::{Framing, Parts};
-use lunarlight_files::DynFiles;
 use lunarlight_moth::{Json, Query};
 use lunarlight_moth_auth::SameOrigin;
 use lunarlight_problem::Problem;
-use reef_engines::project::Survey;
+use reef_engines::project::{Survey, Uncommitted, Written};
 use reef_model::{Fingerprint, Locale, Role};
-use reef_store::{Mode, StoreLedger, Truthful};
+use reef_store::{Mode, StoreLedger};
 use reef_workflow::{
     Change, Choice, Conflict, Flow, Ledger as _, LedgerError, Person, Sheet, Sidecars, Standing,
     kept_text,
@@ -38,9 +37,8 @@ use serde::{Deserialize, Serialize};
 use crate::api::{language, surveyed};
 use crate::contest::{self, Sided};
 use crate::names::{name, names};
-use crate::server::Store;
 use crate::truth::{self, Reading};
-use crate::{Asker, Server, notes, problem};
+use crate::{Asker, Checkout as _, Server, notes, problem};
 
 /// A key in conflict.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -119,7 +117,7 @@ async fn recorded(server: &Server, locale: &Locale) -> Result<Survey, Problem> {
     match Mode::of(server.config.truth) {
         Mode::Files | Mode::Store => surveyed(server, locale).await,
         Mode::Hybrid => {
-            let reading = Reading::files(server, &server.config);
+            let reading = Reading::files(server, &server.config).await?;
             reading.survey(locale).await
         }
     }
@@ -249,7 +247,7 @@ pub(crate) async fn settle(
 ) -> Result<Json<Settled>, Problem> {
     let locale = language(&server, &asked.locale)?;
     reviewer(&server, &person, &locale)?;
-    let _writing = server.writing.0.lock().await;
+    let _writing = server.writing.turn().await;
     let hybrid = Mode::of(server.config.truth) == Mode::Hybrid;
     if hybrid {
         let contests = contest::all(&server, &locale).await?;
@@ -294,33 +292,78 @@ pub(crate) async fn settle(
         path: asked.path,
         locale,
     };
-    match ledger(&server)?.write(&sheet, &[change]).await {
-        Ok(()) => {
-            if hybrid {
-                contest::left(&server, &sheet, &key).await?;
-            }
-            notes::did(&server, &person, (&sheet, &key), &state, false).await;
-            Ok(Json(Settled {
-                state: state.to_string(),
-            }))
+    record(&server, &sheet, change).await?;
+    if hybrid {
+        contest::left(&server, &sheet, &key).await?;
+    }
+    notes::did(&server, &person, (&sheet, &key), &state, false).await;
+    Ok(Json(Settled {
+        state: state.to_string(),
+    }))
+}
+
+/// Writes `change` into the record of `sheet`, which the conflicts of where a
+/// translation stands are in: the store's, or its sidecar.
+///
+/// # Errors
+///
+/// The record of the key moved since it was read, or could not be read or
+/// written. Nothing is written over.
+async fn record(server: &Server, sheet: &Sheet, change: Change) -> Result<(), Problem> {
+    let key = change.key.clone();
+    let changes = [change];
+    let written = if Mode::of(server.config.truth) == Mode::Store {
+        let (kv, space) = truth::store(server)?;
+        let ledger = StoreLedger::new(kv, space.clone());
+        let written = ledger.write(sheet, &changes).await;
+        written.map_err(Unrecorded::from)
+    } else {
+        committed(server, sheet, &changes).await
+    };
+    written.map_err(|why| match why {
+        Unrecorded::Moved => problem::resettled(key.as_str()),
+        Unrecorded::Failed => problem::unrecorded(&sheet.path),
+    })
+}
+
+/// Writes `changes` into the sidecar of `sheet`, as the files of an edit are
+/// written.
+async fn committed(server: &Server, sheet: &Sheet, changes: &[Change]) -> Result<(), Unrecorded> {
+    let sidecars = Sidecars::new(server.config.states.dir.clone(), &server.files);
+    let rewritten = sidecars.rewritten(sheet, changes).await?;
+    let written = rewritten.into_iter().map(|file| Written {
+        path: file.path.as_str().to_owned(),
+        before: file.before.map(String::into_bytes),
+        after: file.after.into_bytes(),
+    });
+    let written: Vec<Written> = written.collect();
+    Ok(server.checkout.commit(&written).await?)
+}
+
+/// Why a record was not written.
+enum Unrecorded {
+    /// It is not what was read any more.
+    Moved,
+    /// It could not be read or written.
+    Failed,
+}
+
+impl<E> From<LedgerError<E>> for Unrecorded {
+    fn from(error: LedgerError<E>) -> Self {
+        match error {
+            LedgerError::Stale(_) => Self::Moved,
+            _ => Self::Failed,
         }
-        Err(LedgerError::Stale(_)) => Err(problem::resettled(&asked.key)),
-        Err(_) => Err(problem::unrecorded(&sheet.path)),
     }
 }
 
-/// The record the conflicts of where a translation stands are in.
-fn ledger(server: &Server) -> Result<Truthful<&Arc<dyn DynFiles + Send>, &Store>, Problem> {
-    Ok(match Mode::of(server.config.truth) {
-        Mode::Store => {
-            let (kv, space) = truth::store(server)?;
-            Truthful::Store(StoreLedger::new(kv, space.clone()))
+impl From<Uncommitted> for Unrecorded {
+    fn from(uncommitted: Uncommitted) -> Self {
+        match uncommitted {
+            Uncommitted::Changed(_) => Self::Moved,
+            Uncommitted::Unwritten { .. } => Self::Failed,
         }
-        Mode::Files | Mode::Hybrid => {
-            let dir = server.config.states.dir.clone();
-            Truthful::Files(Sidecars::new(dir, &server.files))
-        }
-    })
+    }
 }
 
 /// That `person` holds a role in `locale` that includes a reviewer's.

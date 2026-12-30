@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use lunarlight_http::{Headers, Method, Response};
+use lunarlight_secret::Secrets as _;
 use lunarlight_testkit::ScriptedHttp;
 use reef_engines::project::CACHE;
 
@@ -640,7 +641,7 @@ fn every_token_a_runner_holds_is_compared_and_withheld() {
             "{name}: {refused}"
         );
         let secrets = EnvSecrets::from_vars(Vec::new());
-        let redactor = now(redactor(&config, &secrets, tokens)).unwrap();
+        let redactor = now(reef_engines::redactor(&config, &secrets, tokens)).unwrap();
         let said = format!("the token is {token}");
         assert!(!redactor.text(&said).contains(&token), "{name}");
     }

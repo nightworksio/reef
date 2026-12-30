@@ -18,11 +18,17 @@ jiff = { workspace = true, features = ["serde"] }
 lunarlight-clock.workspace = true
 # The ports a link is signed and checked through.
 lunarlight-crypto.workspace = true
+# What a request to a provider is held to.
+lunarlight-egress.workspace = true
 # Whose account a forge's token is.
 lunarlight-forge.workspace = true
 # A cookie taken from the browser as somebody signs out, and the client a
 # provider is asked through.
 lunarlight-http.workspace = true
+# The mail of a sign-in link, as a host's settings say it is sent.
+lunarlight-mailer.workspace = true
+lunarlight-settings.workspace = true
+lunarlight-signin-mailer.workspace = true
 # The routes, and the admission that puts who asks beside each request.
 lunarlight-moth.workspace = true
 # What the application gains of the sign-in: a session found, a request from
@@ -33,7 +39,7 @@ lunarlight-oauth.workspace = true
 # Each error answered as a problem document.
 lunarlight-problem.workspace = true
 # Where an invite's id and a session's are drawn from.
-lunarlight-rand.workspace = true
+lunarlight-rand = { workspace = true, features = ["system"] }
 # When what is past its time is swept.
 lunarlight-schedule.workspace = true
 # A link, held so that nothing prints it.

@@ -12,6 +12,9 @@ exclude_globs = [
     "crates/reef-editor/src/main.rs",
     "crates/reef-editor/src/page.rs",
     "crates/reef-editor/src/page/**",
+    # What asks the Worker's runtime for its bindings is built for that runtime
+    # alone. It decides nothing, and `.github/scripts/worker.mjs` uses it there.
+    "crates/reef-worker/src/worker.rs",
 ]
 
 # The architecture tooling reads a source as tokens, by an index it moves

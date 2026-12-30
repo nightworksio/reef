@@ -1,0 +1,261 @@
+//! What the tests share: a repository on a Forgejo of its own, as much of its
+//! API as a branch's files ask for, answered in this process.
+//!
+//! Forgejo writes several files as one commit in one request, so the least of
+//! the three forges stands for them here. GitHub's API is stood in for where
+//! the module runs in the Worker's runtime (`.github/scripts/worker.mjs`).
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use lunarlight_encoding::{decode_base64, encode_base64};
+use lunarlight_http::{Http, HttpError, Method, Request, Response, percent};
+use lunarlight_testkit::exchange::{header, response};
+use serde_json::{Value, json};
+
+use reef_auth::Log;
+
+/// The API of the repository.
+const REPOSITORY: &str = "https://git.example/api/v1/repos/acme/app";
+
+pub(crate) const TOKEN: &str = "token-of-the-forge-of-the-tests";
+
+/// What a commit left: each file by its path.
+type Files = BTreeMap<String, Vec<u8>>;
+
+#[derive(Default)]
+struct State {
+    /// Each commit of the branch, the first one first, with its message.
+    commits: Vec<(String, Files)>,
+    /// What another writer commits as the next write is asked for.
+    racing: Option<(String, Vec<u8>)>,
+    /// Whether the forge answers that it is down, or takes no commit.
+    down: bool,
+    closed: bool,
+    asked: Vec<String>,
+}
+
+/// A repository whose branch `translations` the Worker reads and writes.
+#[derive(Clone, Default)]
+pub(crate) struct Hub(Arc<Mutex<State>>);
+
+/// The id of the commit `at`, counted from the first.
+fn id(at: usize) -> String {
+    format!("{at:040x}")
+}
+
+/// What names a file that holds `content`.
+fn blob(content: &[u8]) -> String {
+    let sum = content.iter().fold(7_u64, |sum, byte| {
+        sum.wrapping_mul(31).wrapping_add(u64::from(*byte))
+    });
+    format!("{sum:040x}")
+}
+
+fn said(status: u16, body: &Value) -> Response {
+    response(status, &[], body.to_string())
+}
+
+fn missing() -> Response {
+    said(404, &json!({ "message": "there is none" }))
+}
+
+impl State {
+    fn commit(&mut self, message: &str, changes: Vec<(String, Vec<u8>)>) {
+        let mut files = self
+            .commits
+            .last()
+            .map_or_else(Files::new, |last| last.1.clone());
+        files.extend(changes);
+        self.commits.push((message.to_owned(), files));
+    }
+
+    /// The files of the commit `reference` names.
+    fn at(&self, reference: &str) -> &Files {
+        let at = usize::from_str_radix(reference, 16).unwrap();
+        &self.commits[at].1
+    }
+
+    /// What `tree`, a commit and a directory of it, holds: all below it where
+    /// it is `deep`.
+    fn tree(&self, tree: &str, deep: bool) -> Response {
+        let (reference, directory) = tree.split_once(':').unwrap_or((tree, ""));
+        let mut entries = BTreeMap::new();
+        for (path, content) in self.at(reference) {
+            let rest = match directory {
+                "" => Some(path.as_str()),
+                _ => path.strip_prefix(&format!("{directory}/")),
+            };
+            let Some(rest) = rest else {
+                continue;
+            };
+            let parts: Vec<&str> = rest.split('/').collect();
+            for depth in 1..parts.len() {
+                if deep || depth == 1 {
+                    let at = parts[..depth].join("/");
+                    let sha = blob(at.as_bytes());
+                    let entry = json!({ "path": at, "mode": "040000", "type": "tree", "sha": sha });
+                    entries.insert(at, entry);
+                }
+            }
+            if deep || parts.len() == 1 {
+                let entry = json!({
+                    "path": rest, "mode": "100644", "type": "blob",
+                    "sha": blob(content), "size": content.len(),
+                });
+                entries.insert(rest.to_owned(), entry);
+            }
+        }
+        if entries.is_empty() {
+            return said(400, &json!({ "message": "it finds no tree" }));
+        }
+        let entries: Vec<Value> = entries.into_values().collect();
+        said(200, &json!({ "sha": "t", "tree": entries }))
+    }
+
+    /// Several files written as one commit, each only where it is what the
+    /// request says it is.
+    fn write(&mut self, body: &Value) -> Response {
+        if let Some((path, content)) = self.racing.take() {
+            self.commit("Another's", vec![(path, content)]);
+        }
+        let held = &self.commits.last().unwrap().1;
+        let mut changes = Vec::new();
+        for file in body["files"].as_array().unwrap() {
+            let path = file["path"].as_str().unwrap();
+            let sha = file.get("sha").and_then(Value::as_str);
+            if held.get(path).map(|held| blob(held)).as_deref() != sha {
+                return said(
+                    422,
+                    &json!({ "message": "it is not what the write expects" }),
+                );
+            }
+            let content = decode_base64(file["content"].as_str().unwrap()).unwrap();
+            changes.push((path.to_owned(), content));
+        }
+        self.commit(body["message"].as_str().unwrap(), changes);
+        let sha = id(self.commits.len() - 1);
+        said(201, &json!({ "files": [], "commit": { "sha": sha } }))
+    }
+}
+
+impl Hub {
+    /// One whose branch holds `files`.
+    pub(crate) fn holding(files: &[(&str, &str)]) -> Self {
+        let hub = Self::default();
+        let files = files.iter();
+        let files = files.map(|(path, text)| ((*path).to_owned(), text.as_bytes().to_vec()));
+        hub.state().commit("The first", files.collect());
+        hub
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.0.lock().unwrap()
+    }
+
+    /// The message of each commit, the first one first.
+    pub(crate) fn messages(&self) -> Vec<String> {
+        let state = self.state();
+        state
+            .commits
+            .iter()
+            .map(|commit| commit.0.clone())
+            .collect()
+    }
+
+    /// What the file at `path` holds now.
+    pub(crate) fn text(&self, path: &str) -> Option<String> {
+        let state = self.state();
+        let held = state.commits.last()?.1.get(path)?;
+        Some(String::from_utf8(held.clone()).unwrap())
+    }
+
+    /// Has another write `text` at `path`, once the next write is asked for.
+    pub(crate) fn racing(&self, path: &str, text: &str) {
+        self.state().racing = Some((path.to_owned(), text.as_bytes().to_vec()));
+    }
+
+    /// Has the forge answer that it is down from here on.
+    pub(crate) fn falls(&self) {
+        self.state().down = true;
+    }
+
+    /// Has the forge take no commit from here on.
+    pub(crate) fn closes(&self) {
+        self.state().closed = true;
+    }
+
+    /// How many requests it was asked.
+    pub(crate) fn asked(&self) -> usize {
+        self.state().asked.len()
+    }
+
+    fn answer(&self, request: &Request) -> Response {
+        let mut state = self.state();
+        let url = request.url.expose().to_string();
+        state.asked.push(url.clone());
+        if state.down || (state.closed && request.method == Method::Post) {
+            return said(503, &json!({ "message": "the forge is down" }));
+        }
+        assert_eq!(
+            header(request, "authorization"),
+            Some(format!("token {TOKEN}")),
+            "{url}"
+        );
+        let (path, query) = url.split_once('?').unwrap_or((&url, ""));
+        let path = path.strip_prefix(REPOSITORY).unwrap();
+        let path = String::from_utf8(percent::decode(path)).unwrap();
+        if request.method == Method::Post {
+            assert_eq!(path, "/contents");
+            return state.write(&serde_json::from_slice(&request.body).unwrap());
+        }
+        if let Some(name) = path.strip_prefix("/branches/") {
+            if name != "translations" || state.commits.is_empty() {
+                return missing();
+            }
+            let commit = json!({ "id": id(state.commits.len() - 1) });
+            return said(
+                200,
+                &json!({ "name": name, "commit": commit, "protected": false }),
+            );
+        }
+        if let Some(tree) = path.strip_prefix("/git/trees/") {
+            // It lists a tree on one page, however many a page is asked to hold.
+            if query.contains("page=2") {
+                return said(200, &json!({ "sha": "t", "tree": [] }));
+            }
+            return state.tree(tree, query.contains("recursive"));
+        }
+        let file = path.strip_prefix("/contents/").unwrap();
+        let reference = query
+            .split('&')
+            .find_map(|field| field.strip_prefix("ref="));
+        let content = &state.at(reference.unwrap())[file];
+        let body = json!({
+            "type": "file", "encoding": "base64", "path": file, "size": content.len(),
+            "content": encode_base64(content), "sha": blob(content),
+        });
+        said(200, &body)
+    }
+}
+
+impl Http for Hub {
+    fn send(&self, request: Request) -> impl Future<Output = Result<Response, HttpError>> + Send {
+        std::future::ready(Ok(self.answer(&request)))
+    }
+}
+
+/// What was said to a log.
+#[derive(Clone, Default)]
+pub(crate) struct Heard(Arc<Mutex<Vec<String>>>);
+
+impl Heard {
+    pub(crate) fn log(&self) -> Log {
+        let heard = Arc::clone(&self.0);
+        Arc::new(move |what| heard.lock().unwrap().push(what.to_owned()))
+    }
+
+    pub(crate) fn said(&self) -> Vec<String> {
+        self.0.lock().unwrap().clone()
+    }
+}

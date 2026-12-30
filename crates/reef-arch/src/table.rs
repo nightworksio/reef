@@ -27,7 +27,7 @@ pub enum Layer {
     Keep,
     /// What people and programs reach it through.
     Surfaces,
-    /// The binary that puts the rest together.
+    /// The binary and the Worker, each of which puts the rest together.
     Binary,
     /// Outside the order: the tooling that checks the workspace. It names no
     /// crate, and no crate names it.
@@ -71,6 +71,14 @@ const CRATES: &[Row<Layer>] = &[
     Row {
         bans: Bans::Own,
         ..Row::new("reef-cli", Layer::Binary, Role::Host)
+    },
+    // The same for Cloudflare Workers. It is built for
+    // `wasm32-unknown-unknown` alone, by `worker.sh`: what it is handed there
+    // is the runtime's own.
+    // Its build script is the binary's, which embeds the editor.
+    Row {
+        bans: Bans::Lifts(&["std::env::var", "std::fs::read_dir", "std::fs::write"]),
+        ..Row::new("reef-worker", Layer::Binary, Role::Host)
     },
     // Its tests read the manifests and the sources from disk.
     Row {
@@ -201,12 +209,20 @@ mod tests {
     }
 
     #[test]
-    fn only_the_binary_and_the_tooling_carry_a_clippy_toml() {
+    fn only_the_binary_and_the_tooling_carry_a_clippy_toml_of_their_own() {
         let own: Vec<&str> = CRATES
             .iter()
             .filter(|row| row.bans == Bans::Own)
             .map(|row| row.name)
             .collect();
         assert_eq!(own, ["reef-cli", "reef-arch"]);
+        // What the Worker's build script needs, and nothing it runs.
+        let lifted = CRATES.iter().filter_map(|row| match row.bans {
+            Bans::Lifts(lifted) => Some((row.name, lifted)),
+            Bans::Workspace | Bans::Own => None,
+        });
+        let lifted: Vec<_> = lifted.collect();
+        let embeds = ["std::env::var", "std::fs::read_dir", "std::fs::write"];
+        assert_eq!(lifted, [("reef-worker", &embeds[..])]);
     }
 }

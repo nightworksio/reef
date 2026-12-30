@@ -55,7 +55,7 @@ use crate::synced::Failure;
 use crate::{Edit, Held, SheetError, Sheets, StoreLedger, Stored};
 
 /// The store's messages and where they stand, as the files of a project.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct View<'c> {
     instead: BTreeMap<String, Option<Vec<u8>>>,
     paths: Vec<String>,
@@ -78,10 +78,12 @@ struct Viewed<'c> {
     seen: Kept,
 }
 
-/// Where it is alone: what a project's texts are is not for a log.
-impl fmt::Debug for Viewed<'_> {
+/// Which files it has alone: what a project's texts are is not for a log.
+impl fmt::Debug for View<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.file.sheet.fmt(f)
+        let files: Vec<&String> = self.instead.keys().collect();
+        let mut view = f.debug_struct("View");
+        view.field("files", &files).finish_non_exhaustive()
     }
 }
 

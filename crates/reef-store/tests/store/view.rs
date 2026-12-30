@@ -82,7 +82,10 @@ fn the_catalogs_say_what_the_store_holds_and_not_what_the_checkout_does() {
     assert_eq!((view.unfilled().len(), view.unread().len()), (0, 0));
     assert!(!view.is_empty());
     // Nothing of a text is in what it says of itself.
-    assert!(!format!("{view:?}").contains("Aap"), "{view:?}");
+    assert_eq!(
+        format!("{view:?}"),
+        format!("View {{ files: [\"{SIDECAR}\", \"lang/en.json\", \"lang/nl.json\"], .. }}")
+    );
 }
 
 #[test]

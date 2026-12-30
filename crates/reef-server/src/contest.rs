@@ -103,7 +103,7 @@ impl Contest {
             let texts = |held: &Held| texts(&said(&held.entry(self.key.clone())));
             Sided {
                 side: name,
-                id: self.offered(*side).then(|| self.id(*side)),
+                id: self.offered(*side).then(|| self.id(name)),
                 texts: held.map(texts),
                 state: stands.map(|stands| stands.state.to_string()),
                 by: stands.and_then(|stands| stands.by.as_ref().map(ToString::to_string)),
@@ -126,19 +126,17 @@ impl Contest {
         side != Side::Base || self.sides.base.is_some()
     }
 
-    /// What names `side` of this conflict, as long as each side holds what it
-    /// does.
-    fn id(&self, side: Side) -> String {
+    /// What names the side called `chosen` of this conflict, as long as each
+    /// side holds what it does.
+    fn id(&self, chosen: &str) -> String {
         let mut parts = Parts::new(Framing::LittleEndian, "reef/conflict/message/1");
+        parts.push(chosen);
         for (name, each) in SIDES {
             let held = self.sides.get(each).map(Held::fingerprint);
             parts.push(name);
             parts.push(crate::settle::said(held.as_ref()));
             if let Some(stands) = self.standings.get(each) {
                 standing(&mut parts, stands);
-            }
-            if each == side {
-                parts.push("chosen");
             }
         }
         parts.digest().half_hex()
@@ -217,9 +215,9 @@ pub(crate) async fn settle(
     id: &str,
 ) -> Result<String, Problem> {
     let key = contest.key.as_str();
-    let mut sides = SIDES.iter().map(|(_, side)| *side);
-    let side = sides.find(|side| contest.offered(*side) && contest.id(*side) == id);
-    let side = side.ok_or_else(|| problem::resettled(key))?;
+    let mut sides = SIDES.iter();
+    let side = sides.find(|(name, side)| contest.offered(*side) && contest.id(name) == id);
+    let (_, side) = *side.ok_or_else(|| problem::resettled(key))?;
     let source = contest.source(server).await?;
     let (choice, state) = contest.chosen(server, person, (side, source))?;
     let (kv, space) = truth::store(server)?;

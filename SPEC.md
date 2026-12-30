@@ -357,8 +357,11 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   byte-identical output. The golden files in the repository are public. A
   project's own catalogs are held to the same tests where they are, with
   `just corpus <directory>`, and are never copied into Reef.
-- A new message is written in the file's own style, and in its order if its
-  keys are sorted.
+- A new message is written in the file's own style. A new translation goes
+  after the nearest message before it in the source that the file has, or else
+  before the nearest after it. A new message of the source itself, one the file
+  has nothing of beside it, and what a store writes, goes in the file's order if
+  its keys are sorted, and last if not. A String Catalog is sorted always.
 - The keys of a Laravel module start with its namespace (`tax::page.title`), or
   those of two modules would be the same.
 - **laravel-php**: parsed by `lunarlight-facts`, which says where each key and

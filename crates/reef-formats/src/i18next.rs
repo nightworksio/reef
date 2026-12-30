@@ -6,7 +6,7 @@ use lunarlight_messageformat::Category;
 use reef_model::{Catalog, Entry, Key, Locale, Message, Variant, When};
 
 use crate::json::{Json, Object, Value};
-use crate::{Change, Error, File, Format};
+use crate::{Change, Error, File, Format, Order};
 
 /// i18next's JSON (its fourth version), nested or flat.
 ///
@@ -59,7 +59,12 @@ impl Format for I18next {
         "{}\n".to_owned()
     }
 
-    fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error> {
+    fn write_in(
+        &self,
+        file: &File<'_>,
+        changes: &[Change],
+        order: Order<'_>,
+    ) -> Result<String, Error> {
         let mut json = Json::parse(file.text)?;
         let prefix = prefix(file);
         let mut found = Vec::new();
@@ -124,13 +129,29 @@ impl Format for I18next {
                     "it would be read otherwise, or change how a message beside it is read",
                 ));
             }
-            for (at, (new, variant)) in names.iter().zip(variants).enumerate() {
-                // A new form comes after the one before it.
-                let after = at.checked_sub(1).and_then(|before| names.get(before));
-                let after = after.map(String::as_str);
-                if !json.set_after(&within(&path, new), &variant.text, after) {
+            let mut before: Option<&String> = None;
+            for (new, variant) in names.iter().zip(variants) {
+                let to = within(&path, new);
+                let set = if let Some(before) = before {
+                    // A new form comes after the one before it.
+                    json.set_after(&to, &variant.text, Some(before))
+                } else {
+                    let names = named_within(&path, new);
+                    let spot = json.reach(&names).and_then(|reach| {
+                        let beside = order.beside(key, |other| {
+                            let spot = places.get(other.as_str().strip_prefix(&prefix)?)?;
+                            let (path, _, forms) = spot;
+                            let name = |form| reach.name(&named_within(path, form));
+                            Some((name(forms.first()?)?, name(forms.last()?)?))
+                        })?;
+                        Some(reach.spot(beside.nearest()))
+                    });
+                    json.set_at(&to, &variant.text, spot.as_ref())
+                };
+                if !set {
                     return Err(refused("another message is where its name leads"));
                 }
+                before = Some(new);
             }
             for gone in old.iter().filter(|old| !names.contains(old)) {
                 json.remove(&within(&path, gone));
@@ -287,6 +308,11 @@ fn prefix(file: &File<'_>) -> String {
         .group()
         .map(|group| format!("{group}:"))
         .unwrap_or_default()
+}
+
+/// The names that lead to `name`, in the object at `path`, each of its own.
+fn named_within(path: &[String], name: &str) -> Vec<String> {
+    path.iter().cloned().chain([name.to_owned()]).collect()
 }
 
 /// The names that lead to `name`, in the object at `path`.

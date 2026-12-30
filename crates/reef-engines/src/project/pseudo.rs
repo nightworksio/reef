@@ -24,7 +24,7 @@ use lunarlight_crypto::Digest;
 use lunarlight_files::Files;
 use reef_checks::{Original, conditions};
 use reef_config::Config;
-use reef_formats::{Change, Error, File, places};
+use reef_formats::{Change, Error, File, Order, places};
 use reef_model::{CatalogFiles, Entry, FormatId, Key, Message, Variant, When};
 
 use super::apply::replaced;
@@ -352,12 +352,13 @@ impl Pseudo {
         }
         // A format names the message it cannot hold, and then writes none:
         // that one is left out, and the others are written.
+        let order = Order::of(&read.order);
         loop {
             let changes: Vec<Change> = entries
                 .iter()
                 .flat_map(|(entry, message)| changes(config, files.format, entry, message))
                 .collect();
-            let error = match read.format.write(&file, &changes) {
+            let error = match read.format.write_in(&file, &changes, order) {
                 Ok(text) => {
                     self.messages += entries.len();
                     return Ok((place.path, text));

@@ -15,7 +15,7 @@ use lunarlight_xml::{Element, Node, Options};
 use reef_model::{Catalog, Entry, Key, Locale, Message, StateMap};
 
 use crate::pieces::{Piece, Pieces};
-use crate::{Change, Error, File, Format, xml};
+use crate::{Change, Error, File, Format, Order, xml};
 
 /// The most elements open within each other, the root counted as one and an
 /// empty element as one more than its parent. An element owns the ones in it,
@@ -123,7 +123,12 @@ impl Format for Xliff {
         Some(states())
     }
 
-    fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error> {
+    fn write_in(
+        &self,
+        file: &File<'_>,
+        changes: &[Change],
+        order: Order<'_>,
+    ) -> Result<String, Error> {
         let mut text = file.text.to_owned();
         let mut left = changes;
         loop {
@@ -132,7 +137,7 @@ impl Format for Xliff {
             let mut written = None;
             while let Some((change, rest)) = left.split_first() {
                 left = rest;
-                written = write::change(file, &document, change)?;
+                written = write::change(file, &document, change, order)?;
                 if written.is_some() {
                     break;
                 }

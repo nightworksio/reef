@@ -121,6 +121,16 @@ pub(super) struct Unread<'s> {
 }
 
 impl Array {
+    /// Where the element is that the names `inside`, with dots between them,
+    /// lead to or through.
+    pub(super) fn leading(&self, inside: &str) -> Option<usize> {
+        let leads = |item: &Item| {
+            let rest = inside.strip_prefix(item.name.as_deref()?)?;
+            (rest.is_empty() || rest.starts_with('.')).then_some(())
+        };
+        self.items.iter().position(|item| leads(item).is_some())
+    }
+
     fn of(
         text: &str,
         value: &Value,

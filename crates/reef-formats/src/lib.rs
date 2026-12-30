@@ -39,6 +39,7 @@ mod laravel;
 mod laravel_json;
 mod laravel_php;
 mod markdown;
+mod order;
 mod pieces;
 pub mod placeholders;
 mod places;
@@ -54,6 +55,7 @@ mod xml;
 
 pub use edits::Edits;
 pub use format::{Change, Counted, Error, File, Format, Kept, Limit};
+pub use order::{Beside, Order};
 pub use places::{Place, places};
 use reef_model::FormatId;
 

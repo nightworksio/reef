@@ -1,5 +1,5 @@
 //! What is proposed is held to the glossary and the style guide, as
-//! `reef check` holds what is written.
+//! `reef check` holds what is written, and is written where the source has it.
 
 use super::*;
 
@@ -97,5 +97,27 @@ fn a_proposal_is_held_to_the_style_guide_of_its_language() {
     assert_eq!(
         of(""),
         ["lang/de.json de New invoice: machine by scripted, 1 warned"]
+    );
+}
+
+#[test]
+fn a_new_translation_goes_beside_the_one_it_is_beside_in_the_source() {
+    let config = read(&format!(
+        "{SCRIPTED}[[catalog]]\nformat = \"laravel-php\"\npath = \"lang/{{locale}}/*.php\"\n"
+    ));
+    let english = "<?php\n\nreturn [\n    'title' => 'Title',\n    'paid' => 'Paid',\n    'due' => 'Due',\n];\n";
+    let german =
+        "<?php\n\nreturn [\n    'title' => 'Titel',\n\n    // Later.\n    'due' => 'Fällig',\n];\n";
+    let project = files(&[("lang/en/app.php", english), ("lang/de/app.php", german)]);
+    let answers = ["Bezahlt", "Titel", "Betaald", "Vervalt"];
+    let (_, translated) = translate(&config, &project, &scripted(&answers), &Asked::default());
+    assert_eq!(
+        after(&translated, "lang/de/app.php"),
+        german.replace("'Titel',\n", "'Titel',\n    'paid' => 'Bezahlt',\n")
+    );
+    // A new file has them all in the order of its source.
+    assert_eq!(
+        after(&translated, "lang/nl/app.php"),
+        "<?php\n\nreturn [\n    'title' => 'Titel',\n    'paid' => 'Betaald',\n    'due' => 'Vervalt',\n];\n"
     );
 }

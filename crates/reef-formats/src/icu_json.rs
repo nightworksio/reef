@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use reef_model::{Catalog, Entry, Key, Locale, Message, Syntax};
 
 use crate::json::Json;
-use crate::{Change, Error, File, Format};
+use crate::{Change, Error, File, Format, Order};
 
 /// JSON with ICU messages, as next-intl reads it.
 ///
@@ -23,8 +23,13 @@ impl Format for IcuJson {
         "{}\n".to_owned()
     }
 
-    fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error> {
-        write(file, changes, |message, _| {
+    fn write_in(
+        &self,
+        file: &File<'_>,
+        changes: &[Change],
+        order: Order<'_>,
+    ) -> Result<String, Error> {
+        write(file, changes, order, |message, _| {
             match message.variants.as_slice() {
                 [variant] => Ok(variant.text.clone()),
                 _ => Err("an ICU message keeps its variants in its text"),
@@ -58,11 +63,13 @@ pub(crate) fn read(
     }])
 }
 
-/// A file of messages by name with `changes` made. `text` writes a message
+/// A file of messages by name with `changes` made, a new one where `order`
+/// says. `text` writes a message
 /// as one string, given the one that is there now, or says why it cannot.
 pub(crate) fn write(
     file: &File<'_>,
     changes: &[Change],
+    order: Order<'_>,
     text: impl Fn(&Message, Option<&str>) -> Result<String, &'static str>,
 ) -> Result<String, Error> {
     let mut json = Json::parse(file.text)?;
@@ -102,7 +109,7 @@ pub(crate) fn write(
                 continue;
             }
         };
-        let (path, now) = paths.entry(name.to_owned()).or_insert_with(|| {
+        let (path, now) = paths.get(name).cloned().unwrap_or_else(|| {
             let path = if flat {
                 vec![name.to_owned()]
             } else {
@@ -111,10 +118,17 @@ pub(crate) fn write(
             (path, None)
         });
         let new = text(&entry.message, now.as_deref()).map_err(refused)?;
-        if !json.set(&names(path), &new) {
+        let spot = json.reach(&path).and_then(|reach| {
+            let beside = order.beside(key, |other| {
+                let (other, _) = paths.get(other.as_str().strip_prefix(&prefix)?)?;
+                reach.name(other)
+            })?;
+            Some(reach.spot(beside))
+        });
+        if !json.set_at(&names(&path), &new, spot.as_ref()) {
             return Err(refused("another message is where its name leads"));
         }
-        *now = Some(new);
+        paths.insert(name.to_owned(), (path, Some(new)));
     }
     Ok(json.to_string())
 }

@@ -20,6 +20,7 @@ mod laravel_json;
 mod laravel_layout;
 mod laravel_php;
 mod markdown;
+mod order;
 mod places;
 mod po;
 mod scramble;

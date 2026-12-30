@@ -10,7 +10,7 @@ use reef_model::{Catalog, Entry, Key, Locale, Message, Variant, When};
 use lunarlight_messageformat::Category;
 use lunarlight_xml::{Doctype, Element};
 
-use crate::{Change, Edits, Error, File, Format, xml};
+use crate::{Change, Edits, Error, File, Format, Order, xml};
 use layout::Layout;
 
 /// Android's resources: a `<string>` is a message, `<plurals>` one with a
@@ -181,7 +181,12 @@ impl Format for Android {
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n</resources>\n".to_owned()
     }
 
-    fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error> {
+    fn write_in(
+        &self,
+        file: &File<'_>,
+        changes: &[Change],
+        order: Order<'_>,
+    ) -> Result<String, Error> {
         let resources = Resources::parse(file.text)?;
         let found = resources.resources();
         // What each key is to be once every change is made, in the order the
@@ -222,10 +227,21 @@ impl Format for Android {
                     if !is_name(key.as_str()) {
                         return Err(refused(key, "Android does not allow that name"));
                     }
-                    added.push_str(&layout.nl);
-                    added.push_str(&layout.indent);
                     let open = layout.open(texts.kind, key.as_str());
-                    added.push_str(&layout.element(&open, &texts, &layout.indent)?);
+                    let element = layout.element(&open, &texts, &layout.indent)?;
+                    // One that is taken out is not there to be beside.
+                    let gone = |other: &Key| wanted.get(other).is_some_and(Option::is_none);
+                    let there = |other: &Key| {
+                        let resource = found.get(other.as_str());
+                        resource.filter(|_| !gone(other))
+                    };
+                    if let Some(beside) = order.beside(key, there) {
+                        layout.put(&element, &beside, &mut edits);
+                    } else {
+                        added.push_str(&layout.nl);
+                        added.push_str(&layout.indent);
+                        added.push_str(&element);
+                    }
                 }
                 (None, None) => {}
             }

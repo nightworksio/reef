@@ -35,6 +35,7 @@ mod walk;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::sync::Arc;
 
 use lunarlight_clock::Clock;
 use lunarlight_files::Files;
@@ -277,6 +278,8 @@ struct Target {
     /// source beside each translation and a translation needs its source
     /// put first: XLIFF's.
     sourced: Option<BTreeSet<Key>>,
+    /// The keys of its source, in the order of that file.
+    order: Arc<[Key]>,
 }
 
 impl Target {
@@ -290,6 +293,7 @@ impl Target {
             locale: locale.clone(),
             sidecar: sidecar.to_owned(),
             sourced: opened.sourced.clone(),
+            order: Arc::clone(&read.order),
         }
     }
 }

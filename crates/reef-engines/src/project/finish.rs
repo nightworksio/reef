@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use lunarlight_clock::Clock;
 use reef_config::{Check, Config};
-use reef_formats::{Change, Counted, File};
+use reef_formats::{Change, Counted, File, Order};
 use reef_memory::{Origin, Provenance};
 use reef_model::{Entry, Fingerprint, Key, Locale, Message, State};
 use reef_workflow::{Change as Moved, Flow, Sidecar, Standing};
@@ -301,7 +301,7 @@ impl Files<'_> {
             text: &text,
         };
         let after = format
-            .write(&file, &changes)
+            .write_in(&file, &changes, Order::of(&target.order))
             .map_err(|error| format!("its file cannot take it: {error}"))?;
         // What a record keeps of a text is what its catalog reads back, so
         // that a format that writes a message otherwise than it was given

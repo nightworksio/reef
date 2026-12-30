@@ -15,7 +15,7 @@ use reef_model::{Catalog, Entry, FormatId, Key, Locale, Message, StateMap, Varia
 
 use self::parse::{Comment, Str, Unit, escape};
 use self::plural::Plurals;
-use crate::{Change, Edits, Error, File, Format};
+use crate::{Beside, Change, Edits, Error, File, Format, Order};
 
 /// gettext PO.
 pub(crate) struct Po;
@@ -49,7 +49,7 @@ const WIDTH: usize = 79;
 impl Format for Po {
     fn read(&self, file: &File<'_>) -> Result<Vec<Catalog>, Error> {
         let po = parse::Po::parse(file.text)?;
-        let read = Read::new(&po, file);
+        let read = Read::new(&po, file, Order::default());
         let mut seen = BTreeSet::new();
         let entries = po
             .units
@@ -82,11 +82,16 @@ impl Format for Po {
         Some(states())
     }
 
-    fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error> {
+    fn write_in(
+        &self,
+        file: &File<'_>,
+        changes: &[Change],
+        order: Order<'_>,
+    ) -> Result<String, Error> {
         let mut po = parse::Po::parse(file.text)?;
         // Only a message is changed, never the header, so what it says holds
         // for every change.
-        let read = Read::new(&po, file);
+        let read = Read::new(&po, file, order);
         let mut text = file.text.to_owned();
         for change in changes {
             if let Some(changed) = change_one(&read, &po, &text, change)? {
@@ -121,13 +126,16 @@ struct Read<'f> {
     /// Whether the file is in the source language, so that a message without a
     /// `msgstr` says its `msgid`.
     source: bool,
+    /// The order of the keys in the source.
+    order: Order<'f>,
 }
 
 impl<'f> Read<'f> {
-    fn new(po: &parse::Po, file: &'f File<'f>) -> Self {
+    fn new(po: &parse::Po, file: &'f File<'f>, order: Order<'f>) -> Self {
         let header = po.units.iter().find(|unit| unit.is_header());
         let header = header.and_then(|unit| unit.strs.first());
         Self {
+            order,
             file,
             plurals: Plurals::of(header.map_or("", |str| &str.value), &file.place.locale),
             states: file.files.states.clone().unwrap_or_else(states),
@@ -616,11 +624,16 @@ impl<'f> Write<'f> {
         Ok(())
     }
 
-    /// Puts a new message, written `block`, in its place: among the others in
+    /// Puts a new message, written `block`, in its place: beside what it is
+    /// beside in the source, where that is known, or else among the others in
     /// the order of their keys where they are in that order, and after the
     /// last that is not obsolete where they are not.
     fn place(&mut self, key: &Key, block: &str) {
         let units = &self.po.units;
+        let beside = self.read.order.beside(key, |other| {
+            let own = |unit: &&Unit| is_message(unit) && key_of(unit).as_ref() == Some(other);
+            units.iter().find(own)
+        });
         let line = self.line;
         let messages: Vec<(&Unit, Key)> = units
             .iter()
@@ -633,10 +646,16 @@ impl<'f> Write<'f> {
             .binary_search_by_key(&key, |(_, other)| other)
             .err()
             .and_then(|at| messages.get(at))
-            .filter(|_| sorted);
+            .filter(|_| sorted)
+            .map(|(next, _)| *next);
         let last = units.iter().rev().find(|unit| !unit.obsolete);
+        let (next, last) = match beside {
+            Some(Beside::After(unit)) => (None, Some(unit)),
+            Some(Beside::Before(unit)) => (Some(unit), None),
+            None => (next, last),
+        };
         let (at, block) = match (next, last, units.first()) {
-            (Some((next, _)), _, _) => (next.at.start, format!("{block}{line}{line}")),
+            (Some(next), _, _) => (next.at.start, format!("{block}{line}{line}")),
             (None, Some(last), _) => (last.at.end, format!("{line}{line}{block}")),
             (None, None, Some(first)) => (first.at.start, format!("{block}{line}{line}")),
             (None, None, None) => (0, format!("{block}{line}")),

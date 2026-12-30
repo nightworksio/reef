@@ -13,8 +13,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use reef_model::{Catalog, Entry, Key, Locale};
 
 use self::layout::Style;
-use self::tree::{Node, Source};
-use crate::{Change, Edits, Error, File, Format, Kept, laravel};
+use self::tree::{Array, Node, Source};
+use crate::{Beside, Change, Edits, Error, File, Format, Kept, Order, laravel};
 
 /// The most names a key may lead through. `lunarlight-facts` reads no file
 /// whose arrays are deeper.
@@ -59,7 +59,12 @@ impl Format for LaravelPhp {
         "<?php\n\nreturn [];\n".to_owned()
     }
 
-    fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error> {
+    fn write_in(
+        &self,
+        file: &File<'_>,
+        changes: &[Change],
+        order: Order<'_>,
+    ) -> Result<String, Error> {
         let names = Names::of(file);
         let mut text = file.text.to_owned();
         let mut source = Source::parse(&text)?;
@@ -86,7 +91,17 @@ impl Format for LaravelPhp {
                 let new =
                     laravel::written(locale, &entry.message, old).map_err(|why| refused(&why))?;
                 let style = Style::of(&text, &source);
-                if let Some(edits) = put(&text, &source, &path, &new, &style).map_err(refused)? {
+                let beside = |array: &Array, group: &[String]| {
+                    order.beside(key, |other| {
+                        let other = other.as_str().strip_prefix(&names.prefix)?;
+                        let inside = group.iter().try_fold(other, |rest, name| {
+                            rest.strip_prefix(name.as_str())?.strip_prefix('.')
+                        })?;
+                        array.leading(inside)
+                    })
+                };
+                let edits = put(&text, &source, &path, (&new, &style), &beside);
+                if let Some(edits) = edits.map_err(refused)? {
                     text = edits.apply(&text);
                     source = Source::parse(&text)?;
                 }
@@ -187,13 +202,17 @@ fn text_at<'s>(source: &'s Source, path: &[String]) -> Option<&'s str> {
     }
 }
 
-/// Makes the value at `path` the text `value`, written as PHP.
+/// Which element of an array, the one its names lead to, a new one goes beside.
+type Placed<'p> = &'p dyn Fn(&Array, &[String]) -> Option<Beside<usize>>;
+
+/// Makes the value at `path` the text `value`, written as PHP in `style`, and
+/// put where `beside` says where it is new.
 fn put(
     text: &str,
     source: &Source,
     path: &[String],
-    value: &str,
-    style: &Style,
+    (value, style): (&str, &Style),
+    beside: Placed<'_>,
 ) -> Result<Option<Edits>, &'static str> {
     let mut array = &source.root;
     let mut depth = 0;
@@ -222,8 +241,10 @@ fn put(
         }
         depth += 1;
     }
-    let rest = path.get(depth..).unwrap_or_default();
-    Ok(Some(layout::insert(text, array, rest, value, style)))
+    let (group, rest) = path.split_at(depth);
+    let beside = beside(array, group);
+    let edits = layout::insert(text, array, rest, (value, style), beside);
+    Ok(Some(edits))
 }
 
 /// Takes out the text at `path`, and the arrays that leaves empty, but not the

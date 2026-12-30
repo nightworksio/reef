@@ -7,13 +7,15 @@ use reef_model::{Entry, Message, StateMap};
 
 use super::{Document, Part, Unit, Version, Walk};
 use crate::pieces::{Pieces, Replace};
-use crate::{Change, Edits, Error, File};
+use crate::{Beside, Change, Edits, Error, File, Order};
 
 /// The text of `document` with `change` made, or none when it changes nothing.
+/// A new unit goes where `order` says.
 pub(super) fn change(
     file: &File<'_>,
     document: &Document<'_>,
     change: &Change,
+    order: Order<'_>,
 ) -> Result<Option<String>, Error> {
     let (locale, key) = match change {
         Change::Put { locale, entry } => (locale, &entry.key),
@@ -56,7 +58,7 @@ pub(super) fn change(
         }
         (Change::Put { entry, .. }, Some(unit)) if source => write.put_source(unit, entry),
         (Change::Put { entry, .. }, Some(unit)) => write.put_target(unit, entry, &states),
-        (Change::Put { entry, .. }, None) if source => write.insert(&units, entry),
+        (Change::Put { entry, .. }, None) if source => write.insert(&units, entry, order),
         (Change::Put { .. }, None) => Err("put its source first".to_owned()),
     };
     done.map_err(|why| refused(&why))?;
@@ -433,9 +435,15 @@ impl Write<'_> {
         Ok(())
     }
 
-    /// Adds a unit for `entry`, after the others, or in the order of their
-    /// keys where they are in that order.
-    fn insert(&mut self, units: &[Unit<'_>], entry: &Entry) -> Result<(), String> {
+    /// Adds a unit for `entry`: beside what it is beside in the source, by its
+    /// `order`, or else after the others, or in the order of their keys where
+    /// they are in that order.
+    fn insert(
+        &mut self,
+        units: &[Unit<'_>],
+        entry: &Entry,
+        order: Order<'_>,
+    ) -> Result<(), String> {
         let text = Self::single(&entry.message)?;
         let sorted = units.len() > 1 && units.is_sorted_by_key(|unit| unit.key.as_str());
         let key = entry.key.as_str();
@@ -443,12 +451,20 @@ impl Write<'_> {
         let next = units
             .get(next.unwrap_or_else(|next| next))
             .filter(|_| sorted);
+        let beside = order.beside(&entry.key, |other| {
+            units.iter().find(|unit| unit.key == other.as_str())
+        });
+        let (next, last) = match beside {
+            Some(Beside::After(unit)) => (None, Some(unit)),
+            Some(Beside::Before(unit)) => (Some(unit), None),
+            None => (next, units.last()),
+        };
         if let Some(next) = next {
             let space = self.space(next.parent, next.element);
             let unit = self.unit(units, key, text, entry.description.as_deref(), &space)?;
             let at = next.element.outer().start;
             self.edit(at..at, format!("{unit}{space}"));
-        } else if let Some(last) = units.last() {
+        } else if let Some(last) = last {
             let space = self.space(last.parent, last.element);
             let unit = self.unit(units, key, text, entry.description.as_deref(), &space)?;
             let at = last.element.outer().end;

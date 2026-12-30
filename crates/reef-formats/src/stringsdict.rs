@@ -6,7 +6,7 @@ use reef_model::{Catalog, Entry, Key, Locale, Message, Variant, When};
 use lunarlight_xml::{Doctype, Element};
 
 use crate::xcstrings::SUBSTITUTION;
-use crate::{Change, Error, File, Format, xml};
+use crate::{Change, Error, File, Format, Order, xml};
 
 /// A property list of plural and device rules, which String Catalogs replace.
 ///
@@ -58,7 +58,7 @@ impl Format for Stringsdict {
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n</dict>\n</plist>\n".to_owned()
     }
 
-    fn write(&self, _: &File<'_>, _: &[Change]) -> Result<String, Error> {
+    fn write_in(&self, _: &File<'_>, _: &[Change], _: Order<'_>) -> Result<String, Error> {
         Err(Error::ReadOnly)
     }
 }

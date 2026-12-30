@@ -9,7 +9,7 @@ use lunarlight_messageformat::Category;
 use lunarlight_xml::{Attribute, Element, Quote};
 
 use super::{Kind, Resource, Resources, Texts, escape, refused, texts};
-use crate::{Edits, Error};
+use crate::{Beside, Edits, Error};
 
 /// The way a file is written.
 pub(super) struct Layout<'d, 't> {
@@ -203,6 +203,28 @@ impl<'d, 't> Layout<'d, 't> {
             element.push_str(&item);
         }
         Ok(format!("{element}{}{indent}</{kind}>", self.nl))
+    }
+
+    /// Puts the resource written `added` on a line of its own beside one that
+    /// is there: what is written after that one on its line stays there.
+    pub(super) fn put(&self, added: &str, beside: &Beside<&Resource<'_, '_>>, edits: &mut Edits) {
+        let (at, before, after) = match beside {
+            Beside::After(resource) => {
+                let end = resource.element.outer().end;
+                let rest = self.text.get(end..).unwrap_or_default();
+                let line = rest.split('\n').next().unwrap_or_default();
+                let line = line.trim_end();
+                // A comment on the line is about the one before it.
+                let own = line.trim_start().starts_with("<!--") && line.ends_with("-->");
+                let at = if own { end + line.len() } else { end };
+                (at, format!("{}{}", self.nl, self.indent), String::new())
+            }
+            Beside::Before(resource) => {
+                let at = resource.element.outer().start;
+                (at, String::new(), format!("{}{}", self.nl, self.indent))
+            }
+        };
+        edits.replace(at..at, format!("{before}{added}{after}"));
     }
 
     /// Puts `added`, which starts each resource on a line of its own, after

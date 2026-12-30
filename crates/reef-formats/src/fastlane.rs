@@ -18,7 +18,7 @@
 
 use reef_model::{Catalog, Entry, Key, Listing, Locale, Message};
 
-use crate::{Change, Error, File, Format, Limit};
+use crate::{Change, Error, File, Format, Limit, Order};
 
 /// fastlane's store listings.
 pub(crate) struct Fastlane;
@@ -97,7 +97,7 @@ impl Format for Fastlane {
         String::new()
     }
 
-    fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error> {
+    fn write_in(&self, file: &File<'_>, changes: &[Change], _: Order<'_>) -> Result<String, Error> {
         let name = key(file);
         let bom = if file.text.starts_with('\u{feff}') {
             "\u{feff}"

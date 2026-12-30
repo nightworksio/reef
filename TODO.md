@@ -164,6 +164,10 @@ something, change it there first. Don't write a private copy.
       CI as non-blocking, one locale machine-translated at level 2 and
       reviewed in `reef edit`, and the store metadata for the mobile app.
       Write `.docs/dogfood-beatrax.md`.
+      Done: the trial, what it found mended, and its
+      [report](.docs/dogfood-beatrax.md). To come: the machine translation, put
+      off as the app has none missing, and the store metadata, which waits for a
+      decision to translate it.
 
 ## Release 0.1.0 (agent: `reef-architect`)
 

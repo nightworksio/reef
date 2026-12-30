@@ -17,8 +17,6 @@ people who are no developers.
 `/` leads to the first language there is. The address says what is shown, so a
 link to a message or to a narrowed queue is one to send.
 
-The screenshot is to come (TODO R5.3).
-
 ## Beside a message
 
 The source and the translation are the page. What is beside them is quieter,
@@ -31,6 +29,9 @@ loading, or why it did not come.
 - **The glossary's terms** in it, **what was translated before** that is like
   it, and **where the code uses it**: a path and a line, and the lines around,
   all text.
+- **Its picture in the running app**, where
+  [`reef screenshots`](screenshots.md) took one, with the page it is of. Of a
+  message without one nothing is said.
 - **A suggestion** is asked for by a button and by nothing else, as an engine
   may cost money, and only a translator is shown the button. It comes with what
   the checks say of it. One that failed them is there to start from. That no
@@ -50,7 +51,8 @@ between, until the translation is saved or discarded, or the message left.
 
 ## Many messages
 
-Whoever may approve or review in a language selects messages of its queue. Each
+Whoever may approve or review in a language, or have its engines asked, selects
+messages of its queue. Each
 is selected at the version it was listed at then, which an approval names, so
 that one somebody changed since is refused, also where the list was read again
 in between. A message selected stays so when the list is narrowed, and how many
@@ -59,13 +61,38 @@ the list does not show is said.
 Those it was done with are let go. Those refused stay selected, each with why
 beside it, and are seen from then on as they are listed now.
 
+A translator has many translated again, where the server asks an engine for the
+language. A question comes first, as engines cost money: it says of how many
+messages, and the focus starts on the button that asks nothing. The engines are
+asked for those alone whose translation the workflow lets an engine replace, by
+the state the list shows; how many are not asked for is said, and they stay
+selected. What is sent is what the question said. It is a job: the page says
+that the messages are queued, and the list shows what came of them once it is
+read again.
+
 ## Conflicts
 
-A reviewer settles a conflict above the queue, or where its message is open.
-Each choice names the state, who made the move and when, or that the file says
+A reviewer settles a conflict above the queue, or where its message is open. It
+is of where a translation stands, or, in `hybrid` truth, of the message.
+
+Each choice of where it stands names the state, who made the move and when, or that the file says
 so. One said of another text than the one there now says what choosing it
 comes to: that text stands as a new translation. Anybody else is told that the
 message waits, and whom to tell.
+
+A message the files and the store each changed has three sides: before either
+changed it, in the project's files, and in this editor. Each shows its texts, and
+says of every one whether it is as before, changed, new or taken out; and where
+the translation stands there, who moved it and when. One side is kept, whole. To
+mix them, somebody keeps one and edits it. Where the translation is gone on a
+side, its button says that it takes the translation out, and a question comes
+first. The side of before cannot be taken where there was no translation then.
+
+The other side has what was chosen once the next `reef sync` ran, and the page
+says so. Where the server answers that the editor waits for it too (`waits`), as
+where the files' version was taken as it stands there, the page says that it
+still shows its own text until then, and that a change made to it before that is
+in conflict again.
 
 ## Invites
 

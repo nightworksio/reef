@@ -124,6 +124,19 @@ fn each_request_is_the_route_it_is_answered_at() {
 }
 
 #[test]
+fn messages_translated_again_are_named_by_where_they_are() {
+    let spot = Spot {
+        path: "lang/nl.json".to_owned(),
+        key: "a&b".to_owned(),
+    };
+    let body = r#"{"locale":"nl","messages":[{"key":"a&b","path":"lang/nl.json"}]}"#;
+    assert_eq!(
+        written(&Request::again("nl", &[spot])),
+        ("POST /api/translate".to_owned(), body.to_owned())
+    );
+}
+
+#[test]
 fn a_links_token_is_sent_in_a_body_and_shown_nowhere() {
     let token = Secret::new("s3cr3t".to_owned());
     for (link, whom, open) in [
@@ -307,6 +320,12 @@ fn what_is_beside_a_message_is_read_with_what_it_leaves_out() {
         })
         .collect();
     assert_eq!(usages, [(3, false, true), (4, true, false)]);
+    assert_eq!(context.picture, None);
+    let shown = r#"{"glossary":[],"memory":[],"usages":[],"picture":{"digest":"a&b","page":"/login","whole":true}}"#;
+    let picture = answer(200, shown).read::<Context>().unwrap().picture;
+    let picture = picture.unwrap();
+    assert_eq!(picture.address(), "/api/picture?digest=a%26b");
+    assert_eq!((picture.page.as_str(), picture.whole), ("/login", true));
 }
 
 #[test]
@@ -341,14 +360,18 @@ fn what_an_engine_what_people_and_what_many_came_to_is_read() {
         .read()
         .unwrap();
     assert!(conflicts[0].choices[0].file);
-    // A message the files and the store each changed has sides, and no choice
-    // this page can offer.
+    // A message the files and the store each changed has sides, and no choice.
     let sided = r#"[{"path":"a","key":"b","what":"c","choices":[],"sides":[{"side":"file","id":"1","texts":null,"state":null,"by":null,"at":null}]}]"#;
     let conflicts: Vec<Conflict> = answer(200, sided).read().unwrap();
-    assert_eq!(
-        (conflicts[0].what.as_str(), conflicts[0].choices.len()),
-        ("c", 0)
-    );
+    for (body, waits) in [
+        (r#"{"state":"machine"}"#, false),
+        (r#"{"state":"missing","waits":true}"#, true),
+    ] {
+        assert_eq!(answer(200, body).read::<Settled>().unwrap().waits, waits);
+    }
+    let side = &conflicts[0].sides[0];
+    assert_eq!((side.side, side.id.as_deref()), (Which::File, Some("1")));
+    assert_eq!((&side.texts, &side.name), (&None, &None));
     let done = r#"{"outcomes":[{"path":"a","key":"b","outcome":"written","state":"approved","warnings":[]},{"path":"a","key":"c","outcome":"refused","why":"stale","what":"x","todo":"y"}]}"#;
     let done: Done = answer(200, done).read().unwrap();
     assert!(!done.outcomes[0].outcome.stale() && done.outcomes[1].outcome.stale());

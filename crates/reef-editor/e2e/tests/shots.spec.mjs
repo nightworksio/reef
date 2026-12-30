@@ -13,6 +13,7 @@ import {
   message,
   named,
   serve,
+  sync,
   test,
 } from "../support.mjs";
 
@@ -116,6 +117,36 @@ for (const colorScheme of ["light", "dark"]) {
       await expect(page.locator("details.part").first()).toBeVisible();
       await shot(page, "beside-rtl");
       stub.close();
+    });
+
+    test("the sides of a conflict, and many translated again", async ({ page, serving }) => {
+      const stub = await engine({});
+      const toml = `[project]\nsource = "en"\nlocales = ["nl"]\ntruth = "hybrid"\nlayer = "container"\n\n[[catalog]]\nformat = "i18next"\npath = "app/{locale}.json"\n`;
+      const cart = { cart_one: "{{count}} ding", cart_other: "{{count}} dingen" };
+      const project = new Project({ "reef.toml": toml + stub.toml, "app/nl.json": cart });
+      sync(project);
+      const running = await serving(serve(project));
+      await entered(page, running, "--role=reviewer");
+      await page.goto(message(running.url, "nl", "app/nl.json", "cart"));
+      await page.getByRole("textbox", { name: "Other" }).fill("{{count}} spullen");
+      await page.keyboard.press("Control+Enter");
+      await expect(page.locator(".status")).toContainText("Saved.");
+      project.write("app/nl.json", { ...cart, cart_one: "{{count}} stuk" });
+      sync(project);
+      await page.reload();
+      await expect(page.locator(".side")).toHaveCount(3);
+      await shot(page, "sides");
+      await page.setViewportSize({ width: 390, height: 800 });
+      await shot(page, "sides-narrow");
+      await page.setViewportSize({ width: 1280, height: 800 });
+      stub.close();
+
+      const { url } = await serving(edit(new Project().configure(stub.toml)));
+      await page.goto(url);
+      await page.getByRole("button", { name: "Select all shown" }).click();
+      await page.getByRole("button", { name: "Translate again…" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await shot(page, "again");
     });
 
     test("many messages and a conflict", async ({ page, serving }) => {

@@ -134,9 +134,10 @@ something, change it there first. Don't write a private copy.
       message, the glossary, the memory, code usage, an engine's suggestion,
       comments and history; conflicts settled; many messages approved or marked
       outdated; the invites an admin sees, makes and revokes, and people by
-      their names. To come: the screenshot, the three sides of a message
-      in conflict, and many messages translated again. It is embedded in the
-      Worker too, where no test has a browser use it yet.
+      their names; the three sides of a message in conflict in `hybrid` truth,
+      one of them kept; many messages translated again, once a question says how
+      many; a message's picture in the running app. To come: a test in a
+      browser of the Worker, which has the editor embedded too.
 - [ ] **R5.4** `reef edit` (localhost, no auth) and `reef serve`; the
       Worker deployment template; the container image (signed, multi-arch, as
       Herald's).

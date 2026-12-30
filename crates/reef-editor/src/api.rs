@@ -37,6 +37,10 @@ pub struct Language {
     pub states: Vec<String>,
     /// What whoever asks may do in it.
     pub may: May,
+    /// The states in which an engine's translation may take a translation's
+    /// place: none where no engine is asked for the language.
+    #[serde(default)]
+    pub again: Vec<String>,
 }
 
 /// What somebody may do in a language, as the server says it.
@@ -201,6 +205,28 @@ pub struct Context {
     pub memory: Vec<Remembered>,
     /// Where the code uses it.
     pub usages: Vec<Usage>,
+    /// Its picture in the running app, where one was taken.
+    #[serde(default)]
+    pub picture: Option<Picture>,
+}
+
+/// The picture of a message in the running app.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Picture {
+    /// The digest it is asked for by.
+    pub digest: String,
+    /// The page of the app it is of.
+    pub page: String,
+    /// Whether that page shows the whole text.
+    pub whole: bool,
+}
+
+impl Picture {
+    /// Where a browser loads it from.
+    #[must_use]
+    pub fn address(&self) -> String {
+        format!("/api/picture?digest={}", escaped(&self.digest))
+    }
 }
 
 /// A term of the glossary.
@@ -323,9 +349,9 @@ pub struct Event {
     pub wrote: bool,
 }
 
-/// A key in conflict, with what it may be settled as: nothing for a message
-/// the files and the store each changed, whose sides this page does not show
-/// yet.
+/// A key in conflict, with what it may be settled as: a choice of where its
+/// translation stands, or a side of a message the files and the store each
+/// changed.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Conflict {
     /// The path of its catalog in the language.
@@ -334,8 +360,43 @@ pub struct Conflict {
     pub key: String,
     /// What is in conflict.
     pub what: String,
-    /// Each way to settle it.
+    /// Each way to settle one of where a translation stands.
     pub choices: Vec<Choice>,
+    /// What each side holds, for a message both changed.
+    #[serde(default)]
+    pub sides: Vec<Side>,
+}
+
+/// What one side of a conflict holds.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Side {
+    /// Which it is.
+    pub side: Which,
+    /// What settling it so names: none for one nobody can take.
+    pub id: Option<String>,
+    /// Its texts, or none where the message is gone there.
+    pub texts: Option<Vec<Text>>,
+    /// Where it stands, where that is recorded.
+    pub state: Option<String>,
+    /// Who made the last move, where a record says.
+    pub by: Option<String>,
+    /// What they are called, where the server knows another name than the id.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// When.
+    pub at: Option<String>,
+}
+
+/// Which side of a conflict.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Which {
+    /// What the files and the store last agreed on.
+    Base,
+    /// The project's files.
+    File,
+    /// The store, which the editor shows.
+    Store,
 }
 
 /// One way to settle a conflict.
@@ -363,6 +424,9 @@ pub struct Choice {
 pub struct Settled {
     /// The state.
     pub state: String,
+    /// Whether the editor shows the side it had until the next sync.
+    #[serde(default)]
+    pub waits: bool,
 }
 
 /// What to do with many messages.
@@ -383,6 +447,15 @@ pub struct Seen {
     pub key: String,
     /// The version it was seen at.
     pub seen: String,
+}
+
+/// One of many messages, to translate again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Spot {
+    /// The path of its catalog.
+    pub path: String,
+    /// Its key.
+    pub key: String,
 }
 
 /// What came of each of many messages.
@@ -629,6 +702,14 @@ impl Request {
         };
         let body = json!({ "locale": locale, "action": action, "messages": messages });
         Self::sent("POST", "/api/bulk", &body)
+    }
+
+    /// `messages` of `locale` translated again by the engines, which may cost
+    /// money: only a question somebody answered sends it.
+    #[must_use]
+    pub fn again(locale: &str, messages: &[Spot]) -> Self {
+        let body = json!({ "locale": locale, "messages": messages });
+        Self::sent("POST", "/api/translate", &body)
     }
 
     /// `texts` checked as the translation of the message at `place`.

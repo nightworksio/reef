@@ -141,6 +141,7 @@ fn a_day_a_direction_and_a_language_are_said_as_a_page_writes_them() {
         source: "en".to_owned(),
         direction: "ltr".to_owned(),
         locales: vec![Language {
+            again: Vec::new(),
             locale: "ar".to_owned(),
             direction: "rtl".to_owned(),
             states: Vec::new(),
@@ -216,6 +217,88 @@ fn a_choice_is_said_for_what_it_is() {
     let other = of(None, false, false);
     assert_eq!(choice(&other), "approved, and nobody is named for it");
     assert!(choice_means(&other).unwrap().contains("another text"));
+}
+
+#[test]
+fn a_side_is_said_for_what_it_holds_and_what_taking_it_does() {
+    let of = |side, texts: bool, state: Option<&str>, by: Option<&str>| Side {
+        side,
+        id: None,
+        texts: texts.then(Vec::new),
+        state: state.map(str::to_owned),
+        by: by.map(str::to_owned),
+        name: None,
+        at: None,
+    };
+    let sides = [Which::Base, Which::File, Which::Store];
+    assert_eq!(
+        sides.map(side),
+        [
+            "Before either changed it",
+            "In the project's files",
+            "In this editor"
+        ]
+    );
+    assert_eq!(
+        sides.map(|side| take(&of(side, true, None, None))),
+        [
+            "Go back to this",
+            "Keep the files' version",
+            "Keep the editor's version"
+        ]
+    );
+    let file = of(Which::File, false, None, None);
+    assert_eq!(take(&file), "Take the translation out");
+    assert!(gone(&file).contains("out of the other side too"));
+    let base = of(Which::Base, false, None, None);
+    assert_eq!(gone(&base), "It had no translation yet.");
+
+    assert_eq!(stood(&file), "Nobody is known to have looked at it");
+    let cy = of(Which::Store, true, Some("approved"), Some("person:cy"));
+    assert_eq!(stood(&cy), "approved, by cy");
+    let named = Side {
+        name: Some("Cy B".to_owned()),
+        ..cy
+    };
+    assert_eq!(stood(&named), "approved, by Cy B");
+    let nobody = of(Which::Store, true, Some("machine"), None);
+    assert_eq!(stood(&nobody), "machine, and nobody is named for it");
+
+    let marks = [Mark::Same, Mark::Changed, Mark::Added, Mark::Gone].map(mark);
+    assert_eq!(marks, ["as before", "changed", "new", "taken out"]);
+    // Whichever is taken, the other side has it with the next sync.
+    let [base, file, store] = sides.map(|side| settled(side, false));
+    assert!(base.contains("as it was before") && store.contains("the editor's version"));
+    assert!(file.contains("is here now"));
+    let waits = settled(Which::File, true);
+    assert!(waits.contains("still shows its own until the next"));
+    assert_eq!(settled(Which::Base, true), base);
+    for said in [base, file, store, waits] {
+        assert!(said.contains("`reef sync`"), "{said}");
+    }
+}
+
+#[test]
+fn what_is_translated_again_is_counted_and_said_to_be_queued() {
+    assert_eq!(again(1), "Translate 1 message again?");
+    assert_eq!(again(3), "Translate 3 messages again?");
+    assert_eq!(unasked(0), None);
+    let kept = [1, 2].map(|kept| unasked(kept).unwrap());
+    let place = "not asked for: an engine's translation may not take";
+    assert_eq!(
+        kept,
+        [
+            format!("1 message of those selected is {place} its place."),
+            format!("2 messages of those selected are {place} their place."),
+        ]
+    );
+    assert_eq!(
+        queued(1),
+        "1 message is queued to be translated again. It changes once an engine answered and the \
+         checks passed. Read the list again to see."
+    );
+    let many = queued(2);
+    assert!(many.starts_with("2 messages are queued to be translated again. Each changes once"));
 }
 
 #[test]

@@ -19,6 +19,7 @@ use reef_editor::walk::Step;
 use reef_editor::words;
 
 use self::aside::Aside;
+use super::conflict::Took;
 use super::{Page, ask, browser};
 
 /// How long somebody pauses before what they typed is checked, in
@@ -72,6 +73,8 @@ struct At {
     /// The states of its language's workflow.
     states: Vec<String>,
     aside: Aside,
+    /// The side somebody took of the conflict it was in.
+    settled: RwSignal<Option<Took>>,
 }
 
 /// The message somebody is at.
@@ -126,6 +129,7 @@ pub fn message(page: Page, project: &Project, place: Place, narrowed: Narrowed) 
             states: states.unwrap_or_default(),
             place,
             aside: Aside::new(),
+            settled: RwSignal::new(None),
         }),
         message: RwSignal::new(None),
         trouble: RwSignal::new(None),
@@ -489,8 +493,15 @@ impl Open {
         browser::focus(format!("{FIELD}0"));
     }
 
-    /// The conflict it was in is settled: it is read anew, and the queue.
-    fn resettled(self) {
+    /// The side somebody took of the conflict it was in.
+    fn settled(self) -> RwSignal<Option<Took>> {
+        self.at.with_value(|at| at.settled)
+    }
+
+    /// The conflict it was in is settled, as `side` where it was of the
+    /// message: it is read anew, and the queue.
+    fn resettled(self, side: Option<Took>) {
+        self.settled().set(side);
         self.page.look(&self.place().locale);
         self.read_history();
         spawn_local(async move {

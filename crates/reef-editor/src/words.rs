@@ -3,11 +3,12 @@
 
 use std::collections::BTreeMap;
 
-use crate::api::{Act, Choice, Event, Found, Project, Somebody};
+use crate::api::{Act, Choice, Event, Found, Project, Side, Somebody, Which};
 use crate::draft::Draft;
 use crate::invites::{Barred, Invite};
 use crate::picked::Sum;
 use crate::queue::CONFLICT;
+use crate::sides::Mark;
 
 /// `state` as a page writes it: `source_changed` as `source changed`.
 #[must_use]
@@ -192,12 +193,140 @@ pub fn did(event: &Event) -> String {
 /// A way to settle a conflict, by the state it names and who says so.
 #[must_use]
 pub fn choice(choice: &Choice) -> String {
-    let named = state(&choice.state);
-    match &choice.by {
-        _ if choice.file => format!("{named}, as its file says"),
-        Some(by) => format!("{named}, by {}", whose(by, choice.name.as_deref())),
-        None => format!("{named}, and nobody is named for it"),
+    if choice.file {
+        return format!("{}, as its file says", state(&choice.state));
     }
+    moved(&choice.state, choice.by.as_deref(), choice.name.as_deref())
+}
+
+/// Where something stands, and `by` whom, who may have a `name`.
+fn moved(at: &str, by: Option<&str>, name: Option<&str>) -> String {
+    let at = state(at);
+    by.map_or_else(
+        || format!("{at}, and nobody is named for it"),
+        |by| format!("{at}, by {}", whose(by, name)),
+    )
+}
+
+/// Which side of a conflict it is.
+#[must_use]
+pub const fn side(which: Which) -> &'static str {
+    match which {
+        Which::Base => "Before either changed it",
+        Which::File => "In the project's files",
+        Which::Store => "In this editor",
+    }
+}
+
+/// Where the translation of `side` stands, and who says so.
+#[must_use]
+pub fn stood(side: &Side) -> String {
+    side.state.as_deref().map_or_else(
+        || "Nobody is known to have looked at it".to_owned(),
+        |state| moved(state, side.by.as_deref(), side.name.as_deref()),
+    )
+}
+
+/// What the button that takes `side` says.
+#[must_use]
+pub const fn take(side: &Side) -> &'static str {
+    match side.side {
+        _ if side.texts.is_none() => "Take the translation out",
+        Which::Base => "Go back to this",
+        Which::File => "Keep the files' version",
+        Which::Store => "Keep the editor's version",
+    }
+}
+
+/// What `side` is without a text.
+#[must_use]
+pub const fn gone(side: &Side) -> &'static str {
+    match side.side {
+        Which::Base => "It had no translation yet.",
+        Which::File | Which::Store => {
+            "The translation was taken out here. Choosing this takes it out of the other side too."
+        }
+    }
+}
+
+/// What was done to a text, in a word or two.
+#[must_use]
+pub const fn mark(mark: Mark) -> &'static str {
+    match mark {
+        Mark::Same => "as before",
+        Mark::Changed => "changed",
+        Mark::Added => "new",
+        Mark::Gone => "taken out",
+    }
+}
+
+/// What becomes of a conflict that was settled as `which`, where the editor
+/// `waits` for the next sync to have it, or has it now.
+#[must_use]
+pub const fn settled(which: Which, waits: bool) -> &'static str {
+    match which {
+        Which::File if waits => {
+            "Settled: the files' version is kept. This editor still shows its own until the next \
+             `reef sync` brings the files' over. Leave the message as it is until then: a change \
+             made here before that puts it in conflict again."
+        }
+        Which::File => {
+            "Settled: the files' version is kept, and is here now. The files say where \
+             it stands once the next `reef sync` ran."
+        }
+        Which::Base => {
+            "Settled: it is as it was before either changed it. The files have it once the next \
+             `reef sync` ran."
+        }
+        Which::Store => {
+            "Settled: the editor's version is kept. The files have it once the next `reef sync` \
+             ran."
+        }
+    }
+}
+
+/// `count` of messages, in words.
+fn messages(count: usize) -> String {
+    match count {
+        1 => "1 message".to_owned(),
+        _ => format!("{count} messages"),
+    }
+}
+
+/// The question whether `count` messages are translated again.
+#[must_use]
+pub fn again(count: usize) -> String {
+    format!("Translate {} again?", messages(count))
+}
+
+/// That `kept` of those selected are not asked for, where any are.
+#[must_use]
+pub fn unasked(kept: usize) -> Option<String> {
+    let (are, their) = match kept {
+        0 => return None,
+        1 => ("is", "its"),
+        _ => ("are", "their"),
+    };
+    Some(format!(
+        "{} of those selected {are} not asked for: an engine's translation may not take {their} \
+         place.",
+        messages(kept)
+    ))
+}
+
+/// That `count` messages are queued to be translated again, and not that they
+/// are.
+#[must_use]
+pub fn queued(count: usize) -> String {
+    let (are, each) = match count {
+        1 => ("is", "It changes"),
+        _ => ("are", "Each changes"),
+    };
+    format!(
+        "{} {are} queued to be translated again. {each} once an engine answered and the checks \
+         passed. Read the list again to see.",
+        messages(count)
+    )
 }
 
 /// What comes of `choice` that its state does not say: where it was made of

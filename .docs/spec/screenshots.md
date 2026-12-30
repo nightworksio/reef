@@ -61,6 +61,9 @@ The pictures are in `.reef/screens`, each named by the digest of its bytes, with
 `index.json`, which says which text has which. Commit them for a translator who
 does not run the app, or leave them out.
 
+The editor shows each beside its message ([editor](editor.md#beside-a-message)),
+to everybody who is signed in, with a role or none.
+
 - One picture of each text: the first that shows it whole, or else the first.
 - A run that shot every page replaces them all. After one that did not, a text it
   did not find keeps the picture it had.

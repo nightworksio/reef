@@ -119,6 +119,17 @@ pub fn select_now(id: &str) {
     }
 }
 
+/// The focus where `plan` says, once what was just drawn is there, where what
+/// had it is gone: whoever uses a keyboard would be at the top.
+pub fn unlost(plan: Plan) {
+    request_animation_frame(move || {
+        let at = document().active_element();
+        if at.is_none() || at == document().body().map(Element::from) {
+            let _ = lunarlight_dom::settle(&document(), &plan);
+        }
+    });
+}
+
 fn field(id: &str) -> Option<HtmlElement> {
     document().get_element_by_id(id)?.dyn_into().ok()
 }

@@ -20,6 +20,7 @@
 //! - [`keys`]: the shortcuts of a message's page, and what each does.
 //! - [`picked`]: the messages of a queue somebody selected, and what came of
 //!   each.
+//! - [`sides`]: what each side of a conflict changed.
 //! - [`invites`]: what an admin may give by an invite, a form as it is filled
 //!   in, and who has no page of invites.
 //! - [`words`]: how a state, a condition and a role are said to somebody who
@@ -42,6 +43,7 @@ pub mod keys;
 pub mod picked;
 pub mod queue;
 pub mod route;
+pub mod sides;
 pub mod steps;
 pub mod walk;
 pub mod words;

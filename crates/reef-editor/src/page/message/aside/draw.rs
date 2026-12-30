@@ -3,7 +3,7 @@
 
 use leptos::prelude::*;
 use reef_editor::api::{
-    Comment, Context, Event, Remembered, Suggestion, Term, Text, Trouble, Usage,
+    Comment, Context, Event, Picture, Remembered, Suggestion, Term, Text, Trouble, Usage,
 };
 use reef_editor::beside::Best;
 use reef_editor::words;
@@ -78,7 +78,9 @@ fn context(open: Open) -> AnyView {
         .collect_view();
     let usages = context.usages.iter().map(usage).collect_view();
     let counted = |what: &str, count: usize| format!("{what} ({count})");
+    let picture = context.picture.as_ref().map(|shown| picture(open, shown));
     view! {
+        {picture}
         {if context.glossary.is_empty() {
             view! { <p class="quiet">"No term of the glossary is in it."</p> }.into_any()
         } else {
@@ -100,6 +102,33 @@ fn context(open: Open) -> AnyView {
         }}
     }
     .into_any()
+}
+
+/// The message in the running app: a picture, and which page it is of. One that
+/// does not come is said nothing of, as where none was taken.
+fn picture(open: Open, picture: &Picture) -> impl IntoView + use<> {
+    let gone = RwSignal::new(false);
+    let page = StoredValue::new(picture.page.clone());
+    let address = StoredValue::new(picture.address());
+    let whole = picture.whole;
+    let shown = move || {
+        let page = page.get_value();
+        let part_of = (!whole).then_some(", which shows a part of the text alone");
+        let content = view! {
+            <figure>
+                <img
+                    src=address.get_value()
+                    alt=format!("The page {page} of the app, with a box around this text")
+                    on:error=move |_| gone.set(true)
+                />
+                <figcaption class="hint">
+                    "On the page " <code dir="ltr">{page}</code> {part_of} "."
+                </figcaption>
+            </figure>
+        };
+        part(open, "picture", "In the app".to_owned(), content)
+    };
+    view! { <Show when=move || !gone.get()>{shown()}</Show> }
 }
 
 /// A term, and what the glossary asks of its translation.

@@ -56,6 +56,34 @@ fn a_message_is_selected_at_the_version_it_was_listed_at() {
 }
 
 #[test]
+fn only_what_an_engine_may_take_the_place_of_is_asked_for_again() {
+    let mut picked = Picked::default();
+    for key in ["a", "b", "c"] {
+        picked.turn(&listed(key, "1"));
+    }
+    let standing = |key: &str, state: &str| Listed {
+        state: state.to_owned(),
+        ..listed(key, "2")
+    };
+    // `c` is listed no more, and `d` is not selected.
+    let queue = Queue {
+        messages: vec![
+            standing("a", "machine"),
+            standing("b", "approved"),
+            standing("d", "machine"),
+        ],
+        ..Queue::default()
+    };
+    let states = ["missing", "machine"].map(str::to_owned);
+    let again = picked.again(&queue, &states);
+    let spots: Vec<&str> = again.messages.iter().map(|one| one.key.as_str()).collect();
+    assert_eq!((spots, again.kept), (vec!["a"], 2));
+    assert_eq!(picked.again(&queue, &[]).messages, []);
+    picked.asked(&again.messages);
+    assert_eq!(seen(&picked), named(&[("b", "1"), ("c", "1")]));
+}
+
+#[test]
 fn what_was_refused_stays_selected_with_why_and_as_it_is_now() {
     let mut picked = Picked::default();
     for key in ["done", "failed", "gone", "stale", "untried"] {

@@ -8,10 +8,10 @@
 
 use std::collections::BTreeMap;
 
-use crate::api::{Done, Each, Listed, Outcome, Queue, Seen};
+use crate::api::{Done, Each, Listed, Outcome, Queue, Seen, Spot};
 
 /// A message, by the path of its catalog and its key.
-type Spot = (String, String);
+type At = (String, String);
 
 /// One that is selected.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,7 +24,7 @@ struct Pick {
 
 /// The messages selected.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Picked(BTreeMap<Spot, Pick>);
+pub struct Picked(BTreeMap<At, Pick>);
 
 /// How many messages something was done with, and how many not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,7 +35,17 @@ pub struct Sum {
     pub left: usize,
 }
 
-fn spot(listed: &Listed) -> Spot {
+/// Those of the messages selected that are to be translated again.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Again {
+    /// Each the engines are asked for.
+    pub messages: Vec<Spot>,
+    /// How many they are not, as what they answer could not take the place of
+    /// the translation there.
+    pub kept: usize,
+}
+
+fn spot(listed: &Listed) -> At {
     (listed.path.clone(), listed.key.clone())
 }
 
@@ -104,6 +114,30 @@ impl Picked {
             seen: pick.seen.clone(),
         });
         picks.collect()
+    }
+
+    /// Which of them the engines are asked for again: those `queue` lists in
+    /// one of `states`, where an engine's translation may take the place of
+    /// the one there. No other is paid for.
+    #[must_use]
+    pub fn again(&self, queue: &Queue, states: &[String]) -> Again {
+        let listed = queue.messages.iter().filter(|listed| self.has(listed));
+        let asked = listed.filter(|listed| states.contains(&listed.state));
+        let messages: Vec<Spot> = asked
+            .map(|listed| Spot {
+                path: listed.path.clone(),
+                key: listed.key.clone(),
+            })
+            .collect();
+        let kept = self.count().saturating_sub(messages.len());
+        Again { messages, kept }
+    }
+
+    /// `messages` selected no more, as they are asked for.
+    pub fn asked(&mut self, messages: &[Spot]) {
+        for one in messages {
+            self.0.remove(&(one.path.clone(), one.key.clone()));
+        }
     }
 
     /// What came of those `done` names: what was done is selected no more, and

@@ -235,6 +235,10 @@ pub struct Settled {
     /// The state: the one chosen, or where a new translation stands for a
     /// choice that was of another text.
     pub state: String,
+    /// Whether the store, which the editor shows, holds the side it had until
+    /// the next sync, as the files' was taken.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub waits: bool,
 }
 
 /// The conflict of the key a reviewer names, settled as they chose, read
@@ -253,8 +257,8 @@ pub(crate) async fn settle(
         let contests = contest::all(&server, &locale).await?;
         let mut contests = contests.iter();
         if let Some(found) = contests.find(|one| one.is_at(&asked.path, &asked.key)) {
-            let state = contest::settle(&server, &person, found, &asked.choice).await?;
-            return Ok(Json(Settled { state }));
+            let settled = contest::settle(&server, &person, found, &asked.choice).await?;
+            return Ok(Json(settled));
         }
     }
     let survey = recorded(&server, &locale).await?;
@@ -299,6 +303,7 @@ pub(crate) async fn settle(
     notes::did(&server, &person, (&sheet, &key), &state, false).await;
     Ok(Json(Settled {
         state: state.to_string(),
+        waits: false,
     }))
 }
 

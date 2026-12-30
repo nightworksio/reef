@@ -17,18 +17,19 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use http::StatusCode;
+use lunarlight_clock::Clock as _;
 use lunarlight_json::{New, Node, Step};
 use lunarlight_moth::{Json, Query};
 use lunarlight_moth_auth::SameOrigin;
 use lunarlight_pace::Failure;
 use lunarlight_problem::Problem;
 use lunarlight_queue::{Message, MessageId, Received, Unfit};
-use reef_config::Config;
+use reef_config::{Config, Proposer};
 use reef_context::{Place, Remembered, Term};
-use reef_engines::project::{Asked, Plan};
+use reef_engines::project::{Asked, Picture, Pictures, Plan};
 use reef_engines::{Done, Human, Job, Outcome, Run};
-use reef_model::{ContextLevel, Key, Locale, Role};
-use reef_workflow::Person;
+use reef_model::{ContextLevel, Fingerprint, Key, Locale, Role, Syntax};
+use reef_workflow::{Flow, Person, Standing};
 use serde::{Deserialize, Serialize};
 
 use crate::api::{Found, Text, found, language, texts};
@@ -46,6 +47,10 @@ pub struct Context {
     pub memory: Vec<Remembered>,
     /// Where the code uses it, where the host scanned the code.
     pub usages: Vec<Place>,
+    /// Its picture in the running app, where `reef screenshots` took one:
+    /// [`picture`](crate::picture) answers it by its digest.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub picture: Option<Picture>,
 }
 
 /// What the editor shows beside the message `key` of the catalog at `path`
@@ -77,10 +82,15 @@ pub(crate) async fn context(
     let plan = reading.plan(&wanted).await?;
     let job = job(&plan, &path, &key)?;
     let shown = job.shown().unwrap_or(job.message());
+    // A picture helps and is asked for by nobody: without one that reads, the
+    // rest is there.
+    let pictures = Pictures::read(&server.files, false).await;
+    let pictures = pictures.unwrap_or_default();
     Ok(Json(Context {
         glossary: shown.glossary.clone(),
         memory: shown.memory.clone(),
         usages: shown.usages.clone(),
+        picture: pictures.of(&Key::new(&key)).cloned(),
     }))
 }
 
@@ -289,6 +299,29 @@ impl Message for Retranslate {
 pub struct Queued {
     /// The job's id.
     pub job: String,
+}
+
+/// The states of `locale`'s workflow in which an engine's translation may take
+/// the place of the one there: none where no engine this server has is asked
+/// for the language.
+pub(crate) fn replaced(server: &Server, locale: &Locale) -> Vec<String> {
+    let mut route = server.config.route.get(locale).iter();
+    let asks = route.any(|proposer| match proposer {
+        Proposer::Engine(id) => server.engines.contains_key(id),
+        Proposer::Memory | Proposer::Human => false,
+    });
+    let flow = Flow::of(&server.config, locale);
+    // The workflow looks at the state it leaves, and at no text.
+    let print = Fingerprint::of_message(&reef_model::Message::new(Syntax::Plain, ""));
+    let states = flow.workflow().states.iter().filter(|state| {
+        let standing = Standing {
+            state: (*state).clone(),
+            ..Standing::missing()
+        };
+        let now = server.clock.now();
+        asks && flow.propose(&standing, "", (&print, &print), now).is_ok()
+    });
+    states.map(ToString::to_string).collect()
 }
 
 /// Messages translated again by the engines: a job queued for it, so that

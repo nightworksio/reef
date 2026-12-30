@@ -23,6 +23,8 @@
 //!   terms in it, the memory's matches and where the code uses it, an
 //!   engine's suggestion held to the checks and written nowhere, and many
 //!   messages translated again by a job the request queues.
+//! - [`picture`] is the picture of a text in the running app, where
+//!   `reef screenshots` took one.
 //! - [`settle`] is a conflict settled by a reviewer: where a translation
 //!   stands, or, in `hybrid` truth, a message the files and the store each
 //!   changed.
@@ -51,6 +53,7 @@ pub mod names;
 pub mod notes;
 pub mod pages;
 mod person;
+pub mod picture;
 pub mod problem;
 mod queues;
 mod server;

@@ -9,7 +9,7 @@
 //! knew `Hello :name` as `Hallo :name`.
 
 use lunarlight_messageformat::PluralRules;
-use reef_model::{Message, Variant, When};
+use reef_model::{Key, Message, Variant, When};
 
 use crate::memory::{Memory, joined};
 use crate::score::Score;
@@ -68,14 +68,45 @@ impl Memory {
     /// The best translations it knows for `query`, best first.
     #[must_use]
     pub fn lookup(&self, query: &Message, options: &Lookup) -> Vec<Suggestion<'_>> {
+        let mut found = self.scored(query, options.minimum, options.candidates);
+        let mut seen: Vec<Message> = Vec::new();
+        found.retain(|suggestion| {
+            let new = !seen.contains(&suggestion.text);
+            seen.push(suggestion.text.clone());
+            new
+        });
+        found.truncate(options.limit);
+        found
+    }
+
+    /// The translation it knows for exactly `query`, as the message `key`: the
+    /// one it has for that key, or else the one that every other message with
+    /// that source has. None where those differ, as one source may be a title
+    /// here and a button there, and nothing says which this is; and none that
+    /// has something to look at first.
+    #[must_use]
+    pub fn exact(&self, query: &Message, key: &Key) -> Option<Suggestion<'_>> {
+        let mut found = self.scored(query, 100, usize::MAX);
+        let own = |found: &Suggestion<'_>| found.unit.key.as_ref() == Some(key);
+        let one = if let Some(at) = found.iter().position(own) {
+            found.swap_remove(at)
+        } else {
+            let mut found = found.into_iter();
+            let one = found.next()?;
+            found.all(|other| other.text == one.text).then_some(one)?
+        };
+        one.notes.is_empty().then_some(one)
+    }
+
+    /// The translation of each of the `candidates` sources most alike that
+    /// scores `minimum` or more, best first.
+    fn scored(&self, query: &Message, minimum: u8, candidates: usize) -> Vec<Suggestion<'_>> {
         let asked: Vec<Abstracted> = query
             .variants
             .iter()
             .map(|variant| Abstracted::of(&variant.text, query.syntax))
             .collect();
-        let candidates =
-            self.index
-                .candidates(&joined(&asked), options.minimum, options.candidates);
+        let candidates = self.index.candidates(&joined(&asked), minimum, candidates);
         let mut found: Vec<Suggestion<'_>> = Vec::new();
         let known = candidates
             .into_iter()
@@ -85,7 +116,7 @@ impl Memory {
                 continue;
             };
             let score = Score::of(&pairs);
-            if score.percent >= options.minimum {
+            if score.percent >= minimum {
                 let (text, notes) = suggested(&pairs, unit, self);
                 found.push(Suggestion {
                     unit,
@@ -100,13 +131,6 @@ impl Memory {
             let origin = one.unit.origin.rank().cmp(&other.unit.origin.rank());
             percent.then(origin).then(other.unit.at.cmp(&one.unit.at))
         });
-        let mut seen: Vec<Message> = Vec::new();
-        found.retain(|suggestion| {
-            let new = !seen.contains(&suggestion.text);
-            seen.push(suggestion.text.clone());
-            new
-        });
-        found.truncate(options.limit);
         found
     }
 }

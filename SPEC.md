@@ -752,7 +752,9 @@ What each check reads and says:
   its problems, for the editor's queue (R5).
 - **Chains** (`[route]`), for a whole batch at once, one round per engine:
   - `tm-exact`, written first, answers from the memory where it has exactly
-    this source with nothing to note and its translation passes the checks.
+    this source with nothing to note and its translation passes the checks:
+    the translation of the same key, or, where that key has none, the one all
+    others with that source have. Where they differ it answers nothing.
   - The first engine proposes. An LLM after it reviews and repairs the
     previous proposal against the checks. An MT API after a passing proposal
     is skipped, and proposes afresh otherwise.

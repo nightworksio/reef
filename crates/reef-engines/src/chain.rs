@@ -11,7 +11,8 @@
 //!
 //! - `tm-exact`: where the memory has the same source translated before,
 //!   and that translation passes the checks, it is the translation and
-//!   nothing else is asked.
+//!   nothing else is asked. The one of the same key comes first; without one,
+//!   it answers only where every key with that source is translated alike.
 //! - An engine proposes. The first does so afresh; a language model after it
 //!   reviews and repairs what the one before proposed, with what the checks
 //!   found wrong with it. A translation API cannot review, so it is passed
@@ -44,7 +45,6 @@ use lunarlight_redact::Redactor;
 use reef_checks::written;
 use reef_config::{Checks, Config, ContextPreset, PerRequest, Proposer};
 use reef_context::{Audience, Material, Payload, Plan, Subject, assemble};
-use reef_memory::Lookup;
 use reef_model::ContextLevel;
 
 use crate::cache::{self, Cache};
@@ -153,15 +153,11 @@ pub fn prepare(
     }
 }
 
-/// What the memory has for exactly this source, with nothing to note.
+/// What the memory has for exactly this source: for this key, or else for
+/// every other that has it alike, with nothing to note.
 fn exact(subject: &Subject<'_>, material: &Material<'_>) -> Option<Proposal> {
-    let lookup = Lookup {
-        minimum: 100,
-        limit: 1,
-        ..Lookup::default()
-    };
-    let found = material.memory?.lookup(&subject.entry.message, &lookup);
-    let best = found.into_iter().find(|found| found.notes.is_empty())?;
+    let entry = subject.entry;
+    let best = material.memory?.exact(&entry.message, &entry.key)?;
     let texts = best.text.variants.iter();
     Some(Proposal {
         engine: MEMORY.to_owned(),

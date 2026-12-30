@@ -319,6 +319,58 @@ fn the_memory_answers_what_it_has_translated_before_and_nothing_is_asked() {
     assert_eq!(jobs[0].message().message.texts.len(), 1);
 }
 
+/// A memory of English and Dutch that knows each of `units`: a source, its
+/// translation and the key it was translated for, where it has one.
+fn remembering(units: &[(&str, &str, Option<&str>)]) -> Memory {
+    let line = |(source, target, key): &(&str, &str, Option<&str>)| {
+        let key = key.map_or_else(String::new, |key| format!("\"key\":\"{key}\","));
+        format!(
+            "{{\"source\":\"{source}\",\"target\":\"{target}\",{key}\"origin\":\"human\",\
+             \"at\":\"2026-12-01T10:00:00Z\"}}\n"
+        )
+    };
+    let text: String = units.iter().map(line).collect();
+    Memory::read(locale("en"), locale("nl"), "en-nl.jsonl", &text).expect("the memory")
+}
+
+#[test]
+fn the_memory_answers_a_key_with_its_own_translation() {
+    let config = routed("[\"tm-exact\"]");
+    let own = Some("invoices.title");
+    let answered = |units: &[(&str, &str, Option<&str>)]| {
+        let memory = remembering(units);
+        let jobs = jobs(&config, &["invoices.title"], Some(&memory));
+        let (done, _) = run(&config, &BTreeMap::new(), &jobs);
+        match &done[0].outcome {
+            Outcome::Translated(translation) => Some(translation.texts()[0].text.clone()),
+            _ => None,
+        }
+    };
+    let (menu, bills) = (Some("menu.invoices"), Some("bills.title"));
+    assert_eq!(
+        answered(&[
+            ("Invoices", "Factuurlijst", menu),
+            ("Invoices", "Facturen", own),
+        ]),
+        Some("Facturen".to_owned())
+    );
+    // Of no key of its own, only what every other says alike is certain.
+    assert_eq!(
+        answered(&[
+            ("Invoices", "Factuurlijst", menu),
+            ("Invoices", "Facturen", bills),
+        ]),
+        None
+    );
+    assert_eq!(
+        answered(&[
+            ("Invoices", "Facturen", menu),
+            ("Invoices", "Facturen", bills),
+        ]),
+        Some("Facturen".to_owned())
+    );
+}
+
 #[test]
 fn every_condition_of_a_remembered_translation_is_read_back() {
     let variant = |when: Vec<When>, text: &str| Variant {

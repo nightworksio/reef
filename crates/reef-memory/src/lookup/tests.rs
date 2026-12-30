@@ -369,3 +369,41 @@ fn only_a_placeholder_the_query_lacks_is_noted_as_kept() {
         "the query has it too"
     );
 }
+
+#[test]
+fn a_message_said_before_is_translated_as_its_own_key_was() {
+    let mut memory = Memory::new(locale("en"), locale("nl"));
+    let clock = still("2026-12-05T10:00:00Z");
+    let mut learn = |source: &str, translation: &str, key: Option<&str>| {
+        let provenance = Provenance {
+            key: key.map(Key::new),
+            ..Provenance::by(Origin::Human(None))
+        };
+        memory.learn(plain(source), plain(translation), provenance, &clock);
+    };
+    // More of one source than a lookup compares.
+    for at in 0..60 {
+        learn("Open", "Open", Some(&format!("menu.{at}")));
+    }
+    learn("Open", "Openen", Some("file.open"));
+    learn("Close", "Sluiten", Some("file.close"));
+    learn("Close", "Sluiten", None);
+    learn("Hi :name", "Hoi", Some("hi.short"));
+    learn("Hi :name", "Hoi :name", Some("hi.long"));
+    let exact = |source: &str, key: &str| {
+        let found = memory.exact(&plain(source), &Key::new(key));
+        found.map(|found| found.text.variants[0].text.clone())
+    };
+    assert_eq!(exact("Open", "file.open").as_deref(), Some("Openen"));
+    assert_eq!(exact("Open", "menu.3").as_deref(), Some("Open"));
+    // Where others differ, which one this is, is not known.
+    assert_eq!(exact("Open", "door.open"), None);
+    assert_eq!(exact("Close", "door.close").as_deref(), Some("Sluiten"));
+    // One with something to look at is no answer, and another's is not taken
+    // in its place unseen.
+    assert_eq!(exact("Hi :name", "hi.short"), None);
+    assert_eq!(exact("Hi :name", "hi.long").as_deref(), Some("Hoi :name"));
+    assert_eq!(exact("Hi :name", "hi.new"), None);
+    assert_eq!(exact("Hi :user", "hi.long"), None);
+    assert_eq!(exact("Shut", "file.close"), None);
+}

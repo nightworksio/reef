@@ -136,7 +136,9 @@ those every layer serves.
 
 `reef doctor` checks the layer `[project] layer` names, and `--layer` another.
 Each gap is a failure at the line of its setting, with the first layer that
-serves it and what to set instead. Workers KV is refused on every layer: it
+serves it and what to set instead. A `budget` in `[context]` is held on every
+layer but `serverless`, where it is a warning: a Worker that has one asks no
+engine. Workers KV is refused on every layer: it
 cannot compare and set, so it never holds the truth. `--format` writes the report as `text`,
 `json`, `github` (annotations), `markdown` or `sarif`, all by
 `lunarlight-doctor`, and the exit code is 1 when anything failed.

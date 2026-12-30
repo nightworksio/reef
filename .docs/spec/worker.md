@@ -22,8 +22,8 @@ not served, and a Worker that is told such a `reef.toml` does not start.
 | mail over SMTP | Postmark, Resend or Mailgun |
 | the engines of a project with a `[context.budget]` | take the budget out and cap the key at the engine's own service, or the container |
 
-The last two stop no Worker of a project that does without them, and `reef
-doctor` does not name them. **With a budget, a Worker asks no engine at all.**
+The last two stop no Worker. `reef doctor` warns of a budget, and does not name
+the mail, which is no setting of `reef.toml`. **With a budget, a Worker asks no engine at all.**
 Cloudflare runs it in many isolates and drops each as it likes, so a count of
 what was spent would be one isolate's, and no cap. Each engine is named on the
 console as one that cannot be asked, a suggestion says that it is not set up,

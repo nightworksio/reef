@@ -96,6 +96,22 @@ fn a_feature_is_unserved_before_its_first_layer_and_served_from_it_on() {
 }
 
 #[test]
+fn a_budget_is_held_on_every_layer_but_a_worker() {
+    let text = "[project]\nsource = \"en\"\n[context]\nbudget = { tokens = 9, per = \"run\" }\n";
+    for layer in [Layer::Actions, Layer::Container] {
+        assert_eq!(found(text, layer), everything(layer));
+    }
+    // It is no failure, as a Worker that has one serves everything else.
+    assert_eq!(
+        found(text, Layer::Serverless),
+        [
+            "warn reef.toml:4:1 `context.budget` is a budget no Worker can hold, so a Worker asks \
+          no engine"
+        ]
+    );
+}
+
+#[test]
 fn a_gap_says_why_and_names_the_first_layer_that_serves_it() {
     let (_, text, _) = ASKING[4];
     let mut report = Report::new("reef doctor");

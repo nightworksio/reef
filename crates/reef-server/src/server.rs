@@ -80,8 +80,9 @@ pub struct Server {
 }
 
 /// How the edits of one process wait for one another: one at a time, unless it
-/// is [`apart`](Self::apart), as `reef edit` and `reef serve` serve one checkout. Where the truth is the store, its compare-and-set
-/// keeps the edits of two processes apart.
+/// is [`apart`](Self::apart), as `reef edit` and `reef serve` serve one
+/// checkout. Where the truth is the store, its compare-and-set keeps the edits
+/// of two processes apart.
 ///
 /// Tokio's lock, with its `sync` feature alone, which needs no runtime, until
 /// Lunarlight's own lands (LUNARLIGHT-ADDITIONS, 2026-12-26): a fair,

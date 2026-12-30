@@ -235,6 +235,9 @@ pub fn asked(config: &Config, text: &str) -> Vec<Asked> {
 /// Adds to `report` each feature that `config`, read from `text` in the file
 /// named `file`, asks for and that `layer` cannot serve, at the setting that
 /// asks for it and with the first layer that serves it.
+///
+/// A `[context.budget]` on a Worker is a warning: the layers on either side hold
+/// one, and a Worker that has one serves all but the engines.
 pub fn served(file: &str, text: &str, config: &Config, layer: Layer, report: &mut Report) {
     let mut add = |finding| report.push("layer", "The layer", finding);
     let name = layer.name();
@@ -272,6 +275,19 @@ pub fn served(file: &str, text: &str, config: &Config, layer: Layer, report: &mu
             ),
         );
         add(finding.at(Location::at_column(file, asked.line, asked.column)));
+    }
+    if layer == Layer::Serverless
+        && let Some((line, column)) = place(text, "context/budget")
+    {
+        unserved = unserved.saturating_add(1);
+        let finding = Finding::warn(
+            "`context.budget` is a budget no Worker can hold, so a Worker asks no engine",
+            "Cloudflare runs a Worker in many isolates and drops each as it likes, so what one \
+             counts is no count of what was spent.",
+            "take the budget out and cap the key at the engine's own service, or run Reef on the \
+             container layer",
+        );
+        add(finding.at(Location::at_column(file, line, column)));
     }
     if unserved == 0 {
         add(Finding::ok(format!(

@@ -107,8 +107,7 @@ something, change it there first. Don't write a private copy.
       and uses it in workerd. To come: the three sides in the editor's pages
       (R5.3); `store` and `hybrid` truth on Workers, which need an import, a sync
       and a publish that run there; an OpenID provider on Workers; a budget a Worker
-      can hold its engines to, without which one that has a budget asks none, and
-      `reef doctor` saying so; a pull request
+      can hold its engines to, without which one that has a budget asks none; a pull request
       of a Worker's branch; the push's run and its check run. Waits on: a branch
       read in few requests (LUNARLIGHT-ADDITIONS), without which a project of many
       catalogs is slow on Workers.

@@ -150,6 +150,10 @@ fn each_setting_is_read_and_a_forge_is_at_its_public_api_unless_said() {
         told.at.repository.url(),
         "https://codeberg.org/api/v1/repos/acme/app"
     );
+    // A whole tree of a large repository is read, in one answer or in pages.
+    let read = told.at.repository.api().read_within();
+    let read = (read.most_items(), read.most_pages(), read.most_answer());
+    assert_eq!(read, (100_000, 2_000, 33_554_432));
     assert!(told.at.directory.is_none());
     assert!(told.outbox.is_none());
     assert!(told.providers.is_empty());

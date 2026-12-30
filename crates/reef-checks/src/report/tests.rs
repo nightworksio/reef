@@ -50,13 +50,17 @@ fn each_check_has_a_title_and_says_what_it_means_and_what_to_do() {
             "Length",
             "Hard-coded text",
             "A file",
+            "A catalog without a source",
             "A state sidecar",
             "A key in conflict"
         ]
     );
     let codes: Vec<&str> = explained().map(|about| about.code).collect();
     assert_eq!(codes[..3], ["missing", "unused", "unknown"]);
-    assert_eq!(codes[12..], ["hardcoded", "read", "state", "conflict"]);
+    assert_eq!(
+        codes[12..],
+        ["hardcoded", "read", "source", "state", "conflict"]
+    );
     for about in explained() {
         assert!(
             !about.means.is_empty() && !about.todo.is_empty(),
@@ -265,7 +269,7 @@ fn nothing_code_is_written_with_can_write_a_workflow_command() {
     let report = check(&crate::Project::default(), &config, &usages);
     let annotations = report.github().to_string();
     let lines: Vec<&str> = annotations.lines().collect();
-    assert_eq!(lines.len(), 3, "{annotations}");
+    assert_eq!(lines.len(), 4, "{annotations}");
     let file = "file=app/%0A%3A%3Aerror%3A%3Ax.php,line=7";
     for (line, starts) in lines.iter().zip([
         format!("::warning title=reef check%3A Unknown keys,{file}::1 that perhaps no catalog has: `a%0A::add-mask::b` (line 7)"),

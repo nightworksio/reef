@@ -269,3 +269,26 @@ fn a_text_the_code_shows_is_told_where_it_is() {
     assert_eq!(code, 0);
     let _ = fs::remove_dir_all(directory);
 }
+
+#[test]
+fn a_catalog_that_leads_to_no_source_fails_the_gate_at_its_line() {
+    let directory = laravel("sourceless", "[checks]\nunused = \"off\"\n");
+    let config = fs::read_to_string(directory.join("reef.toml")).unwrap();
+    let typo = config.replace("lang/{locale}.json", "language/{locale}.json");
+    fs::write(directory.join("reef.toml"), typo).unwrap();
+    let (code, said) = check(&directory, &[]);
+    assert_eq!(code, 1, "{said}");
+    assert!(
+        said.starts_with(
+            "[fail] source: A catalog without a source\n  what:  `language/{locale}.json` leads to \
+             no file in `en`, the source language\n"
+        ),
+        "{said}"
+    );
+    assert!(said.contains("\n  at:    reef.toml:6:1\n"), "{said}");
+    assert!(
+        said.contains("[warn] checked: What was checked\n  what:  0 messages in 0 catalogs"),
+        "{said}"
+    );
+    let _ = fs::remove_dir_all(directory);
+}

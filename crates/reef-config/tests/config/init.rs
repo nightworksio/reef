@@ -73,7 +73,9 @@ fn a_laravel_app_in_modules() {
         ("Modules/Sync/Resources/lang/.gitkeep", ""),
         ("Modules/Sync/Providers/SyncServiceProvider.php", ""),
         ("lang/pt_BR/auth.php", ""),
+        ("lang/en/auth.php", ""),
         ("lang/vendor/courier/nl/mail.php", ""),
+        ("lang/vendor/letters/en/mail.php", ""),
         ("lang/vendor/courier/LICENSE.php", ""),
         ("app/Rules/Nl/Iban.php", ""),
         ("README", ""),
@@ -184,11 +186,17 @@ fn rust_is_told_by_its_manifest() {
 fn catalogs_by_their_extension() {
     let (catalogs, locales) = found(&[
         ("locale/nl/LC_MESSAGES/app.po", ""),
+        ("locale/en/LC_MESSAGES/app.po", ""),
         ("po/de.po", ""),
+        ("po/en.po", ""),
         ("src/locale/messages.fr.xlf", ""),
+        ("src/locale/messages.en.xlf", ""),
         ("translations/messages.it.xliff", ""),
+        ("translations/messages.en.xliff", ""),
         ("translations/validators.it.xliff", ""),
+        ("translations/validators.en.xliff", ""),
         ("lib/l10n/app_pt_BR.arb", ""),
+        ("lib/l10n/app_en.arb", ""),
         ("lib/l10n/app.arb", ""),
         ("src/nl.po", ""),
         ("fastlane/metadata/en-US/title.txt", ""),
@@ -219,6 +227,7 @@ fn a_store_listing_is_in_the_languages_of_the_project() {
         ("fastlane/metadata/zh-Hans/name.txt", ""),
         ("fastlane/metadata/review_information/notes.txt", ""),
         ("fastlane/metadata/default/name.txt", ""),
+        ("fastlane/metadata/android/en-US/title.txt", ""),
         ("fastlane/metadata/android/iw-IL/title.txt", ""),
         ("fastlane/metadata/android/fil/title.txt", ""),
     ]);
@@ -239,8 +248,10 @@ fn documents_in_a_directory_for_each_language() {
         ("docs/nl/guide/start.md", ""),
         ("site/content/de/blog/a.mdx", ""),
         ("site/content/de/blog/b.mdx", ""),
+        ("site/content/en/blog/b.mdx", ""),
         ("README.md", ""),
         ("mail/nl/welcome.mjml", ""),
+        ("mail/en/welcome.mjml", ""),
     ]);
     assert_eq!(
         catalogs,
@@ -270,8 +281,11 @@ fn documents_beside_their_sources() {
             "website/i18n/fr/docusaurus-plugin-content-blog/2024/a.md",
             "",
         ),
+        ("website/blog/2024/a.md", ""),
         ("emails/welcome.nl.mjml", ""),
+        ("emails/welcome.mjml", ""),
         ("other/sub/fr/x.md", ""),
+        ("other/sub/en/x.md", ""),
     ]);
     assert_eq!(
         catalogs,
@@ -582,8 +596,11 @@ fn a_module_s_catalogs_are_found_in_a_directory_of_any_case() {
         ("Modules/Tax/Lang/en/page.php", ""),
         ("Modules/Tax/Lang/nl/page.php", ""),
         ("Resources/Lang/nl.json", ""),
+        ("Resources/Lang/en.json", ""),
         ("Lang/nl.json", ""),
+        ("Lang/en.json", ""),
         ("web/Locales/nl.po", ""),
+        ("web/Locales/en.po", ""),
     ]);
     assert_eq!(
         catalogs,
@@ -593,5 +610,86 @@ fn a_module_s_catalogs_are_found_in_a_directory_of_any_case() {
             "LaravelJson Resources/Lang/{locale}.json",
             "Po web/Locales/{locale}.po",
         ]
+    );
+}
+
+#[test]
+fn a_catalog_that_has_no_source_is_left_out_and_named() {
+    let found = initialised(&[
+        LARAVEL,
+        ("Modules/Tax/lang/en/page.php", ""),
+        ("Modules/Tax/lang/nl/page.php", ""),
+        // The framework's own, whose English it keeps itself.
+        ("lang/de/validation.php", ""),
+        ("lang/nl/validation.php", ""),
+        // A module of which nothing is known but that it is translated.
+        ("Modules/Bank/lang/nl/page.php", ""),
+        ("content/post.de.md", ""),
+        ("po/nl.po", ""),
+        ("fastlane/metadata/nl-NL/name.txt", ""),
+        ("fastlane/metadata/android/en-US/title.txt", ""),
+        ("app/src/main/res/values-nl/strings.xml", ""),
+        ("App.xcstrings", ""),
+    ]);
+    let project = config(&found.toml).project;
+    let paths = project.catalogs.iter().map(|files| files.path.as_str());
+    let paths: Vec<&str> = paths.collect();
+    assert_eq!(
+        paths,
+        [
+            "Modules/Tax/lang/{locale}/*.php",
+            "*.xcstrings",
+            "fastlane/metadata/android/{locale}/*.txt",
+        ]
+    );
+    assert_eq!(
+        found.unsourced,
+        [
+            "Modules/Bank/lang/{locale}/*.php",
+            "lang/{locale}/*.php",
+            "po/{locale}.po",
+            "app/src/main/res/values-{locale}/strings.xml",
+            "content/*.{locale}.md",
+            "fastlane/metadata/{locale}/*.txt",
+        ]
+    );
+    // What is not written is not asked about.
+    let guessed = [(
+        "Modules/Tax/lang/{locale}/*.php".to_owned(),
+        "tax".to_owned(),
+    )];
+    assert_eq!(found.guessed, guessed);
+    assert_eq!(project.locales.len(), 2);
+}
+
+#[test]
+fn a_source_that_is_kept_elsewhere_is_one() {
+    let left_out = |files: &[(&str, &str)]| initialised(files).unsourced;
+    assert_eq!(
+        left_out(&[
+            ("res/values/strings.xml", ""),
+            ("res/values-nl/strings.xml", ""),
+            ("content/post.md", ""),
+            ("content/post.de.md", ""),
+        ]),
+        Vec::<String>::new()
+    );
+    // One of a language alone is no source of another's.
+    assert_eq!(
+        left_out(&[
+            ("res/values-night/strings.xml", ""),
+            ("res/values-nl/strings.xml", ""),
+            ("m/res/values-en/strings.xml", ""),
+        ]),
+        ["res/values-{locale}/strings.xml"]
+    );
+    // One path of two is, where the other has its source.
+    assert_eq!(
+        left_out(&[
+            ("a/locale/nl/x.po", ""),
+            ("b/locale/en/x.po", ""),
+            ("c/locale/de/x.po", ""),
+        ]),
+        Vec::<String>::new()
     );
 }

@@ -129,6 +129,7 @@ pub(crate) fn project() -> Project {
                    where it stands"
                 .to_owned(),
         }],
+        unsourced: Unsourced::default(),
     }
 }
 
@@ -288,7 +289,7 @@ fn a_check_that_cannot_run_says_why() {
         [
             "skip unused: nothing says how the code asks for a key",
             "skip unknown: nothing says how the code asks for a key",
-            "ok checked: 0 messages in 0 catalogs of the source language, held to 0 languages",
+            "warn checked: 0 messages in 0 catalogs of the source language, held to 0 languages",
         ]
     );
     let report = check(
@@ -498,7 +499,7 @@ fn a_file_the_gate_cannot_read_fails_it_whatever_the_checks_are_set_to() {
         (said(&report), report.exit_code(ExitCodes::FAILURES))
     };
     let checked =
-        "ok checked: 0 messages in 0 catalogs of the source language, held to 0 languages";
+        "warn checked: 0 messages in 0 catalogs of the source language, held to 0 languages";
     let note = |path: &str, what: &str| Note {
         path: path.to_owned(),
         what: what.to_owned(),

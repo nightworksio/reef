@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use lunarlight_doctor::Location;
 use reef_model::{ContextLevel, FormatId, Locale, Project, Role};
 use serde::{Deserialize, Serialize};
 
@@ -62,9 +63,31 @@ pub struct Config {
     pub people: BTreeMap<String, Member>,
     /// How long whoever signed in stays signed in.
     pub session: SessionDays,
+    /// Where it was read, for what is said of it.
+    pub origin: Origin,
+}
+
+/// Where a config was read.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Origin {
+    /// Its file, as it was named.
+    pub file: String,
+    /// The line and the column of the `path` of each `[[catalog]]`, from one.
+    pub catalogs: Vec<(u32, u32)>,
 }
 
 impl Config {
+    /// Where the `path` of the `[[catalog]]` at `index` is written.
+    #[must_use]
+    pub fn catalog_at(&self, index: usize) -> Location {
+        let file = self.origin.file.as_str();
+        let place = self.origin.catalogs.get(index);
+        place.map_or_else(
+            || Location::in_file(file),
+            |(line, column)| Location::at_column(file, *line, *column),
+        )
+    }
+
     /// Whether text written in the code is looked for: it is not where
     /// `[scan] hardcoded` or `[checks] hardcoded` turns it off.
     #[must_use]

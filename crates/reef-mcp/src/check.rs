@@ -117,6 +117,8 @@ fn narrow(project: &mut reef_checks::Project, keys: &BTreeSet<Key>) {
     for target in &mut project.targets {
         only(&mut target.catalog);
     }
+    // A file without a source is of no key that was asked for.
+    project.unsourced.files.clear();
 }
 
 /// A finding of the report, as an answer holds it.

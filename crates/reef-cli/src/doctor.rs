@@ -1,11 +1,14 @@
-//! `reef doctor`: what there is to say about `reef.toml`, and what it asks
-//! for that the layer Reef runs on cannot serve.
+//! `reef doctor`: what there is to say about `reef.toml`, whether each of its
+//! catalogs is there, and what it asks for that the layer Reef runs on cannot
+//! serve.
 
 use std::fs;
 use std::path::Path;
 
 use lunarlight_doctor::{ExitCodes, Finding, Location, Report};
 use reef_config::{Config, Layer};
+
+use crate::walk;
 
 /// How a report is written, each by `lunarlight-doctor`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,6 +110,8 @@ pub(crate) fn doctor(root: &Path, arguments: &[&str]) -> Option<(u8, String)> {
     match fs::read_to_string(root.join(file)) {
         Ok(text) => {
             if let Some(config) = reef_config::check(file, &text, &mut report) {
+                let paths = walk::files(root, &config);
+                reef_checks::sourced(&config, &paths, &mut report);
                 let layer = options.layer.unwrap_or(config.layer);
                 reef_config::served(file, &text, &config, layer, &mut report);
                 let config = Config { layer, ..config };

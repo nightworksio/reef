@@ -44,7 +44,9 @@ the Worker can run it too. Options, with their presets:
   `GITHUB_ENTERPRISE_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN`,
   `ACTIONS_RUNTIME_TOKEN` or the token a branch is made with, each of which
   is also redacted. Engines see only the variables they name.
-- A file changed since it was read is left as it is, and named.
+- A file changed since it was read is left as it is, and named. So is a
+  `[[catalog]]` that leads to no file of the source language, of which nothing
+  is translated.
 
 The report is `lunarlight-doctor`'s: lines, and annotations in the Action.
 The exit code is 1 where a translation failed or was not kept.

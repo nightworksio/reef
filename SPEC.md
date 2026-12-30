@@ -298,13 +298,16 @@ auth = ["magic-link", "invite"]
 
 Everything but `project.source` has a default, so a small project is a few
 lines: `source`, `locales` and a `[[catalog]]`. `reef init` detects frameworks
-and catalogs and writes them in. It never overwrites a `reef.toml`.
+and catalogs and writes them in. A catalog it finds no file of the source
+language for it leaves out, and names. It never overwrites a `reef.toml`.
 
 - In a catalog's `path`, `{locale}` is the language as the format spells it,
   `*` any part of a name and `**` any directories. A file in a language the
   project does not have is passed over. Only a String Catalog has no
-  `{locale}`. Where the source language is kept elsewhere, as Android's is, the
-  catalog names that file as `source`.
+  `{locale}`. Where the source language is kept elsewhere, as Android's is, or
+  gettext's in a template, the catalog names that file as `source`. A link is
+  not followed, and `node_modules`, `target` and a directory whose name starts
+  with a dot are not looked in.
 - `namespace` is what Laravel puts before `::` in a `laravel-php` catalog's
   keys: the name its service provider gives `loadTranslationsFrom`. Without
   it, a module's is its directory's name in lower case, as nwidart registers
@@ -572,6 +575,14 @@ What each check reads and says:
   what the gate cannot read, it cannot say passes. A sidecar that cannot be
   read fails it too, and its catalog is held to every check but `outdated`.
   A key two branches moved apart in a sidecar is a warning.
+- A `[[catalog]]` that leads to no file of the source language fails the gate
+  too, at its line in `reef.toml`, whatever `[checks]` says, and `reef doctor`
+  with it: nothing of it is read, so a mistake in its `path` would pass for a
+  project with nothing wrong. The translated files it leads to are named. So it
+  is in every truth, as a store takes its catalogs from the checkout. A
+  translated file of another catalog whose source file is missing is a finding
+  of `orphans`. Where no catalog was checked at all, what was checked is a
+  warning, never `ok`.
 
 ### 4.6 Memory, glossary, style
 

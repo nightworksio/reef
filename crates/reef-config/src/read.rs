@@ -10,8 +10,8 @@ use toml::de::{DeTable, DeValue, Deserializer};
 use crate::SignIn;
 use crate::config::{
     Authority, Budget, Call, Check, Checks, Config, Context, Engine, EngineContext, Framework,
-    GlossaryUse, Hardcoded, Limits, PerLocale, PerRequest, Proposer, Provider, Scan, Service,
-    Settings, Severity, States,
+    GlossaryUse, Hardcoded, Limits, Origin, PerLocale, PerRequest, Proposer, Provider, Scan,
+    Service, Settings, Severity, States,
 };
 use crate::file::{self, File, Kind, Language, Layout, Or, RouteKey, Rule};
 
@@ -47,7 +47,7 @@ const FRONT_MATTER: [&str; 5] = [
 /// Every mistake, with its line and the fix. A mistake in how the file is
 /// written hides the ones in what it says, so it comes alone.
 pub fn read(file: &str, text: &str) -> Result<Config, Errors> {
-    checked(text).map_err(|found| {
+    let mut config = checked(text).map_err(|found| {
         // A locale's workflow starts from the project's, and finds its
         // mistakes again.
         let mut errors = Vec::with_capacity(found.len());
@@ -57,7 +57,9 @@ pub fn read(file: &str, text: &str) -> Result<Config, Errors> {
             }
         }
         Errors::new(file, errors)
-    })
+    })?;
+    file.clone_into(&mut config.origin.file);
+    Ok(config)
 }
 
 fn checked(text: &str) -> Result<Config, Vec<Mistake>> {
@@ -132,6 +134,14 @@ impl Reader<'_> {
     }
 
     fn config(&mut self, file: File) -> Config {
+        let placed = (0..file.catalog.len()).map(|index| {
+            let path = format!("catalog/{index}/path");
+            position(self.text, offset(self.root.get_ref(), &path).0)
+        });
+        let origin = Origin {
+            file: String::new(),
+            catalogs: placed.collect(),
+        };
         let catalogs = file.catalog.into_iter().enumerate();
         let catalogs = catalogs
             .map(|(index, catalog)| self.catalog(index, catalog))
@@ -182,6 +192,7 @@ impl Reader<'_> {
             mcp,
             pseudo,
             screenshots,
+            origin,
         }
     }
 
@@ -799,8 +810,13 @@ impl Reader<'_> {
 pub(crate) fn place(text: &str, path: &str) -> Option<(u32, u32)> {
     let root = DeTable::parse(text).ok()?;
     let (offset, whole) = offset(root.get_ref(), path);
+    whole.then(|| position(text, offset))
+}
+
+/// The line and the column, from one, of the byte `offset` of `text`.
+fn position(text: &str, offset: usize) -> (u32, u32) {
     let mistake = Mistake::at(text, offset, "", "");
-    whole.then_some((mistake.line, mistake.column))
+    (mistake.line, mistake.column)
 }
 
 /// The offset in the text of `path` in `root`, and whether every step of it

@@ -40,6 +40,7 @@ use std::sync::Arc;
 use lunarlight_clock::Clock;
 use lunarlight_files::Files;
 use lunarlight_redact::Redactor;
+use reef_checks::{Sourceless, Unsourced};
 use reef_config::{Config, PerLocale, Proposer};
 use reef_context::{Code, Material, Screens, Subject};
 use reef_formats::{File, Limit, Place};
@@ -417,6 +418,8 @@ pub async fn plan_over<F: Files>(
         notes,
         starts,
     } = walk(project, &targets, &mut reader, clock).await;
+    let unsourced = Unsourced::of(config, project.paths).catalogs.into_iter();
+    let unsourced = unsourced.map(|sourceless| sourceless_note(config, &sourceless));
     // A key in conflict is said, translated or not: until someone chooses,
     // nothing of it is written.
     let notes = notes.into_iter().map(|(note, noted)| match noted {
@@ -433,7 +436,7 @@ pub async fn plan_over<F: Files>(
         texts: BTreeMap::new(),
         starts,
         memories: BTreeMap::new(),
-        notes: notes.collect(),
+        notes: unsourced.chain(notes).collect(),
     };
     // A catalog whose sidecar cannot be read is not written: where its
     // translations stand would be lost.
@@ -548,9 +551,13 @@ async fn surveyed<F: Files>(
     let material = reader.material(config, targets, false).await?;
     let walk = walk(project, targets, &mut reader, clock).await;
     let source = &config.project.source;
+    let mut unsourced = Unsourced::of(config, project.paths);
+    let read = |locale: &Locale| targets.iter().any(|target| same(target, locale));
+    unsourced.files.retain(|_, locale| read(locale));
     let mut gathered = reef_checks::Project {
         glossary: material.glossary,
         styles: material.styles,
+        unsourced,
         ..reef_checks::Project::default()
     };
     let (mut standings, mut conflicts) = (Vec::new(), Vec::new());
@@ -619,6 +626,17 @@ async fn surveyed<F: Files>(
         standings,
         conflicts,
     })
+}
+
+/// What a run says of a `[[catalog]]` it has nothing to translate from.
+fn sourceless_note(config: &Config, sourceless: &Sourceless) -> Note {
+    let at = config.catalog_at(sourceless.catalog);
+    let line = at.line();
+    let line = line.map_or_else(String::new, |line| format!("line {line}: "));
+    Note {
+        path: at.file().to_owned(),
+        what: line + &sourceless.said(config),
+    }
 }
 
 /// What is said of an `error`, after `what`.

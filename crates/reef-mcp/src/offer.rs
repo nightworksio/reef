@@ -144,7 +144,7 @@ const CHECK_SCHEMA: &str = r#"{
       "type": "string",
       "enum": [
         "missing", "unused", "unknown", "orphans", "outdated", "placeholders", "markup", "syntax", "plurals",
-        "glossary", "formality", "length", "hardcoded", "read", "state", "conflict"
+        "glossary", "formality", "length", "hardcoded", "read", "source", "state", "conflict"
       ],
       "description": "One kind of finding, by the code a finding or CI names it by, to have it explained and see those alone."
     },

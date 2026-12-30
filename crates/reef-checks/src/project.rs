@@ -19,6 +19,7 @@ use crate::original::{Original, Said};
 use crate::problem::Problem;
 use crate::report::{Asked, Found, Said as Saying, reported};
 use crate::rules::{Guides, guided};
+use crate::sources::Unsourced;
 use crate::text::validate_written;
 
 /// A catalog in the source language.
@@ -151,6 +152,9 @@ pub struct Project {
     pub unkept: Vec<Note>,
     /// The keys of a catalog that two branches moved apart in its sidecar.
     pub conflicts: Vec<Note>,
+    /// What has no source, and so is not among the catalogs: a `[[catalog]]`
+    /// without one fails the gate, and a file without one is an orphan.
+    pub unsourced: Unsourced,
 }
 
 /// What the gate says of `project`, configured by `config`, whose code uses
@@ -171,8 +175,9 @@ pub fn check(project: &Project, config: &Config, usages: &Usages) -> Report {
         }
     }
     if let Usages::Scanned(used) = usages {
-        // What was passed over may have the key.
-        let whole = project.passed.is_empty();
+        // What was passed over may have the key, and so may a catalog that was
+        // not found.
+        let whole = project.passed.is_empty() && project.unsourced.catalogs.is_empty();
         let severity = severity(Check::Unknown, source);
         unknown(
             &used.unknown,
@@ -198,6 +203,18 @@ pub fn check(project: &Project, config: &Config, usages: &Usages) -> Report {
             Usages::Unscanned(_) => None,
         };
         held((of, target), passed, guides, config, &mut found);
+    }
+    for (path, locale) in &project.unsourced.files {
+        let severity = severity(Check::Orphans, locale);
+        if severity != Severity::Off {
+            found.push(Found {
+                check: Check::Orphans,
+                severity,
+                path: path.clone(),
+                locale: locale.clone(),
+                said: Saying::Unsourced,
+            });
+        }
     }
     let checked = Checked {
         messages: project

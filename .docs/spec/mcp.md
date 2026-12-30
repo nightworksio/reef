@@ -116,7 +116,7 @@ than five languages are shown.
 | `from`, `most` | as for `search` |
 
 Answers what `reef check` finds, the failures first: what is wrong, what that
-means and what to do. `code` is a check of `[checks]`, or `read`, `state` or
+means and what to do. `code` is a check of `[checks]`, or `read`, `source`, `state` or
 `conflict`, for a file, a record or a key in conflict.
 
 ### add

@@ -26,7 +26,7 @@ never more serious than `unknown` itself unless `reef.toml` says so.
 | `__('package::a.b')`, and no key of the project has that namespace | unsure: it may be a package's. Where it is a module's, its catalog lacks its `namespace` |
 | `t('a.b', 'Save')`, `t('a.b', { defaultValue: 'Save' })`, `<Trans i18nKey="a.b">Save</Trans>` | unsure: the code says what is shown in its place, in one language |
 | `t('a.b')` in a file that names no framework | unsure: `t` may be another's |
-| any, where a catalog could not be read | unsure: the key may be in there |
+| any, where a catalog could not be read, or has no file of the source language | unsure: the key may be in there |
 
 What is certain is a finding for each key and file. What is not is one for each
 file, so that an app whose keys are its texts is not told of each.

@@ -173,6 +173,8 @@ jobs:
           printf "$served" > served.toml
           # shellcheck disable=SC2059
           printf "$served"'[context]\nlevel = 3\n' > unserved.toml
+          # Its catalog leads to a file of the source language.
+          touch en.po
       - name: Doctor a config the actions layer cannot serve
         id: unserved
         continue-on-error: true

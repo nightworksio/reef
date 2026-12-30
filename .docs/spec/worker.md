@@ -67,8 +67,7 @@ in one language, the queue is 21 requests and a save is 58, and each further
 catalog adds some nine to a page. So:
 
 - a Worker on Cloudflare's free plan, which may ask 50 things for each request it
-  answers, saves nothing: the paid plan is needed, and for the size of the
-  module too, which is some 3.5 MB compressed with the editor in it;
+  answers, saves nothing: the paid plan is needed;
 - a page of a project of many catalogs takes as long as those requests do, and
   a forge limits what one token may ask in an hour. Such a project is served
   better by the container, until a branch is read in few requests

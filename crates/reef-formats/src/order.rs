@@ -74,6 +74,8 @@ mod tests {
         assert_eq!(beside("c", ""), None);
         assert_eq!(beside("x", "abe"), None);
         let there = |key: &Key| Some(key.clone());
+        let after_a = Some(Beside::After(Key::new("a")));
+        assert_eq!(Order::of(&keys).beside(&Key::new("b"), there), after_a);
         assert_eq!(Order::default().beside(&Key::new("a"), there), None);
         assert_eq!(Beside::After((1, 2)).nearest(), Beside::After(2));
         assert_eq!(Beside::Before((1, 2)).nearest(), Beside::Before(1));

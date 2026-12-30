@@ -166,6 +166,14 @@ fn a_new_key_of_php_goes_beside_those_of_its_group() {
         php(&lines, &order, &[("a.n.x", "X"), ("a.mm", "MM")]),
         expected
     );
+    // The nearest before it is in another group, and is no place in this one.
+    let other = ["    'n' => [", "        'x' => 'X',", "    ],"];
+    let lines = [&other[..], &[group[0], group[2], group[3]]].concat();
+    let mut expected = lines.clone();
+    expected.insert(4, "        'p' => 'P',");
+    let order = ["a.n.x", "a.m.p", "a.m.d"];
+    assert_eq!(php(&lines, &order, &[("a.m.p", "P")]), expected);
+    let order = ["a.m.t", "a.m.p", "a.m.d"];
     // Names with dots in them lead to one element.
     let (t, d) = ("    'm.t' => 'T',", "    'm.d' => 'D',");
     assert_eq!(

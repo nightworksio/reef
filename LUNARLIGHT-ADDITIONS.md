@@ -186,12 +186,12 @@ how commits and pull requests are batched.
 | `forge` | A pull request edited, closed or kept one per branch; a branch deleted or reset | landed as `Repository::keep_pull`, `edit_pull`, `delete_branch` and `move_branch`; `reef publish` keeps its pull request with the first |
 | `store` | `Kv::list` page by page | landed as `Kv::page`; the conflict queue is still read whole, as it is listed in an order of its own |
 
-Met while building `reef sync` and `reef publish`, and not asked for yet:
+Met while building `reef sync`, `reef publish` and the API over the store, and not asked for yet:
 
 | Component | What | Until then |
 |---|---|---|
 | `forge` | The login of the account a token is of, for a job's token too and without its addresses: `Api::identity` reads `/user` and then `/user/emails`, which need `read:user` and `user:email`, and `keep_pull` needs no more than the login | `reef publish` takes `--account`, and `github-actions[bot]` in the Action |
-| `store` | Several keys of a `Kv` written together, each on its versionstamp, or none | a sync writes a sheet, its record and its base one after another, in an order the next sync can finish |
+| `store` | Several keys of a `Kv` written together, each on its versionstamp, or none | a sync writes a sheet, its record and its base one after another, in an order the next sync can finish; an edit of the API writes a sheet and then its record, takes the first back where the second is refused, and reads a text whose record is of another as `untracked` (`reef-store/src/view.rs`) |
 
 ## Asked for on 2026-12-04
 

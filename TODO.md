@@ -85,21 +85,23 @@ something, change it there first. Don't write a private copy.
       commits and PRs via `lunarlight-forge`.
       `reef sync` keeps `hybrid` truth and `reef publish` exports `store`
       truth, both on the container layer; `files` and `hybrid` truth on Workers
-      come with Reef's Worker (R5.4), and a conflict is chosen in the editor
-      once the store is the API's truth (R5.1).
+      come with Reef's Worker (R5.4), and a message in conflict is chosen through
+      the API (R5.1).
 
 ## R5 — Server, auth, editor (agents: `reef-server`, `reef-editor`)
 
 - [ ] **R5.1** `reef-server` API against ports; axum + workers-rs builds
       on `lunarlight-moth`, `-moth-tokio` and `-moth-workers`, which have
       the split Herald made by hand.
-      Built: the API over files truth (queue, message with its checks, save
+      Built: the API over each truth (queue, message with its checks, save
       held to the checks, move held to the roles, bulk approve and outdated,
       conflicts settled as the workflow lets their settler, context,
       suggestions, translations again by a job, comments and history),
       `reef edit`'s guard and one local person, GitHub's push queued, tested
-      on Moth's test host and its native host. `store` and `hybrid` truth are
-      refused with why. Waits on: the store as the API's truth; the Worker
+      on Moth's test host and its native host. In `store` and `hybrid` truth
+      it reads and writes the store, `reef import` fills the store of `store`
+      truth, and a message changed on both sides is chosen by a reviewer. To
+      come: the three sides in the editor's pages (R5.3). Waits on: the Worker
       build, over a branch's files (`lunarlight-files-forge`); Lunarlight's
       listing of every file below a directory, its lock and its check runs.
 - [ ] **R5.2** `reef-auth`: magic link, invite links, GitHub/GitLab/Forgejo,
@@ -125,7 +127,8 @@ something, change it there first. Don't write a private copy.
       message, the glossary, the memory, code usage, an engine's suggestion,
       comments and history; conflicts settled; many messages approved or marked
       outdated; the invites an admin sees, makes and revokes, and people by
-      their names. To come: the screenshot, many messages translated again,
+      their names. To come: the screenshot, the three sides of a message
+      in conflict, many messages translated again,
       and the Worker's embedding (R5.1).
 - [ ] **R5.4** `reef edit` (localhost, no auth) and `reef serve`; the
       Worker deployment template; the container image (signed, multi-arch, as

@@ -1,9 +1,12 @@
-# `reef edit`, `reef serve` and `reef invite`
+# `reef edit`, `reef serve`, `reef import` and `reef invite`
 
 The server ([server](server.md)) as it is started ([SPEC §4.13](../../SPEC.md)).
-All three read `reef.toml` in the directory they are run in, or the file
-`--config` names. A project whose truth is in the store, alone or beside the
-files, is refused, until the API serves one.
+All four read `reef.toml` in the directory they are run in, or the file
+`--config` names. `reef serve` serves a project in each truth
+([server](server.md#the-truth-it-serves)). `reef edit` serves one in `files`
+truth alone: in a store several people write, each signed in and held to their
+roles, and `reef edit` signs nobody in, is an admin of everything and has no
+store.
 
 An engine that cannot be set up, as one whose key is not in the environment,
 is named, and the server runs without it.
@@ -27,7 +30,7 @@ The editor deployed, with sign-in ([sign-in](sign-in.md)) and a store.
 
 | Variable | What it is |
 |---|---|
-| `DATABASE_URL` | the store: `sqlite:/data/reef.db`, or `postgres://…` with `backend = "postgres"` in `[store]` |
+| `DATABASE_URL` | the store, which holds the translations too in `store` and `hybrid` truth: `sqlite:/data/reef.db`, or `postgres://…` with `backend = "postgres"` in `[store]` |
 | `LISTEN` | the address it listens on, `127.0.0.1:8080` unless it or `PORT` is set |
 | `PORT` | a port, listened on at every address of the machine |
 | `REEF_URL` | the origin people reach the editor at, as `https://translate.example.com` |
@@ -88,7 +91,34 @@ environment that holds nothing else.
   stop leaves. One that is not sent is said on the standard error, without its
   address, and its person asks again.
 - One process writes a checkout: two would each hold their own lock of its
-  files.
+  files. In `store` and `hybrid` truth several may serve one store, each with
+  its own checkout: the store keeps their edits apart.
+- In `store` and `hybrid` truth it serves what the store holds, and says so
+  where that is nothing yet: `reef import` or `reef sync` puts the project's
+  messages there, while it runs or before.
+
+## `reef import [--config <file>]`
+
+Puts a project's files into the store of `store` truth, which `reef serve` then
+serves: its first messages, and later what its code came to need. It has the
+store's variables of `reef serve` (`DATABASE_URL`, `REEF_PROJECT`), on the
+`container` layer. In `hybrid` truth `reef sync` does it.
+
+- The source language is taken as its files have it, changed messages and
+  removed ones too. It is written with the code, and nobody edits it in the
+  store. A file that holds no message is passed over, and empties nothing.
+- A translation the store does not have is added. One it has otherwise stays as
+  the store has it, and is named: somebody may have written it there.
+- Where a translation stands comes with it, as its state sidecar and its file
+  say, where the store has no record of it yet. A text nothing is recorded of is
+  `untracked`.
+- A key two branches moved apart is not imported, and is named.
+
+It is run again after the source changed, and before `reef publish` where that
+is on the same branch: `reef publish` writes the source language as the store
+has it. It exits with 1 where a key is in conflict or a catalog was not
+imported, and 2 where it could not start. One that was stopped is finished by
+the next.
 
 ## The image
 

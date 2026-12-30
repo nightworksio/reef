@@ -110,7 +110,7 @@ that does not want a translation SaaS.
 
 | Layer | Runs as | Store | Adds |
 |---|---|---|---|
-| **CLI / Action** | the binary, locally or in GitHub Actions | git files | scan, check, translate, pseudo-locale, typed keys, import/export, `reef edit` (local editor, no auth), MCP over stdio |
+| **CLI / Action** | the binary, locally or in GitHub Actions | git files | check, translate, pseudo-locale, typed keys, `reef edit` (local editor, no auth), MCP over stdio |
 | **Serverless** | Cloudflare Workers (Rust → wasm, as Herald does) | D1 or a Durable Object (+ git via the forge API) | the deployed editor, auth, review workflow; to come: drafts, a store as the truth, push webhooks that trigger a check/translate run |
 | **Container** | a signed image, Compose/Kubernetes | SQLite on a volume or Postgres | everything above, plus screenshots (a browser), long translate runs, MCP over HTTP |
 
@@ -242,6 +242,7 @@ dynamic = ["errors.*"]     # keys the code builds, which count as used
   framework = "laravel"
   name = "Copy::line"      # `__`, `Lang::get`, `i18n.t`, `t!`, `<Trans i18nKey>`
   key = 1                  # the argument that is the key
+  values = 2               # the one that holds the values, by their names
 
 [context]
 level = 2                  # 0 none · 1 glossary+TM · 2 + code usage · 3 + screenshots
@@ -362,9 +363,8 @@ language for it leaves out, and names. It never overwrites a `reef.toml`.
   `just corpus <directory>`, and are never copied into Reef.
 - A new message is written in the file's own style. A new translation goes
   after the nearest message before it in the source that the file has, or else
-  before the nearest after it. A new message of the source itself, one the file
-  has nothing of beside it, and what a store writes, goes in the file's order if
-  its keys are sorted, and last if not. A String Catalog is sorted always.
+  before the nearest after it. Any other, of the source itself or from a store,
+  goes in order if the file's keys are sorted, as a String Catalog's always are.
 - The keys of a Laravel module start with its namespace (`tax::page.title`), or
   those of two modules would be the same.
 - **laravel-php**: parsed by `lunarlight-facts`, which says where each key and
@@ -576,13 +576,10 @@ What each check reads and says:
   read fails it too, and its catalog is held to every check but `outdated`.
   A key two branches moved apart in a sidecar is a warning.
 - A `[[catalog]]` that leads to no file of the source language fails the gate
-  too, at its line in `reef.toml`, whatever `[checks]` says, and `reef doctor`
-  with it: nothing of it is read, so a mistake in its `path` would pass for a
-  project with nothing wrong. The translated files it leads to are named. So it
-  is in every truth, as a store takes its catalogs from the checkout. A
-  translated file of another catalog whose source file is missing is a finding
-  of `orphans`. Where no catalog was checked at all, what was checked is a
-  warning, never `ok`.
+  and `reef doctor`, at its line in `reef.toml` and in every truth, as a store
+  takes its catalogs from the checkout: nothing of it is read. The translated
+  files it leads to are named. One without its source file in another catalog is
+  a finding of `orphans`. Where no catalog was checked, that is a warning.
 
 ### 4.6 Memory, glossary, style
 
@@ -926,13 +923,15 @@ dir = ".reef/state"
 
 ### 4.13 CLI
 
-`reef init`, `reef doctor [--layer]`, `reef scan`, `reef check`,
-`reef translate [--locale] [--engine] [--level]`, `reef status`, `reef pseudo`,
-`reef screenshots`, `reef edit`, `reef serve`, `reef invite`
-([serve](.docs/spec/serve.md)), `reef sync`, `reef publish`,
-`reef import` (the files into the store), `reef export|import --format
-xliff|po|tmx`, `reef typed`, `reef mcp`. Plus a
-composite GitHub Action running `check` and, optionally, `translate` into a PR.
+`reef init`, `reef doctor [--layer]`, `reef check`,
+`reef translate [--locale] [--engine] [--level]`, `reef pseudo`,
+`reef screenshots`, `reef typed`, `reef edit`, `reef serve`, `reef invite`
+([serve](.docs/spec/serve.md)), `reef import` (the files into the store),
+`reef sync`, `reef publish` and `reef mcp`. Plus a composite GitHub Action that
+runs `check`, `doctor` or `translate`, the last into a pull request.
+
+To come, and in no binary yet: `reef scan` (until then `just scan`, §4.4), `reef
+status`, and `reef export|import --format xliff|po|tmx`.
 
 `reef translate` ([translate](.docs/spec/translate.md)) asks each message that
 has no translation of its route, validates what comes back, and writes what

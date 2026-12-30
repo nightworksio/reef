@@ -4,7 +4,7 @@
 // translated again. GitHub, the mail's service and the engine are stood in for
 // here, and nothing leaves this machine. It fails where any of it is not so.
 //
-// It is given the directory of the build. Miniflare is `npm ci`'s in
+// The build is deploy/worker/build, and Miniflare is `npm ci`'s in
 // deploy/worker/tests.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -15,7 +15,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const template = join(import.meta.dirname, "../../deploy/worker");
 const { Miniflare } = createRequire(join(template, "tests/from.js"))("miniflare");
-const built = process.argv[2];
+const built = join(template, "build");
 
 const NAME = "reef";
 const SITE = "https://translate.example";
@@ -56,7 +56,8 @@ const github = () => {
   const objects = new Map();
   const head = () => commits.at(-1);
   const at = (reference) => commits.find(({ sha }) => sha === reference);
-  const sha = (content) => createHash("sha1").update(content).digest("hex");
+  // As long as git's own, which nothing here holds it to.
+  const sha = (content) => createHash("sha256").update(content).digest("hex").slice(0, 40);
   const named = (value) => {
     const name = sha(JSON.stringify(value) + objects.size);
     objects.set(name, value);
@@ -67,11 +68,13 @@ const github = () => {
     for (const [path, content] of Object.entries(files)) {
       if (!path.startsWith(directory)) continue;
       const parts = path.slice(directory.length).split("/");
-      for (let depth = 1; depth < parts.length && (deep || depth === 1); depth += 1) {
-        const above = parts.slice(0, depth).join("/");
-        entries.set(above, { path: above, mode: "040000", type: "tree", sha: sha(above) });
+      const above = parts.length - 1;
+      const deepest = deep ? above : Math.min(above, 1);
+      for (let depth = 1; depth <= deepest; depth += 1) {
+        const folder = parts.slice(0, depth).join("/");
+        entries.set(folder, { path: folder, mode: "040000", type: "tree", sha: sha(folder) });
       }
-      if (!deep && parts.length > 1) continue;
+      if (!deep && above > 0) continue;
       const own = parts.join("/");
       entries.set(own, { path: own, mode: "100644", type: "blob", sha: sha(content), size: Buffer.byteLength(content) });
     }
@@ -90,33 +93,37 @@ const github = () => {
     commit(made.message, Object.fromEntries(files));
     return { data: { updateRefs: { clientMutationId: null } } };
   };
-  const answer = (method, path, query, body) => {
-    const [, kind, rest] = /^\/(branches|contents|git\/[a-z]+)\/?(.*)$/.exec(path) ?? [];
-    if (method === "GET" && kind === "branches" && rest === BRANCH) {
-      return { name: BRANCH, protected: false, commit: { sha: head().sha, commit: { tree: { sha: `tree-${head().sha}` } } } };
-    }
-    if (method === "GET" && kind === "git/trees") {
-      const [reference, directory = ""] = rest.split(":");
+  // What each request answers, by its method and what it asks for, of the rest
+  // of its path.
+  const routes = {
+    "GET branches": (name) =>
+      name === BRANCH ? { name, protected: false, commit: { sha: head().sha, commit: { tree: { sha: `tree-${head().sha}` } } } } : undefined,
+    "GET git/trees": (wanted, query) => {
+      const [reference, directory = ""] = wanted.split(":");
       const entries = tree(at(reference), directory && `${directory}/`, query.has("recursive"));
       return entries.length > 0 ? { sha: "t", tree: entries, truncated: false } : undefined;
-    }
-    if (method === "GET" && kind === "git/commits") return { sha: rest, tree: { sha: `tree-${rest}` } };
-    if (method === "GET" && kind === "contents") {
-      const content = at(query.get("ref")).files[rest];
+    },
+    "GET git/commits": (reference) => ({ sha: reference, tree: { sha: `tree-${reference}` } }),
+    "GET contents": (path, query) => {
+      const content = at(query.get("ref")).files[path];
       if (content === undefined) return undefined;
       const encoded = Buffer.from(content).toString("base64");
-      return { type: "file", encoding: "base64", path: rest, size: Buffer.byteLength(content), content: encoded, sha: sha(content) };
-    }
-    if (method === "PUT" && kind === "contents") {
-      const held = head().files[rest];
+      return { type: "file", encoding: "base64", path, size: Buffer.byteLength(content), content: encoded, sha: sha(content) };
+    },
+    "PUT contents": (path, _, body) => {
+      const held = head().files[path];
       if ((held && sha(held)) !== body.sha) return undefined;
-      commit(body.message, { [rest]: Buffer.from(body.content, "base64").toString() });
+      commit(body.message, { [path]: Buffer.from(body.content, "base64").toString() });
       return { content: null, commit: { sha: head().sha } };
-    }
-    if (method === "POST" && kind === "git/blobs") return { sha: named(Buffer.from(body.content, "base64").toString()) };
-    if (method === "POST" && kind === "git/trees") return { sha: named({ base: body.base_tree, tree: body.tree }) };
-    if (method === "POST" && kind === "git/commits") return { sha: named({ message: body.message, tree: body.tree }) };
-    return undefined;
+    },
+    "POST git/blobs": (_, __, body) => ({ sha: named(Buffer.from(body.content, "base64").toString()) }),
+    "POST git/trees": (_, __, body) => ({ sha: named({ base: body.base_tree, tree: body.tree }) }),
+    "POST git/commits": (_, __, body) => ({ sha: named({ message: body.message, tree: body.tree }) }),
+  };
+  const answer = (method, path, query, body) => {
+    const parts = path.split("/").slice(1);
+    const kind = parts.splice(0, parts[0] === "git" ? 2 : 1).join("/");
+    return routes[`${method} ${kind}`]?.(parts.join("/"), query, body);
   };
   return { commits, commit, head, answer, graphql };
 };

@@ -46,5 +46,5 @@ cp "$(dirname "$host")/worker.js" "$build/worker.js"
 echo "worker: $(($(wc -c < "$build/app_bg.wasm"))) bytes, $(($(gzip -9 -c "$build/app_bg.wasm" | wc -c))) of them compressed"
 
 if [[ "${1:-}" != --build ]]; then
-  node .github/scripts/worker.mjs "$build"
+  node .github/scripts/worker.mjs
 fi

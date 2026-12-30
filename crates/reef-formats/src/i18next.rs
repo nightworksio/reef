@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use lunarlight_messageformat::Category;
 use reef_model::{Catalog, Entry, Key, Locale, Message, Variant, When};
 
-use crate::json::{Json, Object, Value};
-use crate::{Change, Error, File, Format, Order};
+use crate::json::{self, Json, Object, Value};
+use crate::{Beside, Change, Error, File, Format, Order};
 
 /// i18next's JSON (its fourth version), nested or flat.
 ///
@@ -137,14 +137,8 @@ impl Format for I18next {
                     json.set_after(&to, &variant.text, Some(before))
                 } else {
                     let names = named_within(&path, new);
-                    let spot = json.reach(&names).and_then(|reach| {
-                        let beside = order.beside(key, |other| {
-                            let spot = places.get(other.as_str().strip_prefix(&prefix)?)?;
-                            let (path, _, forms) = spot;
-                            let name = |form| reach.name(&named_within(path, form));
-                            Some((name(forms.first()?)?, name(forms.last()?)?))
-                        })?;
-                        Some(reach.spot(beside.nearest()))
+                    let spot = spot(&json, &names, &places, |there| {
+                        order.beside(key, |other| there(other.as_str().strip_prefix(&prefix)?))
                     });
                     json.set_at(&to, &variant.text, spot.as_ref())
                 };
@@ -308,6 +302,24 @@ fn prefix(file: &File<'_>) -> String {
         .group()
         .map(|group| format!("{group}:"))
         .unwrap_or_default()
+}
+
+/// Where the first form of a message goes that is new at `names`: beside the
+/// forms of the message `beside` finds, which it asks where each of `places`
+/// is.
+fn spot(
+    json: &Json<'_>,
+    names: &[String],
+    places: &BTreeMap<String, Spot>,
+    beside: impl Fn(&dyn Fn(&str) -> Option<(String, String)>) -> Option<Beside<(String, String)>>,
+) -> Option<json::Spot> {
+    let reach = json.reach(names)?;
+    let there = |other: &str| {
+        let (path, _, forms) = places.get(other)?;
+        let name = |form: &String| reach.name(&named_within(path, form));
+        Some((name(forms.first()?)?, name(forms.last()?)?))
+    };
+    Some(reach.spot(beside(&there)?.nearest()))
 }
 
 /// The names that lead to `name`, in the object at `path`, each of its own.

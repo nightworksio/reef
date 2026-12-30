@@ -133,7 +133,7 @@ pub(crate) async fn did(
     state: &State,
     wrote: bool,
 ) {
-    let Some(notes) = &server.notes else {
+    let Some(notes) = server.notes() else {
         return;
     };
     let event = Event {
@@ -148,7 +148,7 @@ pub(crate) async fn did(
 
 /// What a job wrote, kept in the history of each translation.
 pub(crate) async fn translated(server: &Server, reported: &[Reported]) {
-    let Some(notes) = &server.notes else {
+    let Some(notes) = server.notes() else {
         return;
     };
     for reported in reported {
@@ -196,11 +196,8 @@ impl Named {
 
 /// The store's notes, and the sheet and key of the message `named`, where
 /// the server has a store and the project has the message.
-async fn placed<'s>(
-    server: &'s Server,
-    named: &Named,
-) -> Result<(&'s Notes<Store>, Sheet, Key), Problem> {
-    let notes = server.notes.as_ref().ok_or(problem::storeless())?;
+async fn placed(server: &Server, named: &Named) -> Result<(Notes<Store>, Sheet, Key), Problem> {
+    let notes = server.notes().ok_or_else(problem::storeless)?;
     let locale = language(server, &named.locale)?;
     let survey = surveyed(server, &locale).await?;
     let project = &survey.project;

@@ -33,14 +33,6 @@ fn each_layer_keeps_its_truth_in_its_own_store() {
         ["ok `files` truth is kept in the files alone on `actions`"]
     );
     assert_eq!(
-        found("store", "serverless", ""),
-        ["ok `store` truth is kept in D1 on `serverless`"]
-    );
-    assert_eq!(
-        found("store", "serverless", "backend = \"durable-object\""),
-        ["ok `store` truth is kept in a Durable Object on `serverless`"]
-    );
-    assert_eq!(
         found("files", "container", ""),
         ["ok `files` truth is kept in SQLite on `container`"]
     );
@@ -48,6 +40,20 @@ fn each_layer_keeps_its_truth_in_its_own_store() {
         found("store", "container", "backend = \"postgres\""),
         ["ok `store` truth is kept in Postgres on `container`"]
     );
+}
+
+#[test]
+fn a_worker_serves_no_truth_until_it_has_a_branch_s_files() {
+    for backend in ["", "backend = \"durable-object\""] {
+        assert_eq!(
+            found("store", "serverless", backend),
+            [
+                "fail `store` truth on Workers waits for Reef's Worker to keep a branch's files through \
+             the forge | A Worker has no checkout, and which catalogs there are and how each is \
+             written is in its files. | run Reef as `container`"
+            ]
+        );
+    }
 }
 
 #[test]
@@ -71,10 +77,9 @@ fn hybrid_is_served_where_there_are_files_and_a_store() {
     assert_eq!(
         found("hybrid", "serverless", ""),
         [
-            "fail `hybrid` truth on Workers waits for Reef's Worker to keep a branch's files \
-             through the forge | A Worker has no checkout, so the deployed editor cannot read the \
-             catalogs or commit what is accepted. | run Reef as `container`, or set `truth` to \
-             `store`"
+            "fail `hybrid` truth on Workers waits for Reef's Worker to keep a branch's files through \
+             the forge | A Worker has no checkout, and which catalogs there are and how each is \
+             written is in its files. | run Reef as `container`"
         ]
     );
 }
@@ -86,7 +91,10 @@ fn workers_kv_never_holds_the_state() {
         [
             "fail Workers KV cannot keep Reef's state | It cannot compare and set, so two \
              people's moves would overwrite each other unseen. | set `[store] backend` to `d1` or \
-             `durable-object`"
+             `durable-object`",
+            "fail `store` truth on Workers waits for Reef's Worker to keep a branch's files through \
+             the forge | A Worker has no checkout, and which catalogs there are and how each is \
+             written is in its files. | run Reef as `container`"
         ]
     );
 }
@@ -101,10 +109,9 @@ fn a_backend_runs_on_its_own_layer() {
                 "fail the `serverless` layer cannot keep its state in SQLite | {means} | set \
                  `[store] backend` to `d1` or `durable-object`, or run Reef as `container`"
             ),
-            "fail `files` truth on Workers waits for Reef's Worker to keep a branch's files \
-             through the forge | A Worker has no checkout, so the deployed editor cannot read the \
-             catalogs or commit what is accepted. | run Reef as `container`, or set `truth` to \
-             `store`"
+            "fail `files` truth on Workers waits for Reef's Worker to keep a branch's files through \
+             the forge | A Worker has no checkout, and which catalogs there are and how each is \
+             written is in its files. | run Reef as `container`"
                 .to_owned(),
         ]
     );
@@ -116,6 +123,13 @@ fn a_backend_runs_on_its_own_layer() {
         )]
     );
     assert_eq!(
+        found("files", "container", "backend = \"durable-object\""),
+        [format!(
+            "fail the `container` layer cannot keep its state in a Durable Object | {means} | set \
+             `[store] backend` to `sqlite` or `postgres`, or run Reef as `serverless`"
+        )]
+    );
+    assert_eq!(
         found("store", "actions", "backend = \"d1\""),
         [
             format!(
@@ -123,8 +137,8 @@ fn a_backend_runs_on_its_own_layer() {
                  backend` to `files`, or run Reef as `serverless`"
             ),
             "fail `store` truth needs a store, which the `actions` layer has none of | Nothing \
-             would hold the messages the files are exported from. | run Reef as `serverless` or \
-             `container`, or set `truth` to `files`"
+             would hold the messages the files are exported from. | run Reef as `container`, or set \
+             `truth` to `files`"
                 .to_owned(),
         ]
     );

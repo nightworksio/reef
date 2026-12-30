@@ -581,3 +581,48 @@ fn serve_stops_where_an_openid_provider_does_not_answer_and_invite_does_not_ask_
     let invite = ["invite", "--name", "Eve", "--role", "admin"];
     assert_eq!(ran(&directory, &invite, &borrowed(&with)).0, Some(0));
 }
+
+#[test]
+fn serve_keeps_the_translations_in_the_store_where_that_is_the_truth() {
+    let truth = PROJECT.replace(
+        "locales",
+        "truth = \"store\"\nlayer = \"container\"\nlocales",
+    );
+    let directory = project("serve-store", "");
+    fs::write(directory.join("reef.toml"), truth).unwrap();
+    let with = environment(&directory);
+    let env = borrowed(&with);
+    let running = serving(&directory, &with);
+    let origin = format!("origin: {URL}");
+    let here = ["host: translate.example", origin.as_str()];
+    let invite = ["invite", "--name", "Eve", "--role=admin"];
+    let (code, said, err) = ran(&directory, &invite, &env);
+    assert_eq!((code, err.as_str()), (Some(0), ""));
+    let token = said.lines().next().unwrap().split('#').nth(1).unwrap();
+    let body = format!("{{\"token\":\"{token}\"}}");
+    let (_, head, _) = running.asked("POST /auth/invite/open", &here, &body);
+    let eve = cookie(&head);
+    let signed = [here[0], here[1], eve.as_str()];
+    let queue = "GET /api/queue?locale=nl";
+    let (status, _, body) = running.asked(queue, &signed, "");
+    assert_eq!(status, 409, "{body}");
+    assert!(body.contains("Run `reef import`"), "{body}");
+
+    let (code, said, err) = ran(&directory, &["import"], &env);
+    assert_eq!((code, err.as_str()), (Some(0), ""), "{said}");
+    assert!(said.contains("1 message into the store"), "{said}");
+    let (status, _, body) = running.asked(queue, &signed, "");
+    assert_eq!(status, 200, "{body}");
+    let seen = body.split("\"version\":\"").nth(1).unwrap();
+    let seen = seen.split('"').next().unwrap();
+    let edit = format!(
+        r#"{{"locale":"nl","path":"lang/nl.json","key":"Save","seen":"{seen}","texts":[{{"when":"","text":"Opslaan"}}]}}"#
+    );
+    let (status, _, body) = running.asked("PUT /api/message", &signed, &edit);
+    assert_eq!(status, 200, "{body}");
+    let (_, _, body) = running.asked(queue, &signed, "");
+    assert!(body.contains("Opslaan"), "{body}");
+    let file = fs::read_to_string(directory.join("lang/nl.json")).unwrap();
+    assert_eq!(file, "{}\n");
+    assert_eq!(running.stop(), (Some(0), String::new()));
+}

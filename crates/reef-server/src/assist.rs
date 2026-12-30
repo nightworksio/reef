@@ -24,14 +24,15 @@ use lunarlight_pace::Failure;
 use lunarlight_problem::Problem;
 use lunarlight_queue::{Message, MessageId, Received, Unfit};
 use reef_config::Config;
-use reef_context::{Code, Place, Remembered, Term};
-use reef_engines::project::{self, Asked, Plan, Project, Uncommitted};
+use reef_context::{Place, Remembered, Term};
+use reef_engines::project::{Asked, Plan};
 use reef_engines::{Done, Human, Job, Outcome, Run};
 use reef_model::{ContextLevel, Key, Locale, Role};
 use reef_workflow::Person;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{Found, Text, found, language, texts};
+use crate::truth::{self, Reading, Unwritten};
 use crate::{Asker, Server, problem};
 
 /// What a person is shown beside a message, as an engine of the language's
@@ -65,13 +66,15 @@ pub(crate) async fn context(
     let (path, key) = (asked("path"), asked("key"));
     let locale = language(&server, &asked("locale"))?;
     let wanted = Asked {
-        locales: vec![locale],
+        locales: vec![locale.clone()],
         engine: Some("human".to_owned()),
         level: Some(ContextLevel::Code),
         messages: BTreeSet::from([(path.clone(), Key::new(&key))]),
         ..Asked::default()
     };
-    let (_, plan) = planned(&server, &wanted).await?;
+    let config = narrowed(&server, &wanted)?;
+    let reading = Reading::read(&server, &config, &locale).await?;
+    let plan = reading.plan(&wanted).await?;
     let job = job(&plan, &path, &key)?;
     let shown = job.shown().unwrap_or(job.message());
     Ok(Json(Context {
@@ -143,12 +146,14 @@ pub(crate) async fn suggest(
     let locale = language(&server, &asked.locale)?;
     spending(&server, &person, &locale)?;
     let wanted = Asked {
-        locales: vec![locale],
+        locales: vec![locale.clone()],
         engine: asked.engine,
         messages: BTreeSet::from([(asked.path.clone(), Key::new(&asked.key))]),
         ..Asked::default()
     };
-    let (config, plan) = planned(&server, &wanted).await?;
+    let config = narrowed(&server, &wanted)?;
+    let reading = Reading::read(&server, &config, &locale).await?;
+    let plan = reading.plan(&wanted).await?;
     let job = job(&plan, &asked.path, &asked.key)?;
     let human = Human::default();
     let run = Run::new(&server.engines, &human, &server.cache, &config).counting(&server.spent);
@@ -328,8 +333,8 @@ pub(crate) async fn again(
 ///
 /// # Errors
 ///
-/// What stops it, each tried again: the project could not be read, a file
-/// changed while the engines were asked, or one could not be written.
+/// What stops it, each tried again: the project could not be read, a message
+/// changed while the engines were asked, or it could not be written.
 pub(crate) async fn retranslated(
     server: Arc<Server>,
     received: Received<Retranslate>,
@@ -338,53 +343,60 @@ pub(crate) async fn retranslated(
     let locale = language(&server, &job.locale).map_err(|_| Failure::never("no such language"))?;
     let messages = job.messages.into_iter();
     let wanted = Asked {
-        locales: vec![locale],
+        locales: vec![locale.clone()],
         engine: job.engine,
         messages: messages.map(|(path, key)| (path, Key::new(&key))).collect(),
         ..Asked::default()
     };
-    let (config, plan) = planned(&server, &wanted).await.map_err(|problem| {
+    let written = remade(&server, &locale, wanted).await.map_err(|problem| {
         let detail = problem.detail().unwrap_or_default().to_owned();
         Failure::again(detail)
     })?;
+    written.map_err(|unwritten| Failure::again(why(&unwritten)))
+}
+
+/// What is `wanted` in `locale` translated by the engines, and whether what
+/// passed was written.
+async fn remade(
+    server: &Server,
+    locale: &Locale,
+    mut wanted: Asked,
+) -> Result<Result<(), Unwritten>, Problem> {
+    let config = narrowed(server, &wanted)?;
+    let reading = Reading::read(server, &config, locale).await?;
+    // One in conflict is left as it is until somebody chooses, and a run that
+    // names no message is one of every message.
+    let messages = &mut wanted.messages;
+    messages.retain(|(path, key)| !reading.apart(path, key));
+    if messages.is_empty() {
+        return Ok(Ok(()));
+    }
+    let plan = reading.plan(&wanted).await?;
     let human = Human::default();
     let run = Run::new(&server.engines, &human, &server.cache, &config).counting(&server.spent);
     let done = run.translate(plan.jobs()).await;
     let translated = plan.finish(&config, done, &server.clock);
     let _writing = server.writing.0.lock().await;
-    let committed = project::commit(&server.files, &translated.files).await;
-    committed.map_err(|uncommitted| Failure::again(unwritten(&uncommitted)))?;
-    crate::notes::translated(&server, &translated.messages).await;
-    Ok(())
+    let written = reading.write(translated.files).await;
+    if written.is_ok() {
+        crate::notes::translated(server, &translated.messages).await;
+    }
+    Ok(written)
 }
 
-/// Why a job's files were not written.
-fn unwritten(uncommitted: &Uncommitted) -> String {
-    match uncommitted {
-        Uncommitted::Changed(path) => format!("`{path}` changed while the engines were asked"),
-        Uncommitted::Unwritten { path, .. } => format!("`{path}` could not be written"),
+/// Why what a job made was not written.
+fn why(unwritten: &Unwritten) -> String {
+    match unwritten {
+        Unwritten::Changed(path) => format!("`{path}` changed while the engines were asked"),
+        Unwritten::File(path) => format!("`{path}` could not be written"),
+        Unwritten::Store => "the store did not take what the engines answered".to_owned(),
     }
 }
 
-/// The project planned as `asked` narrows it, with the settings it was
-/// planned by.
-async fn planned(server: &Server, asked: &Asked) -> Result<(Config, Plan), Problem> {
+/// The project's settings as `asked` narrows them.
+fn narrowed(server: &Server, asked: &Asked) -> Result<Config, Problem> {
     let config = asked.narrow(&server.config).map_err(problem::unrouted)?;
-    crate::api::truthful(server)?;
-    let paths = (server.listing)();
-    let code: Option<&(dyn Code + Sync)> = match &server.code {
-        Some(code) => Some(code.as_ref()),
-        None => None,
-    };
-    let project = Project {
-        config: &config,
-        files: &server.files,
-        paths: &paths,
-        code,
-    };
-    let plan = project::plan(&project, asked, &server.redactor, &server.clock).await;
-    let plan = plan.map_err(|why| problem::unread(&why))?;
-    Ok((config, plan))
+    Ok(truth::settings(server, config))
 }
 
 /// The one job of `plan`, which asked for the message `key` of the catalog

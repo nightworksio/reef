@@ -97,7 +97,7 @@ fn said(synced: &Synced, dry: bool) -> String {
 }
 
 /// The first of `keys`, and how many more there are.
-fn named(keys: &[Key]) -> String {
+pub(crate) fn named(keys: &[Key]) -> String {
     let first = keys.iter().take(NAMED);
     let first: Vec<String> = first
         .map(|key| format!("`{}`", Shown(key.as_str())))

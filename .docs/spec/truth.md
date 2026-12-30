@@ -11,6 +11,11 @@ record for each sheet, so a write is one conditional write; a store that holds
 only small values, as a Durable Object does, keeps it in pieces
 (`lunarlight_store::Pieced`).
 
+The editor and its API read and write the store in `store` and `hybrid` truth,
+and [server](server.md#the-truth-it-serves) says in which order.
+[`reef import`](serve.md#reef-import---config-file) puts a project's first
+messages in the store of `store` truth.
+
 A message's comments and its history are a record each, in every truth
 mode, beside its conflict: a list a comment or an event is appended to by
 a conditional write ([server](server.md)).
@@ -76,6 +81,8 @@ the file and its sidecar hold, and what the store holds.
   the store takes.
 - A text of the store that nothing is recorded of is `untracked` as it is
   written into a file that says states, and is never approved by being there.
+  So is one whose record is of another text, as an edit leaves it that was
+  stopped before it wrote its record, in every format.
 - The base of a message advances only once both sides hold it.
 
 The exit code is 1 where anything is in conflict, left or not synced, and 2

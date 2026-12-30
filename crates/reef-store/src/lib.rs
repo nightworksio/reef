@@ -19,6 +19,10 @@
 //! - [`Hybrid`], `hybrid` truth: the files and the store brought together
 //!   by a three-way merge of each message ([`merge`]), with what someone chose
 //!   for a conflict.
+//! - [`View`], the store's messages as the files they would be exported to,
+//!   which whatever reads and edits a project's files reads and edits instead
+//!   of them: how `store` and `hybrid` truth are served.
+//! - [`import`], a project's files put into the store of `store` truth.
 //! - [`export()`], the store's messages written into a catalog's file, and
 //!   [`publish()`], what was exported committed through a forge's API, straight
 //!   onto a branch or with a pull request.
@@ -41,6 +45,7 @@ mod catalogs;
 mod doctor;
 mod export;
 mod hybrid;
+mod import;
 mod ledger;
 pub mod merge;
 pub mod notes;
@@ -51,11 +56,13 @@ mod space;
 mod stand;
 mod synced;
 mod truth;
+mod view;
 
 pub use catalogs::{CatalogFile, Family, catalogs};
 pub use doctor::{ID, check};
 pub use export::export;
 pub use hybrid::Hybrid;
+pub use import::{Imported, ImportedSheet, import};
 pub use ledger::StoreLedger;
 pub use notes::{Comment, Event, Notes};
 pub use publish::{PublishError, Published, publish};
@@ -64,3 +71,4 @@ pub use sheet::{Edit, Held, SheetError, Sheets, Stored};
 pub use space::{Kind, Space};
 pub use synced::{Synced, SyncedSheet, Unchosen};
 pub use truth::{Mode, Truthful, Unreached};
+pub use view::{Away, Unmade, View, believed};

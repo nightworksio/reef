@@ -5,7 +5,7 @@ use http::{Method, StatusCode};
 use lunarlight_moth::TestHost;
 use lunarlight_store::{Kv, Pair, Stamped, StoreError, Versionstamp};
 use lunarlight_testkit::{FakeKv, answered};
-use reef_store::{Notes, Space};
+use reef_store::Space;
 use reef_workflow::Person;
 
 use crate::testing::{
@@ -17,7 +17,7 @@ use crate::{Server, Store};
 fn served(kv: Option<&Arc<FakeKv>>) -> Server {
     let files = files(&[("lang/en.json", ENGLISH), ("lang/nl.json", DUTCH)]);
     let mut server = server(config(""), &files, &Arc::new(Sent::default()));
-    server.notes = kv.map(|kv| Notes::new(Arc::clone(kv) as Store, Space::new("app")));
+    server.store = kv.map(|kv| (Arc::clone(kv) as Store, Space::new("app")));
     server
 }
 
@@ -173,7 +173,7 @@ fn a_store_that_fails_is_said_and_what_was_written_stands() {
         503,
         14,
         "The store failed",
-        "The store did not answer, or what it holds for the message does not read.",
+        "The store did not answer, or what it holds does not read.",
         UNDONE,
         "Ask again; where it fails again, see to the store.",
     );
@@ -298,7 +298,7 @@ impl Kv for Leaving {
 #[test]
 fn a_comment_the_store_may_have_kept_is_not_said_to_be_lost() {
     let mut server = served(None);
-    server.notes = Some(Notes::new(Arc::new(Leaving::default()), Space::new("app")));
+    server.store = Some((Arc::new(Leaving::default()), Space::new("app")));
     let host = hosted(server, person("ana", &["admin"]));
     let said = r#"{"locale":"nl","path":"lang/nl.json","key":"Hello","text":"Hm"}"#;
     assert_eq!(

@@ -8,6 +8,8 @@
 //! - [`Server`] is what the handlers read: the project's settings and the
 //!   ports a host hands over, its files, the paths it has, its clock, and the
 //!   queue a push's run is sent to.
+//!   A project is read and edited through one seam, whether its truth is its
+//!   files or the store.
 //! - [`Asker`] is who asks, as the host's middleware put them beside it:
 //!   [`Local`] puts `reef edit`'s one person there, an admin of every
 //!   language, and the editor's sign-in (`reef-auth`) puts whoever signed in.
@@ -21,8 +23,9 @@
 //!   terms in it, the memory's matches and where the code uses it, an
 //!   engine's suggestion held to the checks and written nowhere, and many
 //!   messages translated again by a job the request queues.
-//! - [`settle`] is a conflict of where a translation stands, settled by a
-//!   reviewer.
+//! - [`settle`] is a conflict settled by a reviewer: where a translation
+//!   stands, or, in `hybrid` truth, a message the files and the store each
+//!   changed.
 //! - [`notes`] is what people said of each message and what was done to
 //!   it: its comments and its history, kept in the store.
 //! - [`Names`] is what people are called: an answer that says who did
@@ -40,6 +43,7 @@
 
 pub mod api;
 pub mod assist;
+pub mod contest;
 pub mod hook;
 pub mod message;
 pub mod names;
@@ -51,6 +55,7 @@ mod server;
 pub mod settle;
 #[cfg(test)]
 mod testing;
+mod truth;
 
 pub use api::app;
 pub use names::Names;

@@ -3,12 +3,24 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use lunarlight_files::{Below, Files};
 use reef_config::Config;
 use reef_formats::{Change, Error, File, Format, Place, format, places};
 use reef_model::{Catalog, CatalogFiles, Entry, FormatId, Key, Locale};
 use reef_workflow::Sheet;
 
 use crate::Stored;
+use crate::synced::Failure;
+
+/// The most bytes of a catalog that are read, as a run reads them.
+const MOST: u64 = 64 << 20;
+
+/// The text of the file at `path`, or nothing where there is none.
+pub(crate) async fn text<F: Files>(files: &F, path: &str) -> Result<Option<String>, Failure> {
+    let path = Below::new(path)?;
+    let bytes = files.read(&path, MOST).await?;
+    Ok(bytes.map(String::from_utf8).transpose()?)
+}
 
 /// A file of a project's catalogs, and the sheet in it: one of them, where
 /// the file holds several languages.

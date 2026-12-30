@@ -38,15 +38,12 @@ use reef_config::Config;
 use reef_model::{Entry, Fingerprint, Key};
 use reef_workflow::{Change, Kept, Ledger, Sheet, Sidecars, Standing};
 
-use crate::catalogs::{CatalogFile, Family, Wanted, catalogs};
+use crate::catalogs::{CatalogFile, Family, Wanted, catalogs, text};
 use crate::merge::{Holding, Side, Unit, alike, change, merge};
 use crate::space::{Kind, Space};
-use crate::stand::{Stand, Stands};
+use crate::stand::{Stand, Stands, is_copied};
 use crate::synced::{Failure, Synced, SyncedSheet, Unchosen};
 use crate::{Choice, Conflict, Edit, Held, Queue, Queued, Settled, Sheets, StoreLedger, Stored};
-
-/// The most bytes of a catalog that are read, as a run reads them.
-const MOST: u64 = 64 << 20;
 
 /// A project in `hybrid` truth: its files, and its records in a store.
 ///
@@ -289,9 +286,7 @@ impl<'s, F: Files, K: Kv> Hybrid<'s, F, K> {
     }
 
     async fn text(&self, path: &str) -> Result<Option<String>, Failure> {
-        let path = Below::new(path)?;
-        let bytes = self.files.read(&path, MOST).await?;
-        Ok(bytes.map(String::from_utf8).transpose()?)
+        text(self.files, path).await
     }
 
     fn sidecars(&self) -> Sidecars<&'s F> {
@@ -349,11 +344,7 @@ impl<'s, F: Files, K: Kv> Hybrid<'s, F, K> {
         });
         let mut entries = file.read(&start)?;
         // What a new file starts from is its source's, and translates nothing.
-        entries.retain(|key, entry| {
-            let copy = kept.standings.get(key).filter(|one| one.is_copy());
-            let source = copy.and_then(|copy| copy.fingerprint.as_ref());
-            text.is_some() && source != Some(&Fingerprint::of(entry))
-        });
+        entries.retain(|key, entry| text.is_some() && !is_copied(&kept, key, entry));
         Ok(Read {
             text,
             start,

@@ -8,7 +8,7 @@ written against ports, that each host serves. SPEC §4.11 says what it is for.
 | Route | What it answers |
 |---|---|
 | `GET /api/project` | the source language, and each language with its workflow's states, each with the way it is written (`ltr`, `rtl`) and what whoever asks `may` do in it: `translate`, `review`, `approve` |
-| `GET /api/queue?locale=&state=` | each message of a language, with the first text of its source and of its translation, where it stands and its version, or those in `state`; the records that do not read, and the keys in conflict |
+| `GET /api/queue?locale=&state=` | each message of a language, with the first text of its source and of its translation, where it stands and its version, or those in `state`; the records that do not read, the catalogs the store does not show, and the keys in conflict |
 | `GET /api/message?locale=&path=&key=` | a message: its source and translation by condition, the conditions a translation needs a text for (`asked`), where it stands, the states whoever asks may move it to (`moves`), whether they may write it (`writable`), its version, and what the checks say |
 | `POST /api/message/check` | what the checks say of a translation before it is saved, with nothing written |
 | `PUT /api/message` | a person's translation, held to the checks before anything is written |
@@ -20,8 +20,8 @@ written against ports, that each host serves. SPEC §4.11 says what it is for.
 | `POST /api/message/comments` | a comment added by whoever asks (201), with every comment of the message |
 | `GET /api/message/history?locale=&path=&key=` | what was done to a message: each save and move, by whom, when, and where it stood after |
 | `POST /api/bulk` | many messages approved (moved to the workflow's last state), each at the version the queue listed, or marked outdated, each on its own |
-| `GET /api/conflicts?locale=` | the keys in conflict, each with what it may be settled as |
-| `POST /api/conflicts/settle` | a conflict of where a translation stands, settled by a reviewer |
+| `GET /api/conflicts?locale=` | the keys in conflict, each with what it may be settled as, or with what each side holds |
+| `POST /api/conflicts/settle` | a conflict settled by a reviewer: where a translation stands, or which side of a message is taken |
 | `POST /hooks/github` | a push, checked as GitHub signs it, its run sent to a queue |
 
 A save or a move names the `version` it saw, and is refused as `stale` where
@@ -33,9 +33,9 @@ none. Edits are read, made and written one call at a time, and written
 all or none: every file is checked to be what the edit read before any is
 written, so a file an editor or git changed in between refuses the edit as
 `stale`, and a write that is refused puts back those written before it, so
-a catalog is never left without its record. The lock is one process's;
-the Worker serves no files truth, and the store's compare-and-set is what
-keeps two edits apart there.
+a catalog is never left without its record. The lock is one process's; where
+the store is the truth, its compare-and-set keeps two edits apart whoever
+serves them ([the truth it serves](#the-truth-it-serves)).
 
 What came of an edit is the answer: `written` (200), `failed` with
 the checks' problems (422, and nothing is written), or `refused` with why
@@ -74,13 +74,46 @@ by no cache (`private, no-store`).
 
 ## The truth it serves
 
-The API reads and writes a project whose truth is its files. In `store`
-truth an edit writes a sheet's messages and its record of where they stand,
-two records of the store, which `lunarlight-store`'s `Kv` writes one at a
-time, each conditionally: the API does not serve it yet, and every route
-that reads or writes the project answers so (501). An edit in `hybrid` truth
-is one of the store too, which `reef sync` brings to the files
-([truth](truth.md)), and is answered the same.
+Every route reads and edits the project through one seam, whatever its truth.
+
+- In `files` truth it is the checkout: the catalogs, and the state sidecars
+  beside them.
+- In `store` truth it is the store. Its messages are shown as the files they
+  would be exported to, and where they stand as the sidecars of those, so that
+  a message is checked, held to its file's format and length, and moved as it
+  is in `files` truth. The catalogs of the checkout say which there are and in
+  what format. No edit writes one, and `reef publish` exports them. What a file says of a state is not asked: the store's record is
+  believed, whatever `[state.authority]` says of the files.
+- In `hybrid` truth it is the store too, and `reef sync` brings an edit to the
+  files ([truth](truth.md)).
+
+The glossary, the style guides and the memory are files of the checkout in
+every truth, and a text that is saved is learned there.
+
+A text nothing is recorded of is `untracked`, and never approved. So is one
+whose record is of another text.
+
+An edit in the store writes a sheet's messages, and then its record of where
+they stand: two records, each written only where what it changes is still what
+was read. Whoever comes second is answered `stale`. It may stop between the
+two, and then the message is there, and its record is of the text before it or
+is none, so that the next read says `untracked`: the new text is not lost, and
+nothing that was approved is said of it. The other way round, the text that is
+there would have lost its own record. A record an older Reef wrote does not say
+which text it is of, and is made to say so before the message is written.
+
+Where the store refuses the second write, as somebody moved the message in
+between, the first is taken back where it is still there, so that a `stale`
+edit changed nothing. A new text that somebody moved on by then stays, as they
+saw it. A store that does not say whether it took a write is answered as failed
+(503), and the next read says what came of it. The edits of a bulk action are
+written so together, all or none.
+
+Every route that reads a message says so where the store holds none of the
+project (409), with the command that fills it: `reef import` in `store` truth,
+`reef sync` in `hybrid` truth ([serve](serve.md)). A catalog it holds nothing
+of, beside others it does, and one it cannot show, are named with why among the
+queue's `unkept`.
 
 ## Suggestions and translations again
 
@@ -115,7 +148,8 @@ request queues it and answers its id, and no request waits for an engine. The jo
 workflow lets an engine's, and writes its files all or none under the lock
 edits are written under, once the engines answered. A file that changed in
 the meantime, or one that could not be written, has the job tried again
-later; a job whose language the project no longer has is set aside.
+later, and so has a message of the store. A message in conflict between the
+files and the store is left out of the job; a job whose language the project no longer has is set aside.
 
 ## A conflict settled
 
@@ -150,9 +184,44 @@ files truth (403 otherwise). Settling is no way around the workflow
 The project is read and the record written under the lock edits are written
 under, and conditionally on what was read: a record that moved since writes
 nothing (409), and one that cannot be read or written leaves it as it was
-(500). Who settled it is in the message's history. In store truth the
-conflict queue is the store's (`reef_store::Queue`), and waits with the store
-as the API's truth.
+(500). Who settled it is in the message's history. In `store` truth the record
+is the store's, which holds a key twice only where something else wrote it. In
+`hybrid` truth it is the sidecar's, as in `files` truth: that is where two
+branches meet, and the next sync brings what was settled to the store.
+
+## A message changed on both sides
+
+In `hybrid` truth a sync puts a message the files and the store each changed in
+the store's conflict queue, with both sides as they were. Until somebody
+chooses, it stands at `conflict` in the queue, and an edit of it is refused as
+`unkept`.
+
+`GET /api/conflicts` lists it with no `choices`, and with its three `sides`:
+
+| Member | What it is |
+|---|---|
+| `side` | `base`, what the two last agreed on, `file` or `store` |
+| `id` | what settling names to take this side; `null` for a base that holds no message |
+| `texts` | its texts by condition; `null` where the message is gone there, and taking that takes it out of the other side |
+| `state`, `by`, `name`, `at` | where it stands there, by whom and when, where that is recorded |
+
+`POST /api/conflicts/settle` takes it as it takes any conflict, by the `id` of a
+side. An id is a hash of what each side holds and of the side, so one made
+before any of it changed is none any more (409). A reviewer of the language
+settles it (403 otherwise), and the workflow is asked what it is asked of a
+standing the key was given (`Flow::settle`): a side is taken standing where it
+stands there only by whoever might have moved it there, and one whose record is
+of another text stands as a new translation. A side nothing is recorded of is
+`untracked`, and is recorded as that, so that it is given no approval of the
+other's.
+
+What was chosen is made the change of its side (`reef_store::Hybrid::choose`),
+and the next `reef sync` writes it to the other. Until then the editor shows
+what the store holds. A side that changed again since is in conflict again.
+Where the base is taken back, or nothing was recorded of the text, the store is
+written at once. A message is chosen whole, as one side has it: to mix the two,
+take one and edit it. The editor's pages do not show the sides yet, and say
+that such a conflict cannot be settled there.
 
 ## Comments and history
 
@@ -193,7 +262,7 @@ What each route holds a request to:
 | `PUT /api/message` | yes | the workflow's | `Flow::write`, or `advance` for the same text | yes | where it changed anything |
 | `POST /api/message/move` | yes | the workflow's | `Flow::advance` | yes | where it changed anything |
 | `POST /api/bulk` | yes | the workflow's; a reviewer marks one outdated | `Flow::advance` | an approval | where it changed anything |
-| `POST /api/conflicts/settle` | yes | a reviewer, and the workflow's | `Flow::settle` | the choice's id | yes |
+| `POST /api/conflicts/settle` | yes | a reviewer, and the workflow's | `Flow::settle` | the id of the choice or the side | yes |
 | `POST /api/message/check` | yes | a translator | writes nothing | writes nothing | writes nothing |
 | `POST /api/message/suggest` | yes | a translator | writes nothing | writes nothing | writes nothing |
 | `POST /api/translate` | yes | a translator | `Flow::propose`, in its job | the files, as the job read them | each written, by its engine |
@@ -290,9 +359,9 @@ Nothing said: a comment says something (400).
 
 ### REEF-SERVER-14
 
-The store failed: it did not answer, or what it holds for the message does
-not read (503). Nothing it holds is written over. A comment it was handed may
-be kept where it did not say so, and the answer tells which it is.
+The store failed: it did not answer, or what it holds does not read (503).
+Nothing it holds is written over. A comment or an edit it was handed may be
+kept where it did not say so, and the answer tells which it is.
 
 ### REEF-SERVER-15
 
@@ -318,5 +387,10 @@ nothing is written over (409).
 
 ### REEF-SERVER-19
 
-Not served in this truth: the API reads and writes a project whose truth
-is its files; `store` and `hybrid` truth are not served yet (501).
+Not served in this truth: the project's messages are in a store, in `store` or
+`hybrid` truth, and the server has none (501).
+
+### REEF-SERVER-20
+
+The store holds no message yet: nobody put the project's first messages in it
+(409). The answer names the command that does.

@@ -902,7 +902,8 @@ dir = ".reef/state"
 `reef translate [--locale] [--engine] [--level]`, `reef status`, `reef pseudo`,
 `reef screenshots`, `reef edit`, `reef serve`, `reef invite`
 ([serve](.docs/spec/serve.md)), `reef sync`, `reef publish`,
-`reef export|import --format xliff|po|tmx`, `reef typed`, `reef mcp`. Plus a
+`reef import` (the files into the store), `reef export|import --format
+xliff|po|tmx`, `reef typed`, `reef mcp`. Plus a
 composite GitHub Action running `check` and, optionally, `translate` into a PR.
 
 `reef translate` ([translate](.docs/spec/translate.md)) asks each message that

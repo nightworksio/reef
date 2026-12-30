@@ -5,6 +5,7 @@
 mod doctor;
 mod export;
 mod hybrid;
+mod import;
 mod ledger;
 mod notes;
 #[cfg(feature = "postgres")]
@@ -17,6 +18,7 @@ mod sheets;
 mod suite;
 mod sync;
 mod truth;
+mod view;
 
 use jiff::Timestamp;
 use reef_model::{Key, Locale, Message, State, Syntax};

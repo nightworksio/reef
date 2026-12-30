@@ -25,6 +25,14 @@ pub(crate) fn is_of(stands: Option<&Standing>, held: &Held) -> bool {
     stands.is_some_and(|stands| stands.text.as_ref().is_none_or(|text| *text == said))
 }
 
+/// Whether `entry`, the message of `key`, is still the text that was copied
+/// from its source, as what is `kept` says: no translation.
+pub(crate) fn is_copied(kept: &Kept, key: &Key, entry: &Entry) -> bool {
+    let copy = kept.standings.get(key).filter(|one| one.is_copy());
+    let source = copy.and_then(|copy| copy.fingerprint.as_ref());
+    source == Some(&Fingerprint::of(entry))
+}
+
 /// What tells where the messages of a file stand, and what it takes.
 pub(crate) struct Stand<'j, C> {
     pub(crate) config: &'j Config,
@@ -123,15 +131,19 @@ impl<C: Clock> Stand<'_, C> {
     /// and in most a text with nothing beside it is a finished one.
     ///
     /// Nothing where there is a record of it, where the file holds the text
-    /// already and says itself how it stands, and where files say no states.
+    /// already and says itself how it stands, and where files say no states and
+    /// there is no record at all. A record of another text is of nothing: it is
+    /// what an edit left that was stopped before it wrote its own.
     pub(crate) fn unrecorded(
         &self,
         key: &Key,
         settled: &Holding,
         entries: &BTreeMap<Key, Entry>,
     ) -> Option<Standing> {
-        self.table?;
         let (held, stands) = settled.of(key);
+        if self.table.is_none() && stands.is_none() {
+            return None;
+        }
         let held = held?;
         let there = entries.get(key).map(Held::of);
         if is_of(stands.as_ref(), &held) || says_the_same(there.as_ref(), Some(&held)) {

@@ -341,6 +341,14 @@ fn what_an_engine_what_people_and_what_many_came_to_is_read() {
         .read()
         .unwrap();
     assert!(conflicts[0].choices[0].file);
+    // A message the files and the store each changed has sides, and no choice
+    // this page can offer.
+    let sided = r#"[{"path":"a","key":"b","what":"c","choices":[],"sides":[{"side":"file","id":"1","texts":null,"state":null,"by":null,"at":null}]}]"#;
+    let conflicts: Vec<Conflict> = answer(200, sided).read().unwrap();
+    assert_eq!(
+        (conflicts[0].what.as_str(), conflicts[0].choices.len()),
+        ("c", 0)
+    );
     let done = r#"{"outcomes":[{"path":"a","key":"b","outcome":"written","state":"approved","warnings":[]},{"path":"a","key":"c","outcome":"refused","why":"stale","what":"x","todo":"y"}]}"#;
     let done: Done = answer(200, done).read().unwrap();
     assert!(!done.outcomes[0].outcome.stale() && done.outcomes[1].outcome.stale());

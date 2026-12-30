@@ -19,7 +19,7 @@ use reef_engines::DynEngine;
 use reef_server::assist::Retranslate;
 use reef_server::hook::Pushed;
 use reef_server::{Server, Store, Writing};
-use reef_store::{Mode, Notes, Space};
+use reef_store::{Mode, Space};
 
 use crate::translate::{self, Environment, mistakes};
 use crate::walk;
@@ -126,12 +126,14 @@ pub(crate) fn options<'a>(
 }
 
 /// The configuration of the project at `root`, which `file` names from it
-/// where it is not `reef.toml`, for what works on its files.
+/// where it is not `reef.toml`, for what one person does with its files alone.
 ///
 /// # Errors
 ///
 /// One that cannot be read, or that has a mistake; and one whose truth is
-/// not in the files, which the API does not serve yet.
+/// in a store, alone or beside the files: several people write there, each
+/// signed in and held to their roles, and this has neither the store nor
+/// them.
 pub(crate) fn configured(root: &Path, file: Option<&str>) -> Result<Config, Stopped> {
     let config = read(root, file)?;
     let truth = match Mode::of(config.truth) {
@@ -140,7 +142,8 @@ pub(crate) fn configured(root: &Path, file: Option<&str>) -> Result<Config, Stop
         Mode::Hybrid => "hybrid",
     };
     Err(refused(format!(
-        "`truth = \"{truth}\"` is not served yet; set `truth = \"files\"` in `[project]`"
+        "with `truth = \"{truth}\"` the translations are edited in the store, by whoever signed \
+         in; run `reef serve` for that, or set `truth = \"files\"` in `[project]`"
     )))
 }
 
@@ -236,8 +239,9 @@ fn queue<T: Message>(name: &str, event: &str, space: &Space) -> Result<Queue<T>,
 }
 
 /// The server over the project at `root`, which its store knows as `space`,
-/// on what `host` hands out: a change is taken from a page `csrf` knows, and
-/// what people said and did is kept in `notes`, where there is a store.
+/// on what `host` hands out: a change is taken from a page `csrf` knows. What
+/// people said and did is kept in `store`, where there is one, and so are the
+/// messages where that is the project's truth.
 ///
 /// It serves without the engines it could not set up, and answers why for
 /// each.
@@ -252,7 +256,7 @@ pub(crate) async fn over(
     environment: &Environment,
     host: &Host,
     csrf: Csrf,
-    notes: Option<Notes<Store>>,
+    store: Option<Store>,
 ) -> Result<(Server, Vec<String>), Stopped> {
     let engines = engines(&config, environment).await?;
     let code = translate::scan(root, &config, &walk::files(root, &config));
@@ -271,7 +275,7 @@ pub(crate) async fn over(
         spent: reef_engines::Spent::default(),
         cache: reef_engines::InMemory::default(),
         code: Some(Arc::new(code)),
-        notes,
+        store: store.map(|store| (store, space.clone())),
         names: None,
         writing: Writing::default(),
         config,

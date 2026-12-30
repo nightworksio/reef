@@ -4,7 +4,7 @@ use http::{Method, StatusCode};
 use lunarlight_files::{Below, Files as _, Kept};
 use lunarlight_moth::TestHost;
 use lunarlight_testkit::{FakeFiles, FakeKv, answered};
-use reef_store::{Notes, Space};
+use reef_store::Space;
 use reef_workflow::Person;
 
 use crate::testing::{
@@ -93,7 +93,7 @@ fn a_key_moved_on_two_branches_takes_the_standing_named_and_says_who_chose_it() 
     let files = project(&format!("{cy}\n{ana}\n"));
     let kv = Arc::new(FakeKv::default());
     let mut server = server(config(""), &files, &Arc::new(Sent::default()));
-    server.notes = Some(Notes::new(Arc::clone(&kv) as Store, Space::new("app")));
+    server.store = Some((Arc::clone(&kv) as Store, Space::new("app")));
     let reviewer = hosted(server, person("bo", &["reviewer"]));
     let listed = conflicts(&reviewer);
     let (one, two) = (choice(&reviewer, 0), choice(&reviewer, 1));

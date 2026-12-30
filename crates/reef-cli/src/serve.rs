@@ -20,7 +20,7 @@ use lunarlight_token::{Hash, Keys, Signing};
 use reef_auth::{Gate, Ports};
 use reef_config::{Backend as Kept, Config, Layer, SignIn};
 use reef_server::Store;
-use reef_store::{Notes, Space};
+use reef_store::Space;
 
 use crate::pages;
 use crate::server::{self, Stopped, refused};
@@ -61,13 +61,13 @@ pub(crate) fn serve(
 ) -> Result<String, Stopped> {
     let options = server::options(arguments, &["--config"], &[]);
     let options = options.map_err(|why| Stopped::Usage(why, USAGE))?;
-    let config = server::configured(root, options.last().map(|(_, file)| *file))?;
+    let config = server::read(root, options.last().map(|(_, file)| *file))?;
     server::blocking(async {
         let (host, gate, secrets) = opened(&config, environment).await?;
         let reaches = providers::reaches(&config, secrets)?;
         let gate = gate.reach(&config, reaches, log).await.map_err(refused)?;
         let space = space(environment);
-        let notes = Notes::new(Arc::new(store(&host).await?) as Store, space.clone());
+        let store = Arc::new(store(&host).await?) as Store;
         let project = (root, &space);
         let made = server::over(
             project,
@@ -75,7 +75,7 @@ pub(crate) fn serve(
             environment,
             &host,
             gate.csrf(),
-            Some(notes),
+            Some(store),
         );
         let (mut server, unbuilt) = made.await?;
         server.names = Some(Arc::new(gate.names()));
@@ -120,8 +120,9 @@ pub(crate) async fn opened(
     Ok((host, gate, secrets))
 }
 
-/// The store the sign-in, the comments and the history are kept in, its
-/// table made where there is none.
+/// The store the sign-in, the comments and the history are kept in, and the
+/// messages where that is the project's truth, its table made where there is
+/// none.
 pub(crate) async fn store(host: &Host) -> Result<impl Kv + Current + Send + use<>, Stopped> {
     let kv = host.kv("reef");
     kv.lay_out().await.map_err(refused)?;

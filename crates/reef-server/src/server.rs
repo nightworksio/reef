@@ -17,7 +17,7 @@ use reef_config::Config;
 use reef_context::Code;
 use reef_engines::{DynEngine, InMemory, Spent};
 use reef_model::{Locale, Role};
-use reef_store::Notes;
+use reef_store::{Notes, Space};
 use reef_workflow::Person;
 
 use crate::assist::Retranslate;
@@ -28,7 +28,8 @@ use crate::names::Names;
 /// them: the files port reads and writes a path, and lists none.
 pub type Listing = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
 
-/// The store a host hands over: where comments and history are kept.
+/// The store a host hands over: where comments and history are kept, and, in
+/// `store` and `hybrid` truth, the messages and where they stand.
 pub type Store = Arc<dyn DynKv + Send>;
 
 /// What every handler of the API reads.
@@ -67,9 +68,10 @@ pub struct Server {
     /// Where the code uses each key, where the host scanned it: none where
     /// it has no code to scan, as a Worker has none.
     pub code: Option<Arc<dyn Code + Send + Sync>>,
-    /// What people said of each message and what was done to it, in the
-    /// store, where the layer has one.
-    pub notes: Option<Notes<Store>>,
+    /// The store, where the layer has one, and where the project's records are
+    /// in it: what people said of each message and what was done to it, and,
+    /// in `store` and `hybrid` truth, the messages and where they stand.
+    pub store: Option<(Store, Space)>,
     /// What people are called, where somebody signs in: nobody but one uses
     /// `reef edit`.
     pub names: Option<Names>,
@@ -79,8 +81,8 @@ pub struct Server {
 }
 
 /// One edit at a time, in one process: what `reef edit` and `reef serve`
-/// serve from one checkout. The Worker serves no files truth; the store's
-/// compare-and-set is what keeps two edits apart there.
+/// serve from one checkout. Where the truth is the store, its compare-and-set
+/// keeps the edits of two processes apart.
 ///
 /// Tokio's lock, with its `sync` feature alone, which needs no runtime, until
 /// Lunarlight's own lands (LUNARLIGHT-ADDITIONS, 2026-12-26): a fair,
@@ -91,6 +93,13 @@ pub struct Server {
 pub struct Writing(pub(crate) tokio::sync::Mutex<()>);
 
 impl Server {
+    /// What people said of each message and what was done to it, where there
+    /// is a store to keep it in.
+    pub(crate) fn notes(&self) -> Option<Notes<Store>> {
+        let (kv, space) = self.store.as_ref()?;
+        Some(Notes::new(Arc::clone(kv), space.clone()))
+    }
+
     /// Whether `person` holds a role in `locale` that includes `role`, by
     /// the language's workflow: what every route that asks for a role asks.
     pub(crate) fn holds(&self, person: &Person, locale: &Locale, role: &str) -> bool {

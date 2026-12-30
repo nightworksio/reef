@@ -42,6 +42,7 @@ const USAGE: &str = "usage: reef init\n       reef doctor [--config <file>] \
                      reef typed [--lang ts|php|rust] [--check]\n       \
                      reef pseudo [--config <file>] [--dry-run] [--remove]\n       \
                      reef screenshots [--config <file>] [--binary <browser>] [--mark]\n       \
+                     reef import [--config <file>]\n       \
                      reef sync [--config <file>] [--dry-run]\n       \
                      reef publish [--config <file>] [--account <login>]\n       \
                      reef edit [--config <file>] [--port <number>]\n       \

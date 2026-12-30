@@ -1,13 +1,14 @@
 //! `reef pseudo`: the test language, written beside each source catalog.
 
 use std::fmt::Write as _;
+use std::fs;
 use std::path::Path;
 
 use lunarlight_clock::SystemClock;
 use lunarlight_files_std::Directory;
 use lunarlight_shown::Shown;
 use reef_config::Config;
-use reef_engines::project::{self, Project, Pseudo};
+use reef_engines::project::{self, Project, Pseudo, RECORD};
 
 use crate::server::{Stopped, configured, options, refused};
 use crate::walk;
@@ -44,17 +45,24 @@ async fn run(root: &Path, config: &Config, remove: bool, dry: bool) -> Result<St
     if dry {
         return Ok(said);
     }
-    written(made, &files, said).await
+    written(made, (root, &files), said).await
 }
 
-/// Writes `made` through `files`, and answers what there is to say of it,
-/// `said`.
+/// Writes `made` through `files`, of the project at `root`, and answers what
+/// there is to say of it, `said`.
 pub(crate) async fn written(
     made: Pseudo,
-    files: &Directory,
+    (root, files): (&Path, &Directory),
     said: String,
 ) -> Result<String, Stopped> {
+    let mut gone: Vec<String> = made.gone.iter().map(|(path, _)| path.clone()).collect();
+    if !made.is_first() {
+        gone.push(RECORD.to_owned());
+    }
     let left = made.write(files).await;
+    for path in &gone {
+        emptied(root, path);
+    }
     if left.is_empty() {
         return Ok(said);
     }
@@ -64,6 +72,23 @@ pub(crate) async fn written(
         "not all of it was written: {}",
         left.join("; ")
     )))
+}
+
+/// Removes the directory of the file at `path`, from `root`, which was there
+/// and may be gone now, and each one above it, where that file was all it
+/// held: one left behind has the test language among the languages of an app
+/// that lists them by their directories. One that holds anything, an empty
+/// directory too, is left, and so is a link to one.
+fn emptied(root: &Path, path: &str) {
+    let above = Path::new(path).ancestors().skip(1);
+    for directory in above.take_while(|directory| !directory.as_os_str().is_empty()) {
+        let directory = root.join(directory);
+        // A directory that is not empty is not removed.
+        let is_own = fs::symlink_metadata(&directory).is_ok_and(|kind| kind.is_dir());
+        if !is_own || fs::remove_dir(&directory).is_err() {
+            return;
+        }
+    }
 }
 
 /// What there is to say of `made`, which is not written where it is only

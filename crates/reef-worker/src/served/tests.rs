@@ -163,3 +163,27 @@ fn what_waits_is_not_waited_for() {
         Err("the Worker waited for something as it was built".to_owned())
     );
 }
+
+#[test]
+fn a_project_with_a_budget_is_served_and_asks_no_engine() {
+    let (hub, heard) = (Hub::default(), Heard::default());
+    let sql = CurrentSql::new(Sqlite::in_memory().unwrap());
+    let budgeted = format!("{PROJECT}[context.budget]\ntokens = 1000\n");
+    let told = [
+        ("REEF_TOML", budgeted.as_str()),
+        ("DEEPL_KEY", "of-the-engine"),
+    ];
+    let Served { app, .. } = served(&told, Some(&hub), &sql, &heard).unwrap();
+    assert!(app.context().engines.is_empty());
+    assert_eq!(
+        heard.said(),
+        [
+            "the engine `unset` cannot be asked: a Worker cannot hold it to `[context.budget]`; \
+             take the budget out and cap the key at its service, or run Reef as `container`"
+        ]
+    );
+    // Without one, the same engine is asked.
+    let told = [("DEEPL_KEY", "of-the-engine")];
+    let Served { app, .. } = served(&told, Some(&hub), &sql, &heard).unwrap();
+    assert!(app.context().engines.contains_key("unset"));
+}

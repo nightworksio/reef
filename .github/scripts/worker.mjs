@@ -322,6 +322,26 @@ const inAnObject = async (reef) => {
   console.log("worker: used in workerd over a Durable Object");
 };
 
+// A budget is held by no Worker, so no engine is asked, and the rest goes on.
+const budgeted = async (reef) => {
+  const { ask, asked, hub, logged, translated, worker } = reef;
+  await signedIn(reef);
+  const suggested = await ask("POST", "/api/message/suggest", { ...place, key: "thanks" });
+  assert.equal(suggested.status, 200, JSON.stringify(suggested));
+  assert.deepEqual(suggested.body.silent, [{ engine: "deepl", why: "it is not set up" }]);
+  const job = { locale: "nl", messages: [{ path: "locales/nl.json", key: "thanks" }] };
+  assert.equal((await ask("POST", "/api/translate", job)).status, 202);
+  await (await worker.getWorker()).scheduled({ cron: "* * * * *", scheduledTime: new Date() });
+  assert.equal(translated.length, 0);
+  assert.ok(!asked.some((one) => one.includes("deepl")), asked.join("\n"));
+  assert.equal(hub.commits.length, 1);
+  await eventually("why no engine is asked", () => logged.join("\n").includes("cannot hold it to `[context.budget]`"));
+  const { version } = await message(reef, "bye");
+  const saved = await ask("PUT", "/api/message", { ...place, key: "bye", texts: [{ when: "", text: "Doei" }], seen: version });
+  assert.equal(saved.status, 200, JSON.stringify(saved));
+  console.log("worker: with a budget it asks no engine, and saves");
+};
+
 // A Worker that cannot serve what it is told says so on its console, by the
 // names of its settings, and answers nothing else.
 const refusing = (why) => async (reef) => {
@@ -333,6 +353,7 @@ const refusing = (why) => async (reef) => {
 await within(await serving(project(), DATABASE), used);
 const object = { REEF_OBJECT: { type: "durable-object", worker: NAME, exportName: "Held" } };
 await within(await serving(project('[store]\nbackend = "durable-object"\n'), object), inAnObject);
+await within(await serving(project("[context.budget]\ntokens = 1000\n"), DATABASE), budgeted);
 const stored = project().replace("[[catalog]]", 'truth = "store"\n[[catalog]]');
 await within(await serving(stored, DATABASE), refusing("truth is not served on Workers yet"));
 await within(await serving(project(), DATABASE, { REEF_FORGE_TOKEN: "" }), refusing("REEF_FORGE_TOKEN is missing"));

@@ -19,7 +19,8 @@ use lunarlight_queue::SqlQueue;
 use lunarlight_rand::SystemRandom;
 use lunarlight_store::{CurrentKv, CurrentSql, SqlKv};
 use reef_auth::{Gate, Log, Ports};
-use reef_engines::DynEngine;
+use reef_config::Config;
+use reef_engines::{DynEngine, Unbuilt};
 use reef_server::{Server, Store, Writing};
 
 use crate::told::{At, Settings, Told};
@@ -144,7 +145,11 @@ impl Told {
         let secrets = reef_engines::given(&self.config, &|name| self.get(name), &own)?;
         let redactor = reef_engines::redactor(&self.config, &secrets, own);
         let redactor = redactor.await.map_err(stopped)?;
-        let (built, unbuilt) = reef_engines::build(&self.config, &secrets, &network).await;
+        let (built, unbuilt) = if self.config.budget.is_some() {
+            (BTreeMap::new(), unheld(&self.config))
+        } else {
+            reef_engines::build(&self.config, &secrets, &network).await
+        };
         for why in unbuilt {
             log(&why.to_string());
         }
@@ -185,6 +190,20 @@ impl Told {
             .starting("the jobs", async move { laid.lay_out().await });
         Ok(Served { app, jobs })
     }
+}
+
+/// Every engine of `config`, left out as nothing here holds it to
+/// `[context.budget]`. Cloudflare runs a Worker in many isolates and drops each
+/// as it likes, so what one counts is no count of what the Worker spent, and a
+/// budget would look like a cap and be none.
+fn unheld(config: &Config) -> Vec<Unbuilt> {
+    let left = config.engines.keys().map(|engine| Unbuilt {
+        engine: engine.clone(),
+        why: "a Worker cannot hold it to `[context.budget]`; take the budget out and cap the key \
+              at its service, or run Reef as `container`"
+            .to_owned(),
+    });
+    left.collect()
 }
 
 /// The files of the project at `at`, each edit committed with `message`.

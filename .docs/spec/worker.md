@@ -20,6 +20,15 @@ not served, and a Worker that is told such a `reef.toml` does not start.
 | screenshots, the context of level 3 | level 2, or the container |
 | Workers KV, which cannot compare and set | D1 or a Durable Object |
 | mail over SMTP | Postmark, Resend or Mailgun |
+| the engines of a project with a `[context.budget]` | take the budget out and cap the key at the engine's own service, or the container |
+
+The last two stop no Worker of a project that does without them, and `reef
+doctor` does not name them. **With a budget, a Worker asks no engine at all.**
+Cloudflare runs it in many isolates and drops each as it likes, so a count of
+what was spent would be one isolate's, and no cap. Each engine is named on the
+console as one that cannot be asked, a suggestion says that it is not set up,
+and a translation again leaves the text as it is. What the memory has word for
+word is still proposed, and reading, editing and reviewing go on.
 
 Beside a message, a Worker says nothing of where the code uses it: it has no
 code to scan. A push has it do nothing, as `reef serve` does nothing on one.
@@ -129,8 +138,8 @@ swept once it is past its time.
 A translation again waits in the state's own table of jobs. The Worker's one cron
 trigger, `* * * * *`, has it done within a minute, and sweeps what is past its
 time. A job is done as [the server](server.md#suggestions-and-translations-again)
-says. What the engines spent is counted in each isolate on its own, from when it
-started, so `[context.budget]` bounds each of them and not all together.
+says. Nothing caps what the engines are asked for: a project with a budget has
+none asked ([what it serves](#what-it-serves)).
 
 ## How it is tested
 

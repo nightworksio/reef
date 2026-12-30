@@ -335,7 +335,7 @@ const ASKS: [(&str, Feature); 12] = [
     ("editor.github", Feature::SignIn),
     ("editor.gitlab", Feature::SignIn),
     ("editor.forgejo", Feature::SignIn),
-    ("editor.oidc", Feature::SignIn),
+    ("editor.oidc", Feature::OpenId),
     ("store.backend", Feature::Cloudflare),
     ("store.backend", Feature::Database),
     ("store.backend", Feature::WorkersKv),
@@ -649,5 +649,48 @@ fn whoever_may_sign_in_is_asked_of_a_layer_that_signs_people_in() {
             (sign_in, "editor.people"),
             (sign_in, "editor.github"),
         ]
+    );
+}
+
+#[test]
+fn an_openid_provider_is_signed_in_at_in_the_container_alone() {
+    let text = "[project]\nsource = \"en\"\n[editor]\nauth = [\"oidc\"]\n[editor.oidc]\n\
+                client_id = \"reef-1\"\nissuer = \"https://id.example\"\n";
+    let refused = |setting: &str, what: &str, layer: &str| {
+        format!("fail {setting} asks for {what}, which the {layer} layer cannot serve")
+    };
+    let provider = ("reef.toml:5:9 `editor.oidc`", Feature::OpenId.name());
+    let sign_in = ("reef.toml:4:1 `editor.auth`", Feature::SignIn.name());
+    assert_eq!(
+        found(text, Layer::Actions),
+        [
+            refused(sign_in.0, sign_in.1, "actions"),
+            refused(provider.0, provider.1, "actions"),
+        ]
+    );
+    assert_eq!(
+        found(text, Layer::Serverless),
+        [refused(provider.0, provider.1, "serverless")]
+    );
+    assert_eq!(found(text, Layer::Container), everything(Layer::Container));
+
+    let mut report = Report::new("reef doctor");
+    let layer = Layer::Serverless;
+    reef_config::served("reef.toml", text, &config(text), layer, &mut report);
+    let finding = report.checks()[0].finding();
+    assert_eq!(
+        finding.means(),
+        Some(
+            "A provider is asked what it says of itself before anybody signs in, as the \
+             container starts; a Worker asks nothing as it starts."
+        )
+    );
+    assert_eq!(
+        finding.todo(),
+        Some(
+            "run Reef on the container layer, the first that serves it, with `layer = \
+             \"container\"` in `[project]`, or take `oidc` out of `auth` in `[editor]`, and offer \
+             another way"
+        )
     );
 }

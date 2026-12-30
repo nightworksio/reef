@@ -10,7 +10,7 @@ use lunarlight_doctor::{Finding, Location, Report};
 use reef_model::ContextLevel;
 
 use crate::read::place;
-use crate::{Backend, Config, Layer, Truth};
+use crate::{Backend, Config, Layer, SignIn, Truth};
 
 impl Layer {
     /// Every layer, each serving everything the one before it does.
@@ -40,6 +40,9 @@ pub enum Feature {
     Store,
     /// Signing in to the deployed editor.
     SignIn,
+    /// Signing in at an `OpenID` provider, which is asked what it says of itself
+    /// as the server starts.
+    OpenId,
     /// A store on Cloudflare, D1 or a Durable Object, which only a Worker
     /// reaches.
     Cloudflare,
@@ -54,9 +57,10 @@ pub enum Feature {
 
 impl Feature {
     /// Every feature, in the order of SPEC §3's table.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Store,
         Self::SignIn,
+        Self::OpenId,
         Self::Cloudflare,
         Self::Database,
         Self::Screenshots,
@@ -68,8 +72,10 @@ impl Feature {
     #[must_use]
     pub const fn first(self) -> Option<Layer> {
         match self {
-            Self::Store | Self::SignIn | Self::Cloudflare => Some(Layer::Serverless),
-            Self::Database | Self::Screenshots => Some(Layer::Container),
+            Self::SignIn | Self::Cloudflare => Some(Layer::Serverless),
+            Self::Store | Self::OpenId | Self::Database | Self::Screenshots => {
+                Some(Layer::Container)
+            }
             Self::WorkersKv => None,
         }
     }
@@ -80,6 +86,7 @@ impl Feature {
         match self {
             Self::Store => "a store that holds the truth",
             Self::SignIn => "signing in to the deployed editor",
+            Self::OpenId => "signing in at an OpenID provider",
             Self::Cloudflare => "a store on Cloudflare",
             Self::Database => "a SQLite or Postgres store",
             Self::Screenshots => "screenshots of the running app",
@@ -93,6 +100,7 @@ impl Feature {
         match self {
             Self::Store => "`truth = \"store\"` or `\"hybrid\"` in `[project]`",
             Self::SignIn => "`auth` in `[editor]`",
+            Self::OpenId => "`[editor.oidc]`",
             Self::Cloudflare => "`backend = \"d1\"` or `\"durable-object\"` in `[store]`",
             Self::Database => "`backend = \"sqlite\"` or `\"postgres\"` in `[store]`",
             Self::Screenshots => "`level = 3` in `[context]` or `[context.locale.<tag>]`",
@@ -104,12 +112,16 @@ impl Feature {
     const fn why(self) -> &'static str {
         match self {
             Self::Store => {
-                "The CLI and the Action keep the truth in the catalog files alone; a store is a \
-                 database, on Workers or in the container."
+                "The CLI, the Action and a Worker keep the truth in the catalog files alone: nothing \
+                 fills a Worker's store from them or publishes it yet, as the container does."
             }
             Self::SignIn => {
                 "Only a deployed editor signs people in; `reef edit` on this machine has no \
                  sign-in."
+            }
+            Self::OpenId => {
+                "A provider is asked what it says of itself before anybody signs in, as the \
+                 container starts; a Worker asks nothing as it starts."
             }
             Self::Cloudflare => {
                 "D1 and Durable Objects are Cloudflare's, and only a Worker reaches them."
@@ -133,6 +145,7 @@ impl Feature {
         match self {
             Self::Store => "set `truth = \"files\"`",
             Self::SignIn => "remove `[editor]`, which `reef edit` does without",
+            Self::OpenId => "take `oidc` out of `auth` in `[editor]`, and offer another way",
             Self::Cloudflare | Self::Database => {
                 "remove `backend` from `[store]`, so that the layer keeps its own store"
             }
@@ -171,7 +184,11 @@ pub fn asked(config: &Config, text: &str) -> Vec<Asked> {
         paths.push((Feature::SignIn, "editor/people".to_owned()));
     }
     for way in config.providers.keys() {
-        paths.push((Feature::SignIn, format!("editor/{}", way.name())));
+        let feature = match way {
+            SignIn::Oidc => Feature::OpenId,
+            _ => Feature::SignIn,
+        };
+        paths.push((feature, format!("editor/{}", way.name())));
     }
     // Without a backend, each layer keeps its own store.
     let store = match config.store.backend {

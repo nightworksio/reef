@@ -111,7 +111,7 @@ that does not want a translation SaaS.
 | Layer | Runs as | Store | Adds |
 |---|---|---|---|
 | **CLI / Action** | the binary, locally or in GitHub Actions | git files | scan, check, translate, pseudo-locale, typed keys, import/export, `reef edit` (local editor, no auth), MCP over stdio |
-| **Serverless** | Cloudflare Workers (Rust → wasm, as Herald does) | D1 or a Durable Object (+ git via the forge API) | the deployed editor, auth, review workflow, drafts, push webhooks that trigger a check/translate run |
+| **Serverless** | Cloudflare Workers (Rust → wasm, as Herald does) | D1 or a Durable Object (+ git via the forge API) | the deployed editor, auth, review workflow; to come: drafts, a store as the truth, push webhooks that trigger a check/translate run |
 | **Container** | a signed image, Compose/Kubernetes | SQLite on a volume or Postgres | everything above, plus screenshots (a browser), long translate runs, MCP over HTTP |
 
 Each layer serves everything the one before it does. `reef doctor --layer
@@ -126,8 +126,9 @@ those every layer serves.
 
 | Setting | Asks for | First layer |
 |---|---|---|
-| `truth = "store"` or `"hybrid"` in `[project]` | a store that holds the truth | serverless |
+| `truth = "store"` or `"hybrid"` in `[project]` | a store that holds the truth | container |
 | `auth` in `[editor]` | signing in to the deployed editor | serverless |
+| `[editor.oidc]` | signing in at an OpenID provider | container |
 | `backend = "d1"` or `"durable-object"` in `[store]` | a store on Cloudflare | serverless |
 | `backend = "sqlite"` or `"postgres"` in `[store]` | a SQLite or Postgres store | container |
 | `level = 3` in `[context]` or `[context.locale.<tag>]` | screenshots of the running app | container |
@@ -165,6 +166,7 @@ reef-editor     Leptos (CSR → wasm) single-page editor
 reef-typed      typed key accessors for TS, PHP, Rust
 reef-mcp        MCP server (stdio + HTTP)
 reef-cli        the binary
+reef-worker     the Cloudflare Worker, over a branch of the forge
 reef-arch       architecture tests
 ```
 
@@ -174,7 +176,7 @@ this list as code:
 
 | Layer | Crates |
 |---|---|
-| binary | `cli` |
+| binary | `cli`, `worker` |
 | surfaces | `server`, `auth`, `editor`, `mcp` |
 | keep | `store` |
 | translate | `engines` |
@@ -185,7 +187,7 @@ this list as code:
 `model`, `formats`, `memory`, `checks`, `context`, `workflow`, `engines`, `store` and
 `mcp` are **core** crates: they reach no async runtime and build for wasm32, because
 the Worker or a container runs them. What two crates of a layer share, such as a port and
-its types, moves into a lower one, and `cli` and the Worker put the pieces together.
+its types, moves into a lower one, and `cli` and `worker` put the pieces together.
 
 Lunarlight components used: `cassette`, `clock`, `crypto` (the digests of a
 fingerprint and of a kept answer), `doctor`, `egress`, `egress-reqwest` (the
@@ -194,7 +196,8 @@ binary's client), `facts`, `files`, `files-std` (the binary's files), `forge`
 `glob` (where catalogs are, and what is scanned), `http`, `lines` (where a
 mistake is), `llm`, `lock`, `locale`, `mcp`, `markdown`, `merge` (the sync of `hybrid` truth),
 `messageformat`, `redact`, `secret`, `shown`, `store`, `testkit`, `xml` and `codegen` (the code
-`reef typed` writes). Those to come are `moth` (R5.1) and `webhook` (forge push hooks).
+`reef typed` writes), `moth` with its hosts `moth-tokio` and `moth-workers`, and
+`files-forge` (the branch a Worker serves). To come is `webhook` (forge push hooks).
 
 ### 4.2 `reef.toml`
 
@@ -777,9 +780,11 @@ What each check reads and says:
 - **files**: the catalog files in git are the truth. The serverless and
   container layers hold drafts, reviews and the queue in the store, and turn
   accepted changes into commits, or into a PR per locale/batch (configurable),
-  through the forge API.
+  through the forge API. A Worker commits each edit to the branch it is told
+  ([worker](.docs/spec/worker.md)); a PR per batch is to come.
 - **store**: the database is the truth. Files are exported on `reef publish`
-  or on a schedule, into a PR or a direct commit.
+  or on a schedule, into a PR or a direct commit. The container serves this and
+  `hybrid`; a Worker does not yet.
 - **hybrid**: both are written, and `reef sync` is a per-key three-way merge,
   by `lunarlight-merge`, of the base, the file's value and the store's. A
   message merges whole, plural forms and all, with the record of where it
@@ -868,7 +873,8 @@ dir = ".reef/state"
 - **reef-server**: one HTTP API with handlers written against ports, on
   `lunarlight-moth`: served over hyper by its native host, `-moth-tokio`
   (`reef edit`/`reef serve`, container), and by `-moth-workers` (Workers).
-  Routes, guards and errors: [server](.docs/spec/server.md).
+  Routes, guards and errors: [server](.docs/spec/server.md). On Workers:
+  [worker](.docs/spec/worker.md).
 - **reef-editor**: Leptos, compiled client-side to wasm, embedded in the
   binary and the Worker. Views: a queue per locale and state; a string view
   with source, variants (a plural editor by CLDR category), live checks,

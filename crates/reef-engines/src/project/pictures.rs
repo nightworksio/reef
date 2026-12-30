@@ -104,6 +104,23 @@ impl Pictures {
         Ok(pictures)
     }
 
+    /// The bytes of the picture `digest` names, where the index `files` keep
+    /// names it too: whoever asks chooses among its pictures, and names no
+    /// file of their own.
+    ///
+    /// # Errors
+    ///
+    /// Why the index, or the picture, cannot be read.
+    pub async fn png<F: Files>(files: &F, digest: &str) -> Result<Option<Vec<u8>>, String> {
+        let kept = Self::read(files, false).await?;
+        let mut named = kept.index.values();
+        let named = named.find(|picture| picture.digest == digest);
+        match named.and_then(|picture| place(&picture.digest)) {
+            Some(place) => bytes(files, &place).await,
+            None => Ok(None),
+        }
+    }
+
     /// The picture of the text of `key`.
     #[must_use]
     pub fn of(&self, key: &Key) -> Option<&Picture> {

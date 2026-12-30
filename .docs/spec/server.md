@@ -7,13 +7,14 @@ written against ports, that each host serves. SPEC §4.11 says what it is for.
 
 | Route | What it answers |
 |---|---|
-| `GET /api/project` | the source language, and each language with its workflow's states, each with the way it is written (`ltr`, `rtl`) and what whoever asks `may` do in it: `translate`, `review`, `approve` |
+| `GET /api/project` | the source language, and each language with its workflow's states, each with the way it is written (`ltr`, `rtl`) what whoever asks `may` do in it: `translate`, `review`, `approve`, and the states in which a translation `again` may take a translation's place |
 | `GET /api/queue?locale=&state=` | each message of a language, with the first text of its source and of its translation, where it stands and its version, or those in `state`; the records that do not read, the catalogs the store does not show, and the keys in conflict |
 | `GET /api/message?locale=&path=&key=` | a message: its source and translation by condition, the conditions a translation needs a text for (`asked`), where it stands, the states whoever asks may move it to (`moves`), whether they may write it (`writable`), its version, and what the checks say |
 | `POST /api/message/check` | what the checks say of a translation before it is saved, with nothing written |
 | `PUT /api/message` | a person's translation, held to the checks before anything is written |
 | `POST /api/message/move` | a translation moved, as the workflow lets them |
-| `GET /api/message/context?locale=&path=&key=` | what a person is shown beside a message: the glossary's terms in it, the memory's matches and where the code uses it |
+| `GET /api/message/context?locale=&path=&key=` | what a person is shown beside a message: the glossary's terms in it, the memory's matches, where the code uses it, and its picture where one was taken |
+| `GET /api/picture?digest=` | the picture of a message in the running app, a PNG |
 | `POST /api/message/suggest` | an engine's translation of a message, held to the checks and written nowhere |
 | `POST /api/translate` | messages translated again by the engines, by a job the request queues (202) |
 | `GET /api/message/comments?locale=&path=&key=` | what was said of a message, the first first |
@@ -124,7 +125,13 @@ route asks is told it, at the level of the code whatever level the
 language's engines are given, every text through the server's redactor:
 the glossary's terms, the memory's matches, best first, and the places the
 code uses it, where the host scanned the code (the Worker has none to
-scan). A suggestion asks the language's route, or the one engine named,
+scan). Its picture is named by its digest, with the page it is of and whether that
+shows the `whole` text, where the index [`reef screenshots`](screenshots.md)
+keeps has one. A picture is answered to whoever is admitted, always as
+`image/png`, and only where the index names the digest asked for: no path is made
+of what a request says. An index that does not read keeps nothing else back.
+
+A suggestion asks the language's route, or the one engine named,
 through the egress its host built it with, after the same redactor. It is
 `proposed` where it passed the checks, with their warnings, and `failed`
 with the checks' problems and the last proposal to start from where none
@@ -143,6 +150,12 @@ starts at nothing when the server starts, and nothing else resets it; a
 project without a budget is held to none. The engines' answers are kept
 for as long, so a message asked again is answered from what was kept, and
 costs nothing.
+
+What an engine answers for a message whose translation the workflow does not
+let an engine replace, as one somebody approved, is dropped, and it is paid for
+all the same. So `GET /api/project` says for each language in which states one
+may be replaced (`again`), for a page to ask for no other: none where no engine
+this server has set up is on the language's route.
 
 The messages a translator names are translated again by a job: the
 request queues it and answers its id, and no request waits for an engine. The job translates them as
@@ -219,11 +232,11 @@ other's.
 
 What was chosen is made the change of its side (`reef_store::Hybrid::choose`),
 and the next `reef sync` writes it to the other. Until then the editor shows
-what the store holds. A side that changed again since is in conflict again.
+what the store holds, and where that is not what was chosen yet, the answer says
+that it `waits`. A side that changed again since is in conflict again.
 Where the base is taken back, or nothing was recorded of the text, the store is
 written at once. A message is chosen whole, as one side has it: to mix the two,
-take one and edit it. The editor's pages do not show the sides yet, and say
-that such a conflict cannot be settled there.
+take one and edit it. [The editor](editor.md#conflicts) shows the sides.
 
 ## Comments and history
 
@@ -260,7 +273,7 @@ What each route holds a request to:
 
 | Route | Language as `reef.toml` spells it | Role | By the workflow | At the version seen | In the history |
 |---|---|---|---|---|---|
-| `GET` of a message, its context, comments or history, the queue, the conflicts | yes | none: whoever is admitted reads | reads | reads | reads |
+| `GET` of a message, its context, comments or history, the queue, the conflicts, a picture | yes, but for a picture, which is of the source | none: whoever is admitted reads | reads | reads | reads |
 | `PUT /api/message` | yes | the workflow's | `Flow::write`, or `advance` for the same text | yes | where it changed anything |
 | `POST /api/message/move` | yes | the workflow's | `Flow::advance` | yes | where it changed anything |
 | `POST /api/bulk` | yes | the workflow's; a reviewer marks one outdated | `Flow::advance` | an approval | where it changed anything |
@@ -397,3 +410,8 @@ Not served in this truth: the project's messages are in a store, in `store` or
 
 The store holds no message yet: nobody put the project's first messages in it
 (409). The answer names the command that does.
+
+### REEF-SERVER-21
+
+No such picture: the project keeps no picture of the digest a request names
+(404).

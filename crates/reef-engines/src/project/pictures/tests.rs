@@ -72,6 +72,30 @@ fn the_best_picture_of_a_text_is_kept_by_its_digest() {
 }
 
 #[test]
+fn a_picture_is_read_by_its_digest_where_the_index_names_it() {
+    let png = |files: &FakeFiles, digest: &str| answered(Pictures::png(files, digest)).unwrap();
+    let kept = files(&[("secret.png", "s"), (".reef/screens/abc.png", "unnamed")]);
+    let digest = Digest::of("whole").hex();
+    assert_eq!(png(&kept, &digest), Ok(None));
+    keep(&kept, vec![taken("a", true, "whole")], true);
+    assert_eq!(png(&kept, &digest), Ok(Some(b"whole".to_vec())));
+    // One the index does not name is none, there or not.
+    assert_eq!(png(&kept, "abc"), Ok(None));
+    assert_eq!(png(&kept, "../../secret"), Ok(None));
+    // The index is a file anybody edits: what it names is no path either.
+    let named = |digest: &str| {
+        let index = format!(r#"{{"a":{{"digest":"{digest}","page":"/","whole":true}}}}"#);
+        files(&[(INDEX, &index), ("secret.png", "s")])
+    };
+    let outside = "../../secret";
+    assert_eq!(png(&named(outside), outside), Ok(None));
+    // One that was removed is none, and an index that does not read is said.
+    assert_eq!(png(&named("abc"), "abc"), Ok(None));
+    let broken = png(&files(&[(INDEX, "{")]), "abc");
+    assert!(broken.unwrap_err().contains("take the pictures again"));
+}
+
+#[test]
 fn a_text_that_is_gone_from_the_app_loses_its_picture_where_every_page_was_shot() {
     let files = files(&[]);
     keep(

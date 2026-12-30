@@ -324,6 +324,29 @@ fn many_messages_are_translated_again_by_a_job_the_request_queues() {
 }
 
 #[test]
+fn a_language_says_which_translations_an_engine_may_take_the_place_of() {
+    let again = |more: &str, engine: bool| {
+        let mut server = served(&project(), more, &[], &Arc::new(Sent::default()));
+        if !engine {
+            server.engines.clear();
+        }
+        let host = hosted(server, person("ana", &[]));
+        let (_, body) = ask(&host, Method::GET, "/api/project", "", &[]);
+        let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+        body["locales"][0]["again"].clone()
+    };
+    let standard = serde_json::json!(["missing", "outdated", "machine"]);
+    assert_eq!(again("", true), standard);
+    let simple = "[workflow]\npreset = \"simple\"\n";
+    let every = serde_json::json!(["missing", "outdated", "done"]);
+    assert_eq!(again(simple, true), every);
+    // One the host could not set up is asked nothing, and so is the memory.
+    let none = serde_json::json!([]);
+    assert_eq!(again("", false), none);
+    assert_eq!(again("nl = [\"tm-exact\", \"human\"]\n", true), none);
+}
+
+#[test]
 fn a_translation_again_is_asked_by_a_translator_of_named_messages() {
     let asked = |who: Person, body: &str, sent: Sent| {
         let files = project();

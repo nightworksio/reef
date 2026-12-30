@@ -89,7 +89,7 @@ fn the_project_is_its_languages_and_their_states() {
         get(&host, "/api/project"),
         (
             StatusCode::OK,
-            r#"{"source":"en","direction":"ltr","locales":[{"locale":"nl","direction":"ltr","states":["missing","outdated","machine","reviewed","approved"],"may":{"translate":true,"review":true,"approve":true}}]}"#
+            r#"{"source":"en","direction":"ltr","locales":[{"locale":"nl","direction":"ltr","states":["missing","outdated","machine","reviewed","approved"],"may":{"translate":true,"review":true,"approve":true},"again":[]}]}"#
                 .to_owned()
         )
     );
@@ -400,6 +400,7 @@ fn nothing_is_answered_to_a_request_nobody_was_admitted_to() {
         "/api/project".to_owned(),
         "/api/queue?locale=nl".to_owned(),
         "/api/conflicts?locale=nl".to_owned(),
+        "/api/picture?digest=abc".to_owned(),
         format!("/api/message?{message}"),
         format!("/api/message/context?{message}"),
         format!("/api/message/comments?{message}"),

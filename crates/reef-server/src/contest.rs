@@ -23,7 +23,7 @@ use reef_workflow::{Choice as Given, Flow, Person, Sheet, Standing, kept_text};
 use serde::Serialize;
 
 use crate::api::{Text, surveyed, texts};
-use crate::settle::{Conflicted, standing};
+use crate::settle::{self, Conflicted, standing};
 use crate::{Server, notes, problem, truth};
 
 /// What one side of a conflict holds.
@@ -134,7 +134,7 @@ impl Contest {
         for (name, each) in SIDES {
             let held = self.sides.get(each).map(Held::fingerprint);
             parts.push(name);
-            parts.push(crate::settle::said(held.as_ref()));
+            parts.push(settle::said(held.as_ref()));
             if let Some(stands) = self.standings.get(each) {
                 standing(&mut parts, stands);
             }
@@ -213,20 +213,25 @@ pub(crate) async fn settle(
     person: &Person,
     contest: &Contest,
     id: &str,
-) -> Result<String, Problem> {
+) -> Result<settle::Settled, Problem> {
     let key = contest.key.as_str();
     let mut sides = SIDES.iter();
     let side = sides.find(|(name, side)| contest.offered(*side) && contest.id(name) == id);
     let (_, side) = *side.ok_or_else(|| problem::resettled(key))?;
     let source = contest.source(server).await?;
     let (choice, state) = contest.chosen(server, person, (side, source))?;
+    // Anything else that was chosen is written to the store at once.
+    let waits = matches!(choice, Choice::Side(Side::File));
     let (kv, space) = truth::store(server)?;
     let hybrid = Hybrid::new(&server.config, &server.files, kv, space.clone());
     match hybrid.choose(&contest.queued, choice).await {
         Ok(Settled::Done | Settled::Gone) => {
             let sheet = &contest.queued.sheet;
             notes::did(server, person, (sheet, &contest.key), &state, false).await;
-            Ok(state.to_string())
+            Ok(settle::Settled {
+                state: state.to_string(),
+                waits,
+            })
         }
         Ok(Settled::Moved(_)) | Err(Unchosen::Moved) => Err(problem::resettled(key)),
         Err(_) => Err(problem::unstored()),

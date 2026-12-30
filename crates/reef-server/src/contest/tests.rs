@@ -215,8 +215,13 @@ fn a_message_gone_from_one_side_may_be_taken_out_of_the_other() {
         conflicts(&host)[0]["sides"][FILE]["texts"],
         serde_json::Value::Null
     );
-    let answer = (StatusCode::OK, r#"{"state":"missing"}"#.to_owned());
+    let answer = (
+        StatusCode::OK,
+        r#"{"state":"missing","waits":true}"#.to_owned(),
+    );
     assert_eq!(settle(&host, &id(&host, FILE)), answer);
+    // The store holds what it did until then.
+    assert_eq!(stored(&kv, "Hello").0.as_deref(), Some("Dag"));
     fill(&hybrid(""), &files, &kv);
     assert_eq!(stored(&kv, "Hello"), (None, None));
 }

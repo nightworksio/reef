@@ -90,6 +90,11 @@ lunarlight_problem::codes! {
         title: "Not served in this truth",
         docs: "A project whose truth is in a store, alone or beside its files, is served where there is one: by `reef serve`, and not by `reef edit`."
     },
+    UNPICTURED = "REEF-SERVER-21" {
+        status: 404,
+        title: "No such picture",
+        docs: "A request names a picture `reef screenshots` took, by the digest its index has it by."
+    },
     UNFILLED = "REEF-SERVER-20" {
         status: 409,
         title: "The store holds no message yet",
@@ -361,6 +366,16 @@ pub(crate) fn unfilled(fill: &str) -> Problem {
         "The store holds none of the project's messages yet, so there is nothing to show.",
         UNDONE,
         format!("Run `{fill}` where the project is checked out, with the store this server has."),
+    )
+}
+
+/// That the project keeps no picture of the digest a request names.
+pub(crate) fn unpictured() -> Problem {
+    Problem::new(
+        UNPICTURED,
+        "The project keeps no such picture.",
+        UNDONE,
+        "Read the message again: its picture may have been taken anew.",
     )
 }
 

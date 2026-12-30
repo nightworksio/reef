@@ -9,6 +9,7 @@
 //! | `POST /api/message/move` | a translation moved, as the workflow lets them |
 //! | `POST /api/message/check` | what the checks say of a translation before it is saved ([`message`]) |
 //! | `GET /api/message/context?locale=&path=&key=` | the glossary's terms in a message, the memory's matches and where the code uses it ([`assist`]) |
+//! | `GET /api/picture?digest=` | the picture of a text in the running app ([`picture`]) |
 //! | `POST /api/message/suggest` | an engine's translation, held to the checks and written nowhere ([`assist`]) |
 //! | `POST /api/translate` | messages translated again, by a job ([`assist`]) |
 //! | `GET /api/message/comments?locale=&path=&key=` | what was said of a message ([`notes`]) |
@@ -40,7 +41,7 @@ use reef_workflow::{Person, Standing};
 use serde::{Deserialize, Serialize};
 
 use crate::truth::{self, Reading, Unwritten};
-use crate::{Asker, Server, assist, hook, message, notes, problem, settle};
+use crate::{Asker, Server, assist, hook, message, notes, picture, problem, settle};
 
 /// The application: every route of the API over `server`, and GitHub's
 /// push at `/hooks/github` where `hook` checks its deliveries.
@@ -58,6 +59,7 @@ pub fn app(server: Server, hook: Option<Webhook>) -> Result<App<Server>, Box<dyn
         .post("/api/message/move", moved)?
         .post("/api/message/check", message::check)?
         .get("/api/message/context", assist::context)?
+        .get("/api/picture", picture::picture)?
         .post("/api/message/suggest", assist::suggest)?
         .post("/api/translate", assist::again)?
         .get("/api/message/comments", notes::comments)?
@@ -99,6 +101,10 @@ pub struct Language {
     pub states: Vec<String>,
     /// What whoever asks may do in it, whatever the message.
     pub may: May,
+    /// The states in which a translation again may take a translation's place:
+    /// an engine is paid for any other too, and what it answers is dropped.
+    /// None where no engine is asked for the language.
+    pub again: Vec<String>,
 }
 
 /// What somebody may do in a language, by the roles they hold there: what a
@@ -135,6 +141,7 @@ async fn described(server: Arc<Server>, Asker(person): Asker) -> Json<Described>
             review: server.holds(&person, locale, Role::REVIEWER),
             approve: server.approves(&person, locale),
         },
+        again: assist::replaced(&server, locale),
     });
     Json(Described {
         source: config.project.source.to_string(),

@@ -1,6 +1,7 @@
 # `reef edit`, `reef serve`, `reef import` and `reef invite`
 
 The server ([server](server.md)) as it is started ([SPEC §4.13](../../SPEC.md)).
+On Cloudflare it is started otherwise: [worker](worker.md).
 All four read `reef.toml` in the directory they are run in, or the file
 `--config` names. `reef serve` serves a project in each truth
 ([server](server.md#the-truth-it-serves)). `reef edit` serves one in `files`

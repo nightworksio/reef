@@ -8,3 +8,5 @@
 __pycache__/
 .DS_Store
 /dist/
+/deploy/worker/build/
+/deploy/worker/.wrangler/

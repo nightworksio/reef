@@ -3,6 +3,17 @@
 What belongs in Lunarlight is never built in Reef (AGENTS.md, rule 7). This is
 what is asked for, and what Reef does itself until it lands.
 
+## Not asked for yet, from Reef's Worker (R5.1)
+
+| Component | What | Until then |
+|---|---|---|
+| `files-forge` | Many files read at one commit in few requests: the branch's head asked once and its tree once, and each blob kept by its sha, which never changes. `held` asks for the head, the directory and the file each time | each file is three requests, one after another, and one that is not there up to six: a save in a project of one catalog is 58. A project of many catalogs is slow on Workers, and none is served on Cloudflare's free plan |
+| `files-forge` | A commit's author, as `forge` would write one: `Change` and `Stage` take a message alone | every edit is the token's account's, and who made it is in the sidecar and the history |
+| `forge` | An `Api` whose token is asked for anew before it ends: `app` makes a GitHub App's installation token, which lasts an hour, and an `Api`, and the `Repository` a branch's files hold, carry the one they were made with | a token somebody makes, and renews |
+| `moth-workers` | A build that waits, in `serve!`: it takes a function that answers at once, so nothing can be asked before the application is there | what waits for nothing is polled once (`lunarlight_port::poll_once`), and an OpenID provider is refused on Workers |
+| `moth-workers` | Why a build failed, written on the console by the host, for an application whose errors hold no value | `reef-worker` writes the line itself |
+| `moth-workers` | `serve!` in a crate that does not name `wasm-bindgen`: the class it writes derives what names it | `reef-worker` names `wasm-bindgen` |
+
 ## Not asked for yet, from R3.5
 
 | Component | What | Until then |
@@ -105,12 +116,11 @@ For R5.1, the server: the user wants Lunarlight's own lock. It has landed, and
 
 ## Asked for on 2026-12-25
 
-For R5.1, the server. Both have landed, as `Files::walk` and in `forge`'s
-`report`, and Reef uses neither yet.
+For R5.1, the server. Both have landed, as `Files::walk`, by which Reef's Worker
+lists a branch, and in `forge`'s `report`, which Reef does not use yet.
 
 | Component | What | Until then |
 |---|---|---|
-| `files` | Every path below a directory, however deep, listed through the port: `Files::list` lists one directory | the host hands the server its listing as a function (`reef_server::Listing`) |
 | `forge` | A check run on a commit opened, updated and completed: GitHub's checks, and GitLab's and Forgejo's commit statuses | a push's run is queued and opens no check run |
 
 ## Asked for on 2026-12-24
@@ -182,7 +192,7 @@ how commits and pull requests are batched.
 | Component | What | Until then |
 |---|---|---|
 | `merge` | A three-way merge by key, with its conflicts and its laws | landed as `merge`, which `reef sync` merges the files and the store with |
-| `forge` or new | Files on a branch as plain bytes, many committed at once, each on its revision, past `MOST_CHANGED` and only where their bytes change | landed as `Repository::write_files`, which `reef publish` writes with, and as `lunarlight-files-forge`, which files truth on Workers is served from once Reef's Worker is there (R5.4) |
+| `forge` or new | Files on a branch as plain bytes, many committed at once, each on its revision, past `MOST_CHANGED` and only where their bytes change | landed as `Repository::write_files`, which `reef publish` writes with, and as `lunarlight-files-forge`, which files truth on Workers is served from (`reef-worker`) |
 | `forge` | A pull request edited, closed or kept one per branch; a branch deleted or reset | landed as `Repository::keep_pull`, `edit_pull`, `delete_branch` and `move_branch`; `reef publish` keeps its pull request with the first |
 | `store` | `Kv::list` page by page | landed as `Kv::page`; the conflict queue is still read whole, as it is listed in an order of its own |
 

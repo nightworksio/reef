@@ -106,18 +106,20 @@ fn a_new_translation_goes_beside_the_one_it_is_beside_in_the_source() {
         "{SCRIPTED}[[catalog]]\nformat = \"laravel-php\"\npath = \"lang/{{locale}}/*.php\"\n"
     ));
     let english = "<?php\n\nreturn [\n    'title' => 'Title',\n    'paid' => 'Paid',\n    'due' => 'Due',\n];\n";
-    let german =
-        "<?php\n\nreturn [\n    'title' => 'Titel',\n\n    // Later.\n    'due' => 'Fällig',\n];\n";
+    let german = "<?php\n\nreturn [\n    'title' => 'Überschrift',\n\n    // Later.\n    'due' => 'Fällig',\n];\n";
     let project = files(&[("lang/en/app.php", english), ("lang/de/app.php", german)]);
-    let answers = ["Bezahlt", "Titel", "Betaald", "Vervalt"];
+    let answers = ["Bezahlt", "Überschrift", "Betaald", "Vervalt"];
     let (_, translated) = translate(&config, &project, &scripted(&answers), &Asked::default());
     assert_eq!(
         after(&translated, "lang/de/app.php"),
-        german.replace("'Titel',\n", "'Titel',\n    'paid' => 'Bezahlt',\n")
+        german.replace(
+            "'Überschrift',\n",
+            "'Überschrift',\n    'paid' => 'Bezahlt',\n"
+        )
     );
     // A new file has them all in the order of its source.
     assert_eq!(
         after(&translated, "lang/nl/app.php"),
-        "<?php\n\nreturn [\n    'title' => 'Titel',\n    'paid' => 'Betaald',\n    'due' => 'Vervalt',\n];\n"
+        "<?php\n\nreturn [\n    'title' => 'Überschrift',\n    'paid' => 'Betaald',\n    'due' => 'Vervalt',\n];\n"
     );
 }

@@ -228,3 +228,20 @@ fn a_file_two_catalogs_lead_to_is_of_the_one_that_says_more_of_its_path() {
     assert_eq!(found(&every, &[&every, &twin]), [logs, own, tax]);
     assert_eq!(found(&twin, &[&every, &twin]), [logs, own, tax]);
 }
+
+#[test]
+fn a_place_says_what_its_wildcards_stand_for() {
+    let of = |path: &str, file: &str| {
+        found(&catalog(FormatId::LaravelPhp, path), &[file])[0]
+            .open()
+            .to_vec()
+    };
+    assert_eq!(
+        of(
+            "Modules/*/lang/{locale}/*.php",
+            "Modules/Tax/lang/nl/page.php"
+        ),
+        ["Tax", "page"]
+    );
+    assert_eq!(of("lang/{locale}.php", "lang/nl.php"), [""; 0]);
+}

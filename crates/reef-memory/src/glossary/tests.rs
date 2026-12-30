@@ -171,7 +171,7 @@ fn a_mistake_names_its_line_and_the_fix() {
 
 #[test]
 fn a_term_that_is_kept_may_take_an_ending() {
-    let text = "[[term]]\nsource = \"Reefer\"\nkeep = true\nlocale.nl = \"Rever\"\n\
+    let text = "[[term]]\nsource = \"Reefer\"\nkeep = true\nlocale.nl = \"Haven\"\n\
                 [[term]]\nsource = \"Go\"\nkeep = true\ncase = \"sensitive\"\n\
                 [[term]]\nsource = \"tide\"\nlocale.fi = \"vuorovesi\"\n";
     let glossary = Glossary::read("glossary.toml", text).unwrap();
@@ -199,6 +199,6 @@ fn a_term_that_is_kept_may_take_an_ending() {
     // What a language says to `use` is a whole word, and so is a term in the
     // source.
     assert_eq!(lacking("The tide", "Vuorovesien", "fi"), 1);
-    assert_eq!(lacking("Open Reefer", "Open Reverse", "nl"), 1);
+    assert_eq!(lacking("Open Reefer", "Open Havens", "nl"), 1);
     assert_eq!(lacking("Open Reefers", "Avaa", "fi"), 0);
 }

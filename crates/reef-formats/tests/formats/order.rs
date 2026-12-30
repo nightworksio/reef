@@ -329,6 +329,10 @@ fn a_new_message_of_gettext_goes_beside_the_one_it_is_beside() {
         of(&[commented.clone(), unit("X")], &["T", "P"]),
         all(&[unit("T"), unit("P"), commented, unit("X")])
     );
+    assert_eq!(
+        of(&[unit("X"), unit("T"), unit("D")], &["P"]),
+        all(&[unit("X"), unit("T"), unit("P"), unit("D")])
+    );
     // What is no longer used is no place.
     let old = "#~ msgid \"T\"\n#~ msgstr \"t\"\n".to_owned();
     assert_eq!(

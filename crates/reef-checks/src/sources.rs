@@ -126,7 +126,7 @@ pub fn sourced(config: &Config, paths: &[String], report: &mut Report) {
     if unsourced.catalogs.is_empty() {
         let source = &config.project.source;
         let said = format!("every `[[catalog]]` leads to files in `{source}`");
-        report.push(SOURCE.code, SOURCE.title, Finding::ok(said));
+        report.push(SOURCE.code, "The catalogs", Finding::ok(said));
     }
 }
 

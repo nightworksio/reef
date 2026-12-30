@@ -16,7 +16,7 @@ fn a_name_a_helper_may_pass_shorter_is_no_failure() {
         let said = problems.map(|problem| (problem.severity, problem.what));
         said.collect::<Vec<(Severity, String)>>()
     };
-    let right = "Duurde :nmin door :name, :hoursu geleden";
+    let right = "Dat duurde bij elkaar :nmin door :name, :hoursu geleden";
     let known = of(false, right, &checks);
     assert_eq!(known.len(), 4, "{known:?}");
     assert!(

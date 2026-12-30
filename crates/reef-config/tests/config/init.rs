@@ -350,6 +350,15 @@ fn without_english_the_first_language_is_the_source() {
         found(&[("lang/nl/a.php", ""), ("lang/de/a.php", "")]).1,
         "de > nl"
     );
+    // Nor is it where Android's texts of no language are not there.
+    assert_eq!(
+        found(&[
+            ("res/values-nl/strings.xml", ""),
+            ("res/values-de/strings.xml", ""),
+        ])
+        .1,
+        "de > nl"
+    );
 }
 
 /// Each `[[catalog]]` that `reef init` writes for these files, with the
@@ -671,6 +680,25 @@ fn a_source_that_is_kept_elsewhere_is_one() {
             ("res/values-nl/strings.xml", ""),
             ("content/post.md", ""),
             ("content/post.de.md", ""),
+        ]),
+        Vec::<String>::new()
+    );
+    // A String Catalog says the source language, and Android's texts of no
+    // language are in that one, as a store's folder for a region may be.
+    let catalog = |source: &str| format!(r#"{{"sourceLanguage":"{source}"}}"#);
+    assert_eq!(
+        left_out(&[
+            ("App.xcstrings", &catalog("nl")),
+            ("res/values/strings.xml", ""),
+            ("res/values-de/strings.xml", ""),
+            ("m/res/values-de/strings.xml", ""),
+        ]),
+        ["m/res/values-{locale}/strings.xml"]
+    );
+    assert_eq!(
+        left_out(&[
+            ("App.xcstrings", &catalog("en-US")),
+            ("fastlane/metadata/en-US/name.txt", ""),
         ]),
         Vec::<String>::new()
     );

@@ -122,6 +122,10 @@ fn shown(settling: Settling, conflict: &Conflict, alone: bool) -> impl IntoView 
             </p>
         }
     });
+    // One that nothing is offered for here is not left without a word.
+    let what = conflict.choices.is_empty().then(|| {
+        view! { <p class="hint">{conflict.what.clone()} ". It cannot be settled here yet."</p> }
+    });
     let place = StoredValue::new(place);
     let choices = conflict.choices.iter();
     let choices = choices
@@ -130,6 +134,7 @@ fn shown(settling: Settling, conflict: &Conflict, alone: bool) -> impl IntoView 
     view! {
         <li class="conflict">
             {named}
+            {what}
             <ul class="plain choices">{choices}</ul>
         </li>
     }

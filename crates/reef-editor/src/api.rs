@@ -323,13 +323,17 @@ pub struct Event {
     pub wrote: bool,
 }
 
-/// A key two branches moved apart, with what it may be settled as.
+/// A key in conflict, with what it may be settled as: nothing for a message
+/// the files and the store each changed, whose sides this page does not show
+/// yet.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Conflict {
     /// The path of its catalog in the language.
     pub path: String,
     /// Its key.
     pub key: String,
+    /// What is in conflict.
+    pub what: String,
     /// Each way to settle it.
     pub choices: Vec<Choice>,
 }

@@ -4,6 +4,7 @@
 //! translation stands.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use lunarlight_clock::Clock;
 use lunarlight_files::Files;
@@ -26,6 +27,9 @@ pub(super) struct Read<'p> {
     pub(super) text: String,
     /// What it holds in the source language.
     pub(super) source: Catalog,
+    /// The keys of that, in its order: where a new translation goes among those
+    /// a file has.
+    pub(super) order: Arc<[Key]>,
 }
 
 /// The catalog of one target language, as a walk found it.
@@ -164,6 +168,7 @@ pub(super) async fn walk<'p, F: Files>(
                     format,
                     place: place.clone(),
                     text: text.clone(),
+                    order: catalog.entries.iter().map(|e| e.key.clone()).collect(),
                     source: catalog,
                 };
                 let at = walk.sources.len();

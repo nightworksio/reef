@@ -52,6 +52,9 @@ pub struct Original {
     /// is known, and none where it is not. Laravel replaces a name wherever it
     /// stands, so with `n` passed `:nmin` is `:n` and the text `min`.
     pub passed: Vec<String>,
+    /// Whether a helper of the app takes its key and may pass values that are
+    /// not known, so that a name may end before its letters do.
+    pub handed: bool,
     /// The plural categories of `into`, where the message has plurals.
     pub plurals: Vec<&'static str>,
     /// The ordinal categories of `into`, where the message has ordinals.
@@ -112,6 +115,7 @@ impl Original {
                 .collect(),
             values,
             passed: Vec::new(),
+            handed: false,
             plurals,
             ordinals,
             // Android and gettext keep plurals apart from other texts, and

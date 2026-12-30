@@ -5,14 +5,16 @@
 //! it, by the rules of `reef-checks`, which `reef check` holds a catalog to as
 //! well: a text for each condition the target language needs, the plural
 //! categories of that language, the placeholders and tags of the source,
-//! syntax that reads, and the length its place takes. Each problem is a check
-//! result, of the check `reef.toml` sets its severity by, so a project that
-//! lets a locale warn of its plurals has them warned of here too. A text that
-//! is absent or empty always fails. A second text for a condition, or one for
-//! a condition that is not asked for, fails `plurals` or `syntax`, and what
-//! it says is held to the source as every other text is.
+//! syntax that reads, the length its place takes, and what the project's
+//! glossary and style guide ask, whether or not the engine was told of them.
+//! Each problem is a check result, of the check `reef.toml` sets its severity
+//! by, so a project that lets a locale warn of its plurals has them warned of
+//! here too. A text that is absent or empty always fails. A second text for a
+//! condition, or one for a condition that is not asked for, fails `plurals`
+//! or `syntax`, and what it says is held to the source as every other text
+//! is.
 
-use reef_checks::{Original, Said, conditions};
+use reef_checks::{Guides, Original, Said, conditions};
 use reef_config::Checks;
 use reef_context::{Clean, Payload, PlaceholderKind};
 use reef_formats::Limit;
@@ -99,7 +101,7 @@ impl Translation {
 }
 
 /// `proposal` as a translation of `payload`'s message, when nothing in it
-/// fails the gate.
+/// fails the gate, nor what `guides` ask of it.
 ///
 /// # Errors
 ///
@@ -107,9 +109,10 @@ impl Translation {
 pub fn accept(
     payload: &Payload,
     proposal: Proposal,
+    guides: Guides<'_>,
     checks: &Checks,
 ) -> Result<Translation, Vec<Problem>> {
-    let problems = validate(payload, &proposal.texts, checks);
+    let problems = validate(payload, &proposal.texts, guides, checks);
     if problems.iter().any(Problem::blocks) {
         return Err(problems);
     }
@@ -135,10 +138,19 @@ pub(crate) fn translation(
     }
 }
 
-/// What is wrong with `texts` as a translation of `payload`'s message.
+/// What is wrong with `texts` as a translation of `payload`'s message, by the
+/// rules every message is held to and by what `guides` ask of it.
 #[must_use]
-pub fn validate(payload: &Payload, texts: &[Said], checks: &Checks) -> Vec<Problem> {
-    reef_checks::validate(&original(payload), texts, checks)
+pub fn validate(
+    payload: &Payload,
+    texts: &[Said],
+    guides: Guides<'_>,
+    checks: &Checks,
+) -> Vec<Problem> {
+    let original = original(payload);
+    let mut problems = reef_checks::validate(&original, texts, checks);
+    problems.extend(reef_checks::guided(&original, texts, guides, checks));
+    problems
 }
 
 /// The conditions a translation needs a text for: the message's, with each
@@ -171,6 +183,7 @@ fn original(payload: &Payload) -> Original {
         texts: texts.collect(),
         values: values.collect(),
         passed: Vec::new(),
+        handed: false,
         plurals: message.plurals.clone(),
         ordinals: message.ordinals.clone(),
         // An engine answers each form it is asked for.

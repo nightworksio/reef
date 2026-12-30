@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use lunarlight_messageformat::Category;
 use reef_model::{Catalog, Entry, Key, Locale, Message, Variant, When};
 
-use crate::json::{Json, Object, Value};
-use crate::{Change, Error, File, Format};
+use crate::json::{self, Json, Object, Value};
+use crate::{Beside, Change, Error, File, Format, Order};
 
 /// i18next's JSON (its fourth version), nested or flat.
 ///
@@ -59,7 +59,12 @@ impl Format for I18next {
         "{}\n".to_owned()
     }
 
-    fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error> {
+    fn write_in(
+        &self,
+        file: &File<'_>,
+        changes: &[Change],
+        order: Order<'_>,
+    ) -> Result<String, Error> {
         let mut json = Json::parse(file.text)?;
         let prefix = prefix(file);
         let mut found = Vec::new();
@@ -101,13 +106,8 @@ impl Format for I18next {
                     continue;
                 }
             };
-            let (path, root, old) = places.remove(name).unwrap_or_else(|| {
-                let (path, root) = match name.rsplit_once('.').filter(|_| !flat) {
-                    Some((path, root)) => (path.split('.').map(str::to_owned).collect(), root),
-                    None => (Vec::new(), name),
-                };
-                (path, root.to_owned(), Vec::new())
-            });
+            let there = places.remove(name);
+            let (path, root, old) = there.unwrap_or_else(|| new_place(name, flat));
             let variants = &entry.message.variants;
             let names: Option<Vec<String>> = variants
                 .iter()
@@ -124,13 +124,23 @@ impl Format for I18next {
                     "it would be read otherwise, or change how a message beside it is read",
                 ));
             }
-            for (at, (new, variant)) in names.iter().zip(variants).enumerate() {
-                // A new form comes after the one before it.
-                let after = at.checked_sub(1).and_then(|before| names.get(before));
-                let after = after.map(String::as_str);
-                if !json.set_after(&within(&path, new), &variant.text, after) {
+            let mut before: Option<&String> = None;
+            for (new, variant) in names.iter().zip(variants) {
+                let to = within(&path, new);
+                let set = if let Some(before) = before {
+                    // A new form comes after the one before it.
+                    json.set_after(&to, &variant.text, Some(before))
+                } else {
+                    let names = named_within(&path, new);
+                    let spot = spot(&json, &names, &places, |there| {
+                        order.beside(key, |other| there(other.as_str().strip_prefix(&prefix)?))
+                    });
+                    json.set_at(&to, &variant.text, spot.as_ref())
+                };
+                if !set {
                     return Err(refused("another message is where its name leads"));
                 }
+                before = Some(new);
             }
             for gone in old.iter().filter(|old| !names.contains(old)) {
                 json.remove(&within(&path, gone));
@@ -287,6 +297,39 @@ fn prefix(file: &File<'_>) -> String {
         .group()
         .map(|group| format!("{group}:"))
         .unwrap_or_default()
+}
+
+/// Where the message `name` is written that the file does not have: in the
+/// objects its dots lead through, or at the root of a `flat` file.
+fn new_place(name: &str, flat: bool) -> Spot {
+    let (path, root) = match name.rsplit_once('.').filter(|_| !flat) {
+        Some((path, root)) => (path.split('.').map(str::to_owned).collect(), root),
+        None => (Vec::new(), name),
+    };
+    (path, root.to_owned(), Vec::new())
+}
+
+/// Where the first form of a message goes that is new at `names`: beside the
+/// forms of the message `beside` finds, which it asks where each of `places`
+/// is.
+fn spot(
+    json: &Json<'_>,
+    names: &[String],
+    places: &BTreeMap<String, Spot>,
+    beside: impl Fn(&dyn Fn(&str) -> Option<(String, String)>) -> Option<Beside<(String, String)>>,
+) -> Option<json::Spot> {
+    let reach = json.reach(names)?;
+    let there = |other: &str| {
+        let (path, _, forms) = places.get(other)?;
+        let name = |form: &String| reach.name(&named_within(path, form));
+        Some((name(forms.first()?)?, name(forms.last()?)?))
+    };
+    Some(reach.spot(beside(&there)?.nearest()))
+}
+
+/// The names that lead to `name`, in the object at `path`, each of its own.
+fn named_within(path: &[String], name: &str) -> Vec<String> {
+    path.iter().cloned().chain([name.to_owned()]).collect()
 }
 
 /// The names that lead to `name`, in the object at `path`.

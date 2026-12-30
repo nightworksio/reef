@@ -306,9 +306,25 @@ fn doctor_reads_the_config_it_is_named_and_says_what_it_cannot_read() {
          path = \"{locale}.po\"\n",
     )
     .unwrap();
-    let (code, said, _) = reef(&directory, &["doctor", "--config", "other.toml"]);
-    assert_eq!(code, Some(0), "{said}");
+    let doctor = || reef(&directory, &["doctor", "--config", "other.toml"]);
+    let (code, said, _) = doctor();
+    assert_eq!(code, Some(1), "{said}");
     assert!(said.contains("other.toml can be read"), "{said}");
+    assert!(
+        said.contains(
+            "[fail] source: A catalog without a source\n  what:  `{locale}.po` leads to no file in \
+             `en`, the source language\n"
+        ),
+        "{said}"
+    );
+    assert!(said.contains("\n  at:    other.toml:6:1\n"), "{said}");
+    fs::write(directory.join("en.po"), "").unwrap();
+    let (code, said, _) = doctor();
+    assert_eq!(code, Some(0), "{said}");
+    assert!(
+        said.contains("every `[[catalog]]` leads to files in `en`"),
+        "{said}"
+    );
     // A config with mistakes is not held to a layer.
     fs::write(directory.join("reef.toml"), "[project]\n").unwrap();
     let (code, said, _) = reef(&directory, &["doctor"]);

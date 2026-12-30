@@ -18,6 +18,8 @@ pub struct Place {
     pub locale: Locale,
     /// The pattern that led to it, with the language as the path spells it.
     pattern: String,
+    /// What the wildcards of that stand for.
+    open: Vec<String>,
 }
 
 /// The files of a `[[catalog]]` among `files`, which are named from the
@@ -95,6 +97,8 @@ impl<'s> Search<'s> {
             .iter()
             .partition(|capture| matches!(capture.wildcard(), Wildcard::Slot(_)));
         let named: Vec<&str> = slots.iter().map(Capture::as_str).collect();
+        let open: Vec<String> = open.iter().map(|part| part.as_str().to_owned()).collect();
+        let left = open.iter().map(String::len).sum();
         let place = Place {
             path: path.to_owned(),
             locale: named
@@ -107,8 +111,9 @@ impl<'s> Search<'s> {
                 .fold(glob.as_str().to_owned(), |pattern, name| {
                     pattern.replacen(LOCALE, name, 1)
                 }),
+            open,
         };
-        Some((place, open.iter().map(|part| part.as_str().len()).sum()))
+        Some((place, left))
     }
 }
 
@@ -128,6 +133,14 @@ impl Place {
         let from = Glob::new(&self.pattern).ok()?;
         let into = Glob::new(&catalog.path.replace(LOCALE, &spelled)).ok()?;
         into.fill(&from.captures(&self.path)?, &[]).ok()
+    }
+
+    /// What the wildcards of its catalog's path stand for, in their order:
+    /// `Tax` and `page` for `Modules/Tax/lang/en/page.php` of
+    /// `Modules/*/lang/{locale}/*.php`. A translation has those of its source.
+    #[must_use]
+    pub fn open(&self) -> &[String] {
+        &self.open
     }
 
     /// The file within the directory of its language, without its extension:

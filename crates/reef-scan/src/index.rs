@@ -253,13 +253,34 @@ impl Index {
         known.filter_map(|(key, of)| Some((key, of?))).collect()
     }
 
+    /// The keys of `keys` that the code hands to a helper of the project's own
+    /// that may pass values nothing says: one that `reef.toml` names, without
+    /// where its values are or where the code builds them, or one it does not,
+    /// which has the key outside a call that takes one. A placeholder of such
+    /// a key may end sooner than its letters do.
+    #[must_use]
+    pub fn handed<'k>(&'k self, keys: &'k Keys) -> BTreeSet<&'k Key> {
+        let handed = self.usages.iter().filter(|usage| usage.handed);
+        let targets = handed.flat_map(|usage| &usage.targets);
+        let mut handed = self.mentioned_alone(keys);
+        handed.extend(targets.flat_map(|target| keys.matching(target)));
+        handed
+    }
+
     /// The keys of `keys` that are declared, or that the code has outside a
     /// call that takes one, as in a list it goes through.
     fn elsewhere<'k>(&'k self, keys: &'k Keys) -> BTreeSet<&'k Key> {
         let declared = self.declared.iter();
-        let mut elsewhere: BTreeSet<&Key> = declared
-            .flat_map(|named| keys.iter().filter(|key| named.matches(key.as_str())))
-            .collect();
+        let declared =
+            declared.flat_map(|named| keys.iter().filter(|key| named.matches(key.as_str())));
+        let mut elsewhere = self.mentioned_alone(keys);
+        elsewhere.extend(declared);
+        elsewhere
+    }
+
+    /// The keys of `keys` that the code has outside a call that takes one.
+    fn mentioned_alone<'k>(&'k self, keys: &'k Keys) -> BTreeSet<&'k Key> {
+        let mut alone = BTreeSet::new();
         let mut calls: BTreeMap<&str, Vec<&Usage>> = BTreeMap::new();
         for usage in &self.usages {
             calls.entry(&usage.file).or_default().push(usage);
@@ -269,9 +290,9 @@ impl Index {
             !near.any(|usage| usage.at.start <= mention.at.start && mention.at.end <= usage.at.end)
         });
         for mention in mentions {
-            elsewhere.extend(keys.mentioned(mention));
+            alone.extend(keys.mentioned(mention));
         }
-        elsewhere
+        alone
     }
 
     /// The usages that show a key no catalog has, in their order: whoever uses

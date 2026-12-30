@@ -27,6 +27,7 @@ use lunarlight_http::{Http, HttpError, Request, Response};
 use lunarlight_redact::Redactor;
 use lunarlight_secret::Secret;
 use lunarlight_testkit::{FakeResolver, FakeSecrets};
+use reef_checks::Guides;
 use reef_config::Config;
 use reef_context::{Material, Payload, Plan, Subject};
 use reef_engines::{Any, Ask, Engine, EngineError, Kind, Proposal, Proposed};

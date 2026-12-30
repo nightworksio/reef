@@ -2,7 +2,7 @@
 
 use reef_model::{Catalog, Entry, Key, Locale, Message};
 
-use crate::{Change, Error, File, Format};
+use crate::{Change, Error, File, Format, Order};
 
 /// `"key" = "value";`, one after another, with C's comments between.
 ///
@@ -37,7 +37,7 @@ impl Format for Strings {
         String::new()
     }
 
-    fn write(&self, _: &File<'_>, _: &[Change]) -> Result<String, Error> {
+    fn write_in(&self, _: &File<'_>, _: &[Change], _: Order<'_>) -> Result<String, Error> {
         Err(Error::ReadOnly)
     }
 }

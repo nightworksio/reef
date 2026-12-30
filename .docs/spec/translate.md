@@ -6,8 +6,9 @@ What the command of [SPEC §4.13](../../SPEC.md) does, and its options.
 `--outdated`, each whose source changed since) of its route, validates
 what comes back, and writes what passed: into its catalog, touching no other
 message, with its state in the sidecar and the pair in the memory. A
-proposal that fails a check is reported and never written; one for people
-waits for them. `reef_engines::project` does the work, on the files port, so
+proposal is held to what `reef check` holds a translation to, the glossary and
+the style guide among them, also where the memory or the cache had it. One that
+fails a check is reported and never written; one for people waits for them. `reef_engines::project` does the work, on the files port, so
 the Worker can run it too. Options, with their presets:
 
 - `--config <file>`: `reef.toml`, from the project's root.
@@ -43,7 +44,9 @@ the Worker can run it too. Options, with their presets:
   `GITHUB_ENTERPRISE_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN`,
   `ACTIONS_RUNTIME_TOKEN` or the token a branch is made with, each of which
   is also redacted. Engines see only the variables they name.
-- A file changed since it was read is left as it is, and named.
+- A file changed since it was read is left as it is, and named. So is a
+  `[[catalog]]` that leads to no file of the source language, of which nothing
+  is translated.
 
 The report is `lunarlight-doctor`'s: lines, and annotations in the Action.
 The exit code is 1 where a translation failed or was not kept.

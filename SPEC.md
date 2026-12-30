@@ -110,7 +110,7 @@ that does not want a translation SaaS.
 
 | Layer | Runs as | Store | Adds |
 |---|---|---|---|
-| **CLI / Action** | the binary, locally or in GitHub Actions | git files | scan, check, translate, pseudo-locale, typed keys, import/export, `reef edit` (local editor, no auth), MCP over stdio |
+| **CLI / Action** | the binary, locally or in GitHub Actions | git files | check, translate, pseudo-locale, typed keys, `reef edit` (local editor, no auth), MCP over stdio |
 | **Serverless** | Cloudflare Workers (Rust → wasm, as Herald does) | D1 or a Durable Object (+ git via the forge API) | the deployed editor, auth, review workflow; to come: drafts, a store as the truth, push webhooks that trigger a check/translate run |
 | **Container** | a signed image, Compose/Kubernetes | SQLite on a volume or Postgres | everything above, plus screenshots (a browser), long translate runs, MCP over HTTP |
 
@@ -242,6 +242,7 @@ dynamic = ["errors.*"]     # keys the code builds, which count as used
   framework = "laravel"
   name = "Copy::line"      # `__`, `Lang::get`, `i18n.t`, `t!`, `<Trans i18nKey>`
   key = 1                  # the argument that is the key
+  values = 2               # the one that holds the values, by their names
 
 [context]
 level = 2                  # 0 none · 1 glossary+TM · 2 + code usage · 3 + screenshots
@@ -298,13 +299,16 @@ auth = ["magic-link", "invite"]
 
 Everything but `project.source` has a default, so a small project is a few
 lines: `source`, `locales` and a `[[catalog]]`. `reef init` detects frameworks
-and catalogs and writes them in. It never overwrites a `reef.toml`.
+and catalogs and writes them in. A catalog it finds no file of the source
+language for it leaves out, and names. It never overwrites a `reef.toml`.
 
 - In a catalog's `path`, `{locale}` is the language as the format spells it,
   `*` any part of a name and `**` any directories. A file in a language the
   project does not have is passed over. Only a String Catalog has no
-  `{locale}`. Where the source language is kept elsewhere, as Android's is, the
-  catalog names that file as `source`.
+  `{locale}`. Where the source language is kept elsewhere, as Android's is, or
+  gettext's in a template, the catalog names that file as `source`. A link is
+  not followed, and `node_modules`, `target` and a directory whose name starts
+  with a dot are not looked in.
 - `namespace` is what Laravel puts before `::` in a `laravel-php` catalog's
   keys: the name its service provider gives `loadTranslationsFrom`. Without
   it, a module's is its directory's name in lower case, as nwidart registers
@@ -357,8 +361,10 @@ and catalogs and writes them in. It never overwrites a `reef.toml`.
   byte-identical output. The golden files in the repository are public. A
   project's own catalogs are held to the same tests where they are, with
   `just corpus <directory>`, and are never copied into Reef.
-- A new message is written in the file's own style, and in its order if its
-  keys are sorted.
+- A new message is written in the file's own style. A new translation goes
+  after the nearest message before it in the source that the file has, or else
+  before the nearest after it. Any other, of the source itself or from a store,
+  goes in order if the file's keys are sorted, as a String Catalog's always are.
 - The keys of a Laravel module start with its namespace (`tax::page.title`), or
   those of two modules would be the same.
 - **laravel-php**: parsed by `lunarlight-facts`, which says where each key and
@@ -512,7 +518,8 @@ Each check is configured per locale as `off | warn | error`: a word, or
 warnings. Results are in the `lunarlight-doctor` format, with GitHub
 annotations in the Action. `reef-checks` holds each text to its source, and
 `reef translate` holds an engine's proposal to the same code: placeholders,
-markup, syntax and plurals, and a length limit a place sets.
+markup, syntax and plurals, a length limit a place sets, and what the glossary
+and the style guide ask.
 
 - **Structure**: missing translations, unused keys (no usage in code), orphan
   keys (in a target but not the source), outdated translations (source
@@ -552,8 +559,9 @@ What each check reads and says:
   where CLDR names four.
 - `markup` compares tags, and in a plain text how many Markdown links it has, and
   of an engine's where each leads. Links in ICU and MF2 texts are not compared.
-- `glossary`: a term's `use` is in the text, a `keep` term is there as it is,
-  and no `forbid` word is.
+- `glossary`: a term's `use` is in the text as a whole word, a `keep` term is
+  there as it is or with an ending (Finnish `Reefiin` has the kept `Reef`), and
+  no `forbid` word is.
 - `formality` uses the words of the language's style guide. A language
   without a guide is not held to any.
 - `length`: a text is no longer than its place's limit (an app store's
@@ -567,6 +575,11 @@ What each check reads and says:
   what the gate cannot read, it cannot say passes. A sidecar that cannot be
   read fails it too, and its catalog is held to every check but `outdated`.
   A key two branches moved apart in a sidecar is a warning.
+- A `[[catalog]]` that leads to no file of the source language fails the gate
+  and `reef doctor`, at its line in `reef.toml` and in every truth, as a store
+  takes its catalogs from the checkout: nothing of it is read. The translated
+  files it leads to are named. One without its source file in another catalog is
+  a finding of `orphans`. Where no catalog was checked, that is a warning.
 
 ### 4.6 Memory, glossary, style
 
@@ -599,8 +612,9 @@ What each check reads and says:
   language needs and it has not. Variants are compared by their conditions.
   The preset: the three best of 70% or more.
 - Glossary: `case` (the preset, `insensitive`) and `[[term]]` with `source`,
-  `case`, `keep` (do not translate), `note` and `locale.<tag>`, either the
-  translation to use or `{ use, forbid, note }`.
+  `case`, `keep` (do not translate: a word of the translation starts with the
+  term, in its case, and may give it an ending), `note` and `locale.<tag>`,
+  either the translation to use, a whole word, or `{ use, forbid, note }`.
 - Style guide: free text after optional TOML between lines of `+++`:
   `formality` (`any`, the preset, `formal` or `informal`), `tone`,
   `max_ratio`, `[markers]` (the words of each formality, preset for cs, de,
@@ -712,7 +726,8 @@ What each check reads and says:
   - In ICU or MF2, the text must parse, every plural select must have the
     categories its language has, and arguments and markup must match the
     source through `lunarlight-messageformat`.
-  - The length limit applies too.
+  - The length limit applies too, and so do the glossary and the style guide,
+    whether or not the engine was told of them.
   Each problem has the severity `[checks]` gives it for that locale, so what
   is `off` does not block and what is `warn` goes with the translation.
 - **LLM** (anthropic Messages, openai Responses, mistral and
@@ -750,7 +765,9 @@ What each check reads and says:
   its problems, for the editor's queue (R5).
 - **Chains** (`[route]`), for a whole batch at once, one round per engine:
   - `tm-exact`, written first, answers from the memory where it has exactly
-    this source with nothing to note and its translation passes the checks.
+    this source with nothing to note and its translation passes the checks:
+    the translation of the same key, or, where that key has none, the one all
+    others with that source have. Where they differ it answers nothing.
   - The first engine proposes. An LLM after it reviews and repairs the
     previous proposal against the checks. An MT API after a passing proposal
     is skipped, and proposes afresh otherwise.
@@ -906,13 +923,15 @@ dir = ".reef/state"
 
 ### 4.13 CLI
 
-`reef init`, `reef doctor [--layer]`, `reef scan`, `reef check`,
-`reef translate [--locale] [--engine] [--level]`, `reef status`, `reef pseudo`,
-`reef screenshots`, `reef edit`, `reef serve`, `reef invite`
-([serve](.docs/spec/serve.md)), `reef sync`, `reef publish`,
-`reef import` (the files into the store), `reef export|import --format
-xliff|po|tmx`, `reef typed`, `reef mcp`. Plus a
-composite GitHub Action running `check` and, optionally, `translate` into a PR.
+`reef init`, `reef doctor [--layer]`, `reef check`,
+`reef translate [--locale] [--engine] [--level]`, `reef pseudo`,
+`reef screenshots`, `reef typed`, `reef edit`, `reef serve`, `reef invite`
+([serve](.docs/spec/serve.md)), `reef import` (the files into the store),
+`reef sync`, `reef publish` and `reef mcp`. Plus a composite GitHub Action that
+runs `check`, `doctor` or `translate`, the last into a pull request.
+
+To come, and in no binary yet: `reef scan` (until then `just scan`, §4.4), `reef
+status`, and `reef export|import --format xliff|po|tmx`.
 
 `reef translate` ([translate](.docs/spec/translate.md)) asks each message that
 has no translation of its route, validates what comes back, and writes what

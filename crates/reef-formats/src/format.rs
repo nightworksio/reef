@@ -5,7 +5,7 @@ use std::fmt;
 use lunarlight_lines::{Ends, line_of};
 use reef_model::{Catalog, CatalogFiles, Entry, Key, Locale, StateMap};
 
-use crate::Place;
+use crate::{Order, Place};
 
 /// A format Reef reads and writes.
 ///
@@ -27,13 +27,31 @@ pub trait Format: Sync {
     fn empty(&self, source: &Locale, locale: &Locale) -> String;
 
     /// The file's text with `changes` made, in turn, and every other byte as it
-    /// was. A new message is written in the file's own style.
+    /// was. A new message is written in the file's own style, in its order
+    /// where its keys are sorted, and last where they are not.
     ///
     /// # Errors
     ///
     /// When the text is not in this format, or when one of the changes cannot
     /// be written. Then none is.
-    fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error>;
+    fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error> {
+        self.write_in(file, changes, Order::default())
+    }
+
+    /// As [`write`](Format::write), with a new message put beside what it is
+    /// beside in the source, whose keys have this `order`, where the file has
+    /// any of them. A format that has an order of its own, as a String Catalog
+    /// and a document have, takes no other.
+    ///
+    /// # Errors
+    ///
+    /// As [`write`](Format::write) says.
+    fn write_in(
+        &self,
+        file: &File<'_>,
+        changes: &[Change],
+        order: Order<'_>,
+    ) -> Result<String, Error>;
 
     /// What the file holds that is not read as a message, and that a write
     /// keeps as it is, for a check to name. Nothing, for most formats.

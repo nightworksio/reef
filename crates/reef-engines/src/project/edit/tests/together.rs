@@ -20,8 +20,8 @@ fn edits_of_one_catalog_are_written_together() {
     );
     assert_eq!(
         text(&files, "lang/nl.json").unwrap(),
-        // New keys come after those there, in the order they were written.
-        "{\n    \"Hello\": \"Hallo\",\n    \"Bye\": \"Doei\",\n    \"Paid on :date\": \"Betaald op :date\"\n}\n"
+        // New keys come where the source has them, whichever was written first.
+        "{\n    \"Hello\": \"Hallo\",\n    \"Paid on :date\": \"Betaald op :date\",\n    \"Bye\": \"Doei\"\n}\n"
     );
 }
 

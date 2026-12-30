@@ -19,6 +19,7 @@ use crate::original::{Original, Said};
 use crate::problem::Problem;
 use crate::report::{Asked, Found, Said as Saying, reported};
 use crate::rules::{Guides, guided};
+use crate::sources::Unsourced;
 use crate::text::validate_written;
 
 /// A catalog in the source language.
@@ -81,6 +82,9 @@ pub struct Used {
     /// The names of the values code passes into the text of a key, of each
     /// that every one of them is known of.
     pub passed: BTreeMap<Key, Vec<String>>,
+    /// The keys code hands to a helper that may pass other values into their
+    /// texts than are known.
+    pub handed: BTreeSet<Key>,
     /// The texts code shows that no translation reaches.
     pub hardcoded: Vec<Hardcoded>,
 }
@@ -151,6 +155,9 @@ pub struct Project {
     pub unkept: Vec<Note>,
     /// The keys of a catalog that two branches moved apart in its sidecar.
     pub conflicts: Vec<Note>,
+    /// What has no source, and so is not among the catalogs: a `[[catalog]]`
+    /// without one fails the gate, and a file without one is an orphan.
+    pub unsourced: Unsourced,
 }
 
 /// What the gate says of `project`, configured by `config`, whose code uses
@@ -171,8 +178,9 @@ pub fn check(project: &Project, config: &Config, usages: &Usages) -> Report {
         }
     }
     if let Usages::Scanned(used) = usages {
-        // What was passed over may have the key.
-        let whole = project.passed.is_empty();
+        // What was passed over may have the key, and so may a catalog that was
+        // not found.
+        let whole = project.passed.is_empty() && project.unsourced.catalogs.is_empty();
         let severity = severity(Check::Unknown, source);
         unknown(
             &used.unknown,
@@ -193,11 +201,23 @@ pub fn check(project: &Project, config: &Config, usages: &Usages) -> Report {
             glossary: project.glossary.as_ref(),
             style: project.styles.get(&target.catalog.locale),
         };
-        let passed = match usages {
-            Usages::Scanned(used) => Some(&used.passed),
+        let used = match usages {
+            Usages::Scanned(used) => Some(used),
             Usages::Unscanned(_) => None,
         };
-        held((of, target), passed, guides, config, &mut found);
+        held((of, target), used, guides, config, &mut found);
+    }
+    for (path, locale) in &project.unsourced.files {
+        let severity = severity(Check::Orphans, locale);
+        if severity != Severity::Off {
+            found.push(Found {
+                check: Check::Orphans,
+                severity,
+                path: path.clone(),
+                locale: locale.clone(),
+                said: Saying::Unsourced,
+            });
+        }
     }
     let checked = Checked {
         messages: project
@@ -388,11 +408,11 @@ fn texts(found: &mut Vec<Found>, path: &str, locale: &Locale, key: &Key, problem
 }
 
 /// `target` held to its source, `of`: what is missing, what is not in the
-/// source, what is outdated, and each translation, text by text, by what code
-/// has `passed` into it.
+/// source, what is outdated, and each translation, text by text, by what the
+/// code that is `used` passes into it.
 fn held(
     (of, target): (&Source, &Target),
-    passed: Option<&BTreeMap<Key, Vec<String>>>,
+    used: Option<&Used>,
     guides: Guides<'_>,
     config: &Config,
     found: &mut Vec<Found>,
@@ -439,9 +459,10 @@ fn held(
             continue;
         };
         let limit = target.limits.get(&entry.key).copied();
-        let names = passed.and_then(|passed| passed.get(&entry.key));
+        let names = used.and_then(|used| used.passed.get(&entry.key));
         let original = Original {
             passed: names.cloned().unwrap_or_default(),
+            handed: names.is_none() && used.is_some_and(|used| used.handed.contains(&entry.key)),
             ..Original::of(&entry.message, of.format, locale, limit)
         };
         for problem in message(&original, &said(translation), guides, config) {

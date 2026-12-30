@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use lunarlight_glob::Glob;
 use reef_model::{FormatId, Listing, Locale, module_namespace};
 use serde::Serialize;
 use serde_json::Value;
@@ -49,11 +50,19 @@ pub struct Init {
     /// each, and the namespace its keys get. Where its provider registers
     /// another, that goes in its `namespace`.
     pub guessed: Vec<(String, String)>,
+    /// The paths of the catalogs that were found in other languages and not in
+    /// the source language, and so are in no `[[catalog]]`: there is nothing to
+    /// hold them to. A framework's own texts are often such, as Laravel's, whose
+    /// English is in `vendor/`.
+    pub unsourced: Vec<String>,
 }
 
 /// The `reef.toml` for a project with these `files`, named from its root with
 /// `/` between the parts. `read` answers what a file holds, and is asked for
 /// manifests, String Catalogs and Laravel's service providers alone.
+///
+/// A catalog that has no file in the source language is not written: nothing
+/// of it could be checked ([`Init::unsourced`]).
 ///
 /// A module's catalog gets the namespace its service provider gives
 /// `loadTranslationsFrom`, where the provider's code says it without being
@@ -97,10 +106,11 @@ pub fn init(
         .filter_map(|file| Some(registered(file, &read(file)?)))
         .flatten()
         .collect();
-    let (written, guessed) = found.written(frameworks, &registered);
+    let (written, guessed, unsourced) = found.written(frameworks, &registered);
     Ok(Init {
         toml: toml::to_string(&written)?,
         guessed,
+        unsourced,
     })
 }
 
@@ -121,13 +131,15 @@ fn manifests<'f>(
 /// The catalogs and the languages found so far.
 #[derive(Default)]
 struct Found {
-    /// The parts of each path, by the format of the files it leads to.
-    paths: BTreeSet<Path>,
+    /// The parts of each path, by the format of the files it leads to, and
+    /// the languages of those.
+    paths: BTreeMap<Path, BTreeSet<Locale>>,
     locales: BTreeSet<Locale>,
     /// The source language, where a file says it.
     source: Option<Locale>,
     /// The documents in no directory of a language and with none in their
-    /// names, which may be the sources of those that are.
+    /// names, and Android's texts of no language, which may be the sources of
+    /// those that are.
     documents: Vec<String>,
 }
 
@@ -188,20 +200,32 @@ impl Found {
                     .and_then(|at| Some((format?, at)))
             }
             "xml" if name == "strings.xml" => {
+                if directories.last() == Some(&"values") {
+                    self.documents.push(file.to_owned());
+                }
                 android(directories).map(|at| (FormatId::Android, at))
             }
             "xcstrings" => {
                 self.string_catalog(&read(file).unwrap_or_default());
                 let mut path = owned(directories);
                 path.push("*.xcstrings".to_owned());
-                self.paths.insert((FormatId::Xcstrings, path));
+                self.paths.entry((FormatId::Xcstrings, path)).or_default();
                 None
             }
             _ => None,
         };
         if let Some((format, (locale, path))) = placed {
+            let languages = self.paths.entry((format, path)).or_default();
+            // A store has a folder of its own for some languages: `en-US` has
+            // the `en` of the project, and is `en-US` to one that has that.
+            if format == FormatId::Fastlane {
+                let listing = Listing::of(file);
+                let folders = directories.iter().map(|name| listing.locales(name));
+                let folder = folders.into_iter().find(|named| named.contains(&locale));
+                languages.extend(folder.into_iter().flatten());
+            }
+            languages.insert(locale.clone());
             self.locales.insert(locale);
-            self.paths.insert((format, path));
         }
     }
 
@@ -219,30 +243,23 @@ impl Found {
         }
     }
 
-    /// What is written, and the catalogs whose namespace is guessed.
+    /// What is written, the catalogs whose namespace is guessed, and those that
+    /// are left out as nothing of the source language is in them.
     /// `registered` is the namespace of each directory a service provider
     /// loads catalogs from.
     fn written(
         mut self,
         frameworks: BTreeSet<Framework>,
         registered: &[(String, String)],
-    ) -> (Written, Vec<(String, String)>) {
+    ) -> (Written, Vec<(String, String)>, Vec<String>) {
         let paths = std::mem::take(&mut self.paths).into_iter();
-        let named = paths.map(|path| {
+        let named = paths.map(|(path, languages)| {
             let naming = naming(&path, registered);
-            (path, naming)
+            (path, Led { naming, languages })
         });
-        let catalogs = merged(named.collect());
-        let guessed = catalogs
-            .iter()
-            .filter_map(|((_, parts), naming)| match naming {
-                Naming::Guessed(namespace) => Some((parts.join("/"), namespace.clone())),
-                _ => None,
-            })
-            .collect();
-        let catalog: Vec<WrittenCatalog> = catalogs
+        let catalogs: Vec<(WrittenCatalog, Led)> = merged(named.collect())
             .into_iter()
-            .map(|((format, parts), naming)| {
+            .map(|((format, parts), led)| {
                 let path = parts.join("/");
                 let source = match format {
                     FormatId::Android => Some(path.replace("values-{locale}", "values")),
@@ -251,15 +268,17 @@ impl Found {
                     }
                     _ => None,
                 };
-                WrittenCatalog {
+                let namespace = match &led.naming {
+                    Naming::Registered(namespace) => Some(namespace.clone()),
+                    Naming::Directory | Naming::Guessed(_) => None,
+                };
+                let written = WrittenCatalog {
                     format,
                     path,
                     source,
-                    namespace: match naming {
-                        Naming::Registered(namespace) => Some(namespace),
-                        Naming::Directory | Naming::Guessed(_) => None,
-                    },
-                }
+                    namespace,
+                };
+                (written, led)
             })
             .collect();
         // Most projects write their texts in English first. Where one does
@@ -267,14 +286,26 @@ impl Found {
         // whose sources are in no language's directory are in none of the
         // languages found, so those are English too.
         let english = |locale: &&Locale| locale.language() == Some("en");
-        let elsewhere = catalog
+        let elsewhere = catalogs
             .iter()
-            .any(|catalog| catalog.source.is_some() && catalog.format != FormatId::Android);
+            .any(|(catalog, _)| catalog.source.is_some() && catalog.format != FormatId::Android);
         let source = self.source.take();
         let source = source
             .or_else(|| self.locales.iter().find(english).cloned())
             .or_else(|| self.locales.first().filter(|_| !elsewhere).cloned())
             .map_or_else(|| "en".to_owned(), |locale| locale.to_string());
+        let (sourced, unsourced): (Vec<_>, Vec<_>) = catalogs
+            .into_iter()
+            .partition(|(catalog, led)| self.has_source(catalog, led, &source));
+        let unsourced = unsourced.into_iter().map(|(catalog, _)| catalog.path);
+        let mut guessed = Vec::new();
+        let mut catalog = Vec::new();
+        for (written, led) in sourced {
+            if let Naming::Guessed(namespace) = led.naming {
+                guessed.push((written.path.clone(), namespace));
+            }
+            catalog.push(written);
+        }
         let locales = self.locales.iter().map(ToString::to_string);
         let written = Written {
             project: WrittenProject {
@@ -284,7 +315,22 @@ impl Found {
             catalog,
             scan: (!frameworks.is_empty()).then_some(WrittenScan { frameworks }),
         };
-        (written, guessed)
+        (written, guessed, unsourced.collect())
+    }
+
+    /// Whether a file of `catalog`, whose files have the languages of `led`, is
+    /// in the `source` language, or where it says its source is.
+    fn has_source(&self, catalog: &WrittenCatalog, led: &Led, source: &str) -> bool {
+        // A String Catalog holds every language.
+        let every = catalog.format == FormatId::Xcstrings;
+        let elsewhere = || {
+            let glob = Glob::new(catalog.source.as_deref()?).ok()?;
+            let mut files = self.documents.iter();
+            files.find(|file| glob.matches(file))
+        };
+        every
+            || led.languages.iter().any(|locale| locale.as_str() == source)
+            || elsewhere().is_some()
     }
 }
 
@@ -301,6 +347,14 @@ enum Naming {
     Registered(String),
     /// Its directory says this, and no service provider was found to.
     Guessed(String),
+}
+
+/// What is known of the files a path leads to.
+#[derive(Debug, Clone)]
+struct Led {
+    naming: Naming,
+    /// The languages of them.
+    languages: BTreeSet<Locale>,
 }
 
 /// How the namespace of the catalog at `path` is known, of those `registered`
@@ -330,7 +384,7 @@ fn naming((format, parts): &Path, registered: &[(String, String)]) -> Naming {
 /// `paths`, with those that differ in one directory written as one with a `*`
 /// there. Only those their directories name are: one `*` would take in a
 /// catalog with a namespace of its own, or one that may need it.
-fn merged(mut paths: BTreeMap<Path, Naming>) -> BTreeMap<Path, Naming> {
+fn merged(mut paths: BTreeMap<Path, Led>) -> BTreeMap<Path, Led> {
     let longest = paths
         .keys()
         .map(|(_, parts)| parts.len())
@@ -338,7 +392,7 @@ fn merged(mut paths: BTreeMap<Path, Naming>) -> BTreeMap<Path, Naming> {
         .unwrap_or_default();
     for at in 0..longest {
         let mut alike: BTreeMap<_, Vec<_>> = BTreeMap::new();
-        for ((format, parts), naming) in paths {
+        for ((format, parts), led) in paths {
             let mut wide = parts.clone();
             // Not the file's name: the language may be in it.
             if let Some(directory) = wide.split_last_mut().and_then(|(_, them)| them.get_mut(at)) {
@@ -347,16 +401,21 @@ fn merged(mut paths: BTreeMap<Path, Naming>) -> BTreeMap<Path, Naming> {
             alike
                 .entry((format, wide))
                 .or_default()
-                .push(((format, parts), naming));
+                .push(((format, parts), led));
         }
         paths = alike
             .into_iter()
             .flat_map(|(wide, narrow)| {
                 let plain = narrow
                     .iter()
-                    .all(|(_, naming)| *naming == Naming::Directory);
+                    .all(|(_, led)| led.naming == Naming::Directory);
                 if narrow.len() > 1 && plain {
-                    vec![(wide, Naming::Directory)]
+                    let languages = narrow.into_iter().flat_map(|(_, led)| led.languages);
+                    let led = Led {
+                        naming: Naming::Directory,
+                        languages: languages.collect(),
+                    };
+                    vec![(wide, led)]
                 } else {
                     narrow
                 }

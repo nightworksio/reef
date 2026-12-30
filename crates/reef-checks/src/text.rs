@@ -34,7 +34,9 @@
 //! whatever is wrong with where it stands.
 
 use lunarlight_messageformat as mf;
-use lunarlight_messageformat::placeholder::{self, MismatchKind, PlaceholderError, Style};
+use lunarlight_messageformat::placeholder::{
+    self, Mismatch, MismatchKind, Placeholder, PlaceholderError, Style,
+};
 use lunarlight_secret::REDACTED;
 use reef_config::{Check, Checks, Severity};
 use reef_formats::{Counted, Limit};
@@ -186,11 +188,16 @@ struct Found<'a> {
 impl Found<'_> {
     /// A problem of `check`, as serious as `reef.toml` makes it.
     fn add(&mut self, check: Check, when: &str, what: String) {
+        self.add_most(check, Severity::Error, when, what);
+    }
+
+    /// The same, no more serious than `most`.
+    fn add_most(&mut self, check: Check, most: Severity, when: &str, what: String) {
         let severity = self.checks.severity(check, &self.original.into);
         if severity != Severity::Off {
             self.problems.push(Problem {
                 check,
-                severity,
+                severity: severity.min(most),
                 when: when.to_owned(),
                 what,
             });
@@ -268,6 +275,9 @@ impl Found<'_> {
     /// `asked`: what each refers to and what it is taken as, however it is
     /// written and however often. One of another text of the message, such as
     /// the count its `one` leaves out, is known to the app as well.
+    ///
+    /// Where a helper hands the message values nobody knows, what is wrong only
+    /// if a name goes on for all its letters is no more than a warning.
     fn compared(
         &mut self,
         when: &str,
@@ -284,18 +294,30 @@ impl Found<'_> {
             .flatten()
             .collect();
         let passed: Vec<&str> = original.passed.iter().map(String::as_str).collect();
-        let compare = |asked: &[placeholder::Placeholder]| match original.writes {
-            Some(Style::Laravel) => placeholder::compare_laravel_with(asked, given, &passed),
+        let compare = |asked: &[placeholder::Placeholder], passed: &[&str]| match original.writes {
+            Some(Style::Laravel) => placeholder::compare_laravel_with(asked, given, passed),
             Some(style) => style.compare(asked, given),
             None => Vec::new(),
         };
-        let strange = compare(&known);
+        let strange = compare(&known, &passed);
         // One the message has not may be the count, written wrong.
         let miswritten = strange
             .iter()
             .any(|strange| strange.kind == MismatchKind::Unknown);
         let counted = !miswritten && only(when, &original.into);
-        for mismatch in compare(asked) {
+        let found = compare(asked, &passed);
+        let perhaps = if original.handed {
+            shorter(asked, source, &found, text)
+        } else {
+            Vec::new()
+        };
+        let perhaps: Vec<&str> = perhaps.iter().map(String::as_str).collect();
+        let certain = compare(asked, &perhaps);
+        let is_certain = |one: &Mismatch| {
+            let mut certain = certain.iter();
+            certain.any(|other| other.kind == one.kind && other.span.start == one.span.start)
+        };
+        for mismatch in found {
             let (of, what) = match mismatch.kind {
                 MismatchKind::Missing => (source, "is missing"),
                 MismatchKind::Unknown if strange.contains(&mismatch) => {
@@ -306,11 +328,20 @@ impl Found<'_> {
                 }
                 _ => continue,
             };
-            let written = of.get(mismatch.span).unwrap_or_default();
+            let written = of.get(mismatch.span.clone()).unwrap_or_default();
             if counted && mismatch.kind == MismatchKind::Missing && is_count(written) {
                 continue;
             }
-            self.add(Check::Placeholders, when, format!("`{written}` {what}"));
+            if perhaps.is_empty() || is_certain(&mismatch) {
+                self.add(Check::Placeholders, when, format!("`{written}` {what}"));
+                continue;
+            }
+            let what = format!(
+                "`{written}` {what}, unless the value has a shorter name: a helper of the app takes \
+                 this key, and what it passes is not known; name the argument that holds it as \
+                 `values` in the helper's `[[scan.call]]`"
+            );
+            self.add_most(Check::Placeholders, Severity::Warn, when, what);
         }
     }
 
@@ -404,6 +435,31 @@ impl Found<'_> {
             self.add(check, when, format!("{said}: `{}`", finding.name));
         }
     }
+}
+
+/// The names a value may have for a placeholder of `source`, those `asked`, and
+/// one of `text` that the message does not have, by what is `found` wrong with
+/// it, to be the same: what the two start with alike, as `:hours` for `:hoursh`
+/// and `:hourssa`.
+fn shorter(asked: &[Placeholder], source: &str, found: &[Mismatch], text: &str) -> Vec<String> {
+    let name = |of: &str, span: &mf::Span| -> String {
+        let written = of.get(span.clone()).unwrap_or_default();
+        written.trim_start_matches(':').to_lowercase()
+    };
+    let strange = found.iter().filter(|one| one.kind == MismatchKind::Unknown);
+    let strange: Vec<String> = strange.map(|one| name(text, &one.span)).collect();
+    let mut names = Vec::new();
+    for asked in asked.iter().map(|one| name(source, &one.span)) {
+        for strange in &strange {
+            let alike = asked.chars().zip(strange.chars());
+            let alike = alike.take_while(|(one, other)| one == other);
+            let alike: String = alike.map(|(one, _)| one).collect();
+            if !alike.is_empty() {
+                names.push(alike);
+            }
+        }
+    }
+    names
 }
 
 /// Whether the placeholder `written` is the count the plurals go by:

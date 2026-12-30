@@ -334,3 +334,66 @@ fn the_source_alone_is_read_without_a_translation_or_what_stands_in_one() {
     let passed: Vec<&str> = project.passed.iter().map(|n| n.path.as_str()).collect();
     assert_eq!(passed, ["web/en.json"]);
 }
+
+#[test]
+fn what_has_no_source_is_said_by_a_check_and_by_a_run() {
+    let config = read(CATALOGS);
+    let of = [
+        ("lang/en.json", "{}\n"),
+        ("docs/en/guide.md", "# Guide\n"),
+        ("docs/de/guide.md", "# Handbuch\n"),
+        ("web/de.json", "{}\n"),
+        ("web/nl.json", "{}\n"),
+    ];
+    let project = gathered(&config, &of, &Asked::default());
+    let [sourceless] = project.unsourced.catalogs.as_slice() else {
+        panic!("{:?}", project.unsourced);
+    };
+    assert_eq!(sourceless.catalog, 2);
+    assert_eq!(sourceless.files, ["web/de.json", "web/nl.json"]);
+    assert_eq!(project.passed, []);
+
+    let files = self::files(&of);
+    let paths = files.paths();
+    let whole = project::Project {
+        config: &config,
+        files: &files,
+        paths: &paths,
+        code: None,
+    };
+    let every = Asked::default();
+    let plan = now(project::plan(&whole, &every, &redactor(), &clock())).unwrap();
+    let notes = plan.notes();
+    assert_eq!(
+        notes,
+        [project::Note {
+            path: "reef.toml".to_owned(),
+            what: "line 13: `web/{locale}.json` leads to no file in `en`, the source language; \
+                   translated without one: `web/de.json`, `web/nl.json`"
+                .to_owned(),
+        }]
+    );
+
+    // A translated file without its source is one of a language that is asked
+    // for, or of none.
+    let config = read("[[catalog]]\nformat = \"laravel-php\"\npath = \"lang/{locale}/*.php\"\n");
+    let of = [
+        ("lang/en/app.php", "<?php return [];"),
+        ("lang/de/old.php", "<?php return [];"),
+        ("lang/nl/old.php", "<?php return [];"),
+    ];
+    let strays = |asked: &Asked| {
+        let project = gathered(&config, &of, asked);
+        let files = project.unsourced.files.into_keys();
+        files.collect::<Vec<String>>()
+    };
+    assert_eq!(
+        strays(&Asked::default()),
+        ["lang/de/old.php", "lang/nl/old.php"]
+    );
+    let only_nl = Asked {
+        locales: vec![locale("nl")],
+        ..Asked::default()
+    };
+    assert_eq!(strays(&only_nl), ["lang/nl/old.php"]);
+}

@@ -269,3 +269,74 @@ fn a_text_the_code_shows_is_told_where_it_is() {
     assert_eq!(code, 0);
     let _ = fs::remove_dir_all(directory);
 }
+
+#[test]
+fn a_catalog_that_leads_to_no_source_fails_the_gate_at_its_line() {
+    let directory = laravel("sourceless", "[checks]\nunused = \"off\"\n");
+    let config = fs::read_to_string(directory.join("reef.toml")).unwrap();
+    let typo = config.replace("lang/{locale}.json", "language/{locale}.json");
+    fs::write(directory.join("reef.toml"), typo).unwrap();
+    let (code, said) = check(&directory, &[]);
+    assert_eq!(code, 1, "{said}");
+    assert!(
+        said.starts_with(
+            "[fail] source: A catalog without a source\n  what:  `language/{locale}.json` leads to \
+             no file in `en`, the source language\n"
+        ),
+        "{said}"
+    );
+    assert!(said.contains("\n  at:    reef.toml:6:1\n"), "{said}");
+    assert!(
+        said.contains("[warn] checked: What was checked\n  what:  0 messages in 0 catalogs"),
+        "{said}"
+    );
+    let _ = fs::remove_dir_all(directory);
+}
+
+#[test]
+fn a_placeholder_is_not_failed_for_the_values_of_a_helper() {
+    let directory = laravel("helper", "[checks]\nunused = \"off\"\n");
+    let config = fs::read_to_string(directory.join("reef.toml")).unwrap();
+    let write = |path: &str, text: &str| fs::write(directory.join(path), text).unwrap();
+    write(
+        "lang/en.json",
+        "{\"wait.left\": \":hoursh left\", \"wait.by\": \"By :name\"}\n",
+    );
+    write(
+        "lang/nl.json",
+        "{\"wait.left\": \"nog :hoursuur\", \"wait.by\": \"Door :name\"}\n",
+    );
+    write(
+        "app/Pay.php",
+        "<?php Copy::of('wait.left', ['hours' => $h]); __('wait.by', ['name' => $n]);\n",
+    );
+    let said = |more: &str| {
+        write("reef.toml", &format!("{config}{more}"));
+        check(&directory, &["--locale=nl"])
+    };
+    // A helper nothing is said of, and one of which it is not said what it
+    // passes.
+    let call = "[[scan.call]]\nframework = \"laravel\"\nname = \"Copy::of\"\n";
+    for more in ["", call] {
+        let (code, said) = said(more);
+        assert_eq!(code, 0, "{said}");
+        assert!(
+            said.contains(
+                "[warn] placeholders: Placeholders\n  what:  `wait.left` in nl: `:hoursh` is \
+                 missing, unless the value has a shorter name: "
+            ),
+            "{said}"
+        );
+    }
+    let (code, whole) = said(&format!("{call}values = 1\n"));
+    assert_eq!(code, 0, "{whole}");
+    assert!(!whole.contains("placeholders"), "{whole}");
+    // What is wrong all the same is still one.
+    write(
+        "lang/nl.json",
+        "{\"wait.left\": \"nog uren\", \"wait.by\": \"Door :name\"}\n",
+    );
+    let (code, lost) = said(call);
+    assert_eq!(code, 1, "{lost}");
+    let _ = fs::remove_dir_all(directory);
+}

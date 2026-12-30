@@ -17,7 +17,8 @@
 //! - [`check`]: a whole [`Project`] held to the gate: keys that are missing,
 //!   unused by the code, orphans or outdated, the texts the code shows as it
 //!   writes them (`hardcoded`), each translation by the two
-//!   above, and each source text by its syntax. It answers a
+//!   above, and each source text by its syntax, with each catalog that has no
+//!   source ([`sourced`]). It answers a
 //!   `lunarlight-doctor` report, which renders as text, JSON, GitHub
 //!   annotations, Markdown and SARIF.
 //!
@@ -36,6 +37,7 @@ mod problem;
 mod project;
 mod report;
 mod rules;
+mod sources;
 mod text;
 mod when;
 
@@ -46,5 +48,6 @@ pub use project::{
 };
 pub use report::{Explained, NAME, explained};
 pub use rules::{Guides, guided};
+pub use sources::{Sourceless, Unsourced, sourced};
 pub use text::{too_long, validate, validate_written};
 pub use when::{conditions, written};

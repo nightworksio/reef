@@ -3,7 +3,7 @@
 use reef_model::{Catalog, Entry, FormatId, Key, Locale};
 
 use crate::json::{Json, Object, Value};
-use crate::{Change, Error, File, Format};
+use crate::{Beside, Change, Error, File, Format, Order};
 
 /// An ARB file: a flat JSON object of ICU messages.
 ///
@@ -41,7 +41,12 @@ impl Format for Arb {
         format!("{{\n  \"@@locale\": \"{locale}\"\n}}\n")
     }
 
-    fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error> {
+    fn write_in(
+        &self,
+        file: &File<'_>,
+        changes: &[Change],
+        order: Order<'_>,
+    ) -> Result<String, Error> {
         let mut json = Json::parse(file.text)?;
         for change in changes {
             let (locale, key) = match change {
@@ -74,12 +79,21 @@ impl Format for Arb {
             if !variant.when.is_empty() {
                 return Err(refused("an ARB message keeps its variants in its text"));
             }
-            if !json.set(&[name], &variant.text) {
+            let path = [name.to_owned()];
+            let spot = json.reach(&path).and_then(|reach| {
+                let beside = order.beside(key, |other| spread(json.root(), other.as_str()))?;
+                Some(reach.spot(beside.nearest()))
+            });
+            if !json.set_at(&[name], &variant.text, spot.as_ref()) {
                 return Err(refused("something else has its name"));
             }
             match &entry.description {
                 Some(description) => {
-                    if !json.set(&[&about, "description"], description) {
+                    // One that did not go last has what is said of it after it.
+                    let path = [about.clone(), "description".to_owned()];
+                    let spot = json.reach(&path).filter(|_| spot.is_some());
+                    let spot = spot.map(|reach| reach.spot(Beside::After(name.to_owned())));
+                    if !json.set_at(&[&about, "description"], description, spot.as_ref()) {
                         return Err(refused("something else is where its description goes"));
                     }
                 }
@@ -91,6 +105,17 @@ impl Format for Arb {
         }
         Ok(json.to_string())
     }
+}
+
+/// The name of the message `name`, and the last name that is its: `@name`,
+/// where that is right after it. Nothing where there is no such message.
+fn spread(root: &Object<'_>, name: &str) -> Option<(String, String)> {
+    let mut names = root.members().map(|(name, _)| name);
+    let first = names.find(|one| *one == name)?;
+    let next = names
+        .next()
+        .filter(|next| next.strip_prefix('@') == Some(name));
+    Some((first.to_owned(), next.unwrap_or(first).to_owned()))
 }
 
 /// The description of the message `name`.

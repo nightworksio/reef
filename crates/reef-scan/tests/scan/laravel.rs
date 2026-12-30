@@ -216,16 +216,19 @@ fn a_project_names_what_else_takes_a_key() {
                 framework: Framework::Laravel,
                 callee: "$this->translator.get".parse().unwrap(),
                 key: 0,
+                values: None,
             },
             reef_config::Call {
                 framework: Framework::Laravel,
                 callee: "Copy::line".parse().unwrap(),
                 key: 1,
+                values: None,
             },
             reef_config::Call {
                 framework: Framework::Blade,
                 callee: "@t".parse().unwrap(),
                 key: 0,
+                values: None,
             },
         ],
         ..reef_config::Scan::default()

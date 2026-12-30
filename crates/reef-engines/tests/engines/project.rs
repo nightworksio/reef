@@ -197,7 +197,7 @@ fn a_project_is_translated_and_only_what_changed_is_written() {
         [".reef/memory/en-de.jsonl", sidecar, "lang/de/app.php"]
     );
     // The file keeps every byte it had, and takes the new messages in its
-    // own style.
+    // own style, where the source has them.
     assert_eq!(
         after(&translated, "lang/de/app.php"),
         "<?php
@@ -205,9 +205,9 @@ fn a_project_is_translated_and_only_what_changed_is_written() {
 return [
     // Kept as it was.
     'title' => 'Rechnungen',
-    'menu' => 'Menü',
     'paid' => 'Bezahlt am :date',
     'save' => 'Speichern',
+    'menu' => 'Menü',
 ];
 "
     );
@@ -909,6 +909,7 @@ fn a_file_of_every_language_is_given_a_language_it_did_not_have() {
 
 mod bounds;
 mod documents;
+mod held;
 
 #[test]
 fn a_picture_is_read_for_an_engine_only_where_the_project_sends_it() {

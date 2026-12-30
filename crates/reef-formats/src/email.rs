@@ -28,7 +28,7 @@ use std::collections::BTreeMap;
 use reef_model::{Catalog, Locale};
 
 use crate::document::{self, Document};
-use crate::{Change, Error, File, Format};
+use crate::{Change, Error, File, Format, Order};
 
 /// Email templates.
 pub(crate) struct Email;
@@ -51,7 +51,7 @@ impl Format for Email {
         String::new()
     }
 
-    fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error> {
+    fn write_in(&self, file: &File<'_>, changes: &[Change], _: Order<'_>) -> Result<String, Error> {
         document::write(kind(file), file, changes)
     }
 

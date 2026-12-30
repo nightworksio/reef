@@ -3,7 +3,7 @@
 use reef_model::{Catalog, Entry, Key, Locale};
 
 use crate::json::{Json, Value};
-use crate::{Change, Error, File, Format, laravel};
+use crate::{Change, Error, File, Format, Order, laravel};
 
 /// `lang/nl.json`: each name is the text in the source language, as code
 /// writes it in `__('Save')`, and its value the translation.
@@ -41,7 +41,12 @@ impl Format for LaravelJson {
         "{}\n".to_owned()
     }
 
-    fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error> {
+    fn write_in(
+        &self,
+        file: &File<'_>,
+        changes: &[Change],
+        order: Order<'_>,
+    ) -> Result<String, Error> {
         let mut json = Json::parse(file.text)?;
         for change in changes {
             let (locale, key) = match change {
@@ -64,7 +69,15 @@ impl Format for LaravelJson {
                 Change::Put { entry, .. } => {
                     let text = laravel::written(locale, &entry.message, old)
                         .map_err(|why| refused(&why))?;
-                    if !json.set(&[name], &text) {
+                    let path = [name.to_owned()];
+                    let spot = json.reach(&path).and_then(|reach| {
+                        let beside = order.beside(key, |other| {
+                            let there = json.root().get(other.as_str());
+                            there.map(|_| other.to_string())
+                        })?;
+                        Some(reach.spot(beside))
+                    });
+                    if !json.set_at(&[name], &text, spot.as_ref()) {
                         return Err(refused("its value is no text, and is kept as it is"));
                     }
                 }

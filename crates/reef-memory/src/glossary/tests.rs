@@ -168,3 +168,37 @@ fn a_mistake_names_its_line_and_the_fix() {
         ]
     );
 }
+
+#[test]
+fn a_term_that_is_kept_may_take_an_ending() {
+    let text = "[[term]]\nsource = \"Reefer\"\nkeep = true\nlocale.nl = \"Haven\"\n\
+                [[term]]\nsource = \"Go\"\nkeep = true\ncase = \"sensitive\"\n\
+                [[term]]\nsource = \"tide\"\nlocale.fi = \"vuorovesi\"\n";
+    let glossary = Glossary::read("glossary.toml", text).unwrap();
+    let lacking = |source: &str, translation: &str, tag: &str| {
+        glossary.lacking(source, translation, &locale(tag)).len()
+    };
+    for translation in ["Avaa Reeferiin", "Reeferin asetukset", "avaa reeferiin"] {
+        assert_eq!(
+            lacking("Open Reefer", translation, "fi"),
+            0,
+            "{translation}"
+        );
+    }
+    // Not within a word, nor where it is another word.
+    for translation in ["Avaa Superreefer", "Avaa Reefiin", "Avaa"] {
+        assert_eq!(
+            lacking("Open Reefer", translation, "fi"),
+            1,
+            "{translation}"
+        );
+    }
+    // In its case.
+    assert_eq!(lacking("Go on", "Gon jatko", "fi"), 0);
+    assert_eq!(lacking("Go on", "Gå gott", "fi"), 1);
+    // What a language says to `use` is a whole word, and so is a term in the
+    // source.
+    assert_eq!(lacking("The tide", "Vuorovesien", "fi"), 1);
+    assert_eq!(lacking("Open Reefer", "Open Havens", "nl"), 1);
+    assert_eq!(lacking("Open Reefers", "Avaa", "fi"), 0);
+}

@@ -156,6 +156,10 @@ fn a_scan_that_cannot_be_done() {
         "[scan]\nframeworks = [\"laravel\"]\n[[scan.call]]\nframework = \"vue-i18n\"\nname = \"tt\"\n",
         "reef.toml:10:1: the project does not use `vue-i18n`; add `vue-i18n` to `frameworks` in `[scan]`, or remove this call",
     );
+    refused(
+        "[[scan.call]]\nframework = \"laravel\"\nname = \"tt\"\nvalues = 0\n",
+        "reef.toml:10:1: the argument that holds the values is the one that is the key; write the place of each, from 0, as `key = 0` and `values = 1`",
+    );
 }
 
 #[test]

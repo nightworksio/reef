@@ -33,7 +33,7 @@ use reef_model::{Catalog, Locale};
 
 use crate::document::{self, Document};
 use crate::segment::Segment;
-use crate::{Change, Error, File, Format};
+use crate::{Change, Error, File, Format, Order};
 
 /// Markdown and MDX.
 pub(crate) struct Markdown;
@@ -47,7 +47,7 @@ impl Format for Markdown {
         String::new()
     }
 
-    fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error> {
+    fn write_in(&self, file: &File<'_>, changes: &[Change], _: Order<'_>) -> Result<String, Error> {
         document::write(self, file, changes)
     }
 

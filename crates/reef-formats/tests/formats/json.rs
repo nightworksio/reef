@@ -343,3 +343,23 @@ fn arrays_are_only_so_deep() {
         assert_eq!(found, error, "{text}");
     }
 }
+
+#[test]
+fn a_name_is_added_to_an_object_and_beside_none_of_an_array() {
+    let json = Json::parse(r#"{"a": ["x", {"b": "y"}], "c": {"d": "z"}}"#).expect("it is JSON");
+    let path = |names: &[&str]| -> Vec<String> { names.iter().map(ToString::to_string).collect() };
+    let beside = |names: &[&str], other: &[&str]| {
+        let names = path(names);
+        json.reach(&names).map(|reach| reach.name(&path(other)))
+    };
+    let named = |name: &str| Some(Some(name.to_owned()));
+    assert_eq!(beside(&["e"], &["c", "d"]), named("c"));
+    assert_eq!(beside(&["c", "e"], &["c", "d"]), named("d"));
+    assert_eq!(beside(&["c", "e"], &["a"]), Some(None));
+    assert_eq!(beside(&["a", "1", "e"], &["a", "1", "b"]), named("b"));
+    // An item comes after the last whatever is beside it.
+    assert_eq!(beside(&["a", "2"], &["a", "0"]), None);
+    // It is there, or something else is.
+    assert_eq!(beside(&["c", "d"], &["a"]), None);
+    assert_eq!(beside(&["c", "d", "e"], &["a"]), None);
+}

@@ -18,7 +18,8 @@ container, the way Herald does. Translators get an editor, locally or deployed.
 ## `reef doctor`
 
 `reef doctor` reads `reef.toml` and says what is wrong with it, each mistake
-at its line with the fix, and what it asks for that the layer Reef runs on
+at its line with the fix, which of its catalogs lead to no file of the source
+language, and what it asks for that the layer Reef runs on
 cannot serve (`--layer actions|serverless|container`, the config's `layer`
 where not given), with the first layer that serves it. `--format` writes the
 report as `text`, `json`, `github`, `markdown` or `sarif`. It exits 1 when
@@ -50,7 +51,9 @@ steps:
 ```
 
 - `command: check` runs `reef check --format=github`, so each failed check is
-  an annotation on the run. `reef check` comes with R2.3.
+  an annotation on the run. It holds every translation to its source, and the
+  code to the keys, asks no service anything, and exits 1 where a check set to
+  `error` failed.
 - `command: doctor` runs `reef doctor --format=github`, with `layer` as
   `--layer`.
 - `command: translate` runs `reef translate` with `locales`, `engine` and

@@ -91,6 +91,10 @@ written, and the files are named. `--remove` leaves such a file too, and says so
 A file whose source is gone, or that has the tag `[pseudo]` had before, is
 removed by the next run.
 
+A directory goes with the last file Reef removed from it, so that an app that
+lists its languages by their directories does not find `en_XA`. One that holds
+anything else, an empty directory too, stays, and so does a link.
+
 If `.reef/pseudo.json` is lost, a file that is exactly what would be written is
 taken back into it, and any other has to be removed by hand.
 

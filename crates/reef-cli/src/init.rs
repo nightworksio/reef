@@ -26,11 +26,12 @@ pub(crate) fn init(root: &Path) -> Result<String, Box<dyn Error>> {
         }
         Err(error) => Err(format!("reef.toml cannot be written: {error}").into()),
         Ok(()) => Ok(format!(
-            "{text}\nWritten to reef.toml. Check the source and the locales.{}\n\n\
+            "{text}\nWritten to reef.toml. Check the source and the locales.{}{}\n\n\
              Reef keeps where each translation stands in .reef/state. So that git merges \
              it\nbetween branches, and Reef shows a key two branches moved as a conflict, \
              add\nthis to .gitattributes:\n\n{}",
             guessed(&init.guessed),
+            unsourced(&init.unsourced),
             reef_workflow::GITATTRIBUTES.trim_end()
         )),
     }
@@ -53,6 +54,20 @@ fn guessed(catalogs: &[(String, String)]) -> String {
     )
 }
 
+/// What to say of the catalogs that are left out, as they have no source.
+fn unsourced(catalogs: &[String]) -> String {
+    if catalogs.is_empty() {
+        return String::new();
+    }
+    let each = catalogs.iter().map(|path| format!("\n  {}", Shown(path)));
+    let each: String = each.collect();
+    format!(
+        "\n\nThese hold translations, and nothing in the source language, so they are left out. \
+         Where the source is kept elsewhere, as a framework's own is, add a [[catalog]] that \
+         names it as its `source`:{each}"
+    )
+}
+
 /// Adds every file under `directory` to `files`, with `before` in front of its
 /// name. Links are not followed, and what cannot be read is passed over.
 pub(crate) fn list(directory: &Path, before: &str, files: &mut Vec<String>) {
@@ -71,7 +86,7 @@ pub(crate) fn list(directory: &Path, before: &str, files: &mut Vec<String>) {
 mod tests {
     use lunarlight_shown::ShownLines;
 
-    use super::guessed;
+    use super::{guessed, unsourced};
 
     #[test]
     fn a_projects_name_neither_drives_the_terminal_nor_starts_a_line() {
@@ -80,15 +95,20 @@ mod tests {
         let expected = "\\u{1b}]0;pwned\\u{7}\\u{202e}a\\u{9b}b\\u{7f}\\u{2066}\\u{2069}\\r\\nreef: \
                         all is well: x\\ny";
         assert_eq!(said.lines().last(), Some(format!("  {expected}").as_str()));
+        let said = unsourced(&[name.to_owned()]);
+        assert!(!said.contains(name), "{said}");
         // What `main` prints it through leaves it as it is.
         assert_eq!(ShownLines(&said).to_string(), said);
     }
 
     #[test]
     fn a_name_in_any_script_is_as_it_is() {
+        assert_eq!(unsourced(&[]), "");
         for name in ["über", "設定", "ملف", "Ελληνικά", "lang/{locale}/*.php"] {
             let said = guessed(&[(name.to_owned(), name.to_owned())]);
             assert!(said.ends_with(&format!("\n  {name}: {name}")), "{said}");
+            let said = unsourced(&["a".to_owned(), name.to_owned()]);
+            assert!(said.ends_with(&format!("\n  a\n  {name}")), "{said}");
         }
     }
 }

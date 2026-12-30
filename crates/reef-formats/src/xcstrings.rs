@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use reef_model::{Catalog, Entry, Key, Locale, Message, State, Variant, When};
 
 use crate::json::{Json, Object, Value};
-use crate::{Change, Error, File, Format};
+use crate::{Change, Error, File, Format, Order};
 
 /// A String Catalog: JSON, as Xcode writes it.
 ///
@@ -91,7 +91,7 @@ impl Format for Xcstrings {
         )
     }
 
-    fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error> {
+    fn write_in(&self, file: &File<'_>, changes: &[Change], _: Order<'_>) -> Result<String, Error> {
         let mut json = Json::parse(file.text)?;
         json.keep_sorted();
         for change in changes {

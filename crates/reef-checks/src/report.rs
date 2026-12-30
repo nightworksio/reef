@@ -53,6 +53,8 @@ pub(crate) enum Said {
     },
     /// Texts the code in the file shows as it writes them, by their first line.
     Written(Vec<Asked>),
+    /// The file has no file of the source language beside it.
+    Unsourced,
 }
 
 /// A key some code asks for, or a text it shows.
@@ -153,6 +155,15 @@ const STATE: Explained = Explained {
             checked there",
     todo: "put it right, or remove the line it names, and run again",
 };
+/// What is said of a `[[catalog]]` that leads to no file of the source language.
+pub(crate) const SOURCE: Explained = Explained {
+    code: "source",
+    title: "A catalog without a source",
+    means: "nothing of it is checked or translated",
+    todo: "put its `path` right, or name the files of the source language as its `source` where \
+           they are elsewhere; no file is looked for behind a link, nor in `node_modules`, \
+           `target` or a directory whose name starts with a dot",
+};
 const CONFLICT: Explained = Explained {
     code: "conflict",
     title: "A key in conflict",
@@ -180,8 +191,8 @@ const CHECKS: [Check; 13] = [
 
 /// What a finding of a report is about, whatever it found: each check of
 /// `[checks]` by its name, and what is said of a file that could not be read
-/// (`read`), of a state sidecar (`state`) and of a key in conflict
-/// (`conflict`).
+/// (`read`), of a catalog without a source (`source`), of a state sidecar
+/// (`state`) and of a key in conflict (`conflict`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Explained {
     /// The code of the finding, as the report writes it.
@@ -205,7 +216,7 @@ pub fn explained() -> impl Iterator<Item = Explained> {
             todo,
         }
     });
-    checks.chain([READ, STATE, CONFLICT])
+    checks.chain([READ, SOURCE, STATE, CONFLICT])
 }
 
 /// The report of `found` in `project`, with what was passed over, the checks
@@ -218,6 +229,9 @@ pub(crate) fn reported(
     checked: &Checked,
 ) -> Report {
     let mut report = Report::new(NAME);
+    for sourceless in &project.unsourced.catalogs {
+        report.push(SOURCE.code, SOURCE.title, sourceless.finding(config));
+    }
     // What the gate cannot read, it cannot say passes: whatever its checks
     // are set to, the file fails it.
     for (notes, status, about, before) in [
@@ -238,8 +252,13 @@ pub(crate) fn reported(
         at(one).cmp(&at(other))
     });
     let redactor = Redactor::builder().build().ok();
+    let source = &config.project.source;
     for found in found {
-        let (title, means, todo) = described(found.check);
+        let (title, mut means, mut todo) = described(found.check);
+        if found.said == Said::Unsourced {
+            means = "nothing of it is checked or translated again";
+            todo = "give it a file in the source language, or remove it";
+        }
         let what = match &found.said {
             Said::Keys(keys) => listed(found.check, &found.locale, keys),
             Said::Text { key, problem } => {
@@ -252,6 +271,9 @@ pub(crate) fn reported(
             }
             Said::Asked { asked, sure } => unknown(asked, *sure),
             Said::Written(texts) => hardcoded(texts, redactor.as_ref()),
+            Said::Unsourced => {
+                format!("a file in {} with none beside it in {source}", found.locale)
+            }
         };
         let status = if found.severity == Severity::Error {
             Status::Fail
@@ -263,11 +285,12 @@ pub(crate) fn reported(
             .with_todo(todo)
             .at(match &found.said {
                 Said::Asked { asked, .. } | Said::Written(asked) => first(found.path, asked),
-                Said::Keys(_) | Said::Text { .. } => Location::in_file(found.path),
+                Said::Keys(_) | Said::Text { .. } | Said::Unsourced => {
+                    Location::in_file(found.path)
+                }
             });
         report.push(found.check.name(), title, finding);
     }
-    let source = &config.project.source;
     let runs = |check: Check| config.checks.severity(check, source) != Severity::Off;
     if let Usages::Unscanned(why) = usages {
         let unread = [Check::Unused, Check::Unknown].into_iter();
@@ -282,7 +305,17 @@ pub(crate) fn reported(
         "{} messages in {} catalogs of the source language, held to {} languages",
         checked.messages, checked.catalogs, checked.locales
     );
-    report.push("checked", "What was checked", Finding::ok(said));
+    // Of no catalog there is nothing to say that it is right.
+    let finding = if checked.catalogs == 0 {
+        Finding::warn(
+            said,
+            "nothing here says that a translation is right",
+            "add a `[[catalog]]` to `reef.toml`, or put right what is said of those it has",
+        )
+    } else {
+        Finding::ok(said)
+    };
+    report.push("checked", "What was checked", finding);
     report
 }
 

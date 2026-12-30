@@ -34,6 +34,9 @@ pub struct Usage {
     /// Whether `variables` are all it passes: false where the code builds the
     /// list, or a name in it, and for a framework this is not read of.
     pub whole: bool,
+    /// Whether it hands its key to a helper of the project's own that may pass
+    /// values the scan does not know.
+    pub handed: bool,
     /// Whether it says what is shown where there is no text, as `t('a.b',
     /// 'Save')` does.
     pub fallback: bool,

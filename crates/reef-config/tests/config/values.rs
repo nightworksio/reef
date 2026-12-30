@@ -219,12 +219,14 @@ name = "<Translate id>"
 framework = "rust-i18n"
 name = "tr!"
 key = 1
+values = 0
 "#
     ));
-    let call = |framework, callee, key| Call {
+    let call = |framework, callee, key, values| Call {
         framework,
         callee,
         key,
+        values,
     };
     assert_eq!(
         config.scan,
@@ -238,7 +240,8 @@ key = 1
                 call(
                     Framework::Laravel,
                     Callee::Function("trans_db".to_owned()),
-                    0
+                    0,
+                    None
                 ),
                 call(
                     Framework::I18next,
@@ -246,9 +249,15 @@ key = 1
                         name: Some("Translate".to_owned()),
                         attribute: "id".to_owned()
                     },
-                    0
+                    0,
+                    None
                 ),
-                call(Framework::RustI18n, Callee::Macro("tr".to_owned()), 1),
+                call(
+                    Framework::RustI18n,
+                    Callee::Macro("tr".to_owned()),
+                    1,
+                    Some(0)
+                ),
             ],
         }
     );
@@ -795,4 +804,14 @@ fn a_key_that_is_perhaps_unknown_is_no_more_serious_than_one_that_is() {
     let errors = reef_config::read("reef.toml", &text).unwrap_err();
     assert_eq!(errors.mistakes[0].what, "`unused` has no `unsure`");
     assert_eq!(errors.mistakes[0].fix, "set it on `unknown`");
+}
+
+#[test]
+fn a_config_says_where_each_catalog_is_written() {
+    let text = format!("{LEAST}[[catalog]]\npath = \"po/{{locale}}.po\"\nformat = \"po\"\n");
+    let config = reef_config::read("app/reef.toml", &text).unwrap();
+    let at = |index: usize| config.catalog_at(index).to_string();
+    assert_eq!(at(0), "app/reef.toml:6:1");
+    assert_eq!(at(1), "app/reef.toml:8:1");
+    assert_eq!(at(2), "app/reef.toml");
 }

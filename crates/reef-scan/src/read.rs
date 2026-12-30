@@ -85,7 +85,7 @@ impl<'a> Reader<'a> {
     /// `facts`, and what could not be read of it.
     pub(crate) fn read(&mut self, text: &str, facts: &Facts) {
         for error in &facts.errors {
-            self.problem(*error.at(), error.kind(), error.message().to_owned());
+            self.problem(*error.at(), error.kind(), error.to_string());
         }
         for literal in &facts.strings {
             if let Some(key) = mentioned(literal) {
@@ -153,8 +153,10 @@ impl<'a> Reader<'a> {
         };
         let framework = taker.framework;
         let component = (self.component.clone()).or_else(|| component(source, call.within));
-        let mut variables = variables(call, key, framework);
-        let whole = replaced(call, key, &found.taker.callee);
+        let mut variables = variables(call, key, taker);
+        let whole = replaced(call, key, taker);
+        let laravel = matches!(framework, Framework::Laravel | Framework::Blade);
+        let handed = laravel && whole.is_none() && !is_own(&taker.callee);
         // Laravel passes the count it chooses a text by.
         if whole == Some(Replaced::Counted) && !variables.iter().any(|name| name == "count") {
             variables.push("count".to_owned());
@@ -180,6 +182,7 @@ impl<'a> Reader<'a> {
                 component: component.clone(),
                 variables: variables.clone(),
                 whole: whole.is_some(),
+                handed,
                 fallback,
             });
         }
@@ -460,8 +463,10 @@ fn mentioned(literal: &Literal) -> Option<Written> {
     })
 }
 
-/// The names of the values a call passes into the message, beside its key.
-fn variables(call: &Call, key: usize, framework: Framework) -> Vec<String> {
+/// The names of the values a call passes into the message, beside its key: in
+/// any argument, or in the one `taker` says holds them.
+fn variables(call: &Call, key: usize, taker: &Taker) -> Vec<String> {
+    let framework = taker.framework;
     if call.kind == CallKind::Element {
         return Vec::new();
     }
@@ -470,7 +475,7 @@ fn variables(call: &Call, key: usize, framework: Framework) -> Vec<String> {
         .arguments
         .iter()
         .enumerate()
-        .filter(|(at, _)| *at != key);
+        .filter(|(at, _)| *at != key && taker.values.is_none_or(|values| *at == values));
     for (_, given) in others {
         if call.kind == CallKind::Macro {
             names.extend(given.name.clone());
@@ -500,22 +505,21 @@ enum Replaced {
 /// every name is, or none. One that is built, that takes another in, or that
 /// has a function in it, which Laravel writes for a tag, is not known whole.
 ///
-/// Only of what Laravel has itself: another's helper may do as it likes.
-fn replaced(call: &Call, key: usize, callee: &Callee) -> Option<Replaced> {
-    let (class, name) = match callee {
-        Callee::Function(name) => ("", name.as_str()),
-        Callee::Static { class, name } => (class.as_str(), name.as_str()),
-        _ => return None,
-    };
-    let counted = match (class, name) {
-        ("", "__" | "trans" | "@lang") | ("Lang", "get") => false,
-        ("", "trans_choice" | "@choice") | ("Lang", "choice") => true,
-        _ => return None,
+/// Only of what Laravel has itself, and of a helper that `reef.toml` says takes
+/// its values in one argument: any other may do as it likes.
+fn replaced(call: &Call, key: usize, taker: &Taker) -> Option<Replaced> {
+    let (place, counted) = match taker.values {
+        // What a helper calls its arguments is its own.
+        Some(_) if call.arguments.iter().any(|given| given.name.is_some()) => return None,
+        Some(values) => (values, false),
+        None => {
+            let counted = counts(&taker.callee)?;
+            (key + 1 + usize::from(counted), counted)
+        }
     };
     if call.arguments.iter().any(|given| given.spread) {
         return None;
     }
-    let place = key + 1 + usize::from(counted);
     let mut given = call.arguments.iter().enumerate();
     let replace = given.find(|(at, given)| match &given.name {
         Some(name) => name == "replace",
@@ -534,6 +538,29 @@ fn replaced(call: &Call, key: usize, callee: &Callee) -> Option<Replaced> {
     } else {
         Replaced::Passed
     })
+}
+
+/// Whether what Laravel has itself to show a text with chooses it by a count.
+/// Nothing for anything else.
+fn counts(callee: &Callee) -> Option<bool> {
+    let (class, name) = match callee {
+        Callee::Function(name) => ("", name.as_str()),
+        Callee::Static { class, name } => (class.as_str(), name.as_str()),
+        _ => return None,
+    };
+    match (class, name) {
+        ("", "__" | "trans" | "@lang") | ("Lang", "get") => Some(false),
+        ("", "trans_choice" | "@choice") | ("Lang", "choice") => Some(true),
+        _ => None,
+    }
+}
+
+/// Whether `callee` is something of Laravel's: what shows a text, and what only
+/// asks whether there is one and passes nothing into it.
+fn is_own(callee: &Callee) -> bool {
+    let asks = matches!(callee, Callee::Static { class, name }
+        if class == "Lang" && matches!(name.as_str(), "has" | "hasForLocale"));
+    asks || counts(callee).is_some()
 }
 
 /// Whether a call says what is shown where there is no text for its key:

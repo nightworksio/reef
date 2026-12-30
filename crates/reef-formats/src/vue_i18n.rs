@@ -2,7 +2,7 @@
 
 use reef_model::{Catalog, Locale, Message, Syntax, Variant, When};
 
-use crate::{Change, Error, File, Format, icu_json};
+use crate::{Change, Error, File, Format, Order, icu_json};
 
 /// vue-i18n's JSON, nested or flat.
 ///
@@ -28,8 +28,13 @@ impl Format for VueI18n {
         "{}\n".to_owned()
     }
 
-    fn write(&self, file: &File<'_>, changes: &[Change]) -> Result<String, Error> {
-        icu_json::write(file, changes, text)
+    fn write_in(
+        &self,
+        file: &File<'_>,
+        changes: &[Change],
+        order: Order<'_>,
+    ) -> Result<String, Error> {
+        icu_json::write(file, changes, order, text)
     }
 }
 

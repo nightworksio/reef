@@ -129,6 +129,7 @@ pub(crate) fn project() -> Project {
                    where it stands"
                 .to_owned(),
         }],
+        unsourced: Unsourced::default(),
     }
 }
 
@@ -157,6 +158,7 @@ fn used(keys: &[&str]) -> Usages {
     Usages::Scanned(Used {
         keys: keys.iter().map(|key| Key::new(*key)).collect(),
         passed: BTreeMap::new(),
+        handed: BTreeSet::new(),
         unknown: Vec::new(),
         hardcoded: Vec::new(),
     })
@@ -288,7 +290,7 @@ fn a_check_that_cannot_run_says_why() {
         [
             "skip unused: nothing says how the code asks for a key",
             "skip unknown: nothing says how the code asks for a key",
-            "ok checked: 0 messages in 0 catalogs of the source language, held to 0 languages",
+            "warn checked: 0 messages in 0 catalogs of the source language, held to 0 languages",
         ]
     );
     let report = check(
@@ -498,7 +500,7 @@ fn a_file_the_gate_cannot_read_fails_it_whatever_the_checks_are_set_to() {
         (said(&report), report.exit_code(ExitCodes::FAILURES))
     };
     let checked =
-        "ok checked: 0 messages in 0 catalogs of the source language, held to 0 languages";
+        "warn checked: 0 messages in 0 catalogs of the source language, held to 0 languages";
     let note = |path: &str, what: &str| Note {
         path: path.to_owned(),
         what: what.to_owned(),
@@ -609,6 +611,7 @@ fn asked(more: &str, passed: Vec<Note>) -> Vec<String> {
     let usages = Usages::Scanned(Used {
         keys: BTreeSet::new(),
         passed: BTreeMap::new(),
+        handed: BTreeSet::new(),
         unknown: vec![
             one("auth.typo", "app/B.php", 9, true),
             one("auth.typo", "app/B.php", 4, true),
@@ -698,23 +701,28 @@ fn a_translation_is_held_to_what_the_code_passes_where_it_is_known() {
         }],
         ..Project::default()
     };
-    let fails = |passed: &[(&str, &str)]| {
+    let fails = |passed: &[(&str, &str)], handed: &[&str]| {
         let passed = passed
             .iter()
             .map(|(key, name)| (Key::new(*key), vec![(*name).to_owned()]));
         let usages = Usages::Scanned(Used {
             passed: passed.collect(),
+            handed: handed.iter().map(|key| Key::new(*key)).collect(),
             ..Used::default()
         });
         let config = config("[checks]\nunused = \"off\"\nhardcoded = \"off\"\n");
         let said = said(&check(&project, &config, &usages));
-        said.iter()
-            .filter(|said| said.starts_with("fail placeholders"))
-            .count()
+        let of = |starts: &str| said.iter().filter(|said| said.starts_with(starts)).count();
+        (of("fail placeholders"), of("warn placeholders"))
     };
-    assert_eq!(fails(&[("time.took", "n")]), 0);
-    assert_eq!(fails(&[("time.gone", "n")]), 2);
-    assert_eq!(fails(&[]), 2);
+    assert_eq!(fails(&[("time.took", "n")], &[]), (0, 0));
+    assert_eq!(fails(&[("time.gone", "n")], &[]), (2, 0));
+    assert_eq!(fails(&[], &[]), (2, 0));
+    // Handed to a helper that may pass anything, it is not certain; what is
+    // known of it is.
+    assert_eq!(fails(&[], &["time.gone"]), (2, 0));
+    assert_eq!(fails(&[], &["time.took"]), (0, 2));
+    assert_eq!(fails(&[("time.took", "x")], &["time.took"]), (2, 0));
 }
 
 /// The findings of `texts`, each in a file at a line, in `project`.

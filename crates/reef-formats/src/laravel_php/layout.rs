@@ -3,7 +3,7 @@
 
 use super::literal::Quoting;
 use super::tree::{Array, Item, Node, Source};
-use crate::Edits;
+use crate::{Beside, Edits};
 
 /// The indent of an array within another, where the file shows none.
 const UNIT: &str = "    ";
@@ -118,14 +118,15 @@ impl Style {
     }
 }
 
-/// Puts an element for `path` that holds `value` in `array`: in its order,
-/// where its keys are sorted, and last where they are not.
+/// Puts an element for `path` that holds `value` in `array`: `beside` one of
+/// its elements, where that is known, or else in its order, where its keys are
+/// sorted, and last where they are not.
 pub(super) fn insert(
     text: &str,
     array: &Array,
     path: &[String],
-    value: &str,
-    style: &Style,
+    (value, style): (&str, &Style),
+    beside: Option<Beside<usize>>,
 ) -> Edits {
     let mut edits = Edits::default();
     let items = &array.items;
@@ -135,12 +136,18 @@ pub(super) fn insert(
     let sorted = items.len() > 1
         && items.is_sorted_by_key(|item| item.name.as_deref())
         && items.iter().all(|item| item.name.is_some());
-    let at = if sorted {
-        let place = items.binary_search_by_key(&Some(name), |item| item.name.as_deref());
-        place.unwrap_or_else(|at| at)
-    } else {
-        items.len()
+    let at = match beside {
+        Some(Beside::After(item)) => item + 1,
+        Some(Beside::Before(item)) => item,
+        None if sorted => {
+            let place = items.binary_search_by_key(&Some(name), |item| item.name.as_deref());
+            place.unwrap_or_else(|at| at)
+        }
+        None => items.len(),
     };
+    // After the one before it, or else before the one after it: what is
+    // written between the two is about the latter.
+    let follows = at == items.len() || matches!(beside, Some(Beside::After(_)));
     let key = style.quoting.quoted(name);
     let arrow = style.arrow(text, array, &key);
     let element =
@@ -169,31 +176,32 @@ pub(super) fn insert(
         return edits;
     };
 
+    let before = at.checked_sub(1).and_then(|before| items.get(before));
     if line_start(text, first.at.start).is_some() {
-        if let Some(next) = items.get(at) {
-            if let Some(start) = first_line(text, array, at) {
-                let indent = indent(text, next.at.start);
-                edits.replace(
-                    start..start,
-                    format!("{indent}{},{line}", element(Some(indent))),
-                );
-                return edits;
-            }
-        } else {
-            let last = items.last().unwrap_or(first);
-            let comma = self::comma(text, last.at.end);
-            let after = comma.map_or(last.at.end, |comma| comma + 1);
+        if let Some(before) = before.filter(|_| follows) {
+            let comma = self::comma(text, before.at.end);
+            let after = comma.map_or(before.at.end, |comma| comma + 1);
             if let Some(end) = line_end(text, after) {
-                let indent = indent(text, last.at.start);
+                let indent = indent(text, before.at.start);
                 let element = element(Some(indent));
                 if comma.is_some() {
                     edits.replace(end..end, format!("{indent}{element},{line}"));
                 } else {
-                    edits.replace(last.at.end..last.at.end, ",");
+                    edits.replace(before.at.end..before.at.end, ",");
                     edits.replace(end..end, format!("{indent}{element}{line}"));
                 }
                 return edits;
             }
+        }
+        if let Some(next) = items.get(at)
+            && let Some(start) = first_line(text, array, at)
+        {
+            let indent = indent(text, next.at.start);
+            edits.replace(
+                start..start,
+                format!("{indent}{},{line}", element(Some(indent))),
+            );
+            return edits;
         }
     }
 
@@ -203,7 +211,7 @@ pub(super) fn insert(
         .and_then(|second| text.get(first.at.end..second.at.start))
         .filter(|between| between.strip_prefix(',').is_some_and(blank));
     let between = between.unwrap_or(", ");
-    match at.checked_sub(1).and_then(|before| items.get(before)) {
+    match before {
         Some(before) => edits.replace(
             before.at.end..before.at.end,
             format!("{between}{}", element(None)),

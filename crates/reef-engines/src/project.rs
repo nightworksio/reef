@@ -35,10 +35,12 @@ mod walk;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::sync::Arc;
 
 use lunarlight_clock::Clock;
 use lunarlight_files::Files;
 use lunarlight_redact::Redactor;
+use reef_checks::{Sourceless, Unsourced};
 use reef_config::{Config, PerLocale, Proposer};
 use reef_context::{Code, Material, Screens, Subject};
 use reef_formats::{File, Limit, Place};
@@ -58,7 +60,7 @@ pub use finish::{Came, Reported, Translated, Written, appended};
 pub use pictures::{MARKS, Picture, Pictures, SCREENS, Taken, marks};
 pub use pseudo::{Passed, Pseudo, RECORD, Unmade, marked, pseudo, untested};
 
-use crate::chain::{Job, MEMORY, prepare};
+use crate::chain::{Asks, Job, MEMORY, prepared};
 use read::Reader;
 use walk::{Noted, Read, Stood, Walk, walk};
 
@@ -277,6 +279,8 @@ struct Target {
     /// source beside each translation and a translation needs its source
     /// put first: XLIFF's.
     sourced: Option<BTreeSet<Key>>,
+    /// The keys of its source, in the order of that file.
+    order: Arc<[Key]>,
 }
 
 impl Target {
@@ -290,6 +294,7 @@ impl Target {
             locale: locale.clone(),
             sidecar: sidecar.to_owned(),
             sourced: opened.sourced.clone(),
+            order: Arc::clone(&read.order),
         }
     }
 }
@@ -413,6 +418,8 @@ pub async fn plan_over<F: Files>(
         notes,
         starts,
     } = walk(project, &targets, &mut reader, clock).await;
+    let unsourced = Unsourced::of(config, project.paths).catalogs.into_iter();
+    let unsourced = unsourced.map(|sourceless| sourceless_note(config, &sourceless));
     // A key in conflict is said, translated or not: until someone chooses,
     // nothing of it is written.
     let notes = notes.into_iter().map(|(note, noted)| match noted {
@@ -429,7 +436,7 @@ pub async fn plan_over<F: Files>(
         texts: BTreeMap::new(),
         starts,
         memories: BTreeMap::new(),
-        notes: notes.collect(),
+        notes: unsourced.chain(notes).collect(),
     };
     // A catalog whose sidecar cannot be read is not written: where its
     // translations stand would be lost.
@@ -438,14 +445,13 @@ pub async fn plan_over<F: Files>(
         let stood = pair.stood?;
         Some((read, (pair.locale, pair.opened), stood))
     }) {
+        let code = project.code.map(|code| code as &dyn Code);
+        let material = material.of(&pair.0, code, &pictures);
         let context = Context {
             project,
             asked,
-            material: material.of(
-                &pair.0,
-                project.code.map(|code| code as &dyn Code),
-                &pictures,
-            ),
+            asks: Asks::of(&material),
+            material,
             redactor,
         };
         plan_into(read, pair, stood, &context, &mut plan);
@@ -545,9 +551,13 @@ async fn surveyed<F: Files>(
     let material = reader.material(config, targets, false).await?;
     let walk = walk(project, targets, &mut reader, clock).await;
     let source = &config.project.source;
+    let mut unsourced = Unsourced::of(config, project.paths);
+    let read = |locale: &Locale| targets.iter().any(|target| same(target, locale));
+    unsourced.files.retain(|_, locale| read(locale));
     let mut gathered = reef_checks::Project {
         glossary: material.glossary,
         styles: material.styles,
+        unsourced,
         ..reef_checks::Project::default()
     };
     let (mut standings, mut conflicts) = (Vec::new(), Vec::new());
@@ -618,6 +628,17 @@ async fn surveyed<F: Files>(
     })
 }
 
+/// What a run says of a `[[catalog]]` it has nothing to translate from.
+fn sourceless_note(config: &Config, sourceless: &Sourceless) -> Note {
+    let at = config.catalog_at(sourceless.catalog);
+    let line = at.line();
+    let line = line.map_or_else(String::new, |line| format!("line {line}: "));
+    Note {
+        path: at.file().to_owned(),
+        what: line + &sourceless.said(config),
+    }
+}
+
 /// What is said of an `error`, after `what`.
 fn saying<E: fmt::Display>(what: &'static str) -> impl FnOnce(E) -> String {
     move |error| format!("{what}: {error}")
@@ -628,6 +649,8 @@ struct Context<'c, F> {
     project: &'c Project<'c, F>,
     asked: &'c Asked,
     material: Material<'c>,
+    /// What of that every translation is held to.
+    asks: Asks,
     redactor: &'c Redactor,
 }
 
@@ -695,9 +718,10 @@ fn plan_into<F>(
             translations: Some(&opened.translated),
             max_length: limit.map(|limit| u32::try_from(limit.most).unwrap_or(u32::MAX)),
         };
-        plan.jobs.push(prepare(
+        plan.jobs.push(prepared(
             &subject,
             &context.material,
+            &context.asks,
             config,
             context.redactor,
         ));

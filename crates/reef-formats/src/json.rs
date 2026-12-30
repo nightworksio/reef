@@ -14,6 +14,8 @@ use std::fmt;
 
 use style::Style;
 
+use crate::Beside;
+
 /// The most objects within each other. Reading, writing and printing go one
 /// call deeper for each.
 const DEEPEST: usize = 128;
@@ -49,6 +51,45 @@ pub struct Object<'t> {
     end: Cow<'t, str>,
     /// Whether it is an array, whose names are not written.
     array: bool,
+}
+
+/// Where the first name that is added on the way to a text goes.
+#[derive(Debug, Clone)]
+pub struct Spot {
+    /// How many names lead to the object it is added to.
+    depth: usize,
+    /// The name of that object it goes beside.
+    beside: Beside<String>,
+    /// Whether that gives way to the order of the names, where they are in one.
+    yields: bool,
+}
+
+/// The deepest object on the way to a text that is not there yet, which is
+/// where the first of its names is added.
+#[derive(Debug, Clone, Copy)]
+pub struct Reach<'p> {
+    path: &'p [String],
+    depth: usize,
+}
+
+impl Reach<'_> {
+    /// The name in that object that leads to the text at `other`, where one
+    /// does.
+    #[must_use]
+    pub fn name(&self, other: &[String]) -> Option<String> {
+        let inside = other.strip_prefix(self.path.get(..self.depth)?)?;
+        inside.first().cloned()
+    }
+
+    /// The place `beside` a name of that object.
+    #[must_use]
+    pub const fn spot(&self, beside: Beside<String>) -> Spot {
+        Spot {
+            depth: self.depth,
+            beside,
+            yields: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -98,7 +139,32 @@ impl<'t> Json<'t> {
     /// last.
     #[must_use]
     pub fn set(&mut self, path: &[&str], text: &str) -> bool {
-        self.set_after(path, text, None)
+        self.set_at(path, text, None)
+    }
+
+    /// As [`set`](Self::set), but the first name that is added goes at `spot`,
+    /// where there is one, whatever order the names are in.
+    #[must_use]
+    pub fn set_at(&mut self, path: &[&str], text: &str, spot: Option<&Spot>) -> bool {
+        let style = &self.style;
+        let spot = spot.map(|spot| (spot.depth, spot));
+        path.len() <= DEEPEST && self.root.set(path, text, style, &style.line, spot)
+    }
+
+    /// The deepest object on the way of `path` that is there, where a name is
+    /// to be added to it. Nothing where the text is there, or an array or
+    /// something else is on the way.
+    #[must_use]
+    pub fn reach<'p>(&self, path: &'p [String]) -> Option<Reach<'p>> {
+        let mut object = &self.root;
+        for (depth, name) in path.iter().enumerate() {
+            object = match object.get(name) {
+                Some(Value::Object(inner) | Value::Array(inner)) => inner,
+                None if !object.array => return Some(Reach { path, depth }),
+                _ => return None,
+            };
+        }
+        None
     }
 
     /// As [`set`](Self::set), but when the last name is added, it comes right
@@ -106,8 +172,12 @@ impl<'t> Json<'t> {
     /// keeps what belongs together, such as i18next's plural forms, together.
     #[must_use]
     pub fn set_after(&mut self, path: &[&str], text: &str, after: Option<&str>) -> bool {
-        let style = &self.style;
-        path.len() <= DEEPEST && self.root.set(path, text, style, &style.line, after)
+        let spot = after.map(|after| Spot {
+            depth: path.len().saturating_sub(1),
+            beside: Beside::After(after.to_owned()),
+            yields: true,
+        });
+        self.set_at(path, text, spot.as_ref())
     }
 
     /// Puts the names that are added in order wherever the names already
@@ -167,14 +237,15 @@ impl<'t> Object<'t> {
         }
     }
 
-    /// `around` is the space before the name this object belongs to.
+    /// `around` is the space before the name this object belongs to, and `spot`
+    /// where a name is added, so many objects further down.
     fn set(
         &mut self,
         path: &[&str],
         text: &str,
         style: &Style,
         around: &str,
-        after: Option<&str>,
+        spot: Option<(usize, &Spot)>,
     ) -> bool {
         let Some((name, inside)) = path.split_first() else {
             return false;
@@ -186,13 +257,15 @@ impl<'t> Object<'t> {
             Some(member) => &mut member.value,
             None if self.array && *name != next => return false,
             None => {
-                let after = after.filter(|_| inside.is_empty());
-                self.add(name, before.clone(), style, around, after)
+                let here = spot.filter(|(depth, _)| *depth == 0);
+                let here = here.map(|(_, spot)| spot);
+                self.add(name, before.clone(), style, around, here)
             }
         };
+        let spot = spot.and_then(|(depth, spot)| Some((depth.checked_sub(1)?, spot)));
         match value {
             Value::Object(object) | Value::Array(object) => {
-                object.set(inside, text, style, &before, after)
+                object.set(inside, text, style, &before, spot)
             }
             Value::Text(_, now) if inside.is_empty() && now == text => true,
             Value::Text(..) | Value::Other("null") if inside.is_empty() => {
@@ -201,7 +274,7 @@ impl<'t> Object<'t> {
             }
             Value::Other("null") => {
                 let mut object = Object::default();
-                let set = object.set(inside, text, style, &before, after);
+                let set = object.set(inside, text, style, &before, spot);
                 *value = Value::Object(object);
                 set
             }
@@ -209,14 +282,15 @@ impl<'t> Object<'t> {
         }
     }
 
-    /// Adds a name, which has no value yet, after `after` if that is there.
+    /// Adds a name, which has no value yet, at `spot` if what that is beside is
+    /// there.
     fn add(
         &mut self,
         name: &str,
         before: String,
         style: &Style,
         around: &str,
-        after: Option<&str>,
+        spot: Option<&Spot>,
     ) -> &mut Value<'t> {
         if self.members.is_empty() {
             self.end = style.end(around).to_owned().into();
@@ -229,15 +303,18 @@ impl<'t> Object<'t> {
         let place = self
             .members
             .binary_search_by_key(&name, |member| &member.name);
-        let beside = after.and_then(|after| {
-            let found = self.members.iter().rposition(|member| member.name == after);
-            found.map(|at| at + 1)
+        let place = place.err().filter(|_| sorted);
+        let named = |name: &str| self.members.iter().rposition(|member| member.name == name);
+        let beside = spot.and_then(|spot| match &spot.beside {
+            Beside::After(name) => named(name).map(|at| at + 1),
+            Beside::Before(name) => named(name),
         });
-        let at = place
-            .err()
-            .filter(|_| sorted)
-            .or(beside)
-            .unwrap_or(self.members.len());
+        let at = if spot.is_some_and(|spot| spot.yields) {
+            place.or(beside)
+        } else {
+            beside.or(place)
+        };
+        let at = at.unwrap_or(self.members.len());
         let mut before = before.into();
         if let (0, Some(first)) = (at, self.members.first_mut()) {
             std::mem::swap(&mut first.before, &mut before);

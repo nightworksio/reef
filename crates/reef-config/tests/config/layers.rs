@@ -418,6 +418,7 @@ const EVERY_LAYER: &[&str] = &[
     "scan.call.framework",
     "scan.call.name",
     "scan.call.key",
+    "scan.call.values",
     "context.budget",
     "context.locale",
     "context.engine",

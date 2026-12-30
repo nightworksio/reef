@@ -157,7 +157,8 @@ test("the message is drawn before what is beside it, which says when it failed",
 });
 
 test("an engine is asked by its button alone, and what it says is held to the checks", async ({ page, serving }) => {
-  const stub = await engine({ Bye: "Tot ziens" });
+  const answers = { Bye: "Tot ziens" };
+  const stub = await engine(answers);
   try {
     const { url, project } = await serving(edit(beside().configure(stub.toml)));
     await page.goto(message(url, "nl", "lang/nl.json", "Bye"));
@@ -165,9 +166,9 @@ test("an engine is asked by its button alone, and what it says is held to the ch
     expect(stub.asked).toBe(0);
     await page.getByRole("button", { name: "Suggest a translation" }).click();
     const suggested = page.getByRole("region", { name: "Suggested" });
-    await expect(suggested).toContainText("By stub.");
+    // The glossary asks for another word, so it is there to start from alone.
+    await expect(suggested).toContainText("None passed the checks. This is the last, to start from.");
     await expect(suggested).toContainText("Tot ziens");
-    // The glossary asks for another word.
     await expect(suggested.locator(".found li")).toHaveCount(1);
     await expect(suggested.locator(".found li")).toContainText("Doei");
     expect(stub.asked).toBe(1);
@@ -183,6 +184,13 @@ test("an engine is asked by its button alone, and what it says is held to the ch
     await expect(suggested).toContainText("No engine had a translation.");
     await expect(suggested).toContainText("stub: its service refused the request.");
     await expect(suggested).not.toContainText("secret of the service");
+
+    // One that passes is the engine's own.
+    answers["Sign out"] = "Uitloggen";
+    await page.getByRole("button", { name: "Ask again" }).click();
+    await expect(suggested).toContainText("By stub.");
+    await expect(suggested).toContainText("Uitloggen");
+    await expect(suggested.locator(".found li")).toHaveCount(0);
   } finally {
     stub.close();
   }

@@ -21,6 +21,9 @@
 //! A term is found in a text as a whole word or phrase, in any case unless it
 //! is `sensitive`. A locale's `use` is the translation a text in it must have,
 //! also for a term that is kept elsewhere, and `forbid` the ones it must not.
+//! A term that is kept is in a translation where a word starts with it: a
+//! language that declines its names gives it an ending, as Finnish writes
+//! `Reefiin` for "into Reef".
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -34,7 +37,7 @@ use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use toml::Spanned;
 
-use crate::find::{Case, find};
+use crate::find::{Case, find, starts};
 
 /// A project's terms.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -203,14 +206,20 @@ impl Glossary {
 
     /// The terms of the source `text` whose translation into `locale`,
     /// `translation`, does not have what the glossary requires of it: the
-    /// language's `use`, or the term itself where it is kept. Each is found
-    /// as its term is, as a whole word or phrase, in its case.
+    /// language's `use`, or the term itself where it is kept. A `use` is found
+    /// as its term is, as a whole word or phrase, in its case; a term that is
+    /// kept is there where a word starts with it, in its case, as a language
+    /// may give it an ending.
     #[must_use]
     pub fn lacking(&self, text: &str, translation: &str, locale: &Locale) -> Vec<Hit<'_>> {
         let mut hits = self.hits(text, locale);
         hits.retain(|hit| {
-            hit.required()
-                .is_some_and(|required| find(translation, required, hit.term.case).is_empty())
+            let case = hit.term.case;
+            let used = hit.translation.and_then(|of| of.required.as_deref());
+            match used {
+                Some(used) => find(translation, used, case).is_empty(),
+                None => hit.term.keep && !starts(translation, &hit.term.source, case),
+            }
         });
         hits
     }

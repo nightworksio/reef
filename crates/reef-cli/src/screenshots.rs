@@ -139,7 +139,7 @@ async fn mark(root: &Path, config: &Config) -> Result<String, Stopped> {
         made.messages, config.pseudo.locale,
     );
     said.push_str(&ignoring(&made));
-    written(made, &files, said).await
+    written(made, (root, &files), said).await
 }
 
 /// Which texts have a picture, and which have none.

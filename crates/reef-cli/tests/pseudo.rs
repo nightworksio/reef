@@ -249,3 +249,61 @@ fn the_texts_are_marked_in_its_place_to_be_photographed_and_go_with_it() {
     assert!(!directory.join(".reef/screens/marks.json").exists());
     assert!(!directory.join("lang/en_XA.json").exists());
 }
+
+#[test]
+fn the_directories_it_emptied_go_with_its_files_and_no_other_does() {
+    let directory = laravel("directories");
+    let there = |path: &str| directory.join(path).exists();
+    fs::create_dir_all(directory.join("docs/guide/deep")).unwrap();
+    fs::write(directory.join("docs/guide/deep/a.md"), "# Deep\n").unwrap();
+    said(&directory, &["pseudo"]);
+    assert!(there("docs/en-XA/guide/deep/a.md"));
+    // One of somebody's own, with nothing in it, keeps the one it is in.
+    fs::create_dir_all(directory.join("docs/en-XA/guide/mine")).unwrap();
+    fs::create_dir_all(directory.join("lang/de")).unwrap();
+    said(&directory, &["pseudo", "--remove"]);
+    for gone in ["lang/en_XA", "docs/en-XA/guide/deep", ".reef"] {
+        assert!(!there(gone), "{gone}");
+    }
+    for left in ["lang/nl", "lang/de", "docs/en-XA/guide/mine", "docs/guide"] {
+        assert!(there(left), "{left}");
+    }
+    // Where it wrote nothing, it removes nothing that was empty before.
+    fs::create_dir_all(directory.join(".reef")).unwrap();
+    said(&directory, &["pseudo", "--remove"]);
+    assert!(there(".reef"));
+    // A file that somebody changed keeps its directory.
+    said(&directory, &["pseudo"]);
+    fs::write(directory.join("lang/en_XA/shop.php"), "<?php return [];\n").unwrap();
+    said(&directory, &["pseudo", "--remove"]);
+    assert!(there("lang/en_XA/shop.php"));
+}
+
+#[test]
+fn the_directory_of_a_source_that_is_gone_goes_with_its_test_language() {
+    let directory = laravel("source-gone");
+    said(&directory, &["pseudo"]);
+    fs::remove_file(directory.join("docs/start.md")).unwrap();
+    assert!(said(&directory, &["pseudo"]).starts_with("Removed docs/en-XA/start.md\n"));
+    assert!(!directory.join("docs").exists());
+    assert!(directory.join("lang/en_XA/shop.php").exists());
+    assert!(directory.join(".reef/pseudo.json").exists());
+}
+
+/// A link that leads to a directory of its own is somebody's, whatever is in
+/// the directory.
+#[cfg(unix)]
+#[test]
+fn a_link_is_never_taken_away() {
+    let directory = laravel("linked");
+    said(&directory, &["pseudo"]);
+    fs::rename(
+        directory.join("lang/en_XA"),
+        directory.join("lang/elsewhere"),
+    )
+    .unwrap();
+    std::os::unix::fs::symlink("elsewhere", directory.join("lang/en_XA")).unwrap();
+    said(&directory, &["pseudo", "--remove"]);
+    assert!(directory.join("lang/en_XA").is_symlink());
+    assert!(directory.join("lang/elsewhere/shop.php").exists());
+}

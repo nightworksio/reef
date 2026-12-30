@@ -3,6 +3,12 @@
 What belongs in Lunarlight is never built in Reef (AGENTS.md, rule 7). This is
 what is asked for, and what Reef does itself until it lands.
 
+## Not asked for yet, from the first trial (R7.1)
+
+| Component | What | Until then |
+|---|---|---|
+| `files` | A directory removed where it is empty, below the root and through no link, as `remove` removes a file: `Files` knows files alone | `reef pseudo --remove` removes the directories it emptied itself, with `std::fs` in the binary |
+
 ## Not asked for yet, from Reef's Worker (R5.1)
 
 | Component | What | Until then |

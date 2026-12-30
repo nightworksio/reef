@@ -33,6 +33,18 @@ updates:
       prefix: build
       include: scope
 
+  # The runtime the Worker is started in.
+  - package-ecosystem: npm
+    directory: /deploy/worker/tests
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

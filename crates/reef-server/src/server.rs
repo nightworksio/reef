@@ -19,14 +19,12 @@ use reef_engines::{DynEngine, InMemory, Spent};
 use reef_model::{Locale, Role};
 use reef_store::{Notes, Space};
 use reef_workflow::Person;
+use tokio::sync::{Mutex, MutexGuard};
 
 use crate::assist::Retranslate;
+use crate::checkout::DynCheckout;
 use crate::hook::Pushed;
 use crate::names::Names;
-
-/// The path of every file of the project, from its root, as its host lists
-/// them: the files port reads and writes a path, and lists none.
-pub type Listing = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
 
 /// The store a host hands over: where comments and history are kept, and, in
 /// `store` and `hybrid` truth, the messages and where they stand.
@@ -36,10 +34,11 @@ pub type Store = Arc<dyn DynKv + Send>;
 pub struct Server {
     /// The project's settings.
     pub config: Config,
-    /// Its files, where its catalogs and records are.
+    /// Its files, where its catalogs and records are, read one at a time.
     pub files: Arc<dyn DynFiles + Send>,
-    /// The paths of its files.
-    pub listing: Listing,
+    /// The same files as a whole: which there are, and what an edit made of
+    /// them written.
+    pub checkout: Arc<dyn DynCheckout + Send>,
     /// Now.
     pub clock: Arc<dyn Clock + Send>,
     /// The origins a state-changing request is taken from.
@@ -80,17 +79,49 @@ pub struct Server {
     pub writing: Writing,
 }
 
-/// One edit at a time, in one process: what `reef edit` and `reef serve`
-/// serve from one checkout. Where the truth is the store, its compare-and-set
-/// keeps the edits of two processes apart.
+/// How the edits of one process wait for one another: one at a time, unless it
+/// is [`apart`](Self::apart), as `reef edit` and `reef serve` serve one
+/// checkout. Where the truth is the store, its compare-and-set keeps the edits
+/// of two processes apart.
 ///
 /// Tokio's lock, with its `sync` feature alone, which needs no runtime, until
 /// Lunarlight's own lands (LUNARLIGHT-ADDITIONS, 2026-12-26): a fair,
 /// cancel-safe async mutex, and a lock keyed per project. It is made here
 /// alone, and taken wherever files are written: an edit, a job and a
 /// conflict settled.
-#[derive(Debug, Default)]
-pub struct Writing(pub(crate) tokio::sync::Mutex<()>);
+#[derive(Debug)]
+pub struct Writing(Option<Mutex<()>>);
+
+/// One edit at a time.
+impl Default for Writing {
+    fn default() -> Self {
+        Self(Some(Mutex::default()))
+    }
+}
+
+impl Writing {
+    /// No edit waits for another: for a host whose [`Checkout`] and store each
+    /// refuse a write of what changed since it was read, whoever changed it, as
+    /// a branch does and a directory of the disk does not.
+    ///
+    /// A Worker needs it. It serves a project from many isolates, so that a
+    /// lock in one keeps no two edits apart, and a request that waits in it is
+    /// woken by another, whose own end would end them both.
+    ///
+    /// [`Checkout`]: crate::Checkout
+    #[must_use]
+    pub const fn apart() -> Self {
+        Self(None)
+    }
+
+    /// Held until what is written is, where edits wait for one another.
+    pub(crate) async fn turn(&self) -> Option<MutexGuard<'_, ()>> {
+        match &self.0 {
+            Some(one) => Some(one.lock().await),
+            None => None,
+        }
+    }
+}
 
 impl Server {
     /// What people said of each message and what was done to it, where there
@@ -133,5 +164,24 @@ impl fmt::Debug for Server {
 impl Holds<Csrf> for Server {
     fn part(&self) -> Csrf {
         self.csrf.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use lunarlight_testkit::answered;
+
+    use super::Writing;
+
+    #[test]
+    fn an_edit_waits_for_the_one_before_it_unless_they_are_kept_apart_elsewhere() {
+        let one = Writing::default();
+        let held = answered(one.turn()).unwrap();
+        assert!(held.is_some());
+        assert!(answered(one.turn()).is_err());
+        drop(held);
+        assert!(answered(one.turn()).unwrap().is_some());
+        let apart = Writing::apart();
+        assert!(answered(apart.turn()).unwrap().is_none());
     }
 }

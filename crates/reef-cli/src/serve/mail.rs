@@ -1,15 +1,15 @@
 //! The mail of a sign-in link, sent as the environment says: over SMTP, or
 //! through a provider's API.
 
+use std::sync::Arc;
+
 use lunarlight_clock::SystemClock;
 use lunarlight_egress::{Outward, Policy};
 use lunarlight_mailer::Ways;
 use lunarlight_moth_tokio::TokioTimer;
-use lunarlight_rand::SystemRandom;
 use lunarlight_secret::Secrets;
 use lunarlight_settings::{Fault, Reader};
-use lunarlight_signin::{Outbox, WhyLost};
-use lunarlight_signin_mailer::Notifier;
+use lunarlight_signin::Outbox;
 
 use super::log;
 use crate::server::{Stopped, refused};
@@ -30,18 +30,7 @@ pub(super) async fn outbox<S: Secrets + ?Sized>(
     ways: Ways,
     from: &mut Reader<'_, S>,
 ) -> Result<Outbox, Fault> {
-    let mailer = ways.mailer(from, SystemClock, SystemRandom).await?;
-    // An error names its kind and the server's codes, and never an address
-    // or a link.
-    let notifier = Notifier::lettering(mailer).telling(|kind, error| {
-        log(&format!("the mail `{kind}` was not sent: {error}"));
-    });
-    Ok(Outbox::new(notifier, |lost| {
-        // Why a mail failed is said above.
-        if lost.why() != WhyLost::Unsent {
-            log(&lost.to_string());
-        }
-    }))
+    reef_auth::outbox(ways, from, Arc::new(log)).await
 }
 
 #[cfg(test)]

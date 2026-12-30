@@ -1,0 +1,59 @@
+# Reef on Cloudflare Workers. How it is set up, setting by setting:
+# https://github.com/nightworksio/reef/blob/main/.docs/spec/worker.md
+name = "reef"
+main = "reef.mjs"
+compatibility_date = "2026-11-01"
+# Every request is Reef's to answer, and a preview would write to the same
+# branch and the same database.
+preview_urls = false
+rules = [
+  { type = "Text", globs = ["**/*.toml"], fallthrough = true },
+  { type = "CompiledWasm", globs = ["**/*.wasm"], fallthrough = true },
+]
+
+# Each minute, the jobs that wait and what is past its time.
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+# The origin people reach the editor at.
+REEF_URL = "https://translate.example.com"
+# Where the project is: `github`, `gitlab` or `forgejo`.
+REEF_FORGE = "github"
+REEF_REPOSITORY = "owner/name"
+# The branch that is read and written, which has to be there. Each edit is a
+# commit on it.
+REEF_BRANCH = "reef/translations"
+# The directory reef.toml is in, where it is not the repository's root.
+# REEF_DIRECTORY = "apps/web"
+# The forge's API, where it is an instance of your own.
+# REEF_FORGE_API = "https://git.example.com/api/v1"
+# Where `[editor] auth` offers `magic-link`: `postmark`, `resend` or `mailgun`.
+MAIL_THROUGH = "postmark"
+MAIL_FROM = "Reef <reef@example.com>"
+
+# The secrets, each set by `wrangler secret put <name>` and never written here:
+#   REEF_FORGE_TOKEN     reads and writes the contents of the one repository
+#   REEF_KEY             signs the links: `openssl rand -hex 32`
+#   POSTMARK_TOKEN, RESEND_API_KEY or MAILGUN_API_KEY
+#   REEF_GITHUB_SECRET, REEF_GITLAB_SECRET or REEF_FORGEJO_SECRET, where people
+#                        sign in there
+#   the key of each `[[engine]]`, by the name its `secret` gives
+
+# The state: `wrangler d1 create reef` says the id.
+[[d1_databases]]
+binding = "REEF_DB"
+database_name = "reef"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+# In place of the database, with `backend = "durable-object"` in `[store]`:
+# [[durable_objects.bindings]]
+# name = "REEF_OBJECT"
+# class_name = "Held"
+#
+# [[migrations]]
+# tag = "v1"
+# new_sqlite_classes = ["Held"]
+
+[observability]
+enabled = true

@@ -89,7 +89,7 @@ jobs:
           rustup toolchain install "$declared" --profile minimal
           RUSTUP_TOOLCHAIN="$declared" cargo test --workspace --all-features --locked
 
-  # Every core crate for both wasm32 targets, and reef-server as a Worker.
+  # Every core crate for both wasm32 targets.
   wasm:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -98,6 +98,23 @@ jobs:
       - *reef
       - *lunarlight
       - run: .github/scripts/wasm.sh
+
+  # The Worker, built with the editor in it as it is deployed, and used in
+  # Cloudflare's own runtime on the runner. No account is used.
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: *in-reef
+    steps:
+      - *reef
+      - *lunarlight
+      - run: .github/scripts/install-tool.sh wasm-bindgen
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo clippy -p reef-worker --target wasm32-unknown-unknown --locked -- -D warnings
+      - run: .github/scripts/editor.sh
+      # Its scripts are not run: Miniflare finds the runtime without them.
+      - run: npm ci --ignore-scripts
+        working-directory: reef/deploy/worker/tests
       - run: .github/scripts/worker.sh
 
   # The image, built as a release builds it, and run as deploy/compose runs it.

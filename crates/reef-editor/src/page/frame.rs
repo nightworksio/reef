@@ -126,7 +126,16 @@ fn home(page: Page, project: &Project) -> AnyView {
         locale: first.locale.clone(),
         narrowed: Narrowed::default(),
     };
-    request_animation_frame(move || page.replace(route));
+    request_animation_frame(move || {
+        // Whoever went on by themselves since is left where they went.
+        let starts = matches!(
+            *page.route.read_untracked(),
+            Route::Home | Route::SignIn { .. } | Route::Followed { .. }
+        );
+        if starts {
+            page.replace(route);
+        }
+    });
     waiting().into_any()
 }
 

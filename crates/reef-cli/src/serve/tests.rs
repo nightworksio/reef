@@ -1,5 +1,3 @@
-use lunarlight_egress::{Outward, Policy};
-
 use super::*;
 
 fn environment(of: &[(&str, &str)]) -> Environment {
@@ -14,8 +12,6 @@ fn environment(of: &[(&str, &str)]) -> Environment {
 fn config(more: &str) -> Config {
     reef_config::read("reef.toml", &format!("[project]\nsource = \"en\"\n{more}")).unwrap()
 }
-
-const LONG: &str = "0123456789abcdef0123456789abcdef";
 
 fn said<T>(outcome: Result<T, Stopped>) -> String {
     outcome.map_or_else(|stopped| stopped.to_string(), |_| "nothing".to_owned())
@@ -41,35 +37,19 @@ fn a_store_is_the_one_both_settings_name() {
 }
 
 #[test]
-fn a_key_is_long_and_one_it_replaced_is_kept_beside_it() {
-    let read = |of: &[(&str, &str)]| keys(&environment(of));
-    let old = "fedcba9876543210fedcba9876543210";
-    let spaced = format!(" {old} ,,");
-    let (signing, both) = read(&[(KEY, LONG), (OLD_KEYS, &spaced)]).unwrap();
-    let ids: Vec<&str> = both.ids().collect();
-    assert_eq!((ids.len(), ids.contains(&signing.id())), (2, true));
-    let (replaced, one) = read(&[(KEY, old)]).unwrap();
-    assert_eq!(one.len(), 1);
-    assert!(ids.contains(&replaced.id()));
-
-    assert!(said(read(&[])).starts_with("REEF_KEY is not set: a random text of 32"));
-    let short = said(read(&[(KEY, &LONG[1..])]));
-    assert!(
-        short.starts_with("REEF_KEY is shorter than 32 characters: "),
-        "{short}"
-    );
-    assert!(!short.contains(&LONG[1..]));
-    let short = said(read(&[(KEY, LONG), (OLD_KEYS, "short")]));
-    assert!(
-        short.starts_with("REEF_OLD_KEYS is shorter than 32"),
-        "{short}"
-    );
-}
-
-#[test]
 fn a_project_is_named_or_the_one_of_its_store() {
     assert_eq!(space(&environment(&[])).project(), "default");
     assert_eq!(space(&environment(&[(PROJECT, "app")])).project(), "app");
+}
+
+#[test]
+fn what_is_not_set_is_named_with_what_it_is() {
+    let set = environment(&[(KEY, "k"), (URL, "")]);
+    assert_eq!(required(&set, KEY, KEY_IS), Ok("k"));
+    assert_eq!(
+        said(required(&set, URL, "the origin")),
+        "REEF_URL is not set: the origin"
+    );
 }
 
 #[test]
@@ -82,11 +62,6 @@ fn mail_is_set_up_only_where_a_link_is_mailed_and_what_is_wrong_is_said_at_once(
         |more: &str, of: &[(&str, &str)]| runtime.block_on(told(&config(more), &environment(of)));
     let store = ("DATABASE_URL", "sqlite::memory:");
     assert!(told("", &[store]).unwrap().1.is_none());
-    let unasked = runtime.block_on(Unasked.send(Notice::Taken {
-        to: "ada@example.test".into(),
-    }));
-    assert_eq!(unasked, Err(Unsent));
-
     let links = "[editor]\nauth = [\"magic-link\"]\n";
     let postmark = [
         store,
@@ -109,7 +84,7 @@ fn mail_is_set_up_only_where_a_link_is_mailed_and_what_is_wrong_is_said_at_once(
 }
 
 #[test]
-fn each_provider_has_a_secret_and_a_client_that_goes_no_further_than_it_needs() {
+fn each_provider_has_a_secret() {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -136,13 +111,5 @@ fn each_provider_has_a_secret_and_a_client_that_goes_no_further_than_it_needs() 
     ];
     let secrets = told(more, &all).unwrap().2;
     assert!(!format!("{secrets:?}").contains("s3cr3t"), "{secrets:?}");
-    let config = config(more);
-    let reaches = providers::reaches(&config, secrets).unwrap();
-    assert_eq!(reaches.len(), 3);
-    assert!(!format!("{reaches:?}").contains("s3cr3t"), "{reaches:?}");
-    let outward = |way: SignIn| providers::policy(&config.providers[&way].at).outward;
-    assert_eq!(outward(SignIn::Github), Policy::STANDARD.outward);
-    for own in [SignIn::Gitlab, SignIn::Oidc] {
-        assert_eq!(outward(own), Outward::InternalAllowed, "{own:?}");
-    }
+    assert_eq!(secrets.len(), 3);
 }

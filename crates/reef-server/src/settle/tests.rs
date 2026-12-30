@@ -4,6 +4,7 @@ use http::{Method, StatusCode};
 use lunarlight_files::{Below, Files as _, Kept};
 use lunarlight_moth::TestHost;
 use lunarlight_testkit::{FakeFiles, FakeKv, answered};
+use reef_engines::project::{Uncommitted, Written};
 use reef_store::Space;
 use reef_workflow::Person;
 
@@ -11,7 +12,7 @@ use crate::testing::{
     As, DUTCH, ENGLISH, NOW, Sent, UNDONE, ask, config, files, host, meddled, person, problem,
     server, text, unwritable,
 };
-use crate::{Server, Store};
+use crate::{Checkout, Server, Store, Unlisted};
 
 const SIDECAR: &str = ".reef/state/nl/lang/nl.json.jsonl";
 
@@ -269,6 +270,65 @@ fn a_record_that_moved_since_its_conflict_was_read_is_not_written_over() {
         text(&files, SIDECAR).unwrap(),
         "{\"key\":\"Hello\",\"state\":\"approved\",\"by\":\"person:cy\"}\n"
     );
+}
+
+#[test]
+fn a_record_that_reads_no_more_is_left_as_it_is() {
+    let files = project(&twice());
+    let host = server(config(""), &files, &Arc::new(Sent::default()));
+    let host = hosted(host, person("bo", &["admin"]));
+    let before = choice(&host, 0);
+    meddled(&files, SIDECAR, "no record\n");
+    let (status, body) = settle(&host, &before);
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(
+        body.contains("The record of `lang/nl.json` could not be read or written."),
+        "{body}"
+    );
+    assert_eq!(text(&files, SIDECAR).unwrap(), "no record\n");
+}
+
+/// A checkout of `files` that takes no commit, for the reason beside it.
+struct Refusing(Arc<FakeFiles>, Uncommitted);
+
+impl Checkout for Refusing {
+    fn paths(&self) -> impl Future<Output = Result<Vec<String>, Unlisted>> + Send {
+        std::future::ready(Ok(self.0.paths()))
+    }
+
+    fn commit(&self, written: &[Written]) -> impl Future<Output = Result<(), Uncommitted>> + Send {
+        assert_eq!(written[0].path, SIDECAR);
+        assert_eq!(written[0].before, Some(twice().into_bytes()));
+        std::future::ready(Err(self.1.clone()))
+    }
+}
+
+#[test]
+fn a_record_is_written_as_every_edit_is_and_only_where_it_is_what_was_read() {
+    let settled = |why: Uncommitted| {
+        let files = project(&twice());
+        let mut server = server(config(""), &files, &Arc::new(Sent::default()));
+        server.checkout = Arc::new(Refusing(Arc::clone(&files), why));
+        let host = hosted(server, person("bo", &["admin"]));
+        let answer = settle(&host, &choice(&host, 0));
+        assert_eq!(text(&files, SIDECAR).unwrap(), twice());
+        answer
+    };
+    // Another writer, whom this server's lock knows nothing of.
+    assert_eq!(
+        settled(Uncommitted::Changed(SIDECAR.to_owned())),
+        moved_since()
+    );
+    let (status, body) = settled(Uncommitted::Unwritten {
+        path: SIDECAR.to_owned(),
+        why: "the forge is down".to_owned(),
+    });
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(
+        body.contains("The record of `lang/nl.json` could not be"),
+        "{body}"
+    );
+    assert!(!body.contains("the forge is down"), "{body}");
 }
 
 #[test]

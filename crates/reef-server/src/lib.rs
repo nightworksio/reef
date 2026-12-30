@@ -6,8 +6,8 @@
 //!   saved and held to the checks first, a move held to the roles they hold,
 //!   the moves of many messages at once, and the conflicts the records hold.
 //! - [`Server`] is what the handlers read: the project's settings and the
-//!   ports a host hands over, its files, the paths it has, its clock, and the
-//!   queue a push's run is sent to.
+//!   ports a host hands over: its files, the same as a whole ([`Checkout`]),
+//!   its clock, and the queue a push's run is sent to.
 //!   A project is read and edited through one seam, whether its truth is its
 //!   files or the store.
 //! - [`Asker`] is who asks, as the host's middleware put them beside it:
@@ -43,6 +43,7 @@
 
 pub mod api;
 pub mod assist;
+mod checkout;
 pub mod contest;
 pub mod hook;
 pub mod message;
@@ -51,6 +52,7 @@ pub mod notes;
 pub mod pages;
 mod person;
 pub mod problem;
+mod queues;
 mod server;
 pub mod settle;
 #[cfg(test)]
@@ -58,6 +60,8 @@ mod testing;
 mod truth;
 
 pub use api::app;
+pub use checkout::{Checkout, DynCheckout, Unlisted};
 pub use names::Names;
 pub use person::{Asker, Local, local, loopback};
-pub use server::{Listing, Server, Store, Writing};
+pub use queues::{Queues, queues};
+pub use server::{Server, Store, Writing};

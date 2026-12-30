@@ -24,6 +24,13 @@ where not given), with the first layer that serves it. `--format` writes the
 report as `text`, `json`, `github`, `markdown` or `sarif`. It exits 1 when
 anything failed.
 
+## The editor, deployed
+
+As a container beside a checkout, with SQLite or Postgres:
+[`reef serve`](.docs/spec/serve.md). Or on Cloudflare Workers, over a branch of
+the repository, with D1 or a Durable Object: [the Worker](.docs/spec/worker.md),
+which serves `files` truth alone for now.
+
 ## The GitHub Action
 
 The Action builds `reef` from its own checkout, with Lunarlight beside it at

@@ -24,6 +24,8 @@ lunarlight-messageformat.workspace = true
 lunarlight-port.workspace = true
 lunarlight-redact.workspace = true
 lunarlight-secret.workspace = true
+# An engine's name, written so that it cannot drive a terminal.
+lunarlight-shown.workspace = true
 lunarlight-xml.workspace = true
 # The rules a proposal is held to, as `reef check` holds a catalog to them.
 reef-checks.workspace = true

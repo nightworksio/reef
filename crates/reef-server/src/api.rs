@@ -520,7 +520,7 @@ async fn edited(
     edits: Vec<Edit>,
 ) -> Result<Vec<Edited>, Problem> {
     let config = truth::settings(server, server.config.clone());
-    let _writing = server.writing.0.lock().await;
+    let _writing = server.writing.turn().await;
     let reading = Reading::read(server, &config, locale).await?;
     let made = reading.edit(person, &edits).await?;
     match reading.write(made.files).await {

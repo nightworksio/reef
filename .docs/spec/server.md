@@ -35,7 +35,9 @@ written, so a file an editor or git changed in between refuses the edit as
 `stale`, and a write that is refused puts back those written before it, so
 a catalog is never left without its record. The lock is one process's; where
 the store is the truth, its compare-and-set keeps two edits apart whoever
-serves them ([the truth it serves](#the-truth-it-serves)).
+serves them ([the truth it serves](#the-truth-it-serves)). A Worker takes no
+lock: its files are a branch, which takes an edit as one commit, and only where
+every file still is what the edit read ([worker](worker.md#the-branch)).
 
 What came of an edit is the answer: `written` (200), `failed` with
 the checks' problems (422, and nothing is written), or `refused` with why
@@ -77,7 +79,7 @@ by no cache (`private, no-store`).
 Every route reads and edits the project through one seam, whatever its truth.
 
 - In `files` truth it is the checkout: the catalogs, and the state sidecars
-  beside them.
+  beside them. For a Worker the checkout is a branch of the repository.
 - In `store` truth it is the store. Its messages are shown as the files they
   would be exported to, and where they stand as the sidecars of those, so that
   a message is checked, held to its file's format and length, and moved as it
@@ -310,13 +312,14 @@ has (404).
 ### REEF-SERVER-4
 
 The project could not be read: its glossary, a style guide or a memory does
-not read (500).
+not read, or its files could not be listed (500).
 
 ### REEF-SERVER-5
 
 A file could not be written, and so none was: every file is as it was
 (500). A record a conflict is settled in that cannot be read or written is
-left as it was.
+left as it was. Of a branch whose forge took the commit and whose answer was
+lost, the next read says what came of it.
 
 ### REEF-SERVER-6
 

@@ -49,6 +49,10 @@ lunarlight-facts = { path = "../lunarlight/crates/lunarlight-facts", default-fea
 lunarlight-files = { path = "../lunarlight/crates/lunarlight-files" }
 # The files port on a directory of the disk, for the binary.
 lunarlight-files-std = { path = "../lunarlight/crates/lunarlight-files-std" }
+# The same on a branch of a forge, each write a commit, for the Worker.
+lunarlight-files-forge = { path = "../lunarlight/crates/lunarlight-files-forge" }
+# A file's bytes as a forge's API answers them, in the tests of the Worker.
+lunarlight-encoding = { path = "../lunarlight/crates/lunarlight-encoding" }
 # A branch, a commit and a pull request made through a forge's API.
 lunarlight-forge = { path = "../lunarlight/crates/lunarlight-forge" }
 # A forge named as every component names one.
@@ -119,6 +123,8 @@ lunarlight-pace = { path = "../lunarlight/crates/lunarlight-pace" }
 # The native host the server is served on, over hyper, in the tests that
 # serve it over a socket.
 lunarlight-moth-tokio = { path = "../lunarlight/crates/lunarlight-moth-tokio" }
+# The same application served as a Worker, over D1 or a Durable Object.
+lunarlight-moth-workers = { path = "../lunarlight/crates/lunarlight-moth-workers" }
 # Whether a text in code is prose, or a path, a class or another token.
 lunarlight-prose = { path = "../lunarlight/crates/lunarlight-prose" }
 # A forge's delivery checked before its handler runs.

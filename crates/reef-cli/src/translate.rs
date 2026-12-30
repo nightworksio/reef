@@ -12,7 +12,7 @@ use lunarlight_egress_reqwest::{SystemResolver, client};
 use lunarlight_files_std::Directory;
 use lunarlight_http::Http;
 use lunarlight_redact::Redactor;
-use lunarlight_secret::{EnvSecrets, Secret, Secrets};
+use lunarlight_secret::EnvSecrets;
 use lunarlight_shown::Shown;
 use reef_config::Config;
 use reef_context::{Code, Scanned};
@@ -275,7 +275,11 @@ async fn ran<H: Http, T: Timer>(
     let paths = walk::untested(root, &config, earlier.paths(paths));
     let tokens = tokens(forge.as_ref(), environment);
     let secrets = engine_secrets(&config, environment, &tokens).map_err(stopped)?;
-    let redactor = redactor(&config, &secrets, tokens).await.map_err(stopped)?;
+    let redactor = reef_engines::redactor(&config, &secrets, tokens);
+    let redactor = redactor
+        .await
+        .map_err(prefixed("the redactor cannot be made"));
+    let redactor = redactor.map_err(stopped)?;
     let scanned = options
         .asked
         .wants_code(&config)
@@ -343,29 +347,6 @@ async fn asked(
     Ok((translated, said))
 }
 
-/// What everything sent to an engine or the forge passes: the rules that
-/// ship, and every key this run holds, so that none is sent anywhere it
-/// was not meant for.
-pub(crate) async fn redactor(
-    config: &Config,
-    secrets: &EnvSecrets,
-    tokens: Vec<String>,
-) -> Result<Redactor, String> {
-    let mut known: Vec<Secret<String>> = Vec::new();
-    for engine in config.engines.values() {
-        if let Some(variable) = &engine.variable
-            && let Ok(key) = secrets.get(variable).await
-        {
-            known.push(key);
-        }
-    }
-    known.extend(tokens.into_iter().map(Secret::new));
-    Redactor::builder()
-        .known(known)
-        .build()
-        .map_err(prefixed("the redactor cannot be made"))
-}
-
 /// The variables that hold a forge's or a runner's token, as GitHub, its
 /// `gh` CLI and its runner name them: their values are never an engine's,
 /// and are withheld from everything Reef sends.
@@ -386,66 +367,15 @@ pub(crate) fn tokens(forge: Option<&Upstream>, environment: &Environment) -> Vec
     handed.into_iter().chain(found.map(str::to_owned)).collect()
 }
 
-/// The secrets of the engines: the variables the configured engines name,
-/// and no other, so that a `reef.toml` cannot hand an engine anything else
-/// the environment holds.
-///
-/// Two things are checked. The variable's name: none that
-/// [`reef_config::is_reserved`] says a CI runner or GitHub keeps for
-/// itself, which `reef-config` refuses as it reads `reef.toml` and this
-/// refuses again. And the value: none that is one of `tokens`, holds one or
-/// is a part of one ([`overlaps`]), whatever its variable is called. What is not checked is where a key goes: an
-/// engine sends it to the `url` its `reef.toml` gives, and binding a key to
-/// its hosts waits on Lunarlight.
-///
-/// # Errors
-///
-/// An engine whose variable is reserved, or holds one of `tokens`.
+/// The secrets of the engines `config` names, of the variables of
+/// `environment`, as [`reef_engines::given`] gives them: none is one of
+/// `tokens`.
 pub(crate) fn engine_secrets(
     config: &Config,
     environment: &Environment,
     tokens: &[String],
 ) -> Result<EnvSecrets, String> {
-    let mut named = BTreeMap::new();
-    let engines = config.engines.iter();
-    let wanted = engines.filter_map(|(id, engine)| Some((id, engine.variable.as_deref()?)));
-    for (id, variable) in wanted {
-        if reef_config::is_reserved(variable) {
-            let (id, variable) = (Shown(id), Shown(variable));
-            return Err(format!(
-                "the engine `{id}` names `{variable}` as its key, which the CI runner, GitHub or \
-                 `reef serve` keeps for itself; give it a key of its own"
-            ));
-        }
-        if let Some(value) = environment.get(variable) {
-            if tokens.iter().any(|token| overlaps(token, value)) {
-                let (id, variable) = (Shown(id), Shown(variable));
-                return Err(format!(
-                    "the engine `{id}` is given the forge's token or the server's own secret, in \
-                     `{variable}`, which no engine is sent; give it a key of its own"
-                ));
-            }
-            named.insert(variable.to_owned(), value.to_owned());
-        }
-    }
-    Ok(EnvSecrets::from_vars(named))
-}
-
-/// The fewest bytes of a secret that is looked for within another: a shorter
-/// one is found in others by chance.
-const WITHIN: usize = 8;
-
-/// Whether `one` and `other` are the same secret, or either is a part of the
-/// other: a database's password is a part of its address, and a key of a list
-/// of them. Nothing at their ends tells two apart.
-fn overlaps(one: &str, other: &str) -> bool {
-    let (one, other) = (one.trim(), other.trim());
-    let (short, long) = if one.len() <= other.len() {
-        (one, other)
-    } else {
-        (other, one)
-    };
-    short == long || (short.len() >= WITHIN && long.contains(short))
+    reef_engines::given(config, &|name| environment.get(name), tokens)
 }
 
 /// Where the code of the project at `root` uses each key, and the text of

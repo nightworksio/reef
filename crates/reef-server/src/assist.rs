@@ -376,7 +376,7 @@ async fn remade(
     let run = Run::new(&server.engines, &human, &server.cache, &config).counting(&server.spent);
     let done = run.translate(plan.jobs()).await;
     let translated = plan.finish(&config, done, &server.clock);
-    let _writing = server.writing.0.lock().await;
+    let _writing = server.writing.turn().await;
     let written = reading.write(translated.files).await;
     if written.is_ok() {
         crate::notes::translated(server, &translated.messages).await;

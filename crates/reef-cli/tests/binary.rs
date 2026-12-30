@@ -403,7 +403,7 @@ fn doctor_says_where_the_truth_is_kept() {
     let (code, said, _) = reef(&directory, &["doctor", "--layer=serverless"]);
     assert_eq!(code, Some(1), "{said}");
     assert!(
-        said.contains("`hybrid` truth on Workers waits for Reef's Worker"),
+        said.contains("`hybrid` truth is not served on Workers yet"),
         "{said}"
     );
 }

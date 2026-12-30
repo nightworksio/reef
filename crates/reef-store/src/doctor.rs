@@ -19,10 +19,10 @@ const TITLE: &str = "Where the truth is kept";
 ///   and container layers keep drafts, reviews and the conflict queue in a
 ///   store, so they need one whatever the truth.
 /// - `store` and `hybrid` truth need a store, which `actions` has none of.
-/// - `serverless` waits for Reef's Worker to keep a branch's files through
-///   `lunarlight-files-forge`, whatever the truth: a Worker has no checkout, and
-///   in `store` truth too the files say which catalogs there are and in what
-///   format.
+/// - `serverless` serves `files` truth alone, over a branch of the project's
+///   repository. A Worker alone reaches its store, so what fills one from the
+///   files, keeps it in step with them and publishes it has to run there, and
+///   nothing does yet.
 pub fn check(file: &str, config: &Config, report: &mut Report) {
     let (truth, layer) = (config.truth, config.layer);
     let backend = config.store.backend(layer);
@@ -70,15 +70,12 @@ pub fn check(file: &str, config: &Config, report: &mut Report) {
             "run Reef as `container`, or set `truth` to `files`".to_owned(),
         );
     }
-    if layer == Layer::Serverless {
+    if truth != Truth::Files && layer == Layer::Serverless {
         fail(
-            format!(
-                "`{named}` truth on Workers waits for Reef's Worker to keep a branch's files \
-                 through the forge"
-            ),
-            "A Worker has no checkout, and which catalogs there are and how each is written is in \
-             its files.",
-            "run Reef as `container`".to_owned(),
+            format!("`{named}` truth is not served on Workers yet"),
+            "A Worker alone reaches its store, and nothing there fills it from the files or \
+             publishes it.",
+            "set `truth` to `files`, or run Reef as `container`".to_owned(),
         );
     }
     if !failed {

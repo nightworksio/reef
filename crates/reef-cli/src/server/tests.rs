@@ -125,24 +125,6 @@ fn the_server_s_own_secrets_are_no_engine_s_under_any_name() {
 }
 
 #[test]
-fn a_project_s_queue_is_no_other_project_s() {
-    let named = |project: &str| {
-        let queue: Queue<reef_server::hook::Pushed> =
-            queue(PUSHES, "of.a.test", &Space::new(project)).unwrap();
-        let name = queue.name().as_str().to_owned();
-        let source = queue.envelope().source().replace("/reef/", "pushes-");
-        assert_eq!(
-            (source, queue.envelope().event_type()),
-            (name.clone(), "of.a.test")
-        );
-        name
-    };
-    assert_eq!(named("App one/é"), named("App one/é"));
-    assert_ne!(named("a"), named("b"));
-    assert!(named("a").starts_with("pushes-"));
-}
-
-#[test]
 fn a_password_that_is_escaped_badly_is_withheld_all_the_same() {
     let address = "postgres://reef:100%-s3cret%2Fpass@db/reef";
     let found: Vec<String> = own(&environment(&[("DATABASE_URL", address)])).collect();

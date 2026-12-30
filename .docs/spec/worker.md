@@ -1,0 +1,149 @@
+# Reef on Cloudflare Workers
+
+The server ([server](server.md)) on the `serverless` layer: the API, the
+sign-in and the editor's pages, answered by a Worker. The project's files are on
+a branch of its repository, read and written through the forge's API, and the
+Worker's own state is in D1 or a Durable Object. `crates/reef-worker` puts it
+together, and [`deploy/worker`](../../deploy/worker) is the template it is
+deployed by.
+
+## What it serves
+
+A project in `files` truth, with everything the [server](server.md) answers but
+what is below. `reef doctor` names what a project's `reef.toml` asks for that is
+not served, and a Worker that is told such a `reef.toml` does not start.
+
+| Not served | What to do |
+|---|---|
+| `store` and `hybrid` truth: a Worker alone reaches its store, and nothing there fills it from the files (`reef import`), keeps it in step with them (`reef sync`) or publishes it yet | `truth = "files"`, or the container |
+| signing in at an OpenID provider, which has to be asked what it says of itself before anybody signs in | another way in `auth`, or the container |
+| screenshots, the context of level 3 | level 2, or the container |
+| Workers KV, which cannot compare and set | D1 or a Durable Object |
+| mail over SMTP | Postmark, Resend or Mailgun |
+| the engines of a project with a `[context.budget]` | take the budget out and cap the key at the engine's own service, or the container |
+
+The last two stop no Worker. `reef doctor` warns of a budget, and does not name
+the mail, which is no setting of `reef.toml`. **With a budget, a Worker asks no engine at all.**
+Cloudflare runs it in many isolates and drops each as it likes, so a count of
+what was spent would be one isolate's, and no cap. Each engine is named on the
+console as one that cannot be asked, a suggestion says that it is not set up,
+and a translation again leaves the text as it is. What the memory has word for
+word is still proposed, and reading, editing and reviewing go on.
+
+Beside a message, a Worker says nothing of where the code uses it: it has no
+code to scan. A push has it do nothing, as `reef serve` does nothing on one.
+
+## The branch
+
+`REEF_BRANCH` is the project, as a checkout of it would be: its catalogs, its
+state sidecars, its glossary, style guides and memory. It has to be there, and
+Reef does not make it.
+
+- **An edit is one commit**, of the catalog, its sidecar and the memory
+  together, called what `[publish] title` says. Whoever reads the branch sees
+  all of an edit or none of it.
+- A commit is made only where each file it changes still is what the edit read.
+  Where somebody pushed another one, the edit is `stale`, and nothing is
+  written over. One of other files is no conflict, and the edit follows it.
+- Workers run in many places at once and share no lock, and need none: the
+  forge refuses the second of two commits, whoever made them.
+- A commit's author is the account `REEF_FORGE_TOKEN` is of, and never the
+  person who edited. Who that was is in the sidecar and in the message's history,
+  by the id `reef.toml` gives them.
+- Nothing else of `[publish]` is read: Reef opens no pull request of the branch.
+  Name one nobody protects, and merge it as any other.
+- What comes into the main branch reaches the translators once it is merged into
+  `REEF_BRANCH`.
+- Each commit is a push, and runs what the repository runs on one.
+- A forge that took a commit and whose answer was lost is answered as a file
+  that could not be written. The next read shows what is there, and an edit of
+  what was seen before is `stale`.
+- On GitLab the branch has a directory `.guard` with one file, by which two
+  commits at once are told apart.
+
+**It asks the forge a great deal, one request after another.** Each file read is
+three requests, and one that is not there up to six. In the test, of one catalog
+in one language, the queue is 21 requests and a save is 58, and each further
+catalog adds some nine to a page. So:
+
+- a Worker on Cloudflare's free plan, which may ask 50 things for each request it
+  answers, saves nothing: the paid plan is needed;
+- a page of a project of many catalogs takes as long as those requests do, and
+  a forge limits what one token may ask in an hour. Such a project is served
+  better by the container, until a branch is read in few requests
+  ([LUNARLIGHT-ADDITIONS](../../LUNARLIGHT-ADDITIONS.md)).
+
+## The state
+
+Sessions, invites, comments, history and the jobs that wait are in a D1 database
+bound as `REEF_DB`; or, with `backend = "durable-object"` in `[store]`, in one
+Durable Object of the namespace bound as `REEF_OBJECT`. The tables are made as
+the Worker starts. Moving from one to the other moves nothing of what they hold.
+
+## Deploying it
+
+1. Build it, beside a checkout of Lunarlight: `just editor`, then
+   `just worker --build`. That writes `deploy/worker/build`.
+2. Put the project's `reef.toml` in place of `deploy/worker/reef.toml`, with
+   `layer = "serverless"` in `[project]`. The Worker serves the one it was
+   deployed with, and not the one on the branch: deploy it again where that
+   changes. Name yourself in `[editor.people]` with the role `admin`. `reef
+   invite` reaches no Worker's store, and an admin makes invites in the editor.
+3. Make the branch, and a token for it.
+4. In `deploy/worker`: `wrangler d1 create reef`, its id and the variables in
+   `wrangler.toml`, each secret with `wrangler secret put`, and `wrangler
+   deploy`.
+
+| Variable | What it is |
+|---|---|
+| `REEF_URL` | the origin people reach the editor at |
+| `REEF_FORGE` | `github`, `gitlab` or `forgejo` |
+| `REEF_REPOSITORY` | the repository, as `owner/name` |
+| `REEF_BRANCH` | the branch that is read and written |
+| `REEF_DIRECTORY` | the directory of the repository that the paths of `reef.toml` start from, where that is not its root |
+| `REEF_FORGE_API` | the forge's API, where it is an instance of your own, as `https://git.example.com/api/v4` |
+| `REEF_PROJECT` | the project's name in a database that serves several: `default` |
+| `MAIL_THROUGH`, `MAIL_FROM`, `MAIL_REPLY_TO`, `MAIL_DOMAIN`, `MAILGUN_DOMAIN`, `MAILGUN_BASE` | the mail's, as for [`reef serve`](serve.md#reef-serve---config-file) |
+
+| Secret | What it is |
+|---|---|
+| `REEF_FORGE_TOKEN` | what the branch is read and written with |
+| `REEF_KEY` | what links are signed with: 32 characters or more, random |
+| `REEF_OLD_KEYS` | the keys it replaced, with commas between them |
+| `POSTMARK_TOKEN`, `RESEND_API_KEY` or `MAILGUN_API_KEY` | the mail's |
+| `REEF_GITHUB_SECRET`, `REEF_GITLAB_SECRET`, `REEF_FORGEJO_SECRET` | the secret of the application people sign in with, where they do |
+| the variable each `[[engine]]` names as its `secret` | the engine's key |
+
+What is missing or cannot be read is named on the Worker's console, without its
+value, and every request is answered 503 until it is put right.
+
+`REEF_FORGE_TOKEN` is to reach the contents of the one repository and nothing
+else: a fine-grained token on GitHub with *Contents: read and write*, a project
+token on GitLab with `api`, a token on Forgejo with `write:repository`. It is
+sent to the forge's API alone. Neither it nor any other secret above is an
+engine's under any name, and each is withheld from everything an engine is sent.
+A token that ends is renewed by hand: Reef signs in as no GitHub App yet.
+
+## What a stranger reaches
+
+The editor's pages, `/health` and the routes of the sign-in
+([sign-in](sign-in.md)). Every other route answers 401 before anything is read,
+so nobody who is not signed in has the Worker ask the forge or an engine. Asking
+for a link, and starting to sign in at a provider, writes a record, which is
+swept once it is past its time.
+
+## Work after a request
+
+A translation again waits in the state's own table of jobs. The Worker's one cron
+trigger, `* * * * *`, has it done within a minute, and sweeps what is past its
+time. A job is done as [the server](server.md#suggestions-and-translations-again)
+says. Nothing caps what the engines are asked for: a project with a budget has
+none asked ([what it serves](#what-it-serves)).
+
+## How it is tested
+
+`.github/scripts/worker.sh` builds the module as it is deployed, and starts it
+in workerd, Cloudflare's own runtime, on this machine: somebody signs in by a
+mailed link, saves a translation, meets another's push, comments, and has a
+message translated again, over D1; and signs in over a Durable Object. GitHub, the
+mail and the engine are stood in for. It has run in no account of Cloudflare's.

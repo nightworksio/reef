@@ -58,7 +58,7 @@ impl fmt::Debug for Reach {
 }
 
 /// What is told why somebody could not be signed in.
-pub(crate) type Log = Arc<dyn Fn(&str) + Send + Sync>;
+pub type Log = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// A provider people sign in at.
 pub(crate) struct Door {

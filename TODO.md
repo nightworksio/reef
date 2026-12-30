@@ -84,9 +84,9 @@ something, change it there first. Don't write a private copy.
       messages on `lunarlight-merge`, with property tests; the conflict queue;
       commits and PRs via `lunarlight-forge`.
       `reef sync` keeps `hybrid` truth and `reef publish` exports `store`
-      truth, both on the container layer; `files` and `hybrid` truth on Workers
-      come with Reef's Worker (R5.4), and a message in conflict is chosen through
-      the API (R5.1).
+      truth, both on the container layer; `files` truth on Workers is Reef's
+      Worker's (R5.1), `store` and `hybrid` are to come there, and a message in
+      conflict is chosen through the API (R5.1).
 
 ## R5 — Server, auth, editor (agents: `reef-server`, `reef-editor`)
 
@@ -100,10 +100,17 @@ something, change it there first. Don't write a private copy.
       `reef edit`'s guard and one local person, GitHub's push queued, tested
       on Moth's test host and its native host. In `store` and `hybrid` truth
       it reads and writes the store, `reef import` fills the store of `store`
-      truth, and a message changed on both sides is chosen by a reviewer. To
-      come: the three sides in the editor's pages (R5.3). Waits on: the Worker
-      build, over a branch's files (`lunarlight-files-forge`); Lunarlight's
-      listing of every file below a directory, its lock and its check runs.
+      truth, and a message changed on both sides is chosen by a reviewer.
+      `reef-worker` serves `files` truth on Workers over a branch's files, each
+      edit one commit, with its state in D1 or a Durable Object, the sign-in, the
+      editor's pages and the job of a translation again; `just worker` builds it
+      and uses it in workerd. To come: the three sides in the editor's pages
+      (R5.3); `store` and `hybrid` truth on Workers, which need an import, a sync
+      and a publish that run there; an OpenID provider on Workers; a budget a Worker
+      can hold its engines to, without which one that has a budget asks none; a pull request
+      of a Worker's branch; the push's run and its check run. Waits on: a branch
+      read in few requests (LUNARLIGHT-ADDITIONS), without which a project of many
+      catalogs is slow on Workers.
 - [ ] **R5.2** `reef-auth`: magic link, invite links, GitHub/GitLab/Forgejo,
       OIDC; roles per locale; configurable list. See first what
       `lunarlight-moth-auth`, `-oauth` and `-session` have of it.
@@ -128,14 +135,15 @@ something, change it there first. Don't write a private copy.
       comments and history; conflicts settled; many messages approved or marked
       outdated; the invites an admin sees, makes and revokes, and people by
       their names. To come: the screenshot, the three sides of a message
-      in conflict, many messages translated again,
-      and the Worker's embedding (R5.1).
+      in conflict, and many messages translated again. It is embedded in the
+      Worker too, where no test has a browser use it yet.
 - [ ] **R5.4** `reef edit` (localhost, no auth) and `reef serve`; the
       Worker deployment template; the container image (signed, multi-arch, as
       Herald's).
       Built: `reef edit`, `reef serve` over SQLite or Postgres with sign-in
-      and its mail, `reef invite`, and the image. To come: the consumer of a
-      push, and the Worker's template with its build (R5.1).
+      and its mail, `reef invite`, and the image. The
+      Worker's template is `deploy/worker`, deployed to no account yet. To come:
+      the consumer of a push.
 
 ## R6 — Extras and layers (agents: `reef-formats`, `reef-architect`)
 

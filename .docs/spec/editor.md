@@ -17,7 +17,7 @@ people who are no developers.
 `/` leads to the first language there is. The address says what is shown, so a
 link to a message or to a narrowed queue is one to send.
 
-The screenshot and the Worker are to come (TODO R5.3).
+The screenshot is to come (TODO R5.3).
 
 ## Beside a message
 

@@ -28,7 +28,7 @@ use reef_workflow::Person;
 
 use crate::api::Noted;
 use crate::server::Store;
-use crate::{Server, problem};
+use crate::{Checkout as _, Server, Unlisted, problem};
 
 /// What the project is read by: its settings, as its truth has them read.
 pub(crate) fn settings(server: &Server, config: Config) -> Config {
@@ -93,17 +93,22 @@ impl From<Unmade> for Unwritten {
 
 impl<'r> Reading<'r> {
     /// The files of the checkout, whatever the truth.
-    pub(crate) fn files(server: &'r Server, config: &'r Config) -> Self {
-        Self {
+    ///
+    /// # Errors
+    ///
+    /// They could not be listed.
+    pub(crate) async fn files(server: &'r Server, config: &'r Config) -> Result<Self, Problem> {
+        let paths = server.checkout.paths().await;
+        Ok(Self {
             server,
             config,
-            paths: (server.listing)(),
+            paths: paths.map_err(|Unlisted| problem::unlisted_files())?,
             instead: Instead::new(),
             view: None,
             apart: BTreeMap::new(),
             waiting: Vec::new(),
             unshown: Vec::new(),
-        }
+        })
     }
 
     /// The project in the source language and `locale`, by `config`, which
@@ -111,14 +116,15 @@ impl<'r> Reading<'r> {
     ///
     /// # Errors
     ///
-    /// The store is not there, did not answer, or holds no message yet.
+    /// The files could not be listed; or the store is not there, did not
+    /// answer, or holds no message yet.
     pub(crate) async fn read(
         server: &'r Server,
         config: &'r Config,
         locale: &Locale,
     ) -> Result<Self, Problem> {
         let mode = Mode::of(server.config.truth);
-        let mut reading = Self::files(server, config);
+        let mut reading = Self::files(server, config).await?;
         if mode == Mode::Files {
             return Ok(reading);
         }
@@ -244,16 +250,16 @@ impl<'r> Reading<'r> {
     /// is written last: what it learned is left out where it cannot be
     /// written, and what the store took stands.
     pub(crate) async fn write(&self, written: Vec<Written>) -> Result<(), Unwritten> {
-        let files = &self.server.files;
+        let checkout = &self.server.checkout;
         let Some((view, (kv, space))) = &self.view else {
-            return Ok(project::commit(files, &written).await?);
+            return Ok(checkout.commit(&written).await?);
         };
         let (held, others): (Vec<Written>, Vec<Written>) = written
             .into_iter()
             .partition(|file| self.instead.contains_key(&file.path));
         let held = held.into_iter().map(|file| (file.path, file.after));
         view.write((kv, space), &held.collect()).await?;
-        let _learned = project::commit(files, &others).await;
+        let _learned = checkout.commit(&others).await;
         Ok(())
     }
 }

@@ -1,0 +1,18 @@
+# The project's own reef.toml goes here: the one in its repository, with these
+# two settings in it. Deploy again where it changes.
+[project]
+source = "en"
+locales = ["nl"]
+layer = "serverless"
+truth = "files"
+
+[[catalog]]
+format = "i18next"
+path = "locales/{locale}.json"
+
+[editor]
+auth = ["magic-link", "invite"]
+
+[editor.people.ada]
+email = "ada@example.com"
+roles = ["admin"]

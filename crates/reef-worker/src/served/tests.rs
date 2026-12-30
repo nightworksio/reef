@@ -1,0 +1,189 @@
+use http::{Method, Request, StatusCode};
+use lunarlight_egress::NoResolver;
+use lunarlight_moth::TestHost;
+use lunarlight_store::{Kv as _, SqlKv};
+use lunarlight_store_sqlite::Sqlite;
+
+use super::*;
+use crate::testing::{Heard, Hub, TOKEN};
+
+const PROJECT: &str = "[project]\nsource = \"en\"\nlocales = [\"nl\"]\nlayer = \"serverless\"\n\
+    [[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{locale}.json\"\n\
+    [[engine]]\nid = \"unset\"\nkind = \"deepl\"\nsecret = \"DEEPL_KEY\"\n\
+    [publish]\ntitle = \"Translate\"\n";
+
+/// 32 characters, the fewest a key of links has.
+const LONG: &str = "0123456789abcdef0123456789abcdef";
+
+const VARS: [(&str, &str); 8] = [
+    ("REEF_TOML", PROJECT),
+    ("REEF_URL", "https://translate.example"),
+    ("REEF_KEY", LONG),
+    ("REEF_FORGE", "forgejo"),
+    ("REEF_FORGE_API", "https://git.example/api/v1"),
+    ("REEF_REPOSITORY", "acme/app"),
+    ("REEF_BRANCH", "translations"),
+    ("REEF_FORGE_TOKEN", TOKEN),
+];
+
+/// The Worker told `VARS`, with `more` in place of what they say, asking `hub`
+/// for all it asks: one with no client where there is none.
+fn served(
+    more: &[(&str, &str)],
+    hub: Option<&Hub>,
+    sql: &CurrentSql,
+    heard: &Heard,
+) -> Result<Served, String> {
+    let told = Told::read(&|name| {
+        let mut all = more.iter().chain(&VARS);
+        all.find(|one| one.0 == name).map(|one| one.1.to_owned())
+    })?;
+    let network = |policy| {
+        let hub = hub.cloned().ok_or("no client here")?;
+        Ok::<_, &str>(Egress::new(hub, NoResolver, outward(policy)))
+    };
+    told.served(sql.clone(), network, heard.log())
+}
+
+/// What `future` comes to, on a runtime of this thread's, which the database's
+/// own thread is waited for on.
+fn waited<F: Future>(future: F) -> F::Output {
+    let runtime = tokio::runtime::Builder::new_current_thread().build();
+    runtime.unwrap().block_on(future)
+}
+
+fn get(host: &TestHost<Server>, uri: &str) -> (StatusCode, String) {
+    let request = Request::builder().method(Method::GET).uri(uri);
+    let request = request.body(Vec::new()).unwrap();
+    let response = waited(host.answer(request));
+    let status = response.status();
+    (status, String::from_utf8(response.into_body()).unwrap())
+}
+
+#[test]
+fn a_worker_answers_its_pages_to_anybody_and_the_project_to_nobody_unknown() {
+    let (hub, heard) = (Hub::holding(&[("lang/en.json", "{}")]), Heard::default());
+    let sql = CurrentSql::new(Sqlite::in_memory().unwrap());
+    let Served { app, jobs } = served(&[], Some(&hub), &sql, &heard).unwrap();
+    let host = waited(TestHost::start(app)).unwrap();
+    assert_eq!(get(&host, "/health"), (StatusCode::OK, "ok".to_owned()));
+    assert_eq!(get(&host, "/sign-in").0, StatusCode::OK);
+    for route in [
+        "/api/project",
+        "/api/queue?locale=nl",
+        "/api/conflicts?locale=nl",
+    ] {
+        assert_eq!(get(&host, route).0, StatusCode::UNAUTHORIZED, "{route}");
+    }
+    // None of it reached the forge.
+    assert_eq!(hub.asked(), 0);
+    // An engine without its key is named, and served without.
+    let said = heard.said();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].starts_with("the engine `unset` cannot be asked: its key: "));
+    // One with its key is not.
+    let heard = Heard::default();
+    assert!(served(&[("DEEPL_KEY", "of-the-engine")], Some(&hub), &sql, &heard).is_ok());
+    assert_eq!(heard.said(), Vec::<String>::new());
+    // What the application keeps is there once it started.
+    assert_eq!(waited(jobs.lay_out()).unwrap(), 0);
+    let kv = SqlKv::new(sql, STORE);
+    assert_eq!(waited(kv.lay_out()).unwrap(), 0);
+    assert!(waited(kv.get(&["none".to_owned()])).unwrap().is_none());
+}
+
+#[test]
+fn a_worker_that_is_told_wrong_is_not_built_and_says_what() {
+    let (hub, heard) = (Hub::default(), Heard::default());
+    let sql = CurrentSql::new(Sqlite::in_memory().unwrap());
+    let why = |more: &[(&str, &str)]| {
+        served(more, Some(&hub), &sql, &heard)
+            .map(|_| ())
+            .unwrap_err()
+    };
+    assert!(why(&[("REEF_URL", "ftp://x")]).starts_with("the sign-in cannot be set up: "));
+    assert!(why(&[("REEF_KEY", "short")]).starts_with("REEF_KEY is shorter than 32 characters"));
+    assert!(why(&[("REEF_BRANCH", "..")]).contains("branch"));
+    let taken = why(&[("DEEPL_KEY", TOKEN)]);
+    assert!(
+        taken.contains("the engine `unset` is given the forge's token"),
+        "{taken}"
+    );
+    let alone = served(&[], None, &sql, &heard).map(|_| ());
+    assert_eq!(alone.unwrap_err(), "no client here");
+}
+
+#[test]
+fn a_commit_is_called_what_a_project_publishes_by_and_is_made_below_its_directory() {
+    let hub = Hub::holding(&[("apps/web/lang/en.json", "{}")]);
+    let told = |directory: Option<&str>| {
+        let api = lunarlight_forge::Api::at(
+            lunarlight_forge::Forge::Forgejo,
+            "https://git.example/api/v1",
+        );
+        At {
+            repository: api.unwrap().repository("acme/app").unwrap(),
+            branch: "translations".to_owned(),
+            directory: directory.map(|path| lunarlight_files::Below::new(path).unwrap()),
+        }
+    };
+    let files = |directory| {
+        format!(
+            "{:?}",
+            branch(told(directory), "Translate", hub.clone()).unwrap()
+        )
+    };
+    assert!(files(Some("apps/web")).contains("root: \"apps/web\""));
+    assert!(files(None).contains("root: \"\""));
+    let blank = branch(told(None), " ", hub.clone());
+    assert!(blank.unwrap_err().contains("blank"));
+}
+
+#[test]
+fn a_policy_is_kept_as_far_as_a_worker_can() {
+    let kept = |of: Outward| outward(Policy::STANDARD.outward(of)).outward;
+    assert_eq!(kept(Outward::Only), Outward::NamesUnchecked);
+    assert_eq!(kept(Outward::NamesUnchecked), Outward::NamesUnchecked);
+    assert_eq!(kept(Outward::InternalAllowed), Outward::InternalAllowed);
+}
+
+/// What answers at once, or never.
+async fn answers(at_once: bool) -> Result<u8, String> {
+    if !at_once {
+        std::future::pending::<()>().await;
+    }
+    Ok(7)
+}
+
+#[test]
+fn what_waits_is_not_waited_for() {
+    assert_eq!(at_once(answers(true)), Ok(7));
+    assert_eq!(
+        at_once(answers(false)),
+        Err("the Worker waited for something as it was built".to_owned())
+    );
+}
+
+#[test]
+fn a_project_with_a_budget_is_served_and_asks_no_engine() {
+    let (hub, heard) = (Hub::default(), Heard::default());
+    let sql = CurrentSql::new(Sqlite::in_memory().unwrap());
+    let budgeted = format!("{PROJECT}[context.budget]\ntokens = 1000\n");
+    let told = [
+        ("REEF_TOML", budgeted.as_str()),
+        ("DEEPL_KEY", "of-the-engine"),
+    ];
+    let Served { app, .. } = served(&told, Some(&hub), &sql, &heard).unwrap();
+    assert!(app.context().engines.is_empty());
+    assert_eq!(
+        heard.said(),
+        [
+            "the engine `unset` cannot be asked: a Worker cannot hold it to `[context.budget]`; \
+             take the budget out and cap the key at its service, or run Reef as `container`"
+        ]
+    );
+    // Without one, the same engine is asked.
+    let told = [("DEEPL_KEY", "of-the-engine")];
+    let Served { app, .. } = served(&told, Some(&hub), &sql, &heard).unwrap();
+    assert!(app.context().engines.contains_key("unset"));
+}

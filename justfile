@@ -34,9 +34,12 @@ msrv:
 wasm:
     .github/scripts/wasm.sh
 
-# reef-server, built as the module a Worker is deployed with. Needs node and jq.
-worker:
-    .github/scripts/worker.sh
+# Reef's Worker, built into deploy/worker/build as it is deployed, and started in
+# Cloudflare's runtime on this machine. Needs jq, node, wasm-bindgen at the
+# version Cargo.toml pins, and `npm ci --ignore-scripts` in deploy/worker/tests.
+# `just worker --build` starts nothing.
+worker *ARGS:
+    .github/scripts/worker.sh {{ARGS}}
 
 # The editor's page, built into crates/reef-editor/dist, which `reef` embeds as
 # it is built next. Needs wasm-bindgen at the version Cargo.toml pins.

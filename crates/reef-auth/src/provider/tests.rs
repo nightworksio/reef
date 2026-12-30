@@ -84,7 +84,7 @@ fn reached(
     let log = Arc::clone(log);
     let gate = Gate::new(&config, ground.ports()).unwrap();
     let said = move |line: &str| log.lock().unwrap().push(line.to_owned());
-    answered(gate.reach(&config, reaches(line), said)).unwrap()
+    answered(gate.reach(&config, reaches(line), Arc::new(said))).unwrap()
 }
 
 impl Scene {
@@ -702,7 +702,7 @@ fn a_provider_offered_is_one_the_host_reaches() {
     let config = config(&offering("[\"github\"]", GITHUB));
     let gate = || Gate::new(&config, Ground::new().ports()).unwrap();
     let said = "`auth` in `[editor]` offers `github`, and nothing says how to reach it";
-    let unreached = answered(gate().reach(&config, BTreeMap::new(), |_| ()));
+    let unreached = answered(gate().reach(&config, BTreeMap::new(), Arc::new(|_| ())));
     assert_eq!(unreached.unwrap().unwrap_err().to_string(), said);
     let gate = gate();
     let app = App::new(Context(gate.csrf()));

@@ -79,7 +79,7 @@ mod table;
 
 pub use doctor::{STATES, check};
 pub use flow::{Flow, Refusal};
-pub use ledger::{Change, Kept, Ledger, LedgerError, Sheet, Sidecars};
+pub use ledger::{Change, Kept, Ledger, LedgerError, Rewritten, Sheet, Sidecars};
 pub use person::{Person, Roles};
 pub use reconcile::{Conflict, Found, Reconcile, Reconciled, fingerprints, kept_text};
 pub use settle::Choice;

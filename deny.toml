@@ -10,6 +10,7 @@ version = 2
 yanked = "deny"
 ignore = [
   { id = "RUSTSEC-2024-0436", reason = "paste, a macro beneath leptos that runs as the editor is built and is in nothing that is shipped, is finished rather than broken; it goes when leptos leaves it" },
+  { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained and no release replaces it; Cloudflare's worker 0.9, beneath lunarlight-moth-workers and so in the Worker alone, requires it, and it leaves with worker" },
 ]
 
 [bans]
@@ -33,6 +34,7 @@ skip = [
   { crate = "crypto-common@0.1.7", reason = "beneath digest 0.10, and goes with it" },
   { crate = "cpufeatures@0.2.17", reason = "beneath sha2 0.10, and goes with it" },
   { crate = "windows-link@0.2.1", reason = "parking_lot_core and windows-sys, beneath tokio-postgres and mio, require 0.2 on Windows only, and tokio requires 0.101" },
+  { crate = "wasm-streams@0.5.0", reason = "server_fn, beneath the editor's leptos, requires 0.5 and worker, beneath the Worker, requires 0.7" },
 ]
 deny = [
   { crate = "amplitude", reason = "reports on the person running it" },

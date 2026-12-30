@@ -43,14 +43,22 @@ fn each_layer_keeps_its_truth_in_its_own_store() {
 }
 
 #[test]
-fn a_worker_serves_no_truth_until_it_has_a_branch_s_files() {
+fn a_worker_serves_the_files_of_a_branch_and_no_store_yet() {
+    assert_eq!(
+        found("files", "serverless", ""),
+        ["ok `files` truth is kept in D1 on `serverless`"]
+    );
+    assert_eq!(
+        found("files", "serverless", "backend = \"durable-object\""),
+        ["ok `files` truth is kept in a Durable Object on `serverless`"]
+    );
     for backend in ["", "backend = \"durable-object\""] {
         assert_eq!(
             found("store", "serverless", backend),
             [
-                "fail `store` truth on Workers waits for Reef's Worker to keep a branch's files through \
-             the forge | A Worker has no checkout, and which catalogs there are and how each is \
-             written is in its files. | run Reef as `container`"
+                "fail `store` truth is not served on Workers yet | A Worker alone reaches its store, and \
+             nothing there fills it from the files or publishes it. | set `truth` to `files`, or run \
+             Reef as `container`"
             ]
         );
     }
@@ -77,9 +85,9 @@ fn hybrid_is_served_where_there_are_files_and_a_store() {
     assert_eq!(
         found("hybrid", "serverless", ""),
         [
-            "fail `hybrid` truth on Workers waits for Reef's Worker to keep a branch's files through \
-             the forge | A Worker has no checkout, and which catalogs there are and how each is \
-             written is in its files. | run Reef as `container`"
+            "fail `hybrid` truth is not served on Workers yet | A Worker alone reaches its store, and \
+             nothing there fills it from the files or publishes it. | set `truth` to `files`, or run \
+             Reef as `container`"
         ]
     );
 }
@@ -92,9 +100,9 @@ fn workers_kv_never_holds_the_state() {
             "fail Workers KV cannot keep Reef's state | It cannot compare and set, so two \
              people's moves would overwrite each other unseen. | set `[store] backend` to `d1` or \
              `durable-object`",
-            "fail `store` truth on Workers waits for Reef's Worker to keep a branch's files through \
-             the forge | A Worker has no checkout, and which catalogs there are and how each is \
-             written is in its files. | run Reef as `container`"
+            "fail `store` truth is not served on Workers yet | A Worker alone reaches its store, and \
+             nothing there fills it from the files or publishes it. | set `truth` to `files`, or run \
+             Reef as `container`"
         ]
     );
 }
@@ -104,16 +112,10 @@ fn a_backend_runs_on_its_own_layer() {
     let means = "Drafts, reviews and the conflict queue are kept in the layer's own store.";
     assert_eq!(
         found("files", "serverless", "backend = \"sqlite\""),
-        [
-            format!(
-                "fail the `serverless` layer cannot keep its state in SQLite | {means} | set \
+        [format!(
+            "fail the `serverless` layer cannot keep its state in SQLite | {means} | set \
                  `[store] backend` to `d1` or `durable-object`, or run Reef as `container`"
-            ),
-            "fail `files` truth on Workers waits for Reef's Worker to keep a branch's files through \
-             the forge | A Worker has no checkout, and which catalogs there are and how each is \
-             written is in its files. | run Reef as `container`"
-                .to_owned(),
-        ]
+        ),]
     );
     assert_eq!(
         found("files", "container", "backend = \"files\""),

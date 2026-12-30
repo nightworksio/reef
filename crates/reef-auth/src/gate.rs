@@ -194,9 +194,8 @@ impl Gate {
         mut self,
         config: &Config,
         mut reaches: BTreeMap<SignIn, Reach>,
-        log: impl Fn(&str) + Send + Sync + 'static,
+        log: Log,
     ) -> Result<Self, Unready> {
-        let log: Log = Arc::new(log);
         let place = (self.ports.url.as_str(), prefix(&self.ports.space));
         for (way, provider) in &config.providers {
             let reach = reaches.remove(way).ok_or(Unready::Unreached(*way))?;

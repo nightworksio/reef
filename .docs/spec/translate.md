@@ -6,8 +6,9 @@ What the command of [SPEC §4.13](../../SPEC.md) does, and its options.
 `--outdated`, each whose source changed since) of its route, validates
 what comes back, and writes what passed: into its catalog, touching no other
 message, with its state in the sidecar and the pair in the memory. A
-proposal that fails a check is reported and never written; one for people
-waits for them. `reef_engines::project` does the work, on the files port, so
+proposal is held to what `reef check` holds a translation to, the glossary and
+the style guide among them, also where the memory or the cache had it. One that
+fails a check is reported and never written; one for people waits for them. `reef_engines::project` does the work, on the files port, so
 the Worker can run it too. Options, with their presets:
 
 - `--config <file>`: `reef.toml`, from the project's root.

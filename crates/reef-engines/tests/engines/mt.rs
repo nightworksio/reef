@@ -39,7 +39,7 @@ fn deepl_is_given_the_glossary_it_keeps_the_context_and_the_formality() {
         (proposal.confidence, proposal.engine.as_str()),
         (None, "deepl")
     );
-    assert!(accept(&count, proposal, &config.checks).is_ok());
+    assert!(accept(&count, proposal, Guides::default(), &config.checks).is_ok());
     // The glossary was made once, and is known from then on.
     assert!(ask(deepl, &count).is_ok());
     let pay = project.payload(&config, "deepl", "invoices.pay", "nl");
@@ -121,7 +121,8 @@ fn azure_keeps_the_syntax_of_an_icu_message_and_lacks_what_the_source_has_not() 
             "{count, plural, one {# plik} other {# pliku}}"
         )]
     );
-    let problems = accept(&payload, proposal, &config.checks).expect_err("Polish has more");
+    let problems =
+        accept(&payload, proposal, Guides::default(), &config.checks).expect_err("Polish has more");
     let found: Vec<String> = problems.iter().map(ToString::to_string).collect();
     assert_eq!(
         found,

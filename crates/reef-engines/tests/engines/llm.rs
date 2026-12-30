@@ -25,7 +25,8 @@ fn anthropic_answers_in_the_schema_and_is_told_nothing_unredacted() {
             note: Some("Informal, as the rest of the app.".to_owned()),
         }
     );
-    let translation = accept(&payload, proposal, &config.checks).expect("it passes");
+    let translation =
+        accept(&payload, proposal, Guides::default(), &config.checks).expect("it passes");
     assert_eq!(translation.texts(), [Said::new("", "Betaal <b>nu</b>")]);
     // What was declined or cut off was paid for all the same.
     assert_eq!(
@@ -70,7 +71,8 @@ fn openai_answers_through_the_responses_api_with_every_plural_its_file_shows() {
         (proposal.confidence, proposal.note.as_deref(), spent),
         (Some(80), None, 626)
     );
-    let translation = accept(&payload, proposal, &config.checks).expect("it passes");
+    let translation =
+        accept(&payload, proposal, Guides::default(), &config.checks).expect("it passes");
     let whens: Vec<&str> = translation
         .texts()
         .iter()
@@ -100,7 +102,7 @@ fn mistral_answers_an_icu_message_through_the_chat_api() {
     let (answered, spent) = ask_counting(mistral, &payload);
     let proposal = answered.expect("a proposal");
     assert_eq!(spent, 532);
-    assert!(accept(&payload, proposal, &config.checks).is_ok());
+    assert!(accept(&payload, proposal, Guides::default(), &config.checks).is_ok());
     assert_eq!(
         ask(mistral, &payload),
         Err(EngineError::Refused("I can't translate this.".to_owned()))

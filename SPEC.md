@@ -512,7 +512,8 @@ Each check is configured per locale as `off | warn | error`: a word, or
 warnings. Results are in the `lunarlight-doctor` format, with GitHub
 annotations in the Action. `reef-checks` holds each text to its source, and
 `reef translate` holds an engine's proposal to the same code: placeholders,
-markup, syntax and plurals, and a length limit a place sets.
+markup, syntax and plurals, a length limit a place sets, and what the glossary
+and the style guide ask.
 
 - **Structure**: missing translations, unused keys (no usage in code), orphan
   keys (in a target but not the source), outdated translations (source
@@ -714,7 +715,8 @@ What each check reads and says:
   - In ICU or MF2, the text must parse, every plural select must have the
     categories its language has, and arguments and markup must match the
     source through `lunarlight-messageformat`.
-  - The length limit applies too.
+  - The length limit applies too, and so do the glossary and the style guide,
+    whether or not the engine was told of them.
   Each problem has the severity `[checks]` gives it for that locale, so what
   is `off` does not block and what is `warn` goes with the translation.
 - **LLM** (anthropic Messages, openai Responses, mistral and

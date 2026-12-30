@@ -39,12 +39,13 @@
 
 use std::collections::BTreeMap;
 use std::slice;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use lunarlight_redact::Redactor;
-use reef_checks::written;
+use reef_checks::{Guides, written};
 use reef_config::{Checks, Config, ContextPreset, PerRequest, Proposer};
 use reef_context::{Audience, Material, Payload, Plan, Subject, assemble};
+use reef_memory::{Glossary, StyleGuide};
 use reef_model::ContextLevel;
 
 use crate::cache::{self, Cache};
@@ -64,8 +65,35 @@ pub struct Job {
     steps: Vec<Step>,
     remembered: Option<Proposal>,
     base: Payload,
+    /// What the project asks of every translation into the language.
+    asks: Asks,
     /// What an engine proposed passes it before the next one is sent it.
     redactor: Redactor,
+}
+
+/// The glossary and the style guide every proposal for a language is held to,
+/// shared by the jobs of it.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Asks {
+    glossary: Option<Arc<Glossary>>,
+    style: Option<Arc<StyleGuide>>,
+}
+
+impl Asks {
+    /// Those of `material`.
+    pub(crate) fn of(material: &Material<'_>) -> Self {
+        Self {
+            glossary: material.glossary.cloned().map(Arc::new),
+            style: material.style.cloned().map(Arc::new),
+        }
+    }
+
+    fn guides(&self) -> Guides<'_> {
+        Guides {
+            glossary: self.glossary.as_deref(),
+            style: self.style.as_deref(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -75,6 +103,12 @@ enum Step {
 }
 
 impl Job {
+    /// What is wrong with `texts` as a translation of its message, as
+    /// `checks` make it.
+    fn problems(&self, texts: &[Said], checks: &Checks) -> Vec<Problem> {
+        validate(&self.base, texts, self.asks.guides(), checks)
+    }
+
     /// The message as every proposal for it is checked: its texts,
     /// placeholders, the plural categories of the target language and its
     /// limit on length, whatever context the engines were given.
@@ -108,11 +142,23 @@ impl Step {
 /// The job for `subject`, by the route `config` gives its target language:
 /// the memory looked in where the route starts with `tm-exact`, and a
 /// payload assembled for each engine by the plan `config` makes for it,
-/// every text through `redactor`.
+/// every text through `redactor`. What is proposed for it is held to the
+/// glossary and the style guide of `material`.
 #[must_use]
 pub fn prepare(
     subject: &Subject<'_>,
     material: &Material<'_>,
+    config: &Config,
+    redactor: &Redactor,
+) -> Job {
+    prepared(subject, material, &Asks::of(material), config, redactor)
+}
+
+/// The job [`prepare`] makes, held to `asks`, which many jobs share.
+pub(crate) fn prepared(
+    subject: &Subject<'_>,
+    material: &Material<'_>,
+    asks: &Asks,
     config: &Config,
     redactor: &Redactor,
 ) -> Job {
@@ -149,6 +195,7 @@ pub fn prepare(
         steps,
         remembered,
         base,
+        asks: asks.clone(),
         redactor: redactor.clone(),
     }
 }
@@ -371,7 +418,7 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
     fn start<'j>(&self, job: &'j Job) -> Progress<'j> {
         let mut progress = Progress::new(job);
         if let Some(remembered) = &job.remembered {
-            let problems = validate(&job.base, &remembered.texts, self.checks);
+            let problems = job.problems(&remembered.texts, self.checks);
             if problems.iter().all(|problem| !problem.blocks()) {
                 let found = translation(&job.base, remembered.clone(), problems);
                 progress.outcome = Some(Outcome::Translated(found));
@@ -513,7 +560,7 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
     /// Holds what an engine of `kind` proposed to the checks. A language
     /// model whose proposal fails them is asked once more.
     fn settle(&self, job: &Job, state: &mut Progress<'_>, kind: Kind, proposal: Proposal) {
-        let problems = validate(&job.base, &proposal.texts, self.checks);
+        let problems = job.problems(&proposal.texts, self.checks);
         let attempt = Attempt::new(proposal, problems, &job.redactor);
         if kind == Kind::Llm && !attempt.passes() {
             state.again = state.spare.take();

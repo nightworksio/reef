@@ -49,7 +49,7 @@ fn found(payload: &Payload, texts: &[(&str, &str)], checks: &Checks) -> Vec<Stri
         .iter()
         .map(|(when, text)| Said::new(when, text))
         .collect();
-    validate(payload, &texts, checks)
+    validate(payload, &texts, Guides::default(), checks)
         .iter()
         .map(ToString::to_string)
         .collect()
@@ -236,7 +236,8 @@ fn a_check_is_as_serious_as_reef_toml_makes_it_for_the_locale() {
         confidence: None,
         note: None,
     };
-    let translation = accept(&payload, proposal.clone(), &lenient).expect("only warned of");
+    let translation =
+        accept(&payload, proposal.clone(), Guides::default(), &lenient).expect("only warned of");
     let warnings: Vec<(Check, Severity, bool)> = translation
         .warnings()
         .iter()
@@ -250,7 +251,8 @@ fn a_check_is_as_serious_as_reef_toml_makes_it_for_the_locale() {
         ]
     );
     assert_eq!(translation.texts().len(), 2);
-    let problems: Vec<Problem> = accept(&payload, proposal, &checks("")).expect_err("it fails");
+    let problems: Vec<Problem> =
+        accept(&payload, proposal, Guides::default(), &checks("")).expect_err("it fails");
     assert!(problems.iter().any(Problem::blocks));
 }
 
@@ -308,7 +310,8 @@ fn a_translation_is_the_variants_of_a_message() {
         confidence: Some(70),
         note: Some("n".to_owned()),
     };
-    let translation = accept(&payload, proposal, &checks("")).expect("it passes");
+    let translation =
+        accept(&payload, proposal, Guides::default(), &checks("")).expect("it passes");
     assert_eq!(
         (
             translation.engine(),
@@ -599,7 +602,7 @@ fn an_engine_is_held_to_the_counts_it_was_asked_for() {
         .iter()
         .map(|(when, text)| Said::new(when, text))
         .collect();
-    let problems = validate(&payload, &texts, &checks(""));
+    let problems = validate(&payload, &texts, Guides::default(), &checks(""));
     let said: Vec<(String, bool)> = problems
         .iter()
         .map(|problem| (problem.to_string(), problem.blocks()))

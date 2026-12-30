@@ -58,7 +58,7 @@ pub use finish::{Came, Reported, Translated, Written, appended};
 pub use pictures::{MARKS, Picture, Pictures, SCREENS, Taken, marks};
 pub use pseudo::{Passed, Pseudo, RECORD, Unmade, marked, pseudo, untested};
 
-use crate::chain::{Job, MEMORY, prepare};
+use crate::chain::{Asks, Job, MEMORY, prepared};
 use read::Reader;
 use walk::{Noted, Read, Stood, Walk, walk};
 
@@ -438,14 +438,13 @@ pub async fn plan_over<F: Files>(
         let stood = pair.stood?;
         Some((read, (pair.locale, pair.opened), stood))
     }) {
+        let code = project.code.map(|code| code as &dyn Code);
+        let material = material.of(&pair.0, code, &pictures);
         let context = Context {
             project,
             asked,
-            material: material.of(
-                &pair.0,
-                project.code.map(|code| code as &dyn Code),
-                &pictures,
-            ),
+            asks: Asks::of(&material),
+            material,
             redactor,
         };
         plan_into(read, pair, stood, &context, &mut plan);
@@ -628,6 +627,8 @@ struct Context<'c, F> {
     project: &'c Project<'c, F>,
     asked: &'c Asked,
     material: Material<'c>,
+    /// What of that every translation is held to.
+    asks: Asks,
     redactor: &'c Redactor,
 }
 
@@ -695,9 +696,10 @@ fn plan_into<F>(
             translations: Some(&opened.translated),
             max_length: limit.map(|limit| u32::try_from(limit.most).unwrap_or(u32::MAX)),
         };
-        plan.jobs.push(prepare(
+        plan.jobs.push(prepared(
             &subject,
             &context.material,
+            &context.asks,
             config,
             context.redactor,
         ));

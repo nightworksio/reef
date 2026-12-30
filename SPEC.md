@@ -552,8 +552,9 @@ What each check reads and says:
   where CLDR names four.
 - `markup` compares tags, and in a plain text how many Markdown links it has, and
   of an engine's where each leads. Links in ICU and MF2 texts are not compared.
-- `glossary`: a term's `use` is in the text, a `keep` term is there as it is,
-  and no `forbid` word is.
+- `glossary`: a term's `use` is in the text as a whole word, a `keep` term is
+  there as it is or with an ending (Finnish `Reefiin` has the kept `Reef`), and
+  no `forbid` word is.
 - `formality` uses the words of the language's style guide. A language
   without a guide is not held to any.
 - `length`: a text is no longer than its place's limit (an app store's
@@ -599,8 +600,9 @@ What each check reads and says:
   language needs and it has not. Variants are compared by their conditions.
   The preset: the three best of 70% or more.
 - Glossary: `case` (the preset, `insensitive`) and `[[term]]` with `source`,
-  `case`, `keep` (do not translate), `note` and `locale.<tag>`, either the
-  translation to use or `{ use, forbid, note }`.
+  `case`, `keep` (do not translate: a word of the translation starts with the
+  term, in its case, and may give it an ending), `note` and `locale.<tag>`,
+  either the translation to use, a whole word, or `{ use, forbid, note }`.
 - Style guide: free text after optional TOML between lines of `+++`:
   `formality` (`any`, the preset, `formal` or `informal`), `tone`,
   `max_ratio`, `[markers]` (the words of each formality, preset for cs, de,

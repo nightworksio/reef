@@ -18,6 +18,18 @@ pub enum Case {
 /// Where `needle` is in `text`, as a whole: not as part of a longer word.
 /// Nothing is found for an empty needle.
 pub(crate) fn find(text: &str, needle: &str, case: Case) -> Vec<Range<usize>> {
+    found(text, needle, case, true)
+}
+
+/// Whether a word of `text` starts with `needle`, whatever ending it has: a
+/// name in Finnish or Polish takes one, as `Reefiin` of `Reef`.
+pub(crate) fn starts(text: &str, needle: &str, case: Case) -> bool {
+    !found(text, needle, case, false).is_empty()
+}
+
+/// Where `needle` is in `text` from the start of a word, and to the end of one
+/// where it is to be `whole`.
+fn found(text: &str, needle: &str, case: Case, whole: bool) -> Vec<Range<usize>> {
     let same = |a: char, b: char| match case {
         Case::Sensitive => a == b,
         Case::Insensitive => a == b || a.to_lowercase().eq(b.to_lowercase()),
@@ -44,7 +56,7 @@ pub(crate) fn find(text: &str, needle: &str, case: Case) -> Vec<Range<usize>> {
         let end = start + characters.next().map_or(rest.len(), |(at, _)| at);
         if matched
             && !needle.is_empty()
-            && edge(text.get(end..).and_then(|after| after.chars().next()))
+            && (!whole || edge(text.get(end..).and_then(|after| after.chars().next())))
         {
             found.push(start..end);
             next = end;
@@ -78,6 +90,18 @@ mod tests {
             find("ab", "abc", Case::Insensitive),
             Vec::<Range<usize>>::new()
         );
+    }
+
+    #[test]
+    fn a_word_may_start_with_it_and_have_an_ending() {
+        for text in ["Reefiin", "in Reef", "Reefs", "New-Reefiin"] {
+            assert!(starts(text, "Reef", Case::Sensitive), "{text}");
+        }
+        for text in ["", "aReef", "reefiin", "Ree"] {
+            assert!(!starts(text, "Reef", Case::Sensitive), "{text}");
+        }
+        assert!(starts("reefiin", "Reef", Case::Insensitive));
+        assert!(!starts("Reef", "", Case::Insensitive));
     }
 
     #[test]

@@ -1842,6 +1842,7 @@ dependencies = [
  "lunarlight-json",
  "lunarlight-named",
  "lunarlight-redact",
+ "lunarlight-said",
  "lunarlight-secret",
  "serde_json",
 ]
@@ -1863,6 +1864,7 @@ dependencies = [
  "lunarlight-http",
  "lunarlight-json",
  "lunarlight-lines",
+ "lunarlight-said",
  "lunarlight-secret",
  "lunarlight-shown",
  "lunarlight-yaml",
@@ -2102,6 +2104,7 @@ version = "0.0.0"
 dependencies = [
  "lunarlight-directive",
  "lunarlight-lines",
+ "lunarlight-said",
  "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",
@@ -2375,6 +2378,7 @@ dependencies = [
  "icu_normalizer",
  "lunarlight-locale",
  "lunarlight-named",
+ "lunarlight-said",
 ]
 
 [[package]]

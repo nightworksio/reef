@@ -85,7 +85,7 @@ impl<'a> Reader<'a> {
     /// `facts`, and what could not be read of it.
     pub(crate) fn read(&mut self, text: &str, facts: &Facts) {
         for error in &facts.errors {
-            self.problem(*error.at(), error.kind(), error.message().to_owned());
+            self.problem(*error.at(), error.kind(), error.to_string());
         }
         for literal in &facts.strings {
             if let Some(key) = mentioned(literal) {

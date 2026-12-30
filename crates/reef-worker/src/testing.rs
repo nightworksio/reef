@@ -220,10 +220,7 @@ impl Hub {
             );
         }
         if let Some(tree) = path.strip_prefix("/git/trees/") {
-            // It lists a tree on one page, however many a page is asked to hold.
-            if query.contains("page=2") {
-                return said(200, &json!({ "sha": "t", "tree": [] }));
-            }
+            // It lists a tree on one page, and counts it, so no other is asked for.
             return state.tree(tree, query.contains("recursive"));
         }
         let file = path.strip_prefix("/contents/").unwrap();

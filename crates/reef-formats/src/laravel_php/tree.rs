@@ -69,7 +69,7 @@ impl Source {
     pub(super) fn parse(text: &str) -> Result<Self, Error> {
         let facts = php::read(text);
         if let Some(error) = facts.errors.first() {
-            return Err(Error::at(text, error.at().start, error.message()));
+            return Err(Error::at(text, error.at().start, error.to_string()));
         }
         let returned = facts
             .exits

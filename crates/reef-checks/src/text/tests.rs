@@ -963,3 +963,5 @@ fn a_link_is_kept_and_a_person_may_lead_it_elsewhere() {
     )];
     assert_eq!(of("Lees de gids."), (gone.clone(), gone));
 }
+
+mod handed;

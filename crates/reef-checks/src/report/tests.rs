@@ -82,6 +82,7 @@ fn a_report_reads_as_lines_for_a_person() {
     let usages = Usages::Scanned(Used {
         keys: ["app.hello", "app.files"].map(Key::new).into(),
         passed: BTreeMap::new(),
+        handed: BTreeSet::new(),
         unknown: Vec::new(),
         hardcoded: Vec::new(),
     });
@@ -258,6 +259,7 @@ fn nothing_code_is_written_with_can_write_a_workflow_command() {
     let usages = Usages::Scanned(Used {
         keys: BTreeSet::new(),
         passed: BTreeMap::new(),
+        handed: BTreeSet::new(),
         unknown: vec![unknown(true), unknown(false)],
         hardcoded: vec![crate::Hardcoded {
             text: "a\n::add-mask::b%0A".to_owned(),

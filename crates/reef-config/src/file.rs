@@ -130,6 +130,7 @@ pub(crate) struct Call {
     pub(crate) name: Callee,
     #[serde(default)]
     pub(crate) key: usize,
+    pub(crate) values: Option<usize>,
 }
 
 #[derive(Deserialize, Default)]

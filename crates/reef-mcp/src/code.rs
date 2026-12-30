@@ -145,6 +145,7 @@ pub fn used(index: &Index, project: &reef_checks::Project) -> Used {
         hardcoded: hardcoded.collect(),
         unknown: unknown.collect(),
         passed: passed.collect(),
+        handed: index.handed(&keys).into_iter().cloned().collect(),
         keys: index.used(&keys).into_iter().cloned().collect(),
     }
 }

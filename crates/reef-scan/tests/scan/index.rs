@@ -336,3 +336,88 @@ fn what_code_passes_is_not_known_of_what_may_be_asked_for_otherwise() {
     let found = passed("resources/views/a.blade.php", blade, &scan(&[]), &known);
     assert_eq!(found, ["a.b: n", "a.c: count who"]);
 }
+
+/// The keys of `a.b`, `a.c` and `a.d` that `code` hands to a helper whose values
+/// are not known, where `reef.toml` names `Copy::of` with its values at `values`.
+fn handed(code: &str, values: Option<usize>) -> (Vec<String>, Vec<String>) {
+    let scan = Scan {
+        calls: vec![reef_config::Call {
+            framework: Framework::Laravel,
+            callee: "Copy::of".parse().unwrap(),
+            key: 0,
+            values,
+        }],
+        dynamic: vec!["a.d".to_owned()],
+        ..Scan::default()
+    };
+    let code = format!("<?php {code}");
+    let known = ["a.b", "a.c", "a.d"];
+    let settings = Settings::of(&[Framework::Laravel], &scan);
+    let mut index = Index::new(&settings);
+    index.add("a.php", reef_scan::scan(&settings, "a.php", &code).unwrap());
+    let keys = keys(&known);
+    let handed = index.handed(&keys).into_iter();
+    let handed = handed.map(ToString::to_string).collect();
+    (passed("a.php", &code, &scan, &known), handed)
+}
+
+#[test]
+fn what_a_helper_passes_is_known_where_reef_toml_says_which_argument_has_it() {
+    let known = |code: &str, values: usize| {
+        let (passed, handed) = handed(code, Some(values));
+        assert_eq!(handed, Vec::<String>::new(), "{code}");
+        passed
+    };
+    for (code, values, names) in [
+        ("Copy::of('a.b', ['n' => $n]);", 1, "n"),
+        ("Copy::of('a.b');", 1, ""),
+        ("Copy::of('a.b', 5, ['n' => $n, 'who' => $w]);", 2, "n who"),
+        // Another list is none of the values.
+        ("Copy::of('a.b', ['class' => 'x'], ['n' => $n]);", 2, "n"),
+        (
+            "Copy::of('a.b', ['n' => $n]); __('a.b', ['n' => 1]);",
+            1,
+            "n",
+        ),
+    ] {
+        assert_eq!(known(code, values), [format!("a.b: {names}")], "{code}");
+    }
+    for code in [
+        "Copy::of('a.b', $all);",
+        "Copy::of('a.b', [...$more]);",
+        "Copy::of('a.b', ...$rest);",
+        // By a name of the helper's own, which says nothing of its place.
+        "Copy::of('a.b', with: ['n' => $n]);",
+    ] {
+        let unknown = (Vec::new(), vec!["a.b".to_owned()]);
+        assert_eq!(handed(code, Some(1)), unknown, "{code}");
+    }
+}
+
+#[test]
+fn a_key_is_handed_on_where_a_helper_may_pass_what_nobody_knows() {
+    let of = |code: &str| handed(code, None).1;
+    for code in [
+        "Copy::of('a.b', ['n' => $n]);",
+        "Copy::of('a.b', ['n' => $n]); __('a.b', ['n' => $n]);",
+        // One that `reef.toml` does not name.
+        "Other::of('a.b', ['n' => $n]);",
+        "$keys = ['a.b'];",
+    ] {
+        assert_eq!(of(code), ["a.b"], "{code}");
+    }
+    // What Laravel has itself is no helper, whatever it passes, nor is what
+    // only asks. A key that is declared is not handed to anything.
+    for code in [
+        "__('a.b', $all); trans_choice('a.c', $n, $all);",
+        "Lang::has('a.b'); Lang::hasForLocale('a.c', 'nl');",
+        "$x = 1;",
+    ] {
+        assert_eq!(of(code), Vec::<String>::new(), "{code}");
+    }
+    let vue = "import { useI18n } from 'vue-i18n'\nconst { t } = useI18n()\nt('a.b', { n: 1 })";
+    let settings = Settings::of(&[Framework::VueI18n], &Scan::default());
+    let mut index = Index::new(&settings);
+    index.add("a.ts", reef_scan::scan(&settings, "a.ts", vue).unwrap());
+    assert!(index.handed(&keys(&["a.b"])).is_empty());
+}

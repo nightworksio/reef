@@ -27,6 +27,7 @@ fn a_message_is_held_with_what_its_format_writes_and_its_language_needs() {
             ],
             values: vec![":count".to_owned(), "{{ name }}".to_owned()],
             passed: Vec::new(),
+            handed: false,
             // As Laravel counts them, and not as CLDR does.
             plurals: vec!["one", "few", "many"],
             ordinals: Vec::new(),

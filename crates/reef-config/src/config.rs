@@ -579,6 +579,9 @@ pub struct Call {
     pub callee: Callee,
     /// Which argument is the key, from 0. An element's is its attribute.
     pub key: usize,
+    /// Which argument holds the values that go into the text, by their names,
+    /// from 0. Without one, what it passes is not known.
+    pub values: Option<usize>,
 }
 
 /// What one run may cost, in tokens. It stops cleanly when that is spent.

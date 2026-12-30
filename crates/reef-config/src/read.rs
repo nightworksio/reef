@@ -646,10 +646,18 @@ impl Reader<'_> {
                     format!("add `{name}` to `frameworks` in `[scan]`, or remove this call"),
                 );
             }
+            if call.values == Some(call.key) {
+                self.wrong(
+                    &format!("scan/call/{index}/values"),
+                    "the argument that holds the values is the one that is the key",
+                    "write the place of each, from 0, as `key = 0` and `values = 1`",
+                );
+            }
             Call {
                 framework: call.framework,
                 callee: call.name.clone(),
                 key: call.key,
+                values: call.values,
             }
         });
         let calls = calls.collect();

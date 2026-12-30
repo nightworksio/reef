@@ -158,6 +158,7 @@ fn used(keys: &[&str]) -> Usages {
     Usages::Scanned(Used {
         keys: keys.iter().map(|key| Key::new(*key)).collect(),
         passed: BTreeMap::new(),
+        handed: BTreeSet::new(),
         unknown: Vec::new(),
         hardcoded: Vec::new(),
     })
@@ -610,6 +611,7 @@ fn asked(more: &str, passed: Vec<Note>) -> Vec<String> {
     let usages = Usages::Scanned(Used {
         keys: BTreeSet::new(),
         passed: BTreeMap::new(),
+        handed: BTreeSet::new(),
         unknown: vec![
             one("auth.typo", "app/B.php", 9, true),
             one("auth.typo", "app/B.php", 4, true),

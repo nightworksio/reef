@@ -197,6 +197,7 @@ impl Settings {
                 framework: *framework,
                 callee: name.parse::<Callee>().ok()?,
                 key: *key,
+                values: None,
             })
         });
         let own = scan.calls.iter().filter(|call| uses(&call.framework));

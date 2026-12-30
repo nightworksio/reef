@@ -39,7 +39,7 @@ impl<K: Kv> StoreLedger<K> {
     }
 
     /// The record of `sheet` as its text: empty where there is none.
-    async fn text(&self, sheet: &Sheet) -> Result<String, LedgerError<RecordError>> {
+    pub(crate) async fn text(&self, sheet: &Sheet) -> Result<String, LedgerError<RecordError>> {
         let key = self.space.sheet(Kind::Ledger, sheet);
         let text = self.records.get::<String>(&key).await;
         Ok(text.map_err(LedgerError::Port)?.unwrap_or_default())

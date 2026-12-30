@@ -258,3 +258,26 @@ fn records_are_alike_whenever_they_were_made() {
     assert!(!alike(Some(&one), Some(&standing_at("approved", 1))));
     assert!(!alike(Some(&one), None) && !alike(None, Some(&one)));
 }
+
+#[test]
+fn a_text_whose_record_was_not_written_yet_is_brought_as_one_nobody_looked_at() {
+    let texts: Texts = [("a", "Aap")].into();
+    let rig = synced(&texts);
+    let nl = dutch(NL);
+    let approved = of("Aap", standing("approved", 1));
+    rig.move_store(&nl, "a", Some(&approved));
+    rig.settle();
+    // An edit was stopped between the message and its record.
+    rig.store(&nl, "a", Some(held("Hond")));
+    rig.settle();
+    let [store, file] = rig.stand(&nl, "a").map(Option::unwrap);
+    let untracked = rig.config.workflow.get(&nl.locale).untracked.clone();
+    assert_ne!(untracked.as_str(), "approved");
+    assert_eq!((&store.state, &file.state), (&untracked, &untracked));
+    assert_eq!(store.text, of("Hond", approved).text);
+    assert_eq!((store.by, store.author), (None, None));
+    // One without any record is told of none, as its file says no state.
+    rig.store(&nl, "z", Some(held("Zebra")));
+    rig.settle();
+    assert_eq!(rig.stand(&nl, "z"), [None, None]);
+}

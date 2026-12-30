@@ -19,8 +19,10 @@ const TITLE: &str = "Where the truth is kept";
 ///   and container layers keep drafts, reviews and the conflict queue in a
 ///   store, so they need one whatever the truth.
 /// - `store` and `hybrid` truth need a store, which `actions` has none of.
-/// - `files` and `hybrid` truth on `serverless` wait for Reef's Worker to keep a branch's
-///   files through `lunarlight-files-forge`: a Worker has no checkout.
+/// - `serverless` waits for Reef's Worker to keep a branch's files through
+///   `lunarlight-files-forge`, whatever the truth: a Worker has no checkout, and
+///   in `store` truth too the files say which catalogs there are and in what
+///   format.
 pub fn check(file: &str, config: &Config, report: &mut Report) {
     let (truth, layer) = (config.truth, config.layer);
     let backend = config.store.backend(layer);
@@ -57,32 +59,26 @@ pub fn check(file: &str, config: &Config, report: &mut Report) {
     }
     let named = truth_name(truth);
     if truth != Truth::Files && layer == Layer::Actions {
-        let (means, layers) = if truth == Truth::Store {
-            (
-                "Nothing would hold the messages the files are exported from.",
-                "`serverless` or `container`",
-            )
+        let means = if truth == Truth::Store {
+            "Nothing would hold the messages the files are exported from."
         } else {
-            (
-                "Nothing would hold what the files are kept in step with.",
-                "`container`",
-            )
+            "Nothing would hold what the files are kept in step with."
         };
         fail(
             format!("`{named}` truth needs a store, which the `actions` layer has none of"),
             means,
-            format!("run Reef as {layers}, or set `truth` to `files`"),
+            "run Reef as `container`, or set `truth` to `files`".to_owned(),
         );
     }
-    if truth != Truth::Store && layer == Layer::Serverless {
+    if layer == Layer::Serverless {
         fail(
             format!(
                 "`{named}` truth on Workers waits for Reef's Worker to keep a branch's files \
                  through the forge"
             ),
-            "A Worker has no checkout, so the deployed editor cannot read the catalogs or commit \
-             what is accepted.",
-            "run Reef as `container`, or set `truth` to `store`".to_owned(),
+            "A Worker has no checkout, and which catalogs there are and how each is written is in \
+             its files.",
+            "run Reef as `container`".to_owned(),
         );
     }
     if !failed {

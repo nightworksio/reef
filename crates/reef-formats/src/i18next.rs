@@ -106,13 +106,8 @@ impl Format for I18next {
                     continue;
                 }
             };
-            let (path, root, old) = places.remove(name).unwrap_or_else(|| {
-                let (path, root) = match name.rsplit_once('.').filter(|_| !flat) {
-                    Some((path, root)) => (path.split('.').map(str::to_owned).collect(), root),
-                    None => (Vec::new(), name),
-                };
-                (path, root.to_owned(), Vec::new())
-            });
+            let there = places.remove(name);
+            let (path, root, old) = there.unwrap_or_else(|| new_place(name, flat));
             let variants = &entry.message.variants;
             let names: Option<Vec<String>> = variants
                 .iter()
@@ -302,6 +297,16 @@ fn prefix(file: &File<'_>) -> String {
         .group()
         .map(|group| format!("{group}:"))
         .unwrap_or_default()
+}
+
+/// Where the message `name` is written that the file does not have: in the
+/// objects its dots lead through, or at the root of a `flat` file.
+fn new_place(name: &str, flat: bool) -> Spot {
+    let (path, root) = match name.rsplit_once('.').filter(|_| !flat) {
+        Some((path, root)) => (path.split('.').map(str::to_owned).collect(), root),
+        None => (Vec::new(), name),
+    };
+    (path, root.to_owned(), Vec::new())
 }
 
 /// Where the first form of a message goes that is new at `names`: beside the

@@ -28,8 +28,8 @@ use super::finish::{Accepted, Files as Made, held, remember};
 use super::read::Reader;
 use super::walk::{Pair, Read, Stood, walk};
 use super::{
-    Came, Pending, Project, Reported, Target, Translated, Unread, Written, same, translated,
-    unlisted,
+    Came, Instead, Pending, Project, Reported, Target, Translated, Unread, Written, same,
+    translated, unlisted,
 };
 use crate::validate::{Problem, Translation};
 
@@ -219,9 +219,25 @@ pub async fn edit<F: Files>(
     edits: &[Edit],
     clock: &impl Clock,
 ) -> Result<Edits, Unread> {
+    edit_over(project, &Instead::new(), person, edits, clock).await
+}
+
+/// What [`edit`] makes of `edits` where each file `instead` names is as that
+/// has it.
+///
+/// # Errors
+///
+/// As [`edit`] says.
+pub async fn edit_over<F: Files>(
+    project: &Project<'_, F>,
+    instead: &Instead,
+    person: &Person,
+    edits: &[Edit],
+    clock: &impl Clock,
+) -> Result<Edits, Unread> {
     let config = project.config;
     let (resolved, locales) = languages(config, edits);
-    let mut reader = Reader::new(project.files);
+    let mut reader = Reader::over(project.files, instead);
     let mut material = reader.material(config, &locales, true).await?;
     let walked = walk(project, &locales, &mut reader, clock).await;
     let asking = Judging {

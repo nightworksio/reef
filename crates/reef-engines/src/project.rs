@@ -49,7 +49,8 @@ pub use add::{Added, Adding, Like, New, Unadded, add};
 pub use answers::{Answers, CACHE};
 pub use apply::{Uncommitted, apply, commit};
 pub use edit::{
-    Edit, Edited, Edits, Judged, Judging, Refused, Verdict, Wanted, edit, unknown, version,
+    Edit, Edited, Edits, Judged, Judging, Refused, Verdict, Wanted, edit, edit_over, unknown,
+    version,
 };
 pub use finish::{Came, Reported, Translated, Written, appended};
 pub use pictures::{MARKS, Picture, Pictures, SCREENS, Taken, marks};
@@ -216,7 +217,7 @@ pub struct Project<'p, F> {
 
 /// What some files of a project hold in place of what its files say, by their
 /// paths, and nothing for one that is not there: as a branch has them that a
-/// run goes on from.
+/// run goes on from, or a store that holds the messages in their place.
 pub type Instead = BTreeMap<String, Option<Vec<u8>>>;
 
 /// A file a run needs and cannot read, which stops it before anything is
@@ -500,7 +501,22 @@ pub async fn survey<F: Files>(
     asked: &Asked,
     clock: &impl Clock,
 ) -> Result<Survey, Unread> {
-    surveyed(project, &asked.targets(project.config), clock).await
+    survey_over(project, &Instead::new(), asked, clock).await
+}
+
+/// What [`survey`] reads of `project` where each file `instead` names is as
+/// that has it.
+///
+/// # Errors
+///
+/// As [`gather`] says.
+pub async fn survey_over<F: Files>(
+    project: &Project<'_, F>,
+    instead: &Instead,
+    asked: &Asked,
+    clock: &impl Clock,
+) -> Result<Survey, Unread> {
+    surveyed(project, instead, &asked.targets(project.config), clock).await
 }
 
 /// What [`survey`] reads of `project` in its source language alone: its
@@ -513,16 +529,17 @@ pub async fn sources<F: Files>(
     project: &Project<'_, F>,
     clock: &impl Clock,
 ) -> Result<Survey, Unread> {
-    surveyed(project, &[], clock).await
+    surveyed(project, &Instead::new(), &[], clock).await
 }
 
 async fn surveyed<F: Files>(
     project: &Project<'_, F>,
+    instead: &Instead,
     targets: &[&Locale],
     clock: &impl Clock,
 ) -> Result<Survey, Unread> {
     let config = project.config;
-    let mut reader = Reader::new(project.files);
+    let mut reader = Reader::over(project.files, instead);
     let material = reader.material(config, targets, false).await?;
     let walk = walk(project, targets, &mut reader, clock).await;
     let source = &config.project.source;

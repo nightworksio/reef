@@ -153,6 +153,20 @@ test("a language written from right to left reads so, with each of its plurals",
   expect(Object.keys(project.read("app/ar.json"))).toHaveLength(plurals.length);
 });
 
+test("a language chosen before the first page went on to its own stays chosen", async ({ page, serving }) => {
+  // The page goes on to the first language at the next frame, which comes late here.
+  await page.addInitScript(() => {
+    const frame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (then) => setTimeout(() => frame(then), 1_000);
+  });
+  const { url } = await serving(edit(new Project()));
+  await page.goto(url);
+  await page.getByRole("combobox", { name: "Language" }).selectOption({ label: "Arabic" });
+  await expect(page).toHaveURL(`${url}/queue/ar`);
+  await page.waitForTimeout(1_500);
+  await expect(page).toHaveURL(`${url}/queue/ar`);
+});
+
 test("a translation is moved to a state the workflow has, once it is saved", async ({ page, serving }) => {
   const { url } = await serving(edit(new Project()));
   await page.goto(message(url, "nl", "lang/nl.json", "Hello"));

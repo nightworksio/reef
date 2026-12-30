@@ -92,7 +92,7 @@ async fn ran<H: Http>(
     if paths.is_empty() {
         return Err(refused(
             "the store holds no message of the project's catalogs, so there is nothing to \
-             publish; is REEF_PROJECT the name it was filled under?",
+             publish; `reef import` puts them there. Is REEF_PROJECT the name they were put under?",
         ));
     }
     let mut make = |path: &str, there: Option<&[u8]>| {

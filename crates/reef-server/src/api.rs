@@ -34,14 +34,12 @@ use lunarlight_problem::Problem;
 use lunarlight_queue::Consumer;
 use reef_checks::Said;
 use reef_config::Severity;
-use reef_engines::project::{
-    self, Asked, Edit, Edited, Project, Refused, Survey, Uncommitted, Wanted,
-};
+use reef_engines::project::{self, Edit, Edited, Refused, Survey, Wanted};
 use reef_model::{Key, Locale, Role, State};
-use reef_store::Mode;
 use reef_workflow::{Person, Standing};
 use serde::{Deserialize, Serialize};
 
+use crate::truth::{self, Reading, Unwritten};
 use crate::{Asker, Server, assist, hook, message, notes, problem, settle};
 
 /// The application: every route of the API over `server`, and GitHub's
@@ -150,9 +148,10 @@ async fn described(server: Arc<Server>, Asker(person): Asker) -> Json<Described>
 pub struct Queued {
     /// Each message, by catalog and key.
     pub messages: Vec<Listed>,
-    /// The records that do not read, whose messages are left out.
+    /// What does not read, whose messages are left out: a record, or a catalog
+    /// the store does not hold or cannot show.
     pub unkept: Vec<Noted>,
-    /// The keys two branches moved apart, to settle first.
+    /// The keys in conflict, to settle first.
     pub conflicts: Vec<Noted>,
 }
 
@@ -183,7 +182,7 @@ pub struct Noted {
     pub what: String,
 }
 
-/// Where a key that two branches moved apart stands in the queue.
+/// Where a key in conflict stands in the queue.
 pub(crate) const CONFLICT: &str = "conflict";
 
 /// The messages of `locale`, each where it stands, or only those in
@@ -192,7 +191,9 @@ async fn queue(server: Arc<Server>, _: Asker, query: Query) -> Result<Json<Queue
     let tag: String = query.parse("locale").map_err(|_| problem::unlisted(""))?;
     let state = query.get("state").ok().flatten().map(str::to_owned);
     let locale = language(&server, &tag)?;
-    let survey = surveyed(&server, &locale).await?;
+    let config = truth::settings(&server, server.config.clone());
+    let reading = Reading::read(&server, &config, &locale).await?;
+    let survey = reading.survey(&locale).await?;
     let project = &survey.project;
     let mut messages = Vec::new();
     let mut unkept = notes(&project.unkept);
@@ -217,6 +218,7 @@ async fn queue(server: Arc<Server>, _: Asker, query: Query) -> Result<Json<Queue
                 .find(|has| has.key == entry.key);
             let standing = standings.get(&entry.key);
             let at = match standing {
+                _ if reading.apart(&target.path, &entry.key) => CONFLICT.to_owned(),
                 Some(standing) => standing.state.to_string(),
                 None if existing.is_some() => CONFLICT.to_owned(),
                 None => State::MISSING.to_owned(),
@@ -236,10 +238,13 @@ async fn queue(server: Arc<Server>, _: Asker, query: Query) -> Result<Json<Queue
         }
     }
     unkept.retain(|note| note.path.contains(&format!("/{locale}/")));
+    unkept.extend_from_slice(reading.unshown());
+    let mut conflicts = notes(&project.conflicts);
+    conflicts.extend_from_slice(reading.waiting());
     Ok(Json(Queued {
         messages,
         unkept,
-        conflicts: notes(&project.conflicts),
+        conflicts,
     }))
 }
 
@@ -449,7 +454,7 @@ async fn bulk(
         seen: named.seen.clone(),
         wanted: wanted.clone(),
     });
-    let edited = edited(&server, &person, edits.collect()).await?;
+    let edited = edited(&server, &person, &locale, edits.collect()).await?;
     let stale = unseen
         .into_iter()
         .map(|named| (named, Edited::Refused(Refused::Stale)));
@@ -494,75 +499,44 @@ fn asking(
     })
 }
 
-/// That the project's truth is its files, which the API reads and writes:
-/// in `store` truth an edit writes a sheet and its record, two records, and
-/// the API serves none of that yet, nor `hybrid` truth, where an edit is
-/// made as in `store` truth and a sync brings it to the files.
-pub(crate) fn truthful(server: &Server) -> Result<(), Problem> {
-    match Mode::of(server.config.truth) {
-        Mode::Files => Ok(()),
-        Mode::Store => Err(problem::untruthful(
-            "`store` truth is not served by the API yet: an edit there writes a sheet and its record, two records of the store",
-        )),
-        Mode::Hybrid => Err(problem::untruthful(
-            "`hybrid` truth is not served by the API yet: an edit there is one of the store, which `reef sync` brings to the files",
-        )),
-    }
-}
-
 /// The project read for `locale`, with where each translation stands.
 pub(crate) async fn surveyed(server: &Server, locale: &Locale) -> Result<Survey, Problem> {
-    truthful(server)?;
-    let paths = (server.listing)();
-    let project = Project {
-        config: &server.config,
-        files: &server.files,
-        paths: &paths,
-        code: None,
-    };
-    let asked = Asked {
-        locales: vec![locale.clone()],
-        ..Asked::default()
-    };
-    let survey = project::survey(&project, &asked, &server.clock).await;
-    survey.map_err(|why| problem::unread(&why))
+    let config = truth::settings(server, server.config.clone());
+    let reading = Reading::read(server, &config, locale).await?;
+    reading.survey(locale).await
 }
 
-/// What came of `edits` by `person`, their files written, all or none.
+/// What came of `edits` by `person`, all of `locale`, what they make written,
+/// all or none.
 ///
 /// The edits are read, made and written under the server's lock, one call
-/// at a time. A file that changed in between, as an editor or git changes
-/// one, writes nothing and refuses each edit that was to be written as
-/// stale.
+/// at a time. What changed in between, as an editor or git changes a file and
+/// another server the store, writes nothing and refuses each edit that was to
+/// be written as stale.
 async fn edited(
     server: &Server,
     person: &Person,
+    locale: &Locale,
     edits: Vec<Edit>,
 ) -> Result<Vec<Edited>, Problem> {
-    truthful(server)?;
-    let paths = (server.listing)();
-    let project = Project {
-        config: &server.config,
-        files: &server.files,
-        paths: &paths,
-        code: None,
-    };
+    let config = truth::settings(server, server.config.clone());
     let _writing = server.writing.0.lock().await;
-    let made = project::edit(&project, person, &edits, &server.clock).await;
-    let made = made.map_err(|why| problem::unread(&why))?;
-    match project::commit(&server.files, &made.files).await {
+    let reading = Reading::read(server, &config, locale).await?;
+    let made = reading.edit(person, &edits).await?;
+    match reading.write(made.files).await {
         Ok(()) => {
             notes::edits(server, person, &edits, &made.edits).await;
             Ok(made.edits)
         }
-        Err(Uncommitted::Changed(_)) => {
+        Err(Unwritten::Changed(_)) => {
             let stale = |edited: Edited| match edited {
                 Edited::Written { .. } => Edited::Refused(Refused::Stale),
                 other => other,
             };
             Ok(made.edits.into_iter().map(stale).collect())
         }
-        Err(Uncommitted::Unwritten { path, .. }) => Err(problem::unwritten(&path)),
+        Err(Unwritten::File(path)) => Err(problem::unwritten(&path)),
+        Err(Unwritten::Store) => Err(problem::unsaved()),
     }
 }
 
@@ -576,7 +550,8 @@ async fn one(
     // An edit of a message not seen at a version could write over what
     // nobody looked at.
     let edited = if edit.seen.is_some() {
-        edited(server, person, vec![edit]).await?
+        let locale = edit.locale.clone();
+        edited(server, person, &locale, vec![edit]).await?
     } else {
         Vec::new()
     };

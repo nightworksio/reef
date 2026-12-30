@@ -7,6 +7,7 @@ mod database;
 mod doctor;
 mod edit;
 mod forge;
+mod import;
 mod init;
 mod invite;
 mod mcp;
@@ -55,11 +56,11 @@ fn run(arguments: &[&str]) -> (u8, String, String) {
         let typed = typed::USAGE;
         let (edit, serve, invite) = (edit::USAGE, serve::USAGE, invite::USAGE);
         let (pseudo, screenshots, mcp) = (pseudo::USAGE, screenshots::USAGE, mcp::USAGE);
-        let (sync, publish) = (sync::USAGE, publish::USAGE);
+        let (import, sync, publish) = (import::USAGE, sync::USAGE, publish::USAGE);
         let said = format!(
             "{USAGE}\n       {check}\n       {translate}\n       {typed}\n       {pseudo}\n       \
-             {screenshots}\n       {sync}\n       {publish}\n       {edit}\n       {serve}\n       \
-             {invite}\n       {mcp}"
+             {screenshots}\n       {import}\n       {sync}\n       {publish}\n       {edit}\n       \
+             {serve}\n       {invite}\n       {mcp}"
         );
         (2, String::new(), said)
     };
@@ -116,16 +117,11 @@ fn run(arguments: &[&str]) -> (u8, String, String) {
         },
         // The test language goes to files, and what became of each is said.
         ["pseudo", options @ ..] => ended("pseudo", pseudo::pseudo(".".as_ref(), options)),
-        // The report of a sync goes to the standard output, whatever it found,
-        // and what stopped it before it looked at a message, to the standard
-        // error.
-        ["sync", options @ ..] => match sync::sync(".".as_ref(), options, &variables()) {
-            Ok((code, said)) => (code, ShownLines(&said).to_string(), String::new()),
-            Err(stopped) => {
-                let said = format!("reef sync: {stopped}");
-                (2, String::new(), ShownLines(&said).to_string())
-            }
-        },
+        ["import", options @ ..] => reported(
+            "import",
+            import::import(".".as_ref(), options, &variables()),
+        ),
+        ["sync", options @ ..] => reported("sync", sync::sync(".".as_ref(), options, &variables())),
         ["publish", options @ ..] => ended(
             "publish",
             publish::publish(".".as_ref(), options, &variables()),
@@ -161,6 +157,19 @@ fn run(arguments: &[&str]) -> (u8, String, String) {
 fn variables() -> translate::Environment {
     translate::Environment {
         vars: std::env::vars().collect(),
+    }
+}
+
+/// How `command` ended, which brings the files and the store together: its
+/// report goes to the standard output, whatever it found, and what stopped it
+/// before it looked at a message, to the standard error.
+fn reported(command: &str, outcome: Result<(u8, String), server::Stopped>) -> (u8, String, String) {
+    match outcome {
+        Ok((code, said)) => (code, ShownLines(&said).to_string(), String::new()),
+        Err(stopped) => {
+            let said = format!("reef {command}: {stopped}");
+            (2, String::new(), ShownLines(&said).to_string())
+        }
     }
 }
 

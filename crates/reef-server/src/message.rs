@@ -20,7 +20,8 @@ use reef_model::{Entry, Fingerprint, Locale, Role, State};
 use reef_workflow::{Flow, Person, Standing};
 use serde::{Deserialize, Serialize};
 
-use crate::api::{CONFLICT, Found, Text, found, language, said, surveyed, texts};
+use crate::api::{CONFLICT, Found, Text, found, language, said, texts};
+use crate::truth::{self, Reading};
 use crate::{Asker, Server, problem};
 
 /// A message as the editor shows it.
@@ -60,7 +61,7 @@ struct Placed<'s> {
     /// Whether its record reads and is in no conflict: what an edit of it
     /// asks first.
     settled: bool,
-    /// Whether two branches moved it apart.
+    /// Whether it is in conflict.
     apart: bool,
     guides: Guides<'s>,
 }
@@ -68,7 +69,12 @@ struct Placed<'s> {
 impl<'s> Placed<'s> {
     /// The message `key` of the catalog at `path` in `locale`, as `survey`
     /// read it.
-    fn of(survey: &'s Survey, locale: &Locale, (path, key): (&str, &str)) -> Result<Self, Problem> {
+    fn of(
+        reading: &Reading<'_>,
+        survey: &'s Survey,
+        locale: &Locale,
+        (path, key): (&str, &str),
+    ) -> Result<Self, Problem> {
         let project = &survey.project;
         let unknown = || problem::unknown(path, key);
         let kept = survey.standings.iter().zip(&survey.conflicts);
@@ -83,7 +89,8 @@ impl<'s> Placed<'s> {
         let standing = standings
             .as_ref()
             .and_then(|standings| standings.get(&entry.key));
-        let apart = conflicts.iter().any(|one| *one.key() == entry.key);
+        let apart =
+            conflicts.iter().any(|one| *one.key() == entry.key) || reading.apart(path, &entry.key);
         Ok(Self {
             target,
             source,
@@ -141,8 +148,10 @@ pub(crate) async fn message(
     };
     let (path, key) = (asked("path"), asked("key"));
     let locale = language(&server, &asked("locale"))?;
-    let survey = surveyed(&server, &locale).await?;
-    let placed = Placed::of(&survey, &locale, (&path, &key))?;
+    let config = truth::settings(&server, server.config.clone());
+    let reading = Reading::read(&server, &config, &locale).await?;
+    let survey = reading.survey(&locale).await?;
+    let placed = Placed::of(&reading, &survey, &locale, (&path, &key))?;
     let original = placed.original(&locale);
     let existing = placed.existing.map(reef_checks::said);
     let problems = existing.as_ref().map_or_else(Vec::new, |texts| {
@@ -202,8 +211,10 @@ pub(crate) async fn check(
     if !server.holds(&person, &locale, Role::TRANSLATOR) {
         return Err(problem::unchecked(&locale));
     }
-    let survey = surveyed(&server, &locale).await?;
-    let placed = Placed::of(&survey, &locale, (&drafted.path, &drafted.key))?;
+    let config = truth::settings(&server, server.config.clone());
+    let reading = Reading::read(&server, &config, &locale).await?;
+    let survey = reading.survey(&locale).await?;
+    let placed = Placed::of(&reading, &survey, &locale, (&drafted.path, &drafted.key))?;
     let texts = drafted.texts.iter();
     let texts: Vec<Said> = texts
         .map(|text| Said::new(&text.when, &text.text))

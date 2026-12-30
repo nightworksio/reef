@@ -1,4 +1,5 @@
-//! A conflict of where a translation stands, settled by a reviewer.
+//! A conflict settled by a reviewer: of where a translation stands, or of a
+//! message.
 //!
 //! | Route | What it answers |
 //! | --- | --- |
@@ -11,16 +12,23 @@
 //! comes to is the workflow's to say ([`Flow::settle`]): settling is no way
 //! around the roles, nor around a move that needs someone else. It is kept
 //! in the message's history as any move is.
+//!
+//! In `hybrid` truth where a translation stands is in conflict in the files,
+//! and settled there. A message the files and the store each changed is listed
+//! beside those with what each side says, from the store's conflict queue, and
+//! what is chosen is written by the next sync ([`contest`](crate::contest)).
 
 use std::sync::Arc;
 
 use lunarlight_clock::{Clock as _, Timestamp};
 use lunarlight_crypto::{Framing, Parts};
+use lunarlight_files::DynFiles;
 use lunarlight_moth::{Json, Query};
 use lunarlight_moth_auth::SameOrigin;
 use lunarlight_problem::Problem;
 use reef_engines::project::Survey;
 use reef_model::{Fingerprint, Locale, Role};
+use reef_store::{Mode, StoreLedger, Truthful};
 use reef_workflow::{
     Change, Choice, Conflict, Flow, Ledger as _, LedgerError, Person, Sheet, Sidecars, Standing,
     kept_text,
@@ -28,7 +36,10 @@ use reef_workflow::{
 use serde::{Deserialize, Serialize};
 
 use crate::api::{language, surveyed};
+use crate::contest::{self, Sided};
 use crate::names::{name, names};
+use crate::server::Store;
+use crate::truth::{self, Reading};
 use crate::{Asker, Server, notes, problem};
 
 /// A key in conflict.
@@ -40,8 +51,12 @@ pub struct Conflicted {
     pub key: String,
     /// What is in conflict.
     pub what: String,
-    /// What it may be settled as.
+    /// What it may be settled as, for one of where a translation stands.
     pub choices: Vec<Offered>,
+    /// What each side holds, for a message the files and the store each
+    /// changed: whoever settles it chooses one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sides: Vec<Sided>,
 }
 
 /// One way to settle a conflict.
@@ -73,16 +88,41 @@ pub(crate) async fn conflicts(
 ) -> Result<Json<Vec<Conflicted>>, Problem> {
     let tag = query.get("locale").ok().flatten().unwrap_or_default();
     let locale = language(&server, tag)?;
-    let survey = surveyed(&server, &locale).await?;
+    let survey = recorded(&server, &locale).await?;
     let mut listed: Vec<_> = Found::all(&survey).map(|found| found.listed()).collect();
+    if Mode::of(server.config.truth) == Mode::Hybrid {
+        let contests = contest::all(&server, &locale).await?;
+        listed.extend(contests.iter().map(contest::Contest::listed));
+    }
     let choices = listed.iter().flat_map(|listed| &listed.choices);
-    let names = names(&server, choices.filter_map(|choice| choice.by.as_deref())).await;
-    let choices = listed.iter_mut().flat_map(|listed| &mut listed.choices);
-    for choice in choices {
-        let by = choice.by.as_deref();
-        choice.name = by.and_then(|by| name(&names, by));
+    let choices = choices.filter_map(|choice| choice.by.as_deref());
+    let sides = listed.iter().flat_map(|listed| &listed.sides);
+    let sides = sides.filter_map(|side| side.by.as_deref());
+    let names = names(&server, choices.chain(sides)).await;
+    let called = |by: Option<&str>| by.and_then(|by| name(&names, by));
+    for one in &mut listed {
+        for choice in &mut one.choices {
+            choice.name = called(choice.by.as_deref());
+        }
+        for side in &mut one.sides {
+            side.name = called(side.by.as_deref());
+        }
     }
     Ok(Json(listed))
+}
+
+/// The project in `locale` where its conflicts of where a translation stands
+/// are: in the files, or in the store where that alone is the truth. In
+/// `hybrid` truth the store keeps one record of each key, and a sync finds
+/// what two branches did in the files.
+async fn recorded(server: &Server, locale: &Locale) -> Result<Survey, Problem> {
+    match Mode::of(server.config.truth) {
+        Mode::Files | Mode::Store => surveyed(server, locale).await,
+        Mode::Hybrid => {
+            let reading = Reading::files(server, &server.config);
+            reading.survey(locale).await
+        }
+    }
 }
 
 /// A conflict as it was found, with what its catalog and its source say.
@@ -137,38 +177,45 @@ impl<'s> Found<'s> {
             key: self.conflict.key().to_string(),
             what: self.conflict.to_string(),
             choices: choices.collect(),
+            sides: Vec::new(),
         }
     }
 
     /// What names `choice` of this conflict, as long as the conflict, its
     /// source and its text are what they are.
     fn id(&self, choice: &Choice<'_>) -> String {
-        let said = |print: Option<&Fingerprint>| print.map(ToString::to_string).unwrap_or_default();
         let mut parts = Parts::new(Framing::LittleEndian, "reef/conflict/1");
         parts.push(said(self.source.as_ref()));
         parts.push(said(self.text.as_ref()));
-        let mut standing = |kept: &Standing| {
-            let by = [&kept.by, &kept.author];
-            let [by, author] = by.map(|by| by.as_ref().map(ToString::to_string));
-            parts.push(kept.state.as_str());
-            parts.push(said(kept.fingerprint.as_ref()));
-            parts.push(by.unwrap_or_default());
-            parts.push(author.unwrap_or_default());
-            parts.push(said(kept.text.as_ref()));
-            parts.push(kept.at.map(|at| at.to_string()).unwrap_or_default());
-        };
         match choice {
             Choice::Given { kept, given } => {
-                kept.iter().for_each(&mut standing);
-                standing(given);
+                kept.iter().for_each(|kept| standing(&mut parts, kept));
+                standing(&mut parts, given);
             }
             Choice::File { kept, file } => {
-                standing(kept);
+                standing(&mut parts, kept);
                 parts.push(file.as_str());
             }
         }
         parts.digest().half_hex()
     }
+}
+
+/// `print` as a part of what names a choice.
+pub(crate) fn said(print: Option<&Fingerprint>) -> String {
+    print.map(ToString::to_string).unwrap_or_default()
+}
+
+/// Adds every part of the record `kept` to `parts`.
+pub(crate) fn standing(parts: &mut Parts, kept: &Standing) {
+    let by = [&kept.by, &kept.author];
+    let [by, author] = by.map(|by| by.as_ref().map(ToString::to_string));
+    parts.push(kept.state.as_str());
+    parts.push(said(kept.fingerprint.as_ref()));
+    parts.push(by.unwrap_or_default());
+    parts.push(author.unwrap_or_default());
+    parts.push(said(kept.text.as_ref()));
+    parts.push(kept.at.map(|at| at.to_string()).unwrap_or_default());
 }
 
 /// A conflict to settle.
@@ -203,7 +250,16 @@ pub(crate) async fn settle(
     let locale = language(&server, &asked.locale)?;
     reviewer(&server, &person, &locale)?;
     let _writing = server.writing.0.lock().await;
-    let survey = surveyed(&server, &locale).await?;
+    let hybrid = Mode::of(server.config.truth) == Mode::Hybrid;
+    if hybrid {
+        let contests = contest::all(&server, &locale).await?;
+        let mut contests = contests.iter();
+        if let Some(found) = contests.find(|one| one.is_at(&asked.path, &asked.key)) {
+            let state = contest::settle(&server, &person, found, &asked.choice).await?;
+            return Ok(Json(Settled { state }));
+        }
+    }
+    let survey = recorded(&server, &locale).await?;
     let mut found = Found::all(&survey);
     let found = found
         .find(|found| found.path == asked.path && found.conflict.key().as_str() == asked.key)
@@ -238,9 +294,11 @@ pub(crate) async fn settle(
         path: asked.path,
         locale,
     };
-    let sidecars = Sidecars::new(server.config.states.dir.clone(), &server.files);
-    match sidecars.write(&sheet, &[change]).await {
+    match ledger(&server)?.write(&sheet, &[change]).await {
         Ok(()) => {
+            if hybrid {
+                contest::left(&server, &sheet, &key).await;
+            }
             notes::did(&server, &person, (&sheet, &key), &state, false).await;
             Ok(Json(Settled {
                 state: state.to_string(),
@@ -249,6 +307,20 @@ pub(crate) async fn settle(
         Err(LedgerError::Stale(_)) => Err(problem::resettled(&asked.key)),
         Err(_) => Err(problem::unrecorded(&sheet.path)),
     }
+}
+
+/// The record the conflicts of where a translation stands are in.
+fn ledger(server: &Server) -> Result<Truthful<&Arc<dyn DynFiles + Send>, &Store>, Problem> {
+    Ok(match Mode::of(server.config.truth) {
+        Mode::Store => {
+            let (kv, space) = truth::store(server)?;
+            Truthful::Store(StoreLedger::new(kv, space.clone()))
+        }
+        Mode::Files | Mode::Hybrid => {
+            let dir = server.config.states.dir.clone();
+            Truthful::Files(Sidecars::new(dir, &server.files))
+        }
+    })
 }
 
 /// That `person` holds a role in `locale` that includes a reviewer's.

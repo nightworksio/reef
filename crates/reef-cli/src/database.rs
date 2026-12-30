@@ -1,4 +1,4 @@
-//! The store of a project, as `reef sync` and `reef publish` open it: the one
+//! The store of a project, as `reef import`, `reef sync` and `reef publish` open it: the one
 //! `reef serve` keeps its state in, named by the same variables.
 
 use lunarlight_moth_tokio::{Config as Process, Host};

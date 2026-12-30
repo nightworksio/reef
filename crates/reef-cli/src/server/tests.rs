@@ -20,7 +20,7 @@ fn an_option_is_read_with_its_value_either_way_and_a_switch_alone() {
 }
 
 #[test]
-fn a_truth_the_api_does_not_serve_is_refused_and_so_is_a_mistake() {
+fn a_truth_in_a_store_is_not_one_person_s_and_a_mistake_is_said() {
     let root = std::env::temp_dir().join(format!("reef-configured-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
     let read = |text: &str| {
@@ -28,17 +28,18 @@ fn a_truth_the_api_does_not_serve_is_refused_and_so_is_a_mistake() {
         configured(&root, Some("other.toml"))
     };
     assert!(read("[project]\nsource = \"en\"\n").is_ok());
-    let Err(Stopped::Refused(store)) = read("[project]\nsource = \"en\"\ntruth = \"store\"\n")
-    else {
-        panic!("store truth is served");
-    };
-    assert!(
-        store.starts_with("`truth = \"store\"` is not served yet"),
-        "{store}"
-    );
-    let hybrid = read("[project]\nsource = \"en\"\ntruth = \"hybrid\"\n").unwrap_err();
-    let said = "`truth = \"hybrid\"` is not served yet; set `truth = \"files\"` in `[project]`";
-    assert_eq!(hybrid.to_string(), said);
+    for truth in ["store", "hybrid"] {
+        let refused = read(&format!(
+            "[project]\nsource = \"en\"\ntruth = \"{truth}\"\n"
+        ));
+        assert_eq!(
+            refused.unwrap_err().to_string(),
+            format!(
+                "with `truth = \"{truth}\"` the translations are edited in the store, by whoever \
+                 signed in; run `reef serve` for that, or set `truth = \"files\"` in `[project]`"
+            )
+        );
+    }
     let mistake = read("[project]\n").unwrap_err();
     let none = configured(&root, None).unwrap_err().to_string();
     fs::remove_dir_all(&root).unwrap();

@@ -6,7 +6,7 @@ use http::{Method, StatusCode};
 use lunarlight_moth::{App, TestHost};
 use lunarlight_moth_queue::AppQueues;
 use lunarlight_queue::{Delivery, MessageId, QueueName, Verdict};
-use lunarlight_testkit::{FakeFiles, answered};
+use lunarlight_testkit::{FakeFiles, FakeKv, answered};
 use reef_context::Scanned;
 use reef_engines::{Ask, Engine, EngineError, Kind, Proposal, Proposed, Said};
 use reef_model::{Key, Usage};
@@ -421,7 +421,7 @@ fn a_job_writes_what_passed_the_checks_as_reef_translate_writes_it() {
         Arc::clone(&kv) as crate::Store,
         reef_store::Space::new("app"),
     );
-    server.notes = Some(notes.clone());
+    server.store = Some((kv as crate::Store, reef_store::Space::new("app")));
     let app = crate::app(server, None).unwrap();
     assert_eq!(delivered(&app, JOB), Verdict::Done);
     // Each translation it wrote is in its message's history.
@@ -470,8 +470,11 @@ fn a_job_keeps_no_history_of_what_it_did_not_write_nor_without_a_store() {
         &Arc::new(Sent::default()),
     );
     let kv = Arc::new(lunarlight_testkit::FakeKv::default());
-    let notes = reef_store::Notes::new(kv as crate::Store, reef_store::Space::new("app"));
-    server.notes = Some(notes.clone());
+    let notes = reef_store::Notes::new(
+        Arc::clone(&kv) as crate::Store,
+        reef_store::Space::new("app"),
+    );
+    server.store = Some((kv as crate::Store, reef_store::Space::new("app")));
     let app = crate::app(server, None).unwrap();
     assert_eq!(delivered(&app, paid), Verdict::Done);
     let sheet = reef_workflow::Sheet {
@@ -667,15 +670,117 @@ fn a_message_that_is_translated_is_helped_with_as_one_that_is_not() {
 
 #[test]
 fn a_job_whose_files_are_not_written_says_which_and_why() {
-    use reef_engines::project::Uncommitted;
+    use crate::truth::Unwritten;
     let path = "lang/nl.json".to_owned();
     assert_eq!(
-        super::unwritten(&Uncommitted::Changed(path.clone())),
+        super::why(&Unwritten::Changed(path.clone())),
         "`lang/nl.json` changed while the engines were asked"
     );
-    let why = "read-only".to_owned();
     assert_eq!(
-        super::unwritten(&Uncommitted::Unwritten { path, why }),
+        super::why(&Unwritten::File(path)),
         "`lang/nl.json` could not be written"
     );
+    assert_eq!(
+        super::why(&Unwritten::Store),
+        "the store did not take what the engines answered"
+    );
+}
+
+/// A project of `truth` over its filled store, its engine answering `answers`.
+fn stored(truth: &str, answers: &[&'static str]) -> (Server, Arc<FakeFiles>, Arc<FakeKv>) {
+    use crate::truth::tests::{fill, of, space};
+    let (files, kv) = (project(), Arc::new(FakeKv::default()));
+    let mut server = served(&files, "", answers, &Arc::new(Sent::default()));
+    let config = of(truth, SCRIPTED);
+    fill(&config, &files, &kv);
+    server.config = config;
+    server.store = Some((Arc::clone(&kv) as crate::Store, space()));
+    (server, files, kv)
+}
+
+#[test]
+fn a_job_writes_into_the_store_where_that_is_the_truth() {
+    for truth in ["store", "hybrid"] {
+        let (server, files, kv) = stored(truth, &["Hoi", "Doei"]);
+        let app = crate::app(server, None).unwrap();
+        assert_eq!(delivered(&app, JOB), Verdict::Done);
+        for (key, text) in [("Hello", "Hoi"), ("Bye", "Doei")] {
+            let (now, stands) = crate::truth::tests::stored(&kv, key);
+            assert_eq!(now.as_deref(), Some(text), "{truth}");
+            assert_eq!(stands.unwrap().state.as_str(), "machine");
+        }
+        assert_eq!(text(&files, "lang/nl.json").unwrap(), DUTCH);
+        assert_eq!(text(&files, ".reef/state/nl/lang/nl.json.jsonl"), None);
+    }
+}
+
+#[test]
+fn a_job_over_a_store_that_moved_or_went_away_is_tried_again() {
+    use crate::truth::tests::{Between, keep, space, stored as held};
+    let (mut server, _, kv) = stored("store", &["Hoi", "Doei"]);
+    let meddled = Between::after(&kv, 0, |kv| {
+        keep(kv, "Hello", "Hee");
+        Ok(())
+    });
+    server.store = Some((meddled, space()));
+    let verdict = delivered(&crate::app(server, None).unwrap(), JOB);
+    assert_eq!(verdict.name(), "again");
+    assert_eq!(held(&kv, "Hello").0.as_deref(), Some("Hee"));
+    assert_eq!(held(&kv, "Bye").0, None);
+
+    let (server, _, kv) = stored("store", &["Hoi", "Doei"]);
+    kv.fail_next(lunarlight_store::StoreError::unavailable("away"));
+    let verdict = delivered(&crate::app(server, None).unwrap(), JOB);
+    assert_eq!(verdict.name(), "again");
+}
+
+#[test]
+fn a_job_leaves_a_message_in_conflict_and_asks_nothing_of_it() {
+    use crate::truth::tests::{fill, keep, of, stored as held};
+    let hello =
+        r#"{"locale":"nl","messages":[{"path":"lang/nl.json","key":"Hello"}],"engine":null}"#;
+    for (job, bye) in [(JOB, Some("Doei")), (hello, None)] {
+        let (server, files, kv) = stored("hybrid", &["Doei"]);
+        let path = lunarlight_files::Below::new("lang/nl.json").unwrap();
+        let shared = lunarlight_files::Kept::SHARED;
+        let changed = "{\n    \"Hello\": \"Hoi\"\n}\n";
+        files.hold_file(&path, changed.as_bytes(), shared).unwrap();
+        keep(&kv, "Hello", "Dag");
+        fill(&of("hybrid", ""), &files, &kv);
+        let app = crate::app(server, None).unwrap();
+        assert_eq!(delivered(&app, job), Verdict::Done);
+        assert_eq!(held(&kv, "Hello").0.as_deref(), Some("Dag"));
+        assert_eq!(held(&kv, "Bye").0.as_deref(), bye);
+        assert_eq!(held(&kv, "Paid on :date").0, None);
+    }
+}
+
+#[test]
+fn of_two_languages_in_one_file_a_job_writes_its_own_into_the_store() {
+    use crate::truth::tests::{fill, space};
+    let (mut server, files) = in_one_file(&["Doei"]);
+    server.config.truth = reef_config::Truth::Store;
+    let kv = Arc::new(FakeKv::default());
+    fill(&server.config, &files, &kv);
+    server.store = Some((Arc::clone(&kv) as crate::Store, space()));
+    let before = text(&files, "App/L.xcstrings");
+    let app = crate::app(server, None).unwrap();
+    let job =
+        r#"{"locale":"nl","messages":[{"path":"App/L.xcstrings","key":"Bye"}],"engine":null}"#;
+    assert_eq!(delivered(&app, job), Verdict::Done);
+    assert_eq!(text(&files, "App/L.xcstrings"), before);
+    let sheets = reef_store::Sheets::new(&*kv, space());
+    let held = |locale: &str| {
+        let sheet = reef_workflow::Sheet {
+            path: "App/L.xcstrings".to_owned(),
+            locale: locale.parse().unwrap(),
+        };
+        let messages = answered(sheets.read(&sheet)).unwrap().unwrap().messages;
+        let says = messages.into_values();
+        says.map(|held| held.message.variants[0].text.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(held("nl"), ["Doei"]);
+    assert_eq!(held("de"), Vec::<String>::new());
+    assert_eq!(held("en"), ["Bye"]);
 }

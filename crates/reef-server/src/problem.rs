@@ -88,7 +88,12 @@ lunarlight_problem::codes! {
     UNTRUTHFUL = "REEF-SERVER-19" {
         status: 501,
         title: "Not served in this truth",
-        docs: "The API reads and writes a project whose truth is its files; `store` and `hybrid` truth are not served yet."
+        docs: "A project whose truth is in a store, alone or beside its files, is served where there is one: by `reef serve`, and not by `reef edit`."
+    },
+    UNFILLED = "REEF-SERVER-20" {
+        status: 409,
+        title: "The store holds no message yet",
+        docs: "In `store` truth `reef import` puts a project's first messages in the store, and in `hybrid` truth `reef sync` does."
     },
     UNSTORED = "REEF-SERVER-14" {
         status: 503,
@@ -259,7 +264,7 @@ pub(crate) fn unsaid() -> Problem {
 pub(crate) fn unstored() -> Problem {
     Problem::new(
         UNSTORED,
-        "The store did not answer, or what it holds for the message does not read.",
+        "The store did not answer, or what it holds does not read.",
         UNDONE,
         "Ask again; where it fails again, see to the store.",
     )
@@ -328,12 +333,38 @@ pub(crate) fn unrecorded(path: &str) -> Problem {
     )
 }
 
-/// That the API does not serve the project's truth, as `why` says.
-pub(crate) fn untruthful(why: &str) -> Problem {
+/// That the project's truth is in a store, and this server has none.
+pub(crate) fn untruthful() -> Problem {
     Problem::new(
         UNTRUTHFUL,
-        format!("{why}."),
+        "The project's messages are in a store, and this server has none.",
         UNDONE,
-        "Serve the project with `truth = \"files\"` until the API serves its truth.",
+        "Serve the project with `reef serve`, which has one, or set `truth = \"files\"`.",
+    )
+}
+
+/// That the store holds none of the project's messages, which `fill` puts
+/// there.
+pub(crate) fn unfilled(fill: &str) -> Problem {
+    Problem::new(
+        UNFILLED,
+        "The store holds none of the project's messages yet, so there is nothing to show.",
+        UNDONE,
+        format!("Run `{fill}` where the project is checked out, with the store this server has."),
+    )
+}
+
+/// That the store failed, whatever it says of it: that is its host's to read.
+pub(crate) fn failed<E>(_: E) -> Problem {
+    unstored()
+}
+
+/// That the store was handed an edit, and did not say that it took it.
+pub(crate) fn unsaved() -> Problem {
+    Problem::new(
+        UNSTORED,
+        "The store did not say that it took the edit.",
+        "It may be made, or its text alone, which nobody approved then.",
+        "Read the message again, and make the edit only where it is not there.",
     )
 }

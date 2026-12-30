@@ -237,13 +237,17 @@ pub(crate) async fn settle(
 
 /// Takes the conflict of where `key` of `sheet` stands out of the queue, once
 /// it is settled in the files. One that stays there goes with the next sync.
-pub(crate) async fn left(server: &Server, sheet: &Sheet, key: &Key) {
-    if let Ok(queue) = queue(server) {
-        let queued = queue.of(sheet).await.unwrap_or_default().queued;
-        for one in queued.iter().filter(|one| one.conflict.key() == key) {
-            let _gone = queue.settle(one).await;
-        }
+///
+/// # Errors
+///
+/// This server has no store.
+pub(crate) async fn left(server: &Server, sheet: &Sheet, key: &Key) -> Result<(), Problem> {
+    let queue = queue(server)?;
+    let queued = queue.of(sheet).await.unwrap_or_default().queued;
+    for one in queued.iter().filter(|one| one.conflict.key() == key) {
+        let _gone = queue.settle(one).await;
     }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -297,7 +297,7 @@ pub(crate) async fn settle(
     match ledger(&server)?.write(&sheet, &[change]).await {
         Ok(()) => {
             if hybrid {
-                contest::left(&server, &sheet, &key).await;
+                contest::left(&server, &sheet, &key).await?;
             }
             notes::did(&server, &person, (&sheet, &key), &state, false).await;
             Ok(Json(Settled {

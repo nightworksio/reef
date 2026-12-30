@@ -123,6 +123,13 @@ fn a_backend_runs_on_its_own_layer() {
         )]
     );
     assert_eq!(
+        found("files", "container", "backend = \"durable-object\""),
+        [format!(
+            "fail the `container` layer cannot keep its state in a Durable Object | {means} | set \
+             `[store] backend` to `sqlite` or `postgres`, or run Reef as `serverless`"
+        )]
+    );
+    assert_eq!(
         found("store", "actions", "backend = \"d1\""),
         [
             format!(

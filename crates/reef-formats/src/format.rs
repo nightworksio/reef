@@ -79,6 +79,13 @@ pub trait Format: Sync {
         None
     }
 
+    /// The files that the one at `place` is read and written with, by their
+    /// paths from the project's root, for [`Place::hold`]. None, for most
+    /// formats: a file says all there is to know of it.
+    fn beside(&self, _place: &Place) -> Vec<String> {
+        Vec::new()
+    }
+
     /// How the states the format keeps are mapped to the workflow's, unless a
     /// catalog sets its own. None for a format that keeps no state.
     fn states(&self) -> Option<StateMap> {
@@ -197,6 +204,13 @@ pub enum Error {
         /// What is wrong there.
         what: String,
     },
+    /// A file that it is read with is missing, or cannot be read.
+    Beside {
+        /// That file, from the project's root.
+        path: String,
+        /// What is wrong with it.
+        why: String,
+    },
     /// Reef only reads this kind of file.
     ReadOnly,
     /// The file cannot hold a message.
@@ -223,6 +237,9 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Syntax { line, what } => write!(f, "line {line}: {what}"),
+            Self::Beside { path, why } => {
+                write!(f, "it is read with `{path}`, and that {why}")
+            }
             Self::ReadOnly => f.write_str("Reef reads this kind of file, and does not write it"),
             Self::Refused { key, why } => write!(f, "`{key}` cannot be written: {why}"),
         }
@@ -244,6 +261,14 @@ mod tests {
         assert_eq!(
             Error::ReadOnly.to_string(),
             "Reef reads this kind of file, and does not write it"
+        );
+        let beside = Error::Beside {
+            path: "a/en.toml".to_owned(),
+            why: "is not there".to_owned(),
+        };
+        assert_eq!(
+            beside.to_string(),
+            "it is read with `a/en.toml`, and that is not there"
         );
         let refused = Error::Refused {
             key: Key::new("a.b"),

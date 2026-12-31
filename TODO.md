@@ -165,6 +165,19 @@ something, change it there first. Don't write a private copy.
       reviewed in `reef edit`, and the store metadata for the mobile app.
       Write `.docs/dogfood-beatrax.md`.
 
+## R8 — Lunarlight's own messages (agent: `reef-formats`)
+
+- [x] **R8.1** The format `lunarlight`: a crate's `messages/`, read with the
+      English beside it, and `reef init` finding it.
+- [ ] **R8.2** `lunarlight_catalog::check` behind Reef's checks, for this format.
+- [ ] **R8.3** Every catalog of Lunarlight held to the golden tests
+      (`just corpus ../lunarlight`), and no failure of `reef check` on them. Built:
+      each is written unchanged byte for byte, and `reef check` has no failure.
+      To come: a changed text of several lines stays on them, which
+      `lunarlight-toml` is asked for.
+- [ ] **R8.4** The settings and the glossary Lunarlight keeps beside its
+      catalogs.
+
 ## Release 0.1.0 (agent: `reef-architect`)
 
 - [ ] R0–R7 ticked; golden corpora byte-identical; fuzzers clean for 1h;

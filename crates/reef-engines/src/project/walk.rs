@@ -140,8 +140,13 @@ pub(super) async fn walk<'p, F: Files>(
             .into_iter()
             .filter(|place| same(&place.locale, source))
         {
-            let text = reader.catalog(&place.path).await;
-            let Some(text) = walk.unless(&place.path, text, Noted::Passed) else {
+            let path = place.path.clone();
+            let text = reader.catalog(&path).await;
+            let Some(text) = walk.unless(&path, text, Noted::Passed) else {
+                continue;
+            };
+            let place = reader.beside(format, place).await;
+            let Some(place) = walk.unless(&path, place, Noted::Passed) else {
                 continue;
             };
             let file = File {
@@ -287,6 +292,8 @@ impl Walk<'_> {
         };
         let unplaced = format!("its path is not one of `{}`", files.path);
         let place = self.unless(&path, place.ok_or(unplaced), Noted::Passed)?;
+        let place = reader.beside(format, place).await;
+        let place = self.unless(&path, place, Noted::Passed)?;
         let text = match reader.optional(&path).await {
             Ok(Some(text)) => text,
             Ok(None) => {

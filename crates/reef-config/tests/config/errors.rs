@@ -249,6 +249,14 @@ fn a_namespace_that_cannot_be_one() {
 }
 
 #[test]
+fn a_lunarlight_crates_messages_have_one_syntax() {
+    refused(
+        "[[catalog]]\nformat = \"lunarlight\"\npath = \"messages/{locale}.toml\"\nsyntax = \"icu\"\n",
+        "reef.toml:10:1: the messages of a Lunarlight crate are MessageFormat 2; remove `syntax`",
+    );
+}
+
+#[test]
 fn a_layout_or_front_matter_where_there_is_none() {
     refused(
         "[[catalog]]\nformat = \"po\"\npath = \"po/*.po\"\nlayout = \"suffix\"\nfront_matter = []\n",

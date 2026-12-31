@@ -213,7 +213,7 @@ layer = "actions"          # actions | serverless | container
 [[catalog]]
 format = "laravel-php"     # laravel-php | laravel-json | i18next | vue-i18n | icu-json
                            # | po | xliff | android | xcstrings | arb | markdown | email
-                           # | fastlane | strings | stringsdict (the last two read only)
+                           # | fastlane | lunarlight | strings | stringsdict (the last two read only)
 path = "Modules/*/Resources/lang/{locale}/*.php"
 
 [[catalog]]
@@ -462,6 +462,7 @@ language for it leaves out, and names. It never overwrites a `reef.toml`.
   keywords 100 bytes, description and release notes 4000; title 30, short
   description 80, full description 4000, changelog 500) is for the `length`
   check to hold.
+- **lunarlight**: a Lunarlight crate's messages: [lunarlight](.docs/spec/lunarlight.md).
 - Formats are plugins behind a `Format` trait; built-in for v0.1. It reads a
   file into catalogs, one for each language in it, and answers the file's text
   with a list of changes made. All are made or none is. What a file holds that

@@ -112,6 +112,8 @@ pub enum FormatId {
     Email,
     /// fastlane's store listings.
     Fastlane,
+    /// The TOML catalogs of a Lunarlight crate, in `MessageFormat` 2.
+    Lunarlight,
 }
 
 impl FormatId {
@@ -134,6 +136,7 @@ impl FormatId {
             Self::Markdown => "markdown",
             Self::Email => "email",
             Self::Fastlane => "fastlane",
+            Self::Lunarlight => "lunarlight",
         }
     }
 }
@@ -185,8 +188,8 @@ mod tests {
         use serde::de::value::{Error, StrDeserializer};
 
         use FormatId::{
-            Android, Arb, Email, Fastlane, I18next, IcuJson, LaravelJson, LaravelPhp, Markdown, Po,
-            Strings, Stringsdict, VueI18n, Xcstrings, Xliff,
+            Android, Arb, Email, Fastlane, I18next, IcuJson, LaravelJson, LaravelPhp, Lunarlight,
+            Markdown, Po, Strings, Stringsdict, VueI18n, Xcstrings, Xliff,
         };
         let all = [
             LaravelPhp,
@@ -204,6 +207,7 @@ mod tests {
             Markdown,
             Email,
             Fastlane,
+            Lunarlight,
         ];
         for format in all {
             let name: StrDeserializer<'_, Error> = format.name().into_deserializer();

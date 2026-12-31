@@ -15,7 +15,13 @@ fn initialised(files: &[(&str, &str)]) -> reef_config::Init {
     let texts: BTreeMap<&str, &str> = files.iter().copied().collect();
     let names: Vec<String> = files.iter().map(|(name, _)| (*name).to_owned()).collect();
     let read = |name: &str| {
-        let asked = ["composer.json", "package.json", "Cargo.toml", ".xcstrings"];
+        let asked = [
+            "composer.json",
+            "package.json",
+            "Cargo.toml",
+            ".xcstrings",
+            "catalog.toml",
+        ];
         assert!(
             asked.iter().any(|end| name.ends_with(end))
                 || name.ends_with("ServiceProvider.php")
@@ -180,6 +186,23 @@ fn rust_is_told_by_its_manifest() {
         text.ends_with("[scan]\nframeworks = [\"rust-i18n\", \"fluent\"]\n"),
         "{text}"
     );
+}
+
+#[test]
+fn a_lunarlight_crates_messages_are_told_by_the_file_beside_them() {
+    let settings = "# What they are of.\nprefix = \"door\"\n";
+    let (catalogs, locales) = found(&[
+        ("crates/door/messages/catalog.toml", settings),
+        ("crates/door/messages/en.toml", ""),
+        ("crates/door/messages/nl.toml", ""),
+        ("crates/lamp/messages/catalog.toml", settings),
+        ("crates/lamp/messages/en.toml", ""),
+        ("other/messages/catalog.toml", "name = \"x\"\n"),
+        ("other/messages/en.toml", ""),
+        ("crates/door/nl.toml", ""),
+    ]);
+    assert_eq!(catalogs, ["Lunarlight crates/*/messages/{locale}.toml"]);
+    assert_eq!(locales, "en > nl");
 }
 
 #[test]

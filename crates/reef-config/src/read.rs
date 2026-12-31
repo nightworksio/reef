@@ -283,6 +283,13 @@ impl Reader<'_> {
                 self.below(&here(key), path);
             }
         }
+        if format == FormatId::Lunarlight && syntax.is_some_and(|syntax| syntax != Syntax::Mf2) {
+            self.wrong(
+                &here("syntax"),
+                "the messages of a Lunarlight crate are MessageFormat 2",
+                "remove `syntax`",
+            );
+        }
         if let Some(namespace) = &namespace {
             self.namespace(index, format, namespace);
         }
@@ -292,6 +299,7 @@ impl Reader<'_> {
             source,
             syntax: syntax.unwrap_or(match format {
                 FormatId::IcuJson | FormatId::Arb => Syntax::Icu,
+                FormatId::Lunarlight => Syntax::Mf2,
                 _ => Syntax::Plain,
             }),
             front_matter: match format {

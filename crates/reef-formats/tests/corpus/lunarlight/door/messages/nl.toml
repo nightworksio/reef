@@ -1,0 +1,16 @@
+# Dutch.
+
+[kind.shut]
+message = "de deur is dicht"
+state = "reviewed"
+source = "f0a15e8a15f44809"
+
+[kind.moved]
+message = 'de winkel verhuisde naar {$street}'
+state = "draft"
+source = "10f20a91fcc2210e"
+
+[kind.refused]
+message = "het slot weigerde de sleutel: {$why}" # so it reads
+state = "reviewed"
+source = "852a5b1bc700f8c3"

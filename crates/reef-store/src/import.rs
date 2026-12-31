@@ -75,12 +75,17 @@ pub async fn import<F: Files, K: Kv>(
         clock,
     };
     let mut imported = Imported::default();
-    for Family {
-        source,
-        translations,
-        ..
-    } in catalogs(config, paths)
-    {
+    for mut family in catalogs(config, paths) {
+        if let Err(unread) = family.beside(files).await {
+            let sheet = family.source.sheet;
+            imported.failed.push((sheet, unread.to_string()));
+            continue;
+        }
+        let Family {
+            source,
+            translations,
+            ..
+        } = family;
         let mut messages = Stored::default();
         for (at, file) in std::iter::once(&source).chain(&translations).enumerate() {
             let came = if at == 0 {

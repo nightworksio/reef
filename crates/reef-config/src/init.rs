@@ -199,6 +199,9 @@ impl Found {
                     .or_else(|| here.then(|| by_name(directories, stem, extension))?)
                     .and_then(|at| Some((format?, at)))
             }
+            "toml" if is_lunarlight(directories, name, read) => {
+                by_name(directories, stem, extension).map(|at| (FormatId::Lunarlight, at))
+            }
             "xml" if name == "strings.xml" => {
                 if directories.last() == Some(&"values") {
                     self.documents.push(file.to_owned());
@@ -433,6 +436,21 @@ fn is_one(directory: &str, named: &[&str]) -> bool {
     named
         .iter()
         .any(|name| directory.eq_ignore_ascii_case(name))
+}
+
+/// Whether the file `name` in `directories` is a language's of a Lunarlight
+/// crate: in `messages/`, beside the `catalog.toml` that says what every id
+/// starts with.
+fn is_lunarlight(directories: &[&str], name: &str, read: &dyn Fn(&str) -> Option<String>) -> bool {
+    const SETTINGS: &str = "catalog.toml";
+    let settings = || read(&format!("{}/{SETTINGS}", directories.join("/")));
+    let is_prefix = |line: &str| {
+        line.split_once('=')
+            .is_some_and(|(key, _)| key.trim() == "prefix")
+    };
+    directories.last() == Some(&"messages")
+        && name != SETTINGS
+        && settings().is_some_and(|text| text.lines().any(is_prefix))
 }
 
 /// The place of a file under the directory of its language, which is in one

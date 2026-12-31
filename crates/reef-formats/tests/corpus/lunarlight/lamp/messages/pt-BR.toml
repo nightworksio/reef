@@ -1,0 +1,6 @@
+on = { message = "acesa", state = "reviewed", source = "b8d31e852725afb1" }
+
+[off]
+  message = "apagada"
+  state = "draft"
+  source = "b4dc66dde806261b"

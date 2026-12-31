@@ -1,0 +1,20 @@
+# What the door of a shop says.
+
+[kind.shut]
+note = "A sign on the door of a shop."
+message = "the door is shut"
+
+[kind.moved]
+note = "A sign on the door of a shop that moved."
+message = "the shop moved to {$street}"
+arguments.street = { kind = "text", shown = "public", holds = "name" }
+
+[kind.refused]
+note = "What the lock says of a key. The words are the lock's own."
+message = "the lock refused the key: {$why}"
+arguments.why = { kind = "text", shown = "private", holds = "words" }
+
+[hours.opens]
+note = "How long until the shop opens."
+message = "the shop opens in {$hours :integer useGrouping=never} hours"
+arguments.hours = { kind = "whole", shown = "public" }

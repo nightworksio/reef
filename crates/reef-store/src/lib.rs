@@ -58,7 +58,7 @@ mod synced;
 mod truth;
 mod view;
 
-pub use catalogs::{CatalogFile, Family, catalogs};
+pub use catalogs::{CatalogFile, Family, Unread, catalogs};
 pub use doctor::{ID, check};
 pub use export::export;
 pub use hybrid::Hybrid;

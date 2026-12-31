@@ -2,7 +2,8 @@
 
 use reef_formats::{Change, Error, File, Format, Order, places};
 use reef_model::{
-    Catalog, CatalogFiles, Entry, FormatId, Key, Message, Project, State, Syntax, Variant, When,
+    Catalog, CatalogFiles, Entry, FormatId, Key, Message, Project, State, StateMap, Syntax,
+    Variant, When,
 };
 
 use crate::golden;
@@ -69,20 +70,31 @@ fn with<T>(
     beside: &[(&str, &str)],
     then: impl FnOnce(&dyn Format, &File<'_>) -> T,
 ) -> T {
+    let files = catalog("crates/*/messages/{locale}.toml");
+    with_files(&files, name, text, beside, then)
+}
+
+/// [`with`], of a catalog that `reef.toml` says more of.
+fn with_files<T>(
+    files: &CatalogFiles,
+    name: &str,
+    text: &str,
+    beside: &[(&str, &str)],
+    then: impl FnOnce(&dyn Format, &File<'_>) -> T,
+) -> T {
     let project = Project {
         source: "en".parse().expect("it is a tag"),
         locales: vec!["nl".parse().expect("it is a tag")],
         catalogs: vec![],
         roots: vec![],
     };
-    let files = catalog("crates/*/messages/{locale}.toml");
     let format = reef_formats::format(FormatId::Lunarlight).expect("it is a format");
-    let mut place = places(&project, &files, &[format!("{DIRECTORY}/{name}")]).remove(0);
+    let mut place = places(&project, files, &[format!("{DIRECTORY}/{name}")]).remove(0);
     for (name, text) in beside {
         place.hold(format!("{DIRECTORY}/{name}"), *text);
     }
     let file = File {
-        files: &files,
+        files,
         place: &place,
         source: &project.source,
         text,
@@ -240,6 +252,43 @@ fn a_text_nobody_gave_a_state_is_a_draft() {
 }
 
 #[test]
+fn a_draft_a_project_counts_as_reviewed_stays_one_until_its_english_changes() {
+    let mut files = catalog("crates/*/messages/{locale}.toml");
+    files.states = Some(StateMap::of(
+        &[("draft", "reviewed"), ("stale", "outdated")],
+        &[("reviewed", &["reviewed"])],
+    ));
+    let put = |text: &str, key: &str, message: &str| {
+        let changes = [put(key, message, Some("reviewed"))];
+        with_files(&files, "nl.toml", text, BESIDE, |format, file| {
+            format.write(file, &changes)
+        })
+    };
+    let drafts = DUTCH.replace("\"reviewed\"", "\"draft\"");
+    assert_eq!(
+        put(&drafts, "door.kind.shut", "de deur is dicht"),
+        Ok(drafts.clone())
+    );
+    assert_eq!(
+        put(&drafts, "door.kind.moved", "de zaak is weg"),
+        Ok(drafts.replace(
+            "draft\"\nsource = \"852a5b1bc700f8c3",
+            "reviewed\"\nsource = \"c87a6959acb30269"
+        ))
+    );
+}
+
+#[test]
+fn its_states_are_mapped_to_the_workflows() {
+    let format = reef_formats::format(FormatId::Lunarlight).expect("it is a format");
+    let states = format.states().expect("it keeps states");
+    let read = ["draft", "reviewed", "stale", "x"].map(|native| states.read(native).cloned());
+    let expected = ["machine", "approved", "outdated"].map(|state| Some(State::new(state)));
+    assert_eq!(read[..3], expected);
+    assert_eq!(read[3], None);
+}
+
+#[test]
 fn a_new_message_goes_where_the_english_has_it() {
     let changes = [put("door.kind.moved", "verhuisd", Some("machine"))];
     let keys = ["door.kind.shut", "door.kind.moved", "door.kind.lock"].map(Key::new);
@@ -393,4 +442,11 @@ fn the_files_beside_it_are_those_of_its_directory() {
         [settings, "crates/door/messages/en.toml"]
     );
     assert_eq!(beside("en.toml"), [settings]);
+}
+
+#[test]
+fn a_file_of_most_formats_is_read_by_itself() {
+    let format = reef_formats::format(FormatId::Po).expect("it is a format");
+    let beside = with("nl.toml", "", &[], |_, file| format.beside(file.place));
+    assert_eq!(beside, Vec::<String>::new());
 }

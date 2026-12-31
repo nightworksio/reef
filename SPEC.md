@@ -971,8 +971,8 @@ architecture tests, nextest, deny, typos. In addition:
 
 ## 6. What goes into Lunarlight
 
-Four components, proposed in `LUNARLIGHT-ADDITIONS.md` next to this file. All
-four have landed:
+Four components, the first that `LUNARLIGHT-ADDITIONS.md` next to this file
+asked for. All four have landed:
 
 | Component | Why there and not in Reef |
 |---|---|

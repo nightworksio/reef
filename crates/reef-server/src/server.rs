@@ -85,8 +85,8 @@ pub struct Server {
 /// of two processes apart.
 ///
 /// Tokio's lock, with its `sync` feature alone, which needs no runtime, until
-/// Lunarlight's own lands (LUNARLIGHT-ADDITIONS, 2026-12-26): a fair,
-/// cancel-safe async mutex, and a lock keyed per project. It is made here
+/// Lunarlight's takes its place (LUNARLIGHT-ADDITIONS): a fair, cancel-safe
+/// lock, keyed per project. It is made here
 /// alone, and taken wherever files are written: an edit, a job and a
 /// conflict settled.
 #[derive(Debug)]

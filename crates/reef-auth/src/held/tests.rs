@@ -4,11 +4,13 @@ use std::time::Duration;
 
 use http::{Method, Request, StatusCode};
 use lunarlight_moth::{App, TestHost};
+use lunarlight_rand::Undrawn;
 use lunarlight_testkit::answered;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::testing::{Context, Ground, Host, PEOPLE, config};
+use crate::Ports;
+use crate::testing::{Context, Ground, Host, PEOPLE, config, over};
 
 const DAY: Duration = Duration::from_hours(24);
 
@@ -254,6 +256,20 @@ fn why_a_key_is_not_made_is_said_of_what_is_wrong_with_it() {
     assert_eq!(most.refused(), (422, "REEF-AUTH-8"));
     let detail = most.body["detail"].as_str().unwrap();
     assert!(detail.contains("as many keys"), "{detail}");
+}
+
+#[test]
+fn a_key_that_cannot_be_drawn_is_no_fault_of_who_asks() {
+    let (ground, host) = project();
+    let cy = host.sign_in(&ground, "cy@example.test");
+    let ports = Ports {
+        random: Arc::new(Undrawn),
+        ..ground.ports()
+    };
+    let host = over(&format!("{PEOPLE}[mcp]\nhttp = true\n"), ports);
+    let told = host.ask("/api/keys", Some(json!({ "name": "a" })), &cy);
+    assert!(told.status.is_server_error(), "{}", told.status);
+    assert_eq!(host.ask("/api/keys", None, &cy).body, json!([]));
 }
 
 #[test]

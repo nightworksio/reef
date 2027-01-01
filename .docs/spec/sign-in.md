@@ -196,7 +196,7 @@ invite, revoked or not. Whoever `reef.toml` names is called by their id.
 | `GET /auth/ways` | anybody | `ways`, in the order they are offered, and `providers`: what each that is a provider's is called |
 | `GET /auth/with/<way>` | anybody | the browser sent to the provider, where the project offers it |
 | `GET /auth/with/<way>/back` | the browser that began it | the browser sent to the messages with the session's cookie, or to `/sign-in?refused=…` |
-| `GET /auth/me` | whoever is signed in | `id`, `roles`, and `locales` with the roles held in each; `name` for whom an invite let in, and `invites` for whoever may make one |
+| `GET /auth/me` | whoever is signed in | `id`, `roles`, and `locales` with the roles held in each; `name` for whom an invite let in, `invites` for whoever may make one, and `keys` where [assistants are served](mcp.md#over-http) |
 | `POST /auth/link` | anybody | takes `email`; 202, whoever the address is of |
 | `POST /auth/link/check` | who holds the link | takes `token`; whom it signs in, with nothing spent |
 | `POST /auth/link/open` | who holds the link | takes `token`; the session's cookie, once |
@@ -262,3 +262,14 @@ No such invite, or none that whoever asks may see (404).
 
 The invites could not be read or written: the store did not answer, or holds
 one that does not read (503).
+
+### REEF-AUTH-7
+
+Signed in too long ago: an access key outlives the session it is made in, so it
+is made within ten minutes of signing in (401).
+
+### REEF-AUTH-8
+
+Not an access key: it has no name or too long a one, a time that is not from 1
+to 365 days, or a use its maker may not have, or its maker has as many keys as
+one person may (422).

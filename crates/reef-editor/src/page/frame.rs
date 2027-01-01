@@ -11,7 +11,7 @@ use reef_editor::queue::Narrowed;
 use reef_editor::route::Route;
 use reef_editor::words;
 
-use super::{Page, ask, browser, invites, message, queue, sign};
+use super::{Page, access, ask, browser, invites, message, queue, sign};
 
 /// The question asked before drafts are discarded with a session.
 const LEAVING: &str = "leaving";
@@ -71,6 +71,29 @@ pub fn troubled(trouble: &Trouble) -> impl IntoView + use<> {
     }
 }
 
+/// A box to tick, for `one`, which is `called` so.
+pub fn tick(
+    called: String,
+    is: impl Fn() -> bool + Send + Sync + 'static,
+    turn: impl Fn(bool) + 'static,
+) -> impl IntoView {
+    view! {
+        <label class="tick">
+            <input
+                type="checkbox"
+                prop:checked=is
+                on:change=move |event| turn(event_target_checked(&event))
+            />
+            <span>{called}</span>
+        </label>
+    }
+}
+
+/// A time, as whoever reads it writes one.
+pub fn when(at: &str) -> impl IntoView + use<> {
+    view! { <time datetime=at.to_owned()>{browser::moment(at)}</time> }
+}
+
 /// A link to `route`, followed in this page where it is clicked as any link
 /// is, and left to the browser where it is to open another tab.
 pub fn followed(page: Page, route: Route) -> impl Fn(MouseEvent) + Clone + 'static {
@@ -86,9 +109,12 @@ pub fn followed(page: Page, route: Route) -> impl Fn(MouseEvent) + Clone + 'stat
 
 /// The page somebody is at, once the project came.
 fn within(page: Page, who: &Who) -> AnyView {
-    // It holds nothing of the project's messages, so it waits for none.
+    // Neither holds anything of the project's messages, so it waits for none.
     if matches!(*page.route.read(), Route::Invites) {
         return invites::invites(who);
+    }
+    if matches!(*page.route.read(), Route::Keys) {
+        return access::keys(who);
     }
     let project = match page.project.get() {
         None => return waiting().into_any(),
@@ -105,9 +131,11 @@ fn within(page: Page, who: &Who) -> AnyView {
         Route::Queue { locale, narrowed } => queue::queue(page, &project, locale, narrowed),
         Route::Message { place, narrowed } => message::message(page, &project, place, narrowed),
         Route::Nowhere => nowhere(page, "There is no such page.").into_any(),
-        Route::Home | Route::SignIn { .. } | Route::Followed { .. } | Route::Invites => {
-            home(page, &project)
-        }
+        Route::Home
+        | Route::SignIn { .. }
+        | Route::Followed { .. }
+        | Route::Invites
+        | Route::Keys => home(page, &project),
     }
 }
 
@@ -165,7 +193,8 @@ fn bar(page: Page, who: Who) -> impl IntoView {
                 Who::Signed(somebody) => {
                     let called = words::called(&somebody);
                     view! {
-                        {somebody.invites.is_some().then(|| inviting(page))}
+                        {somebody.invites.is_some().then(|| way(page, Route::Invites, "Invites"))}
+                        {somebody.keys.is_some().then(|| way(page, Route::Keys, "Access keys"))}
                         {leaving(page, called)}
                     }
                         .into_any()
@@ -175,12 +204,14 @@ fn bar(page: Page, who: Who) -> impl IntoView {
     }
 }
 
-/// The way to the invites, for whoever may make one.
-fn inviting(page: Page) -> impl IntoView {
-    let here = move || matches!(*page.route.read(), Route::Invites).then_some("page");
+/// The way to `route`, a page of its own, for whoever has one.
+fn way(page: Page, route: Route, called: &'static str) -> impl IntoView {
+    let href = route.href();
+    let at = href.clone();
+    let here = move || (page.route.read().href() == at).then_some("page");
     view! {
-        <a href=Route::Invites.href() aria-current=here on:click=followed(page, Route::Invites)>
-            "Invites"
+        <a href=href aria-current=here on:click=followed(page, route)>
+            {called}
         </a>
     }
 }

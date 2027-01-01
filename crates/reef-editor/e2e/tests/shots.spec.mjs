@@ -77,7 +77,7 @@ for (const colorScheme of ["light", "dark"]) {
       await named(page, running, mail, "ada");
       mail.close();
       await page.getByRole("link", { name: "Invites" }).click();
-      await expect(page.locator(".invite")).toHaveCount(2);
+      await expect(page.locator(".grant")).toHaveCount(2);
       await shot(page, "invites");
       await page.setViewportSize({ width: 390, height: 800 });
       await shot(page, "invites-narrow");
@@ -86,10 +86,29 @@ for (const colorScheme of ["light", "dark"]) {
       await page.getByRole("checkbox", { name: "Dutch" }).check();
       await page.getByRole("checkbox", { name: "translator" }).check();
       await page.getByRole("button", { name: "Make the invite" }).click();
-      await expect(page.locator(".invite")).toHaveCount(3);
+      await expect(page.locator(".grant")).toHaveCount(3);
       await shot(page, "invites-made");
       await page.getByRole("button", { name: "Revoke the invite of Fay" }).click();
       await shot(page, "invites-revoke");
+    });
+
+    test("the access keys", async ({ page, serving }) => {
+      const running = await serving(serve(new Project().configure("\n[mcp]\nhttp = true\ntranslate = true\n")));
+      await entered(page, running, "--role=translator");
+      await page.getByRole("link", { name: "Access keys" }).click();
+      for (const name of ["Build server", "Laptop"]) {
+        await page.getByLabel("Name").fill(name);
+        await page.getByRole("checkbox", { name: /Add texts/ }).check();
+        await shot(page, "keys");
+        await page.getByRole("button", { name: "Make the key" }).click();
+        await shot(page, "keys-made");
+        await page.getByRole("button", { name: "Done" }).click();
+      }
+      await expect(page.locator(".grant")).toHaveCount(2);
+      await page.setViewportSize({ width: 390, height: 800 });
+      await shot(page, "keys-narrow");
+      await page.getByRole("button", { name: "Revoke the key Laptop" }).click();
+      await shot(page, "keys-revoke");
     });
 
     test("what is beside a message", async ({ page, serving }) => {

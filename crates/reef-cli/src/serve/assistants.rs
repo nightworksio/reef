@@ -10,7 +10,7 @@ use lunarlight_http::base::host_and_port;
 use lunarlight_http::local::Listening;
 use lunarlight_moth::{App, Extract, Incoming, Wiring};
 use lunarlight_moth_mcp::Mounted as _;
-use reef_auth::{Keyed, Use};
+use reef_auth::{Keyed, MCP_PATH, Use};
 use reef_config::{McpTool, Truth};
 use reef_mcp::{Caller, Engines, Reef};
 use reef_server::Server;
@@ -18,9 +18,6 @@ use reef_server::Server;
 use crate::server::{self, Stopped, refused};
 use crate::translate::Environment;
 use crate::{mcp, walk};
-
-/// Where the tools are.
-const PATH: &str = "/mcp";
 
 /// Whoever holds the access key of a request.
 struct Holder(Keyed);
@@ -94,7 +91,7 @@ pub(super) async fn project(
 /// `app`, which people reach at `url`, with the tools of `reef`.
 pub(super) fn on(app: App<Server>, reef: &Arc<Reef>, url: &str) -> Result<App<Server>, Stopped> {
     let tools = reef_mcp::served::<_, Holder>(reef, listening(url)?).map_err(refused)?;
-    app.mcp::<Holder>(PATH, tools).map_err(refused)
+    app.mcp::<Holder>(MCP_PATH, tools).map_err(refused)
 }
 
 /// Where `url`, the origin people reach the editor at, is listened at. A

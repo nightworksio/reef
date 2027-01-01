@@ -30,7 +30,7 @@ const test = base.extend({
   },
 });
 
-const rows = (page) => page.locator(".invites .rows > li");
+const rows = (page) => page.locator(".grants .rows > li");
 const link = (page) => page.getByRole("textbox", { name: "Invite link" });
 const make = (page) => page.getByRole("button", { name: "Make the invite" });
 const banner = (page) => page.getByRole("banner");
@@ -316,7 +316,7 @@ test("a revocation that is refused is said, and revokes nothing", async ({ page,
   // Signed out in another tab.
   await page.context().clearCookies();
   await page.getByRole("button", { name: "Revoke it" }).click();
-  await expect(page.locator(".invites").getByRole("alert").first()).toContainText("Sign in in another tab");
+  await expect(page.locator(".grants").getByRole("alert").first()).toContainText("Sign in in another tab");
   await expect(page.getByText("The invite of Eve is revoked.")).toHaveCount(0);
   expect(running.invite("--list")).toContain("stands until");
 });

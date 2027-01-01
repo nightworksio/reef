@@ -287,6 +287,7 @@ legend {
 }
 
 .tick input {
+  flex: none;
   width: 1.1rem;
   height: 1.1rem;
   margin: 0;
@@ -555,7 +556,8 @@ dialog::backdrop {
   font-size: 0.85rem;
 }
 
-/* The invites: a form as wide as what is typed in it, and whom it let in. */
+/* The invites and the access keys: a form as wide as what is typed in it, and
+   those there are. */
 
 form.card,
 section.card {
@@ -567,25 +569,25 @@ section.card {
   position: absolute;
 }
 
-.invites {
+.grants {
   display: grid;
   gap: 0.6rem;
 }
 
-.rows .invite {
+.rows .grant {
   grid-template-columns: minmax(0, 1fr) auto 6rem;
   align-items: start;
   gap: 0.3rem 1.25rem;
   padding: 0.7rem 0.9rem;
 }
 
-.invite h3 {
+.grant h3 {
   color: inherit;
   font-size: 1rem;
   overflow-wrap: anywhere;
 }
 
-.invite button {
+.grant button {
   justify-self: end;
 }
 
@@ -894,11 +896,11 @@ figure img {
   }
 
   .choices button,
-  .invite button {
+  .grant button {
     justify-self: start;
   }
 
-  .rows .invite {
+  .rows .grant {
     grid-template-columns: minmax(0, 1fr);
   }
 

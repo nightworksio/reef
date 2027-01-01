@@ -28,6 +28,8 @@ pub enum Route {
     },
     /// The invites an admin sees, makes and revokes.
     Invites,
+    /// The access keys somebody makes for an assistant.
+    Keys,
     /// The messages of a language.
     Queue {
         /// The language.
@@ -83,6 +85,7 @@ impl Route {
                 token: token(Some(fragment.trim_start_matches('#').to_owned())).map(Secret::new),
             },
             ("invites", None) => Self::Invites,
+            ("keys", None) => Self::Keys,
             ("queue", Some(locale)) => Self::Queue {
                 locale,
                 narrowed: narrowed(),
@@ -112,6 +115,7 @@ impl Route {
                 link: Link::Invite, ..
             } => "/invite".to_owned(),
             Self::Invites => "/invites".to_owned(),
+            Self::Keys => "/keys".to_owned(),
             Self::Queue { locale, narrowed } => {
                 queried(&format!("/queue/{}", escaped(locale)), &[], narrowed)
             }

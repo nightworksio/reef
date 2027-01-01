@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::access::{Key, Keyless};
 use crate::api::{Act, Choice, Event, Found, Project, Side, Somebody, Which};
 use crate::draft::Draft;
 use crate::invites::{Barred, Invite};
@@ -441,6 +442,75 @@ pub const fn barred(barred: Barred) -> [&'static str; 2] {
             "You may not invite anybody.",
             "Only an admin whom the project's `reef.toml` names does, and nobody who was invited \
              themselves. Ask one of them.",
+        ],
+    }
+}
+
+/// What a key that may do `one` lets an assistant do, as a box to tick says it.
+#[must_use]
+pub fn lets(one: &str) -> String {
+    match one {
+        "add" => "Add texts that are not there yet".to_owned(),
+        "translate" => "Have the project's engines translate, which may cost money".to_owned(),
+        other => other.to_owned(),
+    }
+}
+
+/// What a key with `uses` may do, in a sentence.
+#[must_use]
+pub fn uses(uses: &[String]) -> String {
+    let said = uses.iter().map(|one| match one.as_str() {
+        "read" => "find and check texts",
+        "add" => "add new ones",
+        "translate" => "have them translated",
+        other => other,
+    });
+    let said: Vec<&str> = said.collect();
+    match said.split_last() {
+        Some((last, before)) if !before.is_empty() => {
+            format!("May {}, and {last}.", before.join(", "))
+        }
+        _ => format!("May {}.", said.concat()),
+    }
+}
+
+/// Whether `key` opens anything, in a word or two.
+#[must_use]
+pub const fn opens(key: &Key) -> &'static str {
+    if key.stands { "Works" } else { "Works no more" }
+}
+
+/// Why `key` opens nothing any more, where it does not.
+#[must_use]
+pub fn lapsed(key: &Key) -> Option<&'static str> {
+    (!key.stands).then_some(
+        "Its time is up, you signed out everywhere, or the way you signed in is no longer offered.",
+    )
+}
+
+/// That the key called `name` is made.
+#[must_use]
+pub fn keyed(name: &str) -> String {
+    format!("The key {name} is made.")
+}
+
+/// What came of revoking the key called `name`.
+#[must_use]
+pub fn unkeyed(name: &str) -> String {
+    format!("The key {name} is revoked. It opens nothing from now on.")
+}
+
+/// Why somebody has no page of access keys, and what to do.
+#[must_use]
+pub const fn keyless(why: Keyless) -> [&'static str; 2] {
+    match why {
+        Keyless::Here => [
+            "There are no keys here: Reef serves this machine alone, and nobody signs in.",
+            "An assistant on this machine uses `reef mcp`, which needs none.",
+        ],
+        Keyless::Unserved => [
+            "This project lets no assistant in over the network.",
+            "Whoever looks after it can set `http = true` under `[mcp]` in `reef.toml`.",
         ],
     }
 }

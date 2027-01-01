@@ -15,7 +15,12 @@ const DAY: Duration = Duration::from_hours(24);
 /// A project whose assistants are served, with one route that says who a key
 /// is of and what it may do.
 fn served(ground: &Ground, people: &str) -> Host {
-    let more = format!("{people}[mcp]\nhttp = true\n");
+    opening(ground, people, "")
+}
+
+/// The same, with the tools `reef.toml` opens and closes by `tools`.
+fn opening(ground: &Ground, people: &str, tools: &str) -> Host {
+    let more = format!("{people}[mcp]\nhttp = true\n{tools}");
     let gate = Gate::new(&config(&more), ground.ports()).unwrap();
     let app = App::new(Context(gate.csrf()));
     let app = app.get("/probe", |keyed: Keyed| async move {
@@ -187,9 +192,81 @@ fn a_key_is_made_soon_after_signing_in_and_from_the_editor() {
     let other = host.from("https://evil.example", "/api/keys", wanted(), &cy);
     assert_eq!(other.status, 403);
     assert_eq!(host.ask("/api/keys", wanted(), "").status, 401);
-    ground.clock.advance(Duration::from_hours(1));
-    let late = host.ask("/api/keys", wanted(), &cy).status.as_u16();
-    assert!((400..500).contains(&late), "{late}");
+    ground.clock.advance(Duration::from_mins(11));
+    let late = host.ask("/api/keys", wanted(), &cy);
+    assert_eq!(late.refused(), (401, "REEF-AUTH-7"));
+}
+
+#[test]
+fn whoever_is_signed_in_is_told_what_a_key_of_theirs_may_be_for() {
+    let ground = Ground::new();
+    let told = |tools: &str, email: &str| {
+        let host = opening(&ground, PEOPLE, tools);
+        let cookie = host.sign_in(&ground, email);
+        // One address is mailed a link only so often.
+        ground.clock.advance(Duration::from_mins(20));
+        host.ask("/auth/me", None, &cookie).body["keys"].clone()
+    };
+    // Translating is a tool that is off unless the project opens it.
+    assert_eq!(
+        told("", "cy@example.test"),
+        json!({"address": "https://translate.example/mcp", "uses": ["read", "add"], "days": 90,
+            "most": 365})
+    );
+    assert_eq!(told("", "di@example.test")["uses"], json!(["read"]));
+    let open = "translate = true\nadd = false\n";
+    let uses = told(open, "cy@example.test")["uses"].clone();
+    assert_eq!(uses, json!(["read", "translate"]));
+    // Where no assistant is served, nobody has one.
+    let host = ground.host(PEOPLE);
+    let cy = host.sign_in(&ground, "cy@example.test");
+    assert_eq!(host.ask("/auth/me", None, &cy).body["keys"], Value::Null);
+}
+
+#[test]
+fn why_a_key_is_not_made_is_said_of_what_is_wrong_with_it() {
+    let (ground, host) = project();
+    let di = host.sign_in(&ground, "di@example.test");
+    for (wanted, said) in [
+        (json!({ "name": " " }), "no name"),
+        (json!({ "name": "a", "days": 0 }), "a time no key may"),
+        (
+            json!({ "name": "a", "uses": ["add"] }),
+            "something you may not",
+        ),
+    ] {
+        let refused = host.ask("/api/keys", Some(wanted), &di);
+        assert_eq!(refused.refused(), (422, "REEF-AUTH-8"));
+        assert!(
+            refused.body["detail"].as_str().unwrap().contains(said),
+            "{said}"
+        );
+    }
+    let mut made = 0;
+    let most = loop {
+        let asked = host.ask("/api/keys", Some(json!({ "name": "a" })), &di);
+        if asked.status != 201 {
+            break asked;
+        }
+        made += 1;
+    };
+    assert!(made > 1);
+    assert_eq!(most.refused(), (422, "REEF-AUTH-8"));
+    let detail = most.body["detail"].as_str().unwrap();
+    assert!(detail.contains("as many keys"), "{detail}");
+}
+
+#[test]
+fn the_latest_key_is_listed_first() {
+    let (ground, host) = project();
+    let cy = host.sign_in(&ground, "cy@example.test");
+    for name in ["a", "b", "c"] {
+        made(&host, json!({ "name": name }), &cy);
+        ground.clock.advance(Duration::from_secs(1));
+    }
+    let listed = host.ask("/api/keys", None, &cy).body;
+    let names: Vec<&Value> = (0..3).map(|at| &listed[at]["name"]).collect();
+    assert_eq!(names, ["c", "b", "a"]);
 }
 
 #[test]

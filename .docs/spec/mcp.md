@@ -216,17 +216,19 @@ It is served where the files are the truth. With `truth = "store"` or
 ### A key
 
 An assistant carries an access key that a person made, as
-`Authorization: Bearer reef_…`. There is no page for it in the editor yet: a page
-of the editor, or a tool that holds its session, asks the routes.
+`Authorization: Bearer reef_…`. They make it on the editor's page for it, at
+`/keys` ([editor](editor.md#access-keys)), which asks these routes:
 
 | Route | What it does |
 |---|---|
 | `POST /api/keys` | makes a key, and answers it this once: `name`, `uses` (`add`, `translate`, beside `read`, which every key has) and `days`, 90 unless it says and at most 365 |
-| `GET /api/keys` | the keys of whoever is signed in, when each was last used, and whether it still opens anything |
+| `GET /api/keys` | the keys of whoever is signed in, the latest first, when each was last used, and whether it still opens anything |
 | `POST /api/keys/revoke` | revokes the one of an `id` |
 
 - It is made within ten minutes of signing in, as it outlives the session.
 - What is kept of it is its hash, so the store holds nothing that opens anything.
+- `GET /auth/me` says what one may be for (`keys`): what its maker may do, of the
+  tools the project opens.
 - It signs nobody in to the editor: it opens `/mcp` and nothing else, and makes no
   other key.
 - It ends with its time, as it is revoked, and as its holder signs out everywhere.

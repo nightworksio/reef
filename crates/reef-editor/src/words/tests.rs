@@ -79,6 +79,7 @@ fn the_roles_of_somebody_are_said_where_they_hold_them() {
         locales: BTreeMap::new(),
         until: None,
         invites: None,
+        keys: None,
     };
     assert_eq!(roles(&eve), ["no role in any language"]);
     eve.roles = vec!["reviewer".to_owned()];
@@ -131,6 +132,46 @@ fn why_there_is_no_page_of_invites_is_said_with_what_to_do() {
     assert!(here.contains("nobody signs in") && here.contains("reef serve"));
     assert!(unoffered.contains("add `invite` to `auth`"));
     assert!(theirs.contains("You may not invite") && theirs.contains("Ask one"));
+}
+
+#[test]
+fn what_a_key_may_do_is_said_to_whoever_makes_it() {
+    let texts = |of: &[&str]| of.iter().map(|one| (*one).to_owned()).collect::<Vec<_>>();
+    assert_eq!(uses(&texts(&["read"])), "May find and check texts.");
+    assert_eq!(
+        uses(&texts(&["read", "add", "translate", "sing"])),
+        "May find and check texts, add new ones, have them translated, and sing."
+    );
+    assert!(lets("add").contains("not there yet"));
+    assert!(lets("translate").contains("cost money"));
+    assert_eq!(lets("sing"), "sing");
+    assert_eq!(keyed("Laptop"), "The key Laptop is made.");
+    assert!(unkeyed("Laptop").starts_with("The key Laptop is revoked."));
+}
+
+#[test]
+fn a_key_that_works_no_more_says_why() {
+    let mut key = Key {
+        id: "1f".to_owned(),
+        name: "Laptop".to_owned(),
+        uses: Vec::new(),
+        created: 1,
+        expires: 2,
+        used: None,
+        stands: true,
+    };
+    assert_eq!((opens(&key), lapsed(&key)), ("Works", None));
+    key.stands = false;
+    assert_eq!(opens(&key), "Works no more");
+    assert!(lapsed(&key).unwrap().contains("Its time is up"));
+}
+
+#[test]
+fn why_there_is_no_page_of_keys_is_said_with_what_to_do() {
+    let said = [Keyless::Here, Keyless::Unserved].map(keyless);
+    let [here, unserved] = said.map(|[why, todo]| format!("{why} {todo}"));
+    assert!(here.contains("nobody signs in") && here.contains("`reef mcp`"));
+    assert!(unserved.contains("`http = true` under `[mcp]`"));
 }
 
 #[test]

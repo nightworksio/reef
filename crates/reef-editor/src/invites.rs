@@ -8,10 +8,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use lunarlight_secret::Secret;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::api::{Request, Ways, Who};
+use crate::api::{Request, Ways, Who, secret};
 
 /// What somebody may give by an invite, as `GET /auth/me` answers it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -68,10 +68,6 @@ pub struct Named {
     pub id: String,
     /// What it calls them.
     pub name: String,
-}
-
-fn secret<'de, D: Deserializer<'de>>(from: D) -> Result<Secret<String>, D::Error> {
-    String::deserialize(from).map(Secret::new)
 }
 
 /// The invite somebody asks for.

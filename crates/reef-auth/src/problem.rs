@@ -8,10 +8,11 @@ use std::fmt;
 use lunarlight_moth::{Answer, Answered};
 use lunarlight_moth_auth::AuthRefusal;
 use lunarlight_problem::Problem;
-use lunarlight_signin::SignInRefusal;
+use lunarlight_signin::{SignInRefusal, Unmade};
 use lunarlight_store::RecordError;
 
 use crate::gate::Shut;
+use crate::held;
 use crate::invite::MOST_DAYS;
 
 lunarlight_problem::codes! {
@@ -45,6 +46,16 @@ lunarlight_problem::codes! {
         status: 503,
         title: "The invites could not be read or written",
         docs: "The store the invites are kept in did not answer, or holds one that does not read."
+    },
+    STALE = "REEF-AUTH-7" {
+        status: 401,
+        title: "Signed in too long ago",
+        docs: "An access key outlives the session it is made in, so it is made within ten minutes of signing in."
+    },
+    KEYLESS = "REEF-AUTH-8" {
+        status: 422,
+        title: "Not an access key",
+        docs: "An access key has a name, a time it lasts, and uses that its maker may have, and nobody holds more of them than the limit."
     },
 }
 
@@ -102,6 +113,40 @@ pub(crate) fn unknown() -> Problem {
         UNDONE,
         "Name one of the invites the list shows.",
     )
+}
+
+/// That whoever makes a key signed in too long ago.
+pub(crate) fn stale() -> Problem {
+    Problem::new(
+        STALE,
+        "You signed in too long ago to make a key, which lasts longer than your session.",
+        UNDONE,
+        "Sign in again, and make it within ten minutes.",
+    )
+}
+
+/// That a key is not made, as `why` says.
+pub(crate) fn keyless(why: Unmade) -> Problem {
+    let (what, todo) = match why {
+        Unmade::Name => (
+            "The key has no name, or a longer one than a key may have.",
+            "Call it after where you use it, such as your laptop, in a few words.".to_owned(),
+        ),
+        Unmade::Lasts => (
+            "The key lasts for a time no key may.",
+            format!("Have it last from 1 to {} days.", held::MOST_DAYS),
+        ),
+        Unmade::TooMany => (
+            "You have as many keys as one person may.",
+            "Revoke one you no longer use, and make this one then.".to_owned(),
+        ),
+        // Reef asks for no other use than its own.
+        _ => (
+            "The key may do something you may not.",
+            "Leave that out, or ask an admin to make you a translator.".to_owned(),
+        ),
+    };
+    Problem::new(KEYLESS, what, UNDONE, todo)
 }
 
 /// That the store failed. What it said is not repeated: it may quote a key.

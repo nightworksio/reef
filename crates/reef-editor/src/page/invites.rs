@@ -14,7 +14,7 @@ use reef_editor::api::{Request, Trouble, Ways, Who};
 use reef_editor::invites::{Barred, Form, Gives, Invite, Made, choose};
 use reef_editor::words;
 
-use super::frame::{troubled, waiting};
+use super::frame::{tick, troubled, waiting, when};
 use super::{Came, ask, browser};
 
 /// The id of the page's own name, which has the focus as it opens.
@@ -315,24 +315,6 @@ fn link(inviting: Inviting) -> impl IntoView {
     })
 }
 
-/// A box to tick, for `one`, which is `called` so.
-fn tick(
-    called: String,
-    is: impl Fn() -> bool + Send + Sync + 'static,
-    turn: impl Fn(bool) + 'static,
-) -> impl IntoView {
-    view! {
-        <label class="tick">
-            <input
-                type="checkbox"
-                prop:checked=is
-                on:change=move |event| turn(event_target_checked(&event))
-            />
-            <span>{called}</span>
-        </label>
-    }
-}
-
 /// The form an invite is made with.
 fn form_of(inviting: Inviting) -> impl IntoView {
     let form = inviting.form;
@@ -437,7 +419,7 @@ fn form_of(inviting: Inviting) -> impl IntoView {
 /// The invites there are, the latest first.
 fn list(inviting: Inviting) -> impl IntoView {
     view! {
-        <section class="invites" aria-labelledby=LIST>
+        <section class="grants" aria-labelledby=LIST>
             <h2 id=LIST tabindex="-1">
                 "Who was invited"
             </h2>
@@ -455,11 +437,6 @@ fn list(inviting: Inviting) -> impl IntoView {
             }}
         </section>
     }
-}
-
-/// A time, as whoever reads it writes one.
-fn when(at: &str) -> impl IntoView + use<> {
-    view! { <time datetime=at.to_owned()>{browser::moment(at)}</time> }
 }
 
 fn row(inviting: Inviting, invite: &Invite) -> impl IntoView + use<> {
@@ -484,7 +461,7 @@ fn row(inviting: Inviting, invite: &Invite) -> impl IntoView + use<> {
         }
     });
     view! {
-        <li class="invite">
+        <li class="grant">
             <div>
                 <h3 dir="auto">{invite.name.clone()}</h3>
                 <p>{roles.join("; ")}</p>

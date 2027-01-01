@@ -223,6 +223,7 @@ fn a_session_that_ended_is_told_from_every_other_refusal() {
     for said in [
         r#""code":"REEF-SERVER-1""#,
         r#""code":"REEF-AUTH-1""#,
+        r#""code":"REEF-AUTH-7""#,
         r#""kind":"no_session""#,
         r#""kind":"session_idle""#,
         r#""kind":"session_expired""#,

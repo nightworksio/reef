@@ -24,11 +24,12 @@ use lunarlight_moth_spa::AppSpa as _;
 use lunarlight_spa::{Asset, Page, Spa, media_of};
 
 /// Each path the app has a page of its own at.
-pub const PATHS: [&str; 6] = [
+pub const PATHS: [&str; 7] = [
     "/",
     "/sign-in",
     "/invite",
     "/invites",
+    "/keys",
     "/queue/{locale}",
     "/message/{locale}",
 ];

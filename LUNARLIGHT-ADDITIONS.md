@@ -16,8 +16,6 @@ added on 2027-01-01.
 
 | Component | What | Until then | For |
 |---|---|---|---|
-| `oauth` or `signin` | What an OpenID provider answers at its `userinfo_endpoint`, held to the `sub` of the ID token (OpenID Connect Core 1.0, sections 5.3 and 5.4) | whoever comes back with an ID token without `email` and `email_verified` is signed in nowhere | R5.2 |
-| `forge` | The API of an instance below a path of its host: `api_of` takes a host alone, where `vendors::forge::Instance::at` takes `https://example.com/gitlab` | such a `url` is refused in `reef.toml` | R5.2 |
 | `forge` | An `Api` whose token is asked for anew before it ends, as a GitHub App's lasts an hour | a token somebody makes, and renews | R5.1 |
 | `store` | Several keys of a `Kv` written together, each on its versionstamp, or none, where a store can | a sync writes a sheet, its record and its base one after another, in an order the next sync can finish; an edit takes the first back where the second is refused, and reads a text whose record is of another as `untracked` (`reef-store/src/view.rs`) | R5.1 |
 | `moth-workers` | Several requests that reach a Worker as it starts, each answered: those that wait for the first one's start are cancelled by the runtime as hung, seen in workerd on 2027-01-01 | the first is answered and the others get a 500; one asked again after it is served | R5.1 |

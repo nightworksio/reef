@@ -122,21 +122,17 @@ impl Reader<'_> {
         let path = format!("editor/{}/url", way.name());
         let fix = "write the root of its pages, such as `https://git.example.com`";
         let Ok(instance) = Instance::at(forge, url) else {
-            self.wrong(
-                &path,
-                "`url` is no `https` address without a login, a query or a `#`",
-                fix,
-            );
+            // GitHub's own servers alone are at the root of their hosts.
+            let whole = Base::new(url, Plain::Refused).is_ok();
+            let what = if forge == Forge::GitHub && whole {
+                "a GitHub server has a host of its own, and is below no path of one"
+            } else {
+                "`url` is no `https` address without a login, a query or a `#`"
+            };
+            self.wrong(&path, what, fix);
             return public;
         };
-        // Lunarlight names the API of an instance by its host alone.
-        if instance.base() != format!("https://{}", host(instance.base())) {
-            self.wrong(
-                &path,
-                "an instance below a path of its host is not signed in at yet",
-                fix,
-            );
-        } else if !confirms {
+        if !confirms {
             self.wrong(
                 &path,
                 "nothing says this instance confirms the address of an account, and one that \

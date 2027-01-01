@@ -143,6 +143,18 @@ impl Scene {
     /// what every one does, signed with the key of `seed`; and then what
     /// `keys` answers.
     fn openid(&self, claims: &Value, seed: u8, keys: Option<&[u8]>) -> (Told, Arc<ScriptedHttp>) {
+        self.openid_told(claims, seed, keys, None)
+    }
+
+    /// The same, where the provider's `UserInfo` endpoint is asked and answers
+    /// `told`.
+    fn openid_told(
+        &self,
+        claims: &Value,
+        seed: u8,
+        keys: Option<&[u8]>,
+        told: Option<&Value>,
+    ) -> (Told, Arc<ScriptedHttp>) {
         let (cookie, asked, _) = self.begin("oidc");
         let token = id_token(self, claims, &asked["nonce"], seed);
         let grant = json!({
@@ -156,6 +168,10 @@ impl Scene {
         if let Some(seeds) = keys {
             let keys: Value = serde_json::from_str(&published(seeds).to_json()).unwrap();
             script = script.answering(Method::Get, format!("{ISSUER}/keys"), answer(200, &keys));
+        }
+        if let Some(told) = told {
+            let at = format!("{ISSUER}/me");
+            script = script.answering(Method::Get, at, answer(200, told));
         }
         let script = self.line.now(script);
         let query = format!("code=c0de&state={}&iss={ISSUER}", asked["state"]);
@@ -327,6 +343,15 @@ fn whoever_a_forge_vouches_for_is_signed_in_as_whom_reef_toml_names() {
             "read_user",
         ),
         (
+            "gitlab",
+            Forge::GitLab,
+            own("gitlab", "https://example.com/gitlab"),
+            "https://example.com/gitlab/oauth/authorize",
+            "https://example.com/gitlab/oauth/token",
+            "https://example.com/gitlab/api/v4",
+            "read_user",
+        ),
+        (
             "forgejo",
             Forge::Forgejo,
             own("forgejo", "https://git.example"),
@@ -421,6 +446,61 @@ fn an_address_not_verified_and_one_nobody_has_are_answered_alike() {
         let (told, _) = scene.openid(&claims, 1, keys.take());
         turned(&told, "nobody");
         assert_eq!(scene.logged().len(), 1, "{claims}");
+    }
+}
+
+#[test]
+fn an_address_an_id_token_leaves_out_is_asked_of_the_provider() {
+    let endpoint = json!({ "userinfo_endpoint": format!("{ISSUER}/me") });
+    let scene = Scene::oidc(&endpoint);
+    let mut keys = Some(&[1][..]);
+    let none = json!({ "email": null, "email_verified": null });
+    let ada = json!({ "sub": "person-1", "email": "ada@example.test", "email_verified": true });
+    let (told, script) = scene.openid_told(&none, 1, keys.take(), Some(&ada));
+    assert_eq!(told.location.as_deref(), Some("/"), "{:?}", scene.logged());
+    assert_eq!(
+        scene.host.who(&told.cookie.unwrap()).as_deref(),
+        Some("ada")
+    );
+    let asked = script.sent().pop().unwrap();
+    assert_eq!(asked.misdirected(), None);
+
+    // So is one whose ID token names the address and does not say that it is
+    // verified.
+    let named = json!({ "email": "ada@example.test", "email_verified": null });
+    let (told, _) = scene.openid_told(&named, 1, None, Some(&ada));
+    assert_eq!(told.location.as_deref(), Some("/"), "{:?}", scene.logged());
+
+    // One whose ID token says it all is asked nothing more.
+    let (told, _) = scene.openid(&json!({}), 1, None);
+    assert_eq!(told.location.as_deref(), Some("/"));
+    let (told, _) = scene.openid(&json!({ "email_verified": false }), 1, None);
+    turned(&told, "nobody");
+    scene.logged();
+
+    // Nobody is who the endpoint does not say they are, or whose address is
+    // verified by the one and named by the other.
+    for (claims, info, why) in [
+        (&none, json!({ "sub": "person-1" }), "nobody"),
+        (
+            &none,
+            json!({ "sub": "person-1", "email": "ada@example.test", "email_verified": false }),
+            "nobody",
+        ),
+        (
+            &named,
+            json!({ "sub": "person-1", "email": "eve@example.test", "email_verified": true }),
+            "nobody",
+        ),
+        (
+            &none,
+            json!({ "sub": "person-2", "email": "ada@example.test", "email_verified": true }),
+            "provider",
+        ),
+    ] {
+        let (told, _) = scene.openid_told(claims, 1, None, Some(&info));
+        turned(&told, why);
+        assert_eq!(scene.logged().len(), 1, "{info}");
     }
 }
 

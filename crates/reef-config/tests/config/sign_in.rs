@@ -160,7 +160,17 @@ fn a_provider_is_reached_over_https_at_an_address_without_a_login() {
         );
     }
     refused(
-        &offering("gitlab", "url = \"https://example.com/git\"\n"),
-        "reef.toml:11:1: an instance below a path of its host is not signed in at yet; write the root of its pages, such as `https://git.example.com`",
+        &offering(
+            "github",
+            "url = \"https://example.com/git\"\nconfirms_email = true\n",
+        ),
+        "reef.toml:11:1: a GitHub server has a host of its own, and is below no path of one; write the root of its pages, such as `https://git.example.com`",
     );
+    for way in [SignIn::Gitlab, SignIn::Forgejo] {
+        let below = provider(
+            way,
+            "url = \"https://example.com/git\"\nconfirms_email = true\n",
+        );
+        assert_eq!(below.name, "example.com");
+    }
 }

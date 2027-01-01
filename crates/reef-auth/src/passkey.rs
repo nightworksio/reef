@@ -13,20 +13,25 @@
 //! offers `passkey` no more, and where its person takes any passkey of theirs
 //! away: which of them began it is not known, and one is taken away as it is lost.
 
+use std::sync::Arc;
+use std::time::Duration;
+
 use http::HeaderMap;
 use jiff::Timestamp;
 use lunarlight_crypto::Digest;
 use lunarlight_http::SetCookie;
+use lunarlight_moth::Peer;
 use lunarlight_moth_auth::Session;
 use lunarlight_signin::{Asked, PasskeyPorts, Passkeys, SignInRefusal, Started};
-use lunarlight_store::{Change, CurrentKv, Listed, Record, RecordError, Records, Unfit};
+use lunarlight_store::{
+    Change, CurrentKv, Limit, Limiter, Listed, Rate, Record, RecordError, Records, Unfit,
+};
 use lunarlight_webauthn::{CredentialRecord, Kind as Why, RelyingParty, User};
 use reef_config::SignIn;
 use reef_store::{Kind, Space};
 use reef_workflow::Person;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
-use std::sync::Arc;
 
 use crate::gate::{Gate, Ports};
 use crate::held::Untold;
@@ -97,6 +102,9 @@ pub(crate) struct Passkeyed {
     passkeys: Passkeys,
     records: Records<Arc<CurrentKv>>,
     space: Space,
+    /// How often one client may have a sign-in begun, and where that is counted.
+    clients: Limit,
+    counted: Vec<String>,
 }
 
 impl Passkeyed {
@@ -113,7 +121,26 @@ impl Passkeyed {
             passkeys: Passkeys::new(party).prefix(prefix),
             records: Records::new(Arc::clone(&ports.kv)),
             space: ports.space.clone(),
+            clients: Limit::new("passkey-clients", Rate::every(EVERY).burst(AT_ONCE)),
+            counted: vec![prefix.to_owned(), "limit".to_owned()],
         })
+    }
+
+    /// One more sign-in begun by `client` counted, as each one is a record of
+    /// the store that anybody may have made: held to what a sign-in at a provider
+    /// is. A count that could not be kept lets nothing through.
+    async fn admits(&self, ports: &Ports, client: &str) -> Result<(), Refused> {
+        let client = Digest::of(format!("client {client}")).hex();
+        let limiter = Limiter::new(&*ports.kv, &*ports.clock, self.counted.clone());
+        let verdict = limiter
+            .admit(&[(&self.clients, client.as_str())], 1)
+            .await?;
+        if verdict.admitted() {
+            Ok(())
+        } else {
+            let wait = verdict.wait();
+            Err(SignInRefusal::Throttled { wait }.into())
+        }
     }
 
     /// Where the passkey is kept that `id` names: the digest of what the browser
@@ -137,6 +164,11 @@ impl Passkeyed {
         Ok(theirs)
     }
 }
+
+/// A client begins so many sign-ins at once, and one more each time after: as
+/// many as at a provider.
+const AT_ONCE: u32 = 20;
+const EVERY: Duration = Duration::from_secs(6);
 
 /// What setting the refusal of an address no passkey can be made for names.
 const PARTY: &str = "editor's url, which passkeys are made for";
@@ -184,13 +216,18 @@ impl Gate {
         Ok((person, own.to_owned()))
     }
 
-    /// A sign-in by any passkey of the editor's begun.
-    pub(crate) async fn challenged(&self) -> Result<Asked, Refused> {
+    /// A sign-in by any passkey of the editor's begun from `peer`.
+    pub(crate) async fn challenged(&self, peer: Option<Peer>) -> Result<Asked, Refused> {
         let Ports {
             kv, random, clock, ..
         } = self.ports();
-        let passkeys = &self.offering()?.passkeys;
-        let begun = passkeys.begin_authentication(&**kv, &**random, &**clock, &[]);
+        let offered = self.offering()?;
+        if let Some(client) = peer.map(Peer::subject) {
+            offered.admits(self.ports(), &client).await?;
+        }
+        let begun = offered
+            .passkeys
+            .begin_authentication(&**kv, &**random, &**clock, &[]);
         Ok(begun.await?)
     }
 
@@ -326,6 +363,10 @@ impl Gate {
             used: None,
             record: record.to_json(),
         };
+        // Counted again where it is kept, as several may have been begun at once.
+        if offered.of(&kept.subject).await?.len() >= MOST {
+            return Err(problem::too_many().into());
+        }
         // One that is there already is somebody's, and stays theirs.
         if !offered.records.add(&offered.at(&id), &kept).await? {
             return Err(refusal(Why::Id));
@@ -336,26 +377,25 @@ impl Gate {
     /// The passkey `id` of whoever is signed in to `session` taken away, and
     /// every session a passkey of theirs began ended. One that is somebody
     /// else's is answered as one there is not.
+    ///
+    /// The sessions are ended before it is taken away, so that whoever asks again
+    /// after a store that failed halfway still finds it, and once more after, for
+    /// a sign-in that came between.
     pub(crate) async fn remove_passkey(&self, session: &Session, id: &str) -> Result<(), Refused> {
         let offered = self.offering()?;
         let (_, own) = self.holder(session).await?;
-        let mut theirs = false;
-        let step = |kept: Option<Kept>| {
-            theirs = kept.is_some_and(|kept| kept.subject == own);
-            if theirs {
-                Change::Remove
-            } else {
-                Change::Leave
-            }
-        };
-        offered.records.update(&offered.at(id), step).await?;
-        if !theirs {
+        let at = offered.at(id);
+        let held: Option<Kept> = offered.records.get(&at).await?;
+        if held.is_none_or(|kept| kept.subject != own) {
             return Err(problem::unknown_passkey().into());
         }
-        let ports = self.ports();
+        let Ports { kv, clock, .. } = self.ports();
         let begun = people::begun_at(&own, SignIn::Passkey);
         let sessions = self.sessions();
-        sessions.end_all(&*ports.kv, &*ports.clock, &begun).await?;
+        sessions.end_all(&**kv, &**clock, &begun).await?;
+        let taken = |_: Option<Kept>| Change::Remove;
+        offered.records.update(&at, taken).await?;
+        sessions.end_all(&**kv, &**clock, &begun).await?;
         Ok(())
     }
 }

@@ -52,6 +52,13 @@ impl Reader<'_> {
         }
         for (index, way) in auth.iter().enumerate() {
             let name = way.name();
+            if *way == SignIn::Passkey && auth.iter().all(|way| *way == SignIn::Passkey) {
+                self.wrong(
+                    &format!("editor/auth/{index}"),
+                    "a passkey is added by whoever is signed in, and nobody can be",
+                    "add another way beside it, such as `\"magic-link\"` or `\"invite\"`",
+                );
+            }
             if way.secret().is_some() && !providers.contains_key(way) {
                 self.wrong(
                     &format!("editor/auth/{index}"),

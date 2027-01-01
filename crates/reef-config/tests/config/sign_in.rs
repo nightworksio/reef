@@ -174,3 +174,23 @@ fn a_provider_is_reached_over_https_at_an_address_without_a_login() {
         assert_eq!(below.name, "example.com");
     }
 }
+
+#[test]
+fn a_passkey_is_offered_beside_another_way_and_never_alone() {
+    let read = |auth: &str| {
+        let text = format!("[project]\nsource = \"en\"\n[editor]\nauth = [{auth}]\n");
+        reef_config::read("reef.toml", &text)
+    };
+    let both = read("\"invite\", \"passkey\"").unwrap();
+    assert_eq!(both.auth, [SignIn::Invite, SignIn::Passkey]);
+    let why = read("\"passkey\"").unwrap_err().to_string();
+    for part in [
+        "a passkey is added by whoever is signed in, and nobody can be",
+        "add another way beside it, such as `\"magic-link\"` or `\"invite\"`",
+    ] {
+        assert!(why.contains(part), "{why}");
+    }
+    // It signs in nobody by an address, and asks no provider.
+    assert!(!SignIn::Passkey.by_address());
+    assert_eq!(SignIn::Passkey.secret(), None);
+}

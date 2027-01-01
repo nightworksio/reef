@@ -120,8 +120,12 @@ fn json_of(json: Vec<u8>) -> Response {
     response
 }
 
-async fn challenge(Passed(gate): Passed, _: SameOrigin) -> Result<Response, Refused> {
-    Ok(asked(&gate.challenged().await?))
+async fn challenge(
+    Passed(gate): Passed,
+    _: SameOrigin,
+    peer: Option<Peer>,
+) -> Result<Response, Refused> {
+    Ok(asked(&gate.challenged(peer).await?))
 }
 
 /// What the browser answered a ceremony with, as its `toJSON()` writes it.
@@ -349,7 +353,8 @@ pub struct Me {
     /// What an access key of theirs may be for, where assistants are served.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keys: Option<Opens>,
-    /// Whether they may add a passkey.
+    /// Whether they may add a passkey, which is said where they may.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub passkeys: bool,
 }
 

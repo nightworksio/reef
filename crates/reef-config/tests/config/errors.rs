@@ -63,7 +63,7 @@ fn a_mistake_in_a_list_is_on_its_own_line() {
     );
     refused(
         "[editor]\nauth = [\n  \"oidc\",\n  \"saml\",\n]\n",
-        "reef.toml:10:3: unknown variant `saml`; write one of `magic-link`, `invite`, `github`, `gitlab`, `forgejo`, `oidc`",
+        "reef.toml:10:3: unknown variant `saml`; write one of `magic-link`, `invite`, `passkey`, `github`, `gitlab`, `forgejo`, `oidc`",
     );
 }
 

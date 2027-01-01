@@ -20,6 +20,7 @@ postgres = ["dep:lunarlight-store-postgres"]
 jiff = { workspace = true, features = ["serde"] }
 # When a record is made of the state a file says.
 lunarlight-clock.workspace = true
+lunarlight-crypto.workspace = true
 lunarlight-doctor.workspace = true
 lunarlight-files.workspace = true
 lunarlight-forge.workspace = true

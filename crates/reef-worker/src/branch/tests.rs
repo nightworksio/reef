@@ -259,3 +259,20 @@ fn it_shows_itself_without_the_token() {
     assert!(shown.starts_with("Branch { files: "), "{shown}");
     assert!(!shown.contains(TOKEN), "{shown}");
 }
+
+#[test]
+fn a_file_left_with_nothing_in_it_is_taken_away() {
+    let record = ".reef/state/nl/lang/nl.json.jsonl";
+    let hub = Hub::holding(&[("lang/nl.json", "old"), (record, "a record")]);
+    let branch = branch(&hub, "translations", &Heard::default());
+    let files = [
+        written("lang/nl.json", Some("old"), "new"),
+        written(record, Some("a record"), ""),
+        // One made with nothing in it is a file all the same.
+        written("lang/de.json", None, ""),
+    ];
+    assert_eq!(answered(branch.commit(&files, &By::Reef)).unwrap(), Ok(()));
+    assert_eq!(hub.text("lang/nl.json").as_deref(), Some("new"));
+    assert_eq!(hub.text(record), None);
+    assert_eq!(hub.text("lang/de.json").as_deref(), Some(""));
+}

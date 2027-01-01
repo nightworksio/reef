@@ -154,7 +154,7 @@ impl State {
             self.commit("Another's", vec![(path, content)]);
         }
         let held = &self.commits.last().unwrap().1;
-        let mut changes = Vec::new();
+        let (mut changes, mut gone) = (Vec::new(), Vec::new());
         for file in body["files"].as_array().unwrap() {
             let path = file["path"].as_str().unwrap();
             let sha = file.get("sha").and_then(Value::as_str);
@@ -164,11 +164,17 @@ impl State {
                     &json!({ "message": "it is not what the write expects" }),
                 );
             }
+            if file["operation"] == "delete" {
+                gone.push(path.to_owned());
+                continue;
+            }
             let content = decode_base64(file["content"].as_str().unwrap()).unwrap();
             changes.push((path.to_owned(), content));
         }
         self.author = body.get("author").cloned();
         self.commit(body["message"].as_str().unwrap(), changes);
+        let last = &mut self.commits.last_mut().unwrap().1;
+        last.retain(|path, _| !gone.contains(path));
         let sha = id(self.commits.len() - 1);
         said(201, &json!({ "files": [], "commit": { "sha": sha } }))
     }

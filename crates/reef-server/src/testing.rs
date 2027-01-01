@@ -9,7 +9,8 @@ use lunarlight_moth::{App, TestHost};
 use lunarlight_queue::{Envelope, Message, Outgoing, Queue, QueueName, Sender, SenderError};
 use lunarlight_testkit::{Fails, FakeClock, FakeFiles, answered};
 use reef_config::Config;
-use reef_engines::project::{Uncommitted, Written};
+use reef_engines::project::{Instead, Uncommitted, Written};
+use reef_workflow::By;
 
 use crate::{Checkout, Server, Unlisted};
 
@@ -146,7 +147,11 @@ impl Checkout for Held {
         std::future::ready(Ok(self.0.paths()))
     }
 
-    async fn commit(&self, written: &[Written]) -> Result<(), Uncommitted> {
+    fn together(&self, _: &[String]) -> impl Future<Output = Instead> + Send {
+        std::future::ready(Instead::new())
+    }
+
+    async fn commit(&self, written: &[Written], _: &By) -> Result<(), Uncommitted> {
         reef_engines::project::commit(&self.0, written).await
     }
 }

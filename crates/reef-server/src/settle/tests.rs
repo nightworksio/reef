@@ -4,9 +4,9 @@ use http::{Method, StatusCode};
 use lunarlight_files::{Below, Files as _, Kept};
 use lunarlight_moth::TestHost;
 use lunarlight_testkit::{FakeFiles, FakeKv, answered};
-use reef_engines::project::{Uncommitted, Written};
+use reef_engines::project::{Instead, Uncommitted, Written};
 use reef_store::Space;
-use reef_workflow::Person;
+use reef_workflow::{By, Person};
 
 use crate::testing::{
     As, DUTCH, ENGLISH, NOW, Sent, UNDONE, ask, config, files, host, meddled, person, problem,
@@ -296,7 +296,16 @@ impl Checkout for Refusing {
         std::future::ready(Ok(self.0.paths()))
     }
 
-    fn commit(&self, written: &[Written]) -> impl Future<Output = Result<(), Uncommitted>> + Send {
+    fn together(&self, _: &[String]) -> impl Future<Output = Instead> + Send {
+        std::future::ready(Instead::new())
+    }
+
+    fn commit(
+        &self,
+        written: &[Written],
+        by: &By,
+    ) -> impl Future<Output = Result<(), Uncommitted>> + Send {
+        assert_eq!(by, &By::Person("bo".to_owned()));
         assert_eq!(written[0].path, SIDECAR);
         assert_eq!(written[0].before, Some(twice().into_bytes()));
         std::future::ready(Err(self.1.clone()))

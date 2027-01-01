@@ -5,7 +5,7 @@ use lunarlight_store::{Kv as _, SqlKv};
 use lunarlight_store_sqlite::Sqlite;
 
 use super::*;
-use crate::testing::{Heard, Hub, TOKEN};
+use crate::testing::{Heard, Hub, ISSUER, TOKEN};
 
 const PROJECT: &str = "[project]\nsource = \"en\"\nlocales = [\"nl\"]\nlayer = \"serverless\"\n\
     [[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{locale}.json\"\n\
@@ -42,7 +42,7 @@ fn served(
         let hub = hub.cloned().ok_or("no client here")?;
         Ok::<_, &str>(Egress::new(hub, NoResolver, outward(policy)))
     };
-    told.served(sql.clone(), network, heard.log())
+    waited(told.served(sql.clone(), network, heard.log()))
 }
 
 /// What `future` comes to, on a runtime of this thread's, which the database's
@@ -90,6 +90,43 @@ fn a_worker_answers_its_pages_to_anybody_and_the_project_to_nobody_unknown() {
     let kv = SqlKv::new(sql, STORE);
     assert_eq!(waited(kv.lay_out()).unwrap(), 0);
     assert!(waited(kv.get(&["none".to_owned()])).unwrap().is_none());
+}
+
+#[test]
+fn a_worker_asks_an_openid_provider_how_it_is_signed_in_at_before_it_answers() {
+    let more = format!(
+        "[editor]\nauth = [\"oidc\"]\n[editor.oidc]\nclient_id = \"reef-1\"\n\
+         issuer = \"{ISSUER}\"\n"
+    );
+    let project = format!("{PROJECT}{more}");
+    let told = [
+        ("REEF_TOML", project.as_str()),
+        ("REEF_OIDC_SECRET", "s3cr3t-of-oidc"),
+    ];
+    let (hub, heard) = (Hub::default(), Heard::default());
+    let sql = CurrentSql::new(Sqlite::in_memory().unwrap());
+    // One that does not say it stops the Worker, with no secret quoted.
+    let why = served(&told, Some(&hub), &sql, &heard).map(|_| ());
+    let why = why.unwrap_err();
+    assert!(
+        why.contains(&format!("`{ISSUER}` does not say how: ")),
+        "{why}"
+    );
+    assert!(!why.contains("s3cr3t"), "{why}");
+    // Once it does, whoever signs in is sent there.
+    hub.issues(serde_json::json!({
+        "issuer": ISSUER,
+        "authorization_endpoint": format!("{ISSUER}/authorize"),
+        "token_endpoint": format!("{ISSUER}/token"),
+        "jwks_uri": format!("{ISSUER}/keys"),
+        "response_types_supported": ["code"],
+    }));
+    let Served { app, .. } = served(&told, Some(&hub), &sql, &heard).unwrap();
+    assert_eq!(hub.asked(), 2);
+    let host = waited(TestHost::start(app)).unwrap();
+    let (status, ways) = get(&host, "/auth/ways");
+    assert_eq!(status, StatusCode::OK);
+    assert!(ways.contains("oidc"), "{ways}");
 }
 
 #[test]
@@ -145,23 +182,6 @@ fn a_policy_is_kept_as_far_as_a_worker_can() {
     assert_eq!(kept(Outward::Only), Outward::NamesUnchecked);
     assert_eq!(kept(Outward::NamesUnchecked), Outward::NamesUnchecked);
     assert_eq!(kept(Outward::InternalAllowed), Outward::InternalAllowed);
-}
-
-/// What answers at once, or never.
-async fn answers(at_once: bool) -> Result<u8, String> {
-    if !at_once {
-        std::future::pending::<()>().await;
-    }
-    Ok(7)
-}
-
-#[test]
-fn what_waits_is_not_waited_for() {
-    assert_eq!(at_once(answers(true)), Ok(7));
-    assert_eq!(
-        at_once(answers(false)),
-        Err("the Worker waited for something as it was built".to_owned())
-    );
 }
 
 #[test]

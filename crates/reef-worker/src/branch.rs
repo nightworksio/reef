@@ -10,11 +10,13 @@ use std::sync::Arc;
 
 use lunarlight_files::{Below, Cursor, EntryKind, Files as _, FilesError, Place, Walk};
 use lunarlight_files_forge::{BranchFiles, Error, Expect};
+use lunarlight_forge::Author;
 use lunarlight_http::Http;
 use reef_auth::Log;
-use reef_config::Config;
-use reef_engines::project::{self, Uncommitted, Written};
+use reef_config::{Author as Named, Config};
+use reef_engines::project::{self, Instead, Uncommitted, Written};
 use reef_server::{Checkout, Unlisted};
+use reef_workflow::By;
 
 /// The most bytes of one file that are read, as a run reads one of a checkout.
 const MOST: u64 = 64 << 20;
@@ -70,13 +72,29 @@ impl<H: Http> Branch<H> {
         }
     }
 
-    /// `written` as one commit.
-    async fn committed(&self, written: &[Written]) -> Result<(), Refused> {
+    /// Whom a commit of an edit by `by` names as its author: nobody where it
+    /// is no person, the project does not ask for it, or `reef.toml` gives no
+    /// address for them, as for whoever was invited.
+    fn author(&self, by: &By) -> Option<Author> {
+        let By::Person(id) = by else {
+            return None;
+        };
+        let member = self.config.people.get(id)?;
+        let asked = self.config.publish.author == Named::Person;
+        asked.then(|| Author::new(id, &member.email))
+    }
+
+    /// `written` as one commit, by whoever edited it.
+    async fn committed(&self, written: &[Written], by: &By) -> Result<(), Refused> {
+        let paths = written.iter().map(|file| Below::new(&file.path));
+        let paths = paths.collect::<Result<Vec<Below>, _>>();
+        let paths = paths.map_err(|error| Refused::Unwritten(error.to_string()))?;
+        let held = self.files.held_many(&paths, MOST).await?;
         let mut stage = self.files.stage();
-        for file in written {
-            let path =
-                Below::new(&file.path).map_err(|error| Refused::Unwritten(error.to_string()))?;
-            let held = self.files.held(&path, MOST).await?;
+        if let Some(author) = self.author(by) {
+            stage = stage.by(author);
+        }
+        for ((file, path), held) in written.iter().zip(&paths).zip(held) {
             let expect = match (held, &file.before) {
                 (None, None) => Expect::Absent,
                 (Some(held), Some(before)) if held.contents() == before => {
@@ -84,7 +102,7 @@ impl<H: Http> Branch<H> {
                 }
                 _ => return Err(Refused::Changed(file.path.clone())),
             };
-            stage = stage.put(&path, file.after.clone(), expect);
+            stage = stage.put(path, file.after.clone(), expect);
         }
         stage.commit().await?;
         Ok(())
@@ -128,11 +146,25 @@ impl<H: Http + Send> Checkout for Branch<H> {
         Err(Unlisted)
     }
 
-    async fn commit(&self, written: &[Written]) -> Result<(), Uncommitted> {
+    /// All of them, at one commit: the branch is asked where it is, for its
+    /// tree, and for the files that are there, a hundred at once on GitHub.
+    /// Where one cannot be read none is here, and each is read by itself, which
+    /// says which it is.
+    async fn together(&self, paths: &[String]) -> Instead {
+        let paths = paths.iter().filter_map(|path| Below::new(path).ok());
+        let paths: Vec<Below> = paths.collect();
+        let held = self.files.held_many(&paths, MOST).await;
+        let held = held.unwrap_or_default().into_iter();
+        let named = paths.iter().map(|path| path.as_str().to_owned());
+        let held = held.map(|held| held.map(|held| held.contents().to_vec()));
+        named.zip(held).collect()
+    }
+
+    async fn commit(&self, written: &[Written], by: &By) -> Result<(), Uncommitted> {
         let Some(first) = written.first() else {
             return Ok(());
         };
-        match self.committed(written).await {
+        match self.committed(written, by).await {
             Ok(()) => Ok(()),
             Err(Refused::Changed(path)) => Err(Uncommitted::Changed(path)),
             Err(Refused::Unwritten(why)) => {

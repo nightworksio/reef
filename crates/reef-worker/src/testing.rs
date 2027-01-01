@@ -18,6 +18,9 @@ use reef_auth::Log;
 /// The API of the repository.
 const REPOSITORY: &str = "https://git.example/api/v1/repos/acme/app";
 
+/// Where the `OpenID` provider is.
+pub(crate) const ISSUER: &str = "https://id.example";
+
 pub(crate) const TOKEN: &str = "token-of-the-forge-of-the-tests";
 
 /// What a commit left: each file by its path.
@@ -27,6 +30,10 @@ type Files = BTreeMap<String, Vec<u8>>;
 struct State {
     /// Each commit of the branch, the first one first, with its message.
     commits: Vec<(String, Files)>,
+    /// Whom the last commit written through the API names as its author.
+    author: Option<Value>,
+    /// What the `OpenID` provider says of itself, where there is one.
+    says: Option<Value>,
     /// What another writer commits as the next write is asked for.
     racing: Option<(String, Vec<u8>)>,
     /// Whether the forge answers that it is down, or takes no commit.
@@ -133,6 +140,7 @@ impl State {
             let content = decode_base64(file["content"].as_str().unwrap()).unwrap();
             changes.push((path.to_owned(), content));
         }
+        self.author = body.get("author").cloned();
         self.commit(body["message"].as_str().unwrap(), changes);
         let sha = id(self.commits.len() - 1);
         said(201, &json!({ "files": [], "commit": { "sha": sha } }))
@@ -163,6 +171,11 @@ impl Hub {
             .collect()
     }
 
+    /// Whom the last commit names as its author, where it names anybody.
+    pub(crate) fn author(&self) -> Option<Value> {
+        self.state().author.clone()
+    }
+
     /// What the file at `path` holds now.
     pub(crate) fn text(&self, path: &str) -> Option<String> {
         let state = self.state();
@@ -185,6 +198,11 @@ impl Hub {
         self.state().closed = true;
     }
 
+    /// Has the `OpenID` provider at [`ISSUER`] say `says` of itself.
+    pub(crate) fn issues(&self, says: Value) {
+        self.state().says = Some(says);
+    }
+
     /// How many requests it was asked.
     pub(crate) fn asked(&self) -> usize {
         self.state().asked.len()
@@ -194,6 +212,14 @@ impl Hub {
         let mut state = self.state();
         let url = request.url.expose().to_string();
         state.asked.push(url.clone());
+        if url == format!("{ISSUER}/.well-known/openid-configuration") {
+            // Nobody's token goes to who signs people in.
+            assert_eq!(header(request, "authorization"), None);
+            return match &state.says {
+                Some(says) => said(200, says),
+                None => missing(),
+            };
+        }
         if state.down || (state.closed && request.method == Method::Post) {
             return said(503, &json!({ "message": "the forge is down" }));
         }

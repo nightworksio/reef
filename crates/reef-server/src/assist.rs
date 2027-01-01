@@ -29,7 +29,7 @@ use reef_context::{Place, Remembered, Term};
 use reef_engines::project::{Asked, Picture, Pictures, Plan};
 use reef_engines::{Done, Human, Job, Outcome, Run};
 use reef_model::{ContextLevel, Fingerprint, Key, Locale, Role, Syntax};
-use reef_workflow::{Flow, Person, Standing};
+use reef_workflow::{By, Flow, Person, Standing};
 use serde::{Deserialize, Serialize};
 
 use crate::api::{Found, Text, found, language, texts};
@@ -410,7 +410,7 @@ async fn remade(
     let done = run.translate(plan.jobs()).await;
     let translated = plan.finish(&config, done, &server.clock);
     let _writing = server.writing.turn().await;
-    let written = reading.write(translated.files).await;
+    let written = reading.write(translated.files, &By::Reef).await;
     if written.is_ok() {
         crate::notes::translated(server, &translated.messages).await;
     }

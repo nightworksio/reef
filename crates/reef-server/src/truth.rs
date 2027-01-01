@@ -24,7 +24,7 @@ use reef_engines::project::{
 };
 use reef_model::{Key, Locale};
 use reef_store::{Conflict, Mode, Queue, Space, Unmade, View, believed};
-use reef_workflow::Person;
+use reef_workflow::{By, Person};
 
 use crate::api::Noted;
 use crate::server::Store;
@@ -126,6 +126,8 @@ impl<'r> Reading<'r> {
         let mode = Mode::of(server.config.truth);
         let mut reading = Self::files(server, config).await?;
         if mode == Mode::Files {
+            let read = project::read_by(config, &reading.paths, &[locale]);
+            reading.instead = server.checkout.together(&read).await;
             return Ok(reading);
         }
         let store = store(server)?;
@@ -243,23 +245,23 @@ impl<'r> Reading<'r> {
         })
     }
 
-    /// Writes what was made of this reading, all or none, each only where it
+    /// Writes what was made of this reading, `by` whoever edited it, all or none, each only where it
     /// is still what was read: into the files, or into the store.
     ///
     /// The memory is a file of the checkout in every truth. Beside a store it
     /// is written last: what it learned is left out where it cannot be
     /// written, and what the store took stands.
-    pub(crate) async fn write(&self, written: Vec<Written>) -> Result<(), Unwritten> {
+    pub(crate) async fn write(&self, written: Vec<Written>, by: &By) -> Result<(), Unwritten> {
         let checkout = &self.server.checkout;
         let Some((view, (kv, space))) = &self.view else {
-            return Ok(checkout.commit(&written).await?);
+            return Ok(checkout.commit(&written, by).await?);
         };
         let (held, others): (Vec<Written>, Vec<Written>) = written
             .into_iter()
             .partition(|file| self.instead.contains_key(&file.path));
         let held = held.into_iter().map(|file| (file.path, file.after));
         view.write((kv, space), &held.collect()).await?;
-        let _learned = checkout.commit(&others).await;
+        let _learned = checkout.commit(&others, by).await;
         Ok(())
     }
 }

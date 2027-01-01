@@ -19,10 +19,10 @@ mod workflow;
 
 pub use call::Callee;
 pub use config::{
-    Authority, Backend, Budget, Call, Check, Checks, Config, Context, ContextPreset, Engine,
-    EngineContext, Framework, GlossaryUse, Hardcoded, IgnorePreset, Layer, Limits, LoneWords,
-    Member, Onto, Origin, PerLocale, PerRequest, Proposer, Provider, Publish, Scan, Service,
-    SessionDays, Settings, Severity, Shows, States, Store, Truth,
+    Author, Authority, Backend, Budget, Call, Check, Checks, Config, Context, ContextPreset,
+    Engine, EngineContext, Framework, GlossaryUse, Hardcoded, IgnorePreset, Layer, Limits,
+    LoneWords, Member, Onto, Origin, PerLocale, PerRequest, Proposer, Provider, Publish, Scan,
+    Service, SessionDays, Settings, Severity, Shows, States, Store, Truth,
 };
 pub use doctor::check;
 pub use init::{Init, init};

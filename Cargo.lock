@@ -4443,7 +4443,6 @@ dependencies = [
  "lunarlight-mailer",
  "lunarlight-moth",
  "lunarlight-moth-workers",
- "lunarlight-port",
  "lunarlight-queue",
  "lunarlight-rand",
  "lunarlight-redact",
@@ -4458,9 +4457,9 @@ dependencies = [
  "reef-engines",
  "reef-server",
  "reef-store",
+ "reef-workflow",
  "serde_json",
  "tokio",
- "wasm-bindgen",
 ]
 
 [[package]]

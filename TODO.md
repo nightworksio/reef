@@ -101,16 +101,17 @@ something, change it there first. Don't write a private copy.
       on Moth's test host and its native host. In `store` and `hybrid` truth
       it reads and writes the store, `reef import` fills the store of `store`
       truth, and a message changed on both sides is chosen by a reviewer.
-      `reef-worker` serves `files` truth on Workers over a branch's files, each
-      edit one commit, with its state in D1 or a Durable Object, the sign-in, the
-      editor's pages and the job of a translation again; `just worker` builds it
-      and uses it in workerd. To come: the three sides in the editor's pages
-      (R5.3); `store` and `hybrid` truth on Workers, which need an import, a sync
-      and a publish that run there; an OpenID provider on Workers; a budget a Worker
-      can hold its engines to, without which one that has a budget asks none; a pull request
-      of a Worker's branch; the push's run and its check run. Waits on: a branch
-      read in few requests (LUNARLIGHT-ADDITIONS), without which a project of many
-      catalogs is slow on Workers.
+      `reef-worker` serves `files` truth on Workers over a branch's files, read in
+      few requests, each edit one commit that may name who edited, with its state
+      in D1 or a Durable Object, every way to sign in, the editor's pages and the
+      job of a translation again; `just worker` builds it and uses it in workerd.
+      Waits on Lunarlight: several requests at a Worker that is starting, of which
+      the first alone is answered; and a text and its record written together. To
+      come: the three sides in the editor's pages (R5.3); `store` and `hybrid`
+      truth on Workers, which need an import, a sync and a publish that run there;
+      a budget a Worker can hold its engines to, without which one that has a
+      budget asks none; a pull request of a Worker's branch; the push's run and
+      its check run.
 - [ ] **R5.2** `reef-auth`: magic link, invite links, GitHub/GitLab/Forgejo,
       OIDC; roles per locale; configurable list. See first what
       `lunarlight-moth-auth`, `-oauth` and `-session` have of it.

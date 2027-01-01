@@ -10,7 +10,7 @@ use lunarlight_doctor::{Finding, Location, Report};
 use reef_model::ContextLevel;
 
 use crate::read::place;
-use crate::{Backend, Config, Layer, SignIn, Truth};
+use crate::{Backend, Config, Layer, Truth};
 
 impl Layer {
     /// Every layer, each serving everything the one before it does.
@@ -40,9 +40,6 @@ pub enum Feature {
     Store,
     /// Signing in to the deployed editor.
     SignIn,
-    /// Signing in at an `OpenID` provider, which is asked what it says of itself
-    /// as the server starts.
-    OpenId,
     /// A store on Cloudflare, D1 or a Durable Object, which only a Worker
     /// reaches.
     Cloudflare,
@@ -57,10 +54,9 @@ pub enum Feature {
 
 impl Feature {
     /// Every feature, in the order of SPEC §3's table.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 6] = [
         Self::Store,
         Self::SignIn,
-        Self::OpenId,
         Self::Cloudflare,
         Self::Database,
         Self::Screenshots,
@@ -73,9 +69,7 @@ impl Feature {
     pub const fn first(self) -> Option<Layer> {
         match self {
             Self::SignIn | Self::Cloudflare => Some(Layer::Serverless),
-            Self::Store | Self::OpenId | Self::Database | Self::Screenshots => {
-                Some(Layer::Container)
-            }
+            Self::Store | Self::Database | Self::Screenshots => Some(Layer::Container),
             Self::WorkersKv => None,
         }
     }
@@ -86,7 +80,6 @@ impl Feature {
         match self {
             Self::Store => "a store that holds the truth",
             Self::SignIn => "signing in to the deployed editor",
-            Self::OpenId => "signing in at an OpenID provider",
             Self::Cloudflare => "a store on Cloudflare",
             Self::Database => "a SQLite or Postgres store",
             Self::Screenshots => "screenshots of the running app",
@@ -100,7 +93,6 @@ impl Feature {
         match self {
             Self::Store => "`truth = \"store\"` or `\"hybrid\"` in `[project]`",
             Self::SignIn => "`auth` in `[editor]`",
-            Self::OpenId => "`[editor.oidc]`",
             Self::Cloudflare => "`backend = \"d1\"` or `\"durable-object\"` in `[store]`",
             Self::Database => "`backend = \"sqlite\"` or `\"postgres\"` in `[store]`",
             Self::Screenshots => "`level = 3` in `[context]` or `[context.locale.<tag>]`",
@@ -118,10 +110,6 @@ impl Feature {
             Self::SignIn => {
                 "Only a deployed editor signs people in; `reef edit` on this machine has no \
                  sign-in."
-            }
-            Self::OpenId => {
-                "A provider is asked what it says of itself before anybody signs in, as the \
-                 container starts; a Worker asks nothing as it starts."
             }
             Self::Cloudflare => {
                 "D1 and Durable Objects are Cloudflare's, and only a Worker reaches them."
@@ -145,7 +133,6 @@ impl Feature {
         match self {
             Self::Store => "set `truth = \"files\"`",
             Self::SignIn => "remove `[editor]`, which `reef edit` does without",
-            Self::OpenId => "take `oidc` out of `auth` in `[editor]`, and offer another way",
             Self::Cloudflare | Self::Database => {
                 "remove `backend` from `[store]`, so that the layer keeps its own store"
             }
@@ -184,11 +171,7 @@ pub fn asked(config: &Config, text: &str) -> Vec<Asked> {
         paths.push((Feature::SignIn, "editor/people".to_owned()));
     }
     for way in config.providers.keys() {
-        let feature = match way {
-            SignIn::Oidc => Feature::OpenId,
-            _ => Feature::SignIn,
-        };
-        paths.push((feature, format!("editor/{}", way.name())));
+        paths.push((Feature::SignIn, format!("editor/{}", way.name())));
     }
     // Without a backend, each layer keeps its own store.
     let store = match config.store.backend {

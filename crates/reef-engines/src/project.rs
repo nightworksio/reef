@@ -55,7 +55,7 @@ pub use edit::{
     Edit, Edited, Edits, Judged, Judging, Refused, Verdict, Wanted, edit, edit_over, unknown,
     version,
 };
-pub use files::is_walked;
+pub use files::{is_walked, read_by};
 pub use finish::{Came, Reported, Translated, Written, appended};
 pub use pictures::{MARKS, Picture, Pictures, SCREENS, Taken, marks};
 pub use pseudo::{Passed, Pseudo, RECORD, Unmade, marked, pseudo, untested};

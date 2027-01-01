@@ -743,7 +743,7 @@ fn context_is_set_for_every_engine_and_for_one() {
 
 #[test]
 fn the_store_and_publishing_have_presets_and_take_what_is_written() {
-    use reef_config::{Backend, Onto, Publish, Store};
+    use reef_config::{Author, Backend, Onto, Publish, Store};
 
     let config = config(LEAST);
     assert_eq!(config.store, Store::default());
@@ -752,11 +752,13 @@ fn the_store_and_publishing_have_presets_and_take_what_is_written() {
     assert_eq!(presets, [Backend::Files, Backend::D1, Backend::Sqlite]);
     assert_eq!(config.publish, Publish::default());
     assert_eq!(config.publish.into, Onto::Pull);
+    assert_eq!(config.publish.author, Author::Account);
     assert_eq!(config.publish.branch, "reef/translations");
 
     let config = super::config(&format!(
         "{LEAST}[store]\nbackend = \"durable-object\"\n\
-         [publish]\ninto = \"commit\"\nbase = \"develop\"\ntitle = \"i18n\"\n"
+         [publish]\ninto = \"commit\"\nbase = \"develop\"\ntitle = \"i18n\"\n\
+         author = \"person\"\n"
     ));
     assert_eq!(
         config.store.backend(Layer::Container),
@@ -769,6 +771,7 @@ fn the_store_and_publishing_have_presets_and_take_what_is_written() {
             branch: "reef/translations".to_owned(),
             base: Some("develop".to_owned()),
             title: "i18n".to_owned(),
+            author: Author::Person,
         }
     );
 }

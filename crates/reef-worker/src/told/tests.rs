@@ -75,11 +75,6 @@ fn what_a_worker_cannot_serve_is_refused_as_the_doctor_says_it() {
             "cannot keep its state in SQLite",
         ),
         ("[context]\nlevel = 3\n", ""),
-        (
-            "[editor]\nauth = [\"oidc\"]\n[editor.oidc]\nclient_id = \"c\"\n\
-             issuer = \"https://id.example\"\n",
-            "signing in at an OpenID provider, which the serverless layer cannot serve",
-        ),
     ] {
         let read = read(&format!("{PROJECT_OF}locales = [\"nl\"]\n{more}"), &[]);
         let why = why(read);

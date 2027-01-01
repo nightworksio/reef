@@ -121,7 +121,7 @@ fn why_somebody_invites_nobody_is_told_apart() {
         status: 200,
         body: r#"{"id":"cy","roles":[],"locales":{}}"#.to_owned(),
     };
-    let somebody = Who::Signed(somebody.read::<Somebody>().unwrap());
+    let somebody = Who::Signed(somebody.read::<Box<Somebody>>().unwrap());
     assert_eq!(Barred::of(&Who::Here, &ways("invite")), Barred::Here);
     assert_eq!(Barred::of(&somebody, &ways("invite")), Barred::Theirs);
     let unoffered = Barred::of(&somebody, &ways("magic-link"));

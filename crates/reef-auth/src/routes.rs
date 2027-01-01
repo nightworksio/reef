@@ -49,7 +49,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::gate::{Gate, guarded};
-use crate::held::{ListedKey, WantedKey};
+use crate::held::{ListedKey, Opens, WantedKey};
 use crate::invite::{Invite, Kept};
 use crate::make::{self, Gives, HOST_MAKER, Maker, Wanted};
 use crate::problem::{self, Refused};
@@ -252,6 +252,9 @@ pub struct Me {
     /// What they may give by an invite, where they may make one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub invites: Option<Gives>,
+    /// What an access key of theirs may be for, where assistants are served.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keys: Option<Opens>,
 }
 
 /// Who is signed in, asked of the session itself, so that a store that does
@@ -263,6 +266,7 @@ async fn me(Passed(gate): Passed, session: Session) -> Result<Json<Me>, Refused>
     Ok(Json(Me {
         name: names.remove(&person.id),
         invites: gate.gives_by_invite(&person),
+        keys: gate.opens(&person),
         somebody: person.into(),
     }))
 }

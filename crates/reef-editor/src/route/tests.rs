@@ -14,6 +14,7 @@ fn each_address_is_read_as_it_is_written() {
         "/sign-in",
         "/invite",
         "/invites",
+        "/keys",
         "/queue/nl",
         "/queue/pt-BR?state=missing",
         "/queue/nl?find=a%26b%20%C3%A9",
@@ -98,7 +99,7 @@ fn signing_in_is_told_from_every_other_page() {
     for address in ["/sign-in", "/invite", "/invite#a", "/sign-in?token=a"] {
         assert!(at(address).signs_in(), "{address}");
     }
-    for address in ["/", "/invites", "/queue/nl", "/none"] {
+    for address in ["/", "/invites", "/keys", "/queue/nl", "/none"] {
         assert!(!at(address).signs_in(), "{address}");
     }
 }

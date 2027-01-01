@@ -5,6 +5,7 @@
 //! What a catalog holds is a stranger's: it is written as text, and never as
 //! HTML.
 
+mod access;
 mod ask;
 mod browser;
 mod conflict;

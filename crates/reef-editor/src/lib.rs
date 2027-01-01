@@ -23,6 +23,8 @@
 //! - [`sides`]: what each side of a conflict changed.
 //! - [`invites`]: what an admin may give by an invite, a form as it is filled
 //!   in, and who has no page of invites.
+//! - [`access`]: what an access key for an assistant may be for, a form as it is
+//!   filled in, and who has no page of keys.
 //! - [`words`]: how a state, a condition and a role are said to somebody who
 //!   is no developer.
 //!
@@ -34,6 +36,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod access;
 pub mod api;
 pub mod beside;
 pub mod draft;

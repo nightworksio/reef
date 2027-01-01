@@ -10,9 +10,10 @@ use lunarlight_http::Kept;
 use lunarlight_http::percent::encode;
 use lunarlight_secret::Secret;
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::json;
 
+use crate::access::Opens;
 use crate::invites::Gives;
 
 /// The project, as `GET /api/project` answers it.
@@ -531,6 +532,14 @@ pub struct Somebody {
     /// What they may give by an invite, where they may make one.
     #[serde(default)]
     pub invites: Option<Gives>,
+    /// What an access key of theirs may be for, where they may make one.
+    #[serde(default)]
+    pub keys: Option<Opens>,
+}
+
+/// What an answer holds that nothing prints.
+pub(crate) fn secret<'de, D: Deserializer<'de>>(from: D) -> Result<Secret<String>, D::Error> {
+    String::deserialize(from).map(Secret::new)
 }
 
 /// Who uses the editor.
@@ -540,7 +549,7 @@ pub enum Who {
     /// route of the sign-in.
     Here,
     /// Somebody who signed in.
-    Signed(Somebody),
+    Signed(Box<Somebody>),
 }
 
 impl Who {
@@ -819,12 +828,14 @@ struct Document {
 }
 
 /// The codes and the kinds that say nobody is signed in: that the API knows
-/// nobody, that the sign-in knows nobody, and that there is no session, or it
-/// was left unused or is too old. A 401 that says none of them is another's,
-/// as a proxy's, and signing in again mends none of it.
-const SIGNED_OUT: [&str; 5] = [
+/// nobody, that the sign-in knows nobody, that somebody signed in too long ago
+/// for what they ask, and that there is no session, or it was left unused or is
+/// too old. A 401 that says none of them is another's, as a proxy's, and signing
+/// in again mends none of it.
+const SIGNED_OUT: [&str; 6] = [
     "REEF-SERVER-1",
     "REEF-AUTH-1",
+    "REEF-AUTH-7",
     "no_session",
     "session_idle",
     "session_expired",
@@ -839,7 +850,8 @@ pub struct Trouble {
     pub what: String,
     /// What to do.
     pub todo: String,
-    /// Whether it is that nobody is signed in.
+    /// Whether it is that nobody is signed in, or not lately enough: what
+    /// signing in again mends.
     pub signed_out: bool,
     /// Whether it is that the server keeps no store, where comments and
     /// history are: as `reef edit` is, and no fault of anything.

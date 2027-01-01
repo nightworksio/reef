@@ -29,7 +29,7 @@ use reef_model::{Locale, Role};
 use reef_store::Space;
 use reef_workflow::Person;
 
-use crate::held::{self, Holder};
+use crate::held::{self, Holder, Use};
 use crate::invite::{INVITE_PURPOSE, Invite, Invites, Kept, is_invited};
 use crate::make::HOST_MAKER;
 use crate::people::{self, People};
@@ -137,7 +137,8 @@ pub struct Gate {
     sessions: Sessions,
     /// The access keys people make, where `[mcp]` serves assistants over HTTP.
     keys: AccessKeys,
-    assistants: bool,
+    /// What one may be for: nothing where no assistant is served.
+    opened: Vec<Use>,
     links: MagicLinks,
     csrf: Csrf,
     doors: Vec<Arc<Door>>,
@@ -173,7 +174,7 @@ impl Gate {
             .absolute(days(config.session.most));
         Ok(Self {
             keys: held::keys(sessions.clone(), &prefix)?,
-            assistants: config.mcp.http,
+            opened: held::opened(&config.mcp),
             ways: config.auth.clone(),
             workflow: config.workflow.default.clone(),
             locales: config.project.locales.clone(),
@@ -245,7 +246,7 @@ impl Gate {
         let hourly = Schedule::new(Cron::parse(HOURLY)?, TimeZone::UTC);
         let every = (hourly, PageSize::new(PAGE)?);
         let doors = self.doors.clone();
-        let assistants = self.assistants;
+        let assistants = !self.opened.is_empty();
         let app = if assistants {
             app.access_keys(self.keys.clone(), Arc::clone(&kv), Arc::clone(&clock))
         } else {
@@ -311,6 +312,10 @@ impl Gate {
 
     pub(crate) const fn keys(&self) -> &AccessKeys {
         &self.keys
+    }
+
+    pub(crate) fn opened(&self) -> &[Use] {
+        &self.opened
     }
 
     pub(crate) fn invites(&self) -> &Invites<Arc<CurrentKv>> {

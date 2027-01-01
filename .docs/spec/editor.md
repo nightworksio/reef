@@ -11,6 +11,7 @@ people who are no developers.
 | `/queue/{locale}?state=&find=` | the messages of a language, narrowed to a state and to words in a text, a key or a path; keys in conflict and records that do not read are named above them |
 | `/message/{locale}?path=&key=` | a message: its source, its translation by plural and condition, what the checks say as somebody types, a save, the states it may be moved to, and what is beside it |
 | `/invites` | the invites: who was let in, by whom and until when; one made, and one revoked |
+| `/keys` | the access keys somebody made for a coding assistant: one made, and one revoked |
 | `/sign-in` | the providers to sign in at, a link asked for by email, and with `?token=` whom a mailed link signs in |
 | `/invite#…` | whom an invite signs in |
 
@@ -113,6 +114,22 @@ in here, as with `reef edit`.
   storage and no log. A browser that does not let a page copy has it selected
   instead.
 - Revoking asks once, in the page, and says what it does.
+
+## Access keys
+
+Whoever is signed in makes and revokes their own keys here, where the project
+serves assistants ([MCP over HTTP](mcp.md#over-http)). Elsewhere the page says so,
+and with `reef edit` that `reef mcp` needs none.
+
+- The form offers what the server says a key of theirs may be for: nothing beside
+  reading to whoever is no translator, and no tool the project keeps closed.
+- A key just made is shown once and held as an invite's link is. The page says at
+  which address an assistant uses it, and how.
+- A key is made within ten minutes of signing in. Whoever signed in longer ago is
+  asked to do so again in another tab, and what they filled in stays.
+- The list is the latest first: what each key may do, until when, when it was last
+  used, and whether it works. One that works no more stays until it is revoked or
+  cleared away.
 
 ## Who did something
 

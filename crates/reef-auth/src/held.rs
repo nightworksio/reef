@@ -7,6 +7,7 @@
 //! at each request, as it is of a session, so a role taken away in `reef.toml`
 //! holds for their keys from the next one.
 
+use std::cmp::Reverse;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,6 +18,7 @@ use lunarlight_signin::{
     AccessKeys, Contact, Contacts, KeyFault, KeyPorts, Maker, NewKey, Sessions, SignInRefusal,
     Unkept,
 };
+use reef_config::{Mcp, McpTool};
 use reef_model::Role;
 use reef_workflow::Person;
 use serde::{Deserialize, Serialize};
@@ -30,7 +32,10 @@ const MARK: &str = "reef";
 
 /// How many days a key lasts unless its maker says, and at most.
 const DAYS: u16 = 90;
-const MOST_DAYS: u16 = 365;
+pub(crate) const MOST_DAYS: u16 = 365;
+
+/// Where the host serves the tools, below the editor's origin.
+pub const MCP_PATH: &str = "/mcp";
 
 /// What a key may let an assistant do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -55,6 +60,32 @@ impl Use {
             Self::Translate => "texts:translate",
         }
     }
+}
+
+/// What a key may be for in a project with the tools of `mcp`: reading, and
+/// whatever else one of its open tools does. None where no assistant is served.
+pub(crate) fn opened(mcp: &Mcp) -> Vec<Use> {
+    let open = |one: &Use| match one {
+        Use::Read => true,
+        Use::Add => mcp.opens(McpTool::Add),
+        Use::Translate => mcp.opens(McpTool::Translate),
+    };
+    let uses = Use::ALL.into_iter().filter(|_| mcp.http);
+    uses.filter(open).collect()
+}
+
+/// What a key somebody makes may be for, for the page they make one on: the
+/// server decides again as one is made.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Opens {
+    /// Where an assistant reaches the tools.
+    pub address: String,
+    /// What it may do.
+    pub uses: Vec<Use>,
+    /// The days it lasts unless its maker says.
+    pub days: u16,
+    /// The most days one may.
+    pub most: u16,
 }
 
 /// What a key needs for any tool.
@@ -218,12 +249,30 @@ impl Gate {
             random: &*self.ports().random,
             clock: &*self.ports().clock,
         };
-        let made = self.keys().make(&ports, &maker, &asked).await?;
+        let made = self.keys().make(&ports, &maker, &asked).await;
+        let made = made.map_err(|refusal| match refusal {
+            SignInRefusal::NotFresh => problem::stale().into(),
+            SignInRefusal::Unmade { reason } => problem::keyless(reason).into(),
+            other => Refused::from(other),
+        })?;
         Ok((made.secret().clone(), ListedKey::of(made.entry(), true)))
     }
 
-    /// The keys of whoever is signed in to `session`, whichever way they were
-    /// signed in as they made each.
+    /// What a key of `person` may be for, where assistants are served.
+    pub(crate) fn opens(&self, person: &Person) -> Option<Opens> {
+        let theirs = self.uses(person);
+        let opened = self.opened().iter().copied();
+        let uses: Vec<Use> = opened.filter(|one| theirs.contains(one)).collect();
+        (!uses.is_empty()).then(|| Opens {
+            address: format!("{}{MCP_PATH}", self.ports().url),
+            uses,
+            days: DAYS,
+            most: MOST_DAYS,
+        })
+    }
+
+    /// The keys of whoever is signed in to `session`, the latest first,
+    /// whichever way they were signed in as they made each.
     pub(crate) async fn listed(&self, session: &Session) -> Result<Vec<ListedKey>, Refused> {
         let (kv, clock) = (&*self.ports().kv, &*self.ports().clock);
         let mut listed = Vec::new();
@@ -234,6 +283,7 @@ impl Gate {
             let keys = keys.iter();
             listed.extend(keys.map(|one| ListedKey::of(one.key(), one.stands() && offered)));
         }
+        listed.sort_by_key(|key| Reverse(key.created));
         Ok(listed)
     }
 

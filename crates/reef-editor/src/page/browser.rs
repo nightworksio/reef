@@ -226,6 +226,13 @@ pub fn moment(at: &str) -> String {
     date.to_locale_string(&language, &kind).into()
 }
 
+/// The time `seconds` after 1970 began, as a server writes one.
+pub fn written(seconds: i64) -> String {
+    let seconds = u32::try_from(seconds).unwrap_or_default();
+    let date = Date::new(&JsValue::from_f64(f64::from(seconds) * 1000.0));
+    date.to_iso_string().into()
+}
+
 /// What the language `tag` is called, or its tag where the browser knows no
 /// name for it.
 pub fn tongue(tag: &str) -> String {

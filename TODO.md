@@ -109,7 +109,7 @@ something, change it there first. Don't write a private copy.
       on its branch it brings to the main one by a pull request.
       Waits on Lunarlight: several requests at a Worker that is starting, of which
       the first alone is answered; and a text and its record written together. To
-      come: the three sides in the editor's pages (R5.3); a budget a Worker can hold its engines to, without which one that has a
+      come: a budget a Worker can hold its engines to, without which one that has a
       budget asks none; the push's run and its check run.
 - [ ] **R5.2** `reef-auth`: magic link, invite links, GitHub/GitLab/Forgejo,
       OIDC; roles per locale; configurable list. See first what
@@ -120,7 +120,7 @@ something, change it there first. Don't write a private copy.
       an OpenID provider by the address each says is verified, in its ID token or
       at its UserInfo endpoint, also where a forge is below a path of its host.
       To come: passkeys as an option.
-- [ ] **R5.3** `reef-editor` (Leptos CSR): queue, string view, plural
+- [x] **R5.3** `reef-editor` (Leptos CSR): queue, string view, plural
       editor, live checks, suggestions, TM/glossary, code usage, screenshot,
       comments, history, conflict queue, bulk actions. Embedded in binary and
       Worker. Playwright end-to-end tests.
@@ -136,8 +136,8 @@ something, change it there first. Don't write a private copy.
       their names; the three sides of a message in conflict in `hybrid` truth,
       one of them kept; many messages translated again, once a question says how
       many; a message's picture in the running app; the access keys somebody
-      makes for an assistant, and revokes. To come: a test in a
-      browser of the Worker, which has the editor embedded too.
+      makes for an assistant, and revokes. Tested in a browser against the Worker
+      too, in Cloudflare's runtime.
 - [ ] **R5.4** `reef edit` (localhost, no auth) and `reef serve`; the
       Worker deployment template; the container image (signed, multi-arch, as
       Herald's).

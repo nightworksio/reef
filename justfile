@@ -54,6 +54,11 @@ editor-test: editor
     cargo build --locked -p reef-cli
     cd crates/reef-editor/e2e && npm ci --ignore-scripts && npm test
 
+# The editor in a browser, against the Worker built with it, in Cloudflare's
+# runtime on this machine. Needs what `worker` and `editor-test` need.
+worker-browser: editor (worker "--build")
+    cd crates/reef-editor/e2e && npm ci --ignore-scripts && npm run worker
+
 # Licences, advisories, bans and sources of every dependency.
 deny:
     cargo deny --locked check

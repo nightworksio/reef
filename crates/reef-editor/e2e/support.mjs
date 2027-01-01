@@ -76,7 +76,8 @@ export class Project {
   }
 }
 
-const free = () =>
+// A port nothing listens on.
+export const free = () =>
   new Promise((resolve, reject) => {
     const server = createServer();
     server.once("error", reject);

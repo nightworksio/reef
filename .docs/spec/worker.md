@@ -218,4 +218,6 @@ in workerd, Cloudflare's own runtime, on this machine: somebody signs in by a
 mailed link, saves a translation, meets another's push, comments, and has a
 message translated again, over D1; and signs in over a Durable Object. GitHub, the
 mail and the engine are stood in for. Over both it also keeps a store in step
-with its branch, in `hybrid` and in `store` truth. It has run in no account of Cloudflare's.
+with its branch, in `hybrid` and in `store` truth. `just worker-browser` has a
+browser use the same module: somebody signs in, saves, meets another's push,
+waits for a store that fills itself, and settles a conflict. It has run in no account of Cloudflare's.

@@ -151,6 +151,8 @@ fn hostile() -> crate::project::Project {
             path: "lang/en.json".to_owned(),
             format: FormatId::LaravelJson,
             kept: Vec::new(),
+            faults: Vec::new(),
+            libraries: BTreeMap::new(),
             catalog: english,
         }],
         targets: vec![Target {

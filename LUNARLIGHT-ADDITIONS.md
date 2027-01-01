@@ -9,7 +9,8 @@ A row goes once Reef uses what it asks for: git keeps what was asked before.
 
 ## Asked for on 2026-12-30
 
-All of it is being built for Lunarlight 0.1.0.
+All of it is being built for Lunarlight 0.1.0, but the row of `catalog`, which was
+added on 2027-01-01.
 
 ### An open package of Reef waits for it
 
@@ -37,6 +38,7 @@ All of it is being built for Lunarlight 0.1.0.
 | `moth-workers` | Why a build failed, on the console, for an application whose errors hold no value | `reef-worker` writes the line itself |
 | `moth-workers` | `serve!` in a crate that does not name `wasm-bindgen`. It may do so already: nobody tried | `reef-worker` names it |
 | `shots` | A browser found where macOS keeps one, in `/Applications` | `reef screenshots --binary` |
+| `catalog` | One translation checked against its `Entry`, in a language, without the files of a catalog | `reef-formats/src/lunarlight/library.rs` writes a catalog of the one message and has it read, for each text |
 | `facts` | A comment of JSX alone on its line: the `{` before it counts as code, so `reef-ignore` there covers its own line | `reef-ignore-next-line` |
 | `facts` | The HTML in `@verbatim`, and a tag whose name an echo writes, `<{{ $level }} class="a">` | a text with a closing tag, `{{` or `="` in it is passed over |
 | `dom` | The focus on what is drawn next, once it is there, and the address bar replaced | `reef-editor/src/page/browser.rs` |

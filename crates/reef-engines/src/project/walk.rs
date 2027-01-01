@@ -9,7 +9,7 @@ use std::sync::Arc;
 use lunarlight_clock::Clock;
 use lunarlight_files::Files;
 use reef_config::Config;
-use reef_formats::{File, Format, Place, places};
+use reef_formats::{File, Format, Library, Place, places};
 use reef_model::{Catalog, CatalogFiles, Entry, Fingerprint, FormatId, Key, Locale};
 use reef_workflow::{Flow, Kept, Reconcile, Reconciled, Sheet, Sidecar, StateTable, fingerprints};
 
@@ -30,6 +30,20 @@ pub(super) struct Read<'p> {
     /// The keys of that, in its order: where a new translation goes among those
     /// a file has.
     pub(super) order: Arc<[Key]>,
+}
+
+impl Read<'_> {
+    /// What the library that shows each message holds a translation of it to.
+    pub(super) fn libraries(&self, source: &Locale) -> BTreeMap<Key, Library> {
+        let file = File {
+            files: self.files,
+            place: &self.place,
+            source,
+            text: &self.text,
+        };
+        // The file was read, so it reads.
+        self.format.libraries(&file).unwrap_or_default()
+    }
 }
 
 /// The catalog of one target language, as a walk found it.

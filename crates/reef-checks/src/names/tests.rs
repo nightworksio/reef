@@ -24,6 +24,8 @@ pub(crate) fn project(messages: &[(&str, [&str; 2])]) -> Project {
             format: FormatId::LaravelJson,
             catalog: texts("en", messages.iter().map(|(text, _)| *text).collect()),
             kept: Vec::new(),
+            faults: Vec::new(),
+            libraries: BTreeMap::new(),
         }],
         targets: vec![target(0, "nl"), target(1, "de")],
         ..Project::default()

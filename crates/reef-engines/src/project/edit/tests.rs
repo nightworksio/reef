@@ -721,6 +721,7 @@ fn a_judgement_is_of_a_language_the_project_is_translated_into() {
         existing: None,
         standing: &missing,
         limit: None,
+        library: None,
         guides: Guides::default(),
     };
     let german = Edit {
@@ -918,3 +919,39 @@ fn made(config: &Config, files: &FakeFiles, person: &Person, edits: &[Edit]) -> 
 }
 
 mod together;
+
+#[test]
+fn an_edit_is_held_to_what_the_library_that_shows_it_asks() {
+    let config = reef_config::read(
+        "reef.toml",
+        "[project]\nsource = \"en\"\nlocales = [\"nl\"]\n\n\
+         [[catalog]]\nformat = \"lunarlight\"\npath = \"messages/{locale}.toml\"\n",
+    )
+    .unwrap();
+    let english = "[lock]\nnote = \"n\"\nmessage = \"refused: {$why}\"\n\
+                   arguments.why = { kind = \"text\", shown = \"public\", holds = \"words\" }\n";
+    let files = files(&[
+        ("messages/catalog.toml", "prefix = \"door\"\n"),
+        ("messages/en.toml", english),
+    ]);
+    let edit = |text: &str| Edit {
+        path: "messages/nl.toml".to_owned(),
+        ..written("door.lock", text, None)
+    };
+    let person = person(&["reviewer"]);
+    let bare = edited(&config, &files, &person, &[edit("geweigerd om {$why}")]);
+    let [Edited::Failed(problems)] = bare.edits.as_slice() else {
+        panic!("{:?}", bare.edits);
+    };
+    let said: Vec<String> = problems.iter().map(ToString::to_string).collect();
+    let why = "$why is somebody else's words, and no colon or quote introduces them";
+    assert_eq!(said, [format!("{why} (placeholders)")]);
+    assert_eq!(paths(&bare), Vec::<&str>::new());
+
+    let good = edited(&config, &files, &person, &[edit("geweigerd: {$why}")]);
+    assert!(
+        matches!(good.edits.as_slice(), [Edited::Written { .. }]),
+        "{:?}",
+        good.edits
+    );
+}

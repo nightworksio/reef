@@ -19,7 +19,11 @@ use lunarlight_said::Marking;
 use lunarlight_toml::{Toml, Value};
 use reef_model::{Catalog, Entry, Key, Locale, Message, State, StateMap};
 
-use crate::{Beside, Change, Error, File, Format, Order, Place};
+use crate::{Beside, Change, Error, Faulty, File, Format, Order, Place};
+
+mod library;
+
+pub use library::Library;
 
 /// A crate's messages in one language.
 pub(crate) struct Lunarlight;
@@ -163,6 +167,19 @@ impl Format for Lunarlight {
 
     fn states(&self) -> Option<StateMap> {
         Some(states())
+    }
+
+    fn faults(&self, file: &File<'_>) -> Result<Vec<Faulty>, Error> {
+        let (directory, _) = named(file.place);
+        Ok(library::faulty(&messages(file)?, directory))
+    }
+
+    fn libraries(&self, file: &File<'_>) -> Result<BTreeMap<Key, Library>, Error> {
+        let messages = messages(file)?;
+        let english = messages.messages().iter();
+        Ok(english
+            .map(|one| (Key::new(messages.whole_id(one.id())), Library::of(one)))
+            .collect())
     }
 }
 

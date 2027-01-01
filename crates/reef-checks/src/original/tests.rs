@@ -33,6 +33,7 @@ fn a_message_is_held_with_what_its_format_writes_and_its_language_needs() {
             ordinals: Vec::new(),
             one_for_all: false,
             limit: Some(Limit::characters(9)),
+            library: None,
         }
     );
 }

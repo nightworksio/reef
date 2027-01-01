@@ -8,6 +8,8 @@ use reef_model::{
 
 use crate::golden;
 
+mod library;
+
 const DIRECTORY: &str = "crates/door/messages";
 
 fn catalog(path: &str) -> CatalogFiles {

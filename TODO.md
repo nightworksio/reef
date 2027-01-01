@@ -173,7 +173,7 @@ something, change it there first. Don't write a private copy.
 
 - [x] **R8.1** The format `lunarlight`: a crate's `messages/`, read with the
       English beside it, and `reef init` finding it.
-- [ ] **R8.2** `lunarlight_catalog::check` behind Reef's checks, for this format.
+- [x] **R8.2** `lunarlight_catalog::check` behind Reef's checks, for this format.
 - [ ] **R8.3** Every catalog of Lunarlight held to the golden tests
       (`just corpus ../lunarlight`), and no failure of `reef check` on them. Built:
       each is written unchanged byte for byte, and `reef check` has no failure.

@@ -55,7 +55,8 @@ mod xliff;
 mod xml;
 
 pub use edits::Edits;
-pub use format::{Change, Counted, Error, File, Format, Kept, Limit};
+pub use format::{Change, Counted, Error, Fault, FaultKind, Faulty, File, Format, Kept, Limit};
+pub use lunarlight::Library;
 pub use order::{Beside, Order};
 pub use places::{Place, places};
 use reef_model::FormatId;

@@ -1,11 +1,12 @@
 //! What a catalog format does.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use lunarlight_lines::{Ends, line_of};
 use reef_model::{Catalog, CatalogFiles, Entry, Key, Locale, StateMap};
 
-use crate::{Order, Place};
+use crate::{Library, Order, Place};
 
 /// A format Reef reads and writes.
 ///
@@ -91,6 +92,57 @@ pub trait Format: Sync {
     fn states(&self) -> Option<StateMap> {
         None
     }
+
+    /// What the library that shows the messages of `file`, which is in the
+    /// source language, finds wrong with it, beside what the checks find.
+    /// Nothing, for most formats.
+    ///
+    /// # Errors
+    ///
+    /// When the text is not in this format.
+    fn faults(&self, _file: &File<'_>) -> Result<Vec<Faulty>, Error> {
+        Ok(Vec::new())
+    }
+
+    /// What holds a translation of each message of `file`, which is in the
+    /// source language, to what the library that shows it asks. The checks hold
+    /// one to it before it is written. Nothing, for most formats.
+    ///
+    /// # Errors
+    ///
+    /// When the text is not in this format.
+    fn libraries(&self, _file: &File<'_>) -> Result<BTreeMap<Key, Library>, Error> {
+        Ok(BTreeMap::new())
+    }
+}
+
+/// Something the library that shows a message finds wrong with it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fault {
+    /// What it is wrong with.
+    pub kind: FaultKind,
+    /// What is wrong, in a sentence without its full stop.
+    pub what: String,
+}
+
+/// What a [`Fault`] is wrong with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FaultKind {
+    /// An argument: how it is declared, or how the message writes it.
+    Argument,
+    /// The message itself, or what the settings say of it.
+    Message,
+}
+
+/// A [`Fault`], where it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Faulty {
+    /// The file, from the project's root.
+    pub path: String,
+    /// The message, or the group of them, by its whole key.
+    pub key: Key,
+    /// What is wrong.
+    pub fault: Fault,
 }
 
 /// Something in a file that is no message, and that Reef keeps as it is: a

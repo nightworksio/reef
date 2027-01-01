@@ -106,10 +106,9 @@ impl<'s> Placed<'s> {
         })
     }
 
-    /// The message as a translation of it into `locale` is held to it.
-    fn original(&self, locale: &Locale) -> Original {
-        let limit = self.target.limits.get(&self.entry.key).copied();
-        Original::of(&self.entry.message, self.source.format, locale, limit)
+    /// The message as its translation is held to it.
+    fn original(&self) -> Original {
+        self.source.original(self.entry, self.target)
     }
 
     /// What `person` may do with its translation into `locale`: the states
@@ -152,7 +151,7 @@ pub(crate) async fn message(
     let reading = Reading::read(&server, &config, &locale).await?;
     let survey = reading.survey(&locale).await?;
     let placed = Placed::of(&reading, &survey, &locale, (&path, &key))?;
-    let original = placed.original(&locale);
+    let original = placed.original();
     let existing = placed.existing.map(reef_checks::said);
     let problems = existing.as_ref().map_or_else(Vec::new, |texts| {
         reef_checks::message(&original, texts, placed.guides, &server.config)
@@ -219,7 +218,7 @@ pub(crate) async fn check(
     let texts: Vec<Said> = texts
         .map(|text| Said::new(&text.when, &text.text))
         .collect();
-    let original = placed.original(&locale);
+    let original = placed.original();
     let problems = reef_checks::message(&original, &texts, placed.guides, &server.config);
     Ok(Json(Checked {
         problems: found(&problems),

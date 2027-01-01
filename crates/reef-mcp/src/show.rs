@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use reef_checks::{Guides, Original, Source, Target};
+use reef_checks::{Guides, Source, Target};
 use reef_engines::project::{self, Asked, Project, Survey};
 use reef_model::{ContextLevel, Entry, Key, State};
 use serde::Deserialize;
@@ -154,8 +154,7 @@ impl Reef {
         (source, entry, has): (&Source, &Entry, &Entry),
     ) -> Vec<Found> {
         let locale = &target.catalog.locale;
-        let limit = target.limits.get(&entry.key).copied();
-        let original = Original::of(&entry.message, source.format, locale, limit);
+        let original = source.original(entry, target);
         let guides = Guides {
             glossary: project.glossary.as_ref(),
             style: project.styles.get(locale),

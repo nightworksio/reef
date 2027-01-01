@@ -45,6 +45,7 @@ use lunarlight_redact::Redactor;
 use reef_checks::{Guides, written};
 use reef_config::{Checks, Config, ContextPreset, PerRequest, Proposer};
 use reef_context::{Audience, Material, Payload, Plan, Subject, assemble};
+use reef_formats::Library;
 use reef_memory::{Glossary, StyleGuide};
 use reef_model::ContextLevel;
 
@@ -53,7 +54,7 @@ use crate::error::EngineError;
 use crate::human::Human;
 use crate::port::{Ask, Engine, Kind, Proposed};
 use crate::proposal::{Attempt, Proposal, Said};
-use crate::validate::{Problem, Translation, translation, validate};
+use crate::validate::{Problem, Translation, translation, validate_by};
 
 /// The id a translation from the memory goes by.
 pub const MEMORY: &str = "tm-exact";
@@ -67,6 +68,8 @@ pub struct Job {
     base: Payload,
     /// What the project asks of every translation into the language.
     asks: Asks,
+    /// What the library that shows its message asks of a translation.
+    library: Option<Library>,
     /// What an engine proposed passes it before the next one is sent it.
     redactor: Redactor,
 }
@@ -103,10 +106,17 @@ enum Step {
 }
 
 impl Job {
+    /// The same job, each proposal for it held to what `library` asks too.
+    pub(crate) fn shown_by(mut self, library: Option<Library>) -> Self {
+        self.library = library;
+        self
+    }
+
     /// What is wrong with `texts` as a translation of its message, as
     /// `checks` make it.
     fn problems(&self, texts: &[Said], checks: &Checks) -> Vec<Problem> {
-        validate(&self.base, texts, self.asks.guides(), checks)
+        let library = self.library.as_ref();
+        validate_by(&self.base, library, texts, self.asks.guides(), checks)
     }
 
     /// The message as every proposal for it is checked: its texts,
@@ -196,6 +206,7 @@ pub(crate) fn prepared(
         remembered,
         base,
         asks: asks.clone(),
+        library: None,
         redactor: redactor.clone(),
     }
 }

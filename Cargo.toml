@@ -33,6 +33,7 @@ reef-workflow = { path = "crates/reef-workflow" }
 lunarlight-arch = { path = "../lunarlight/crates/lunarlight-arch" }
 # The messages of a Lunarlight crate, in TOML files.
 lunarlight-said = { path = "../lunarlight/crates/lunarlight-said" }
+lunarlight-typed = { path = "../lunarlight/crates/lunarlight-typed" }
 lunarlight-toml = { path = "../lunarlight/crates/lunarlight-toml" }
 lunarlight-catalog = { path = "../lunarlight/crates/lunarlight-catalog" }
 lunarlight-cassette = { path = "../lunarlight/crates/lunarlight-cassette" }
@@ -103,10 +104,10 @@ lunarlight-client = { path = "../lunarlight/crates/lunarlight-client" }
 # The editor's sign-in: sessions, links, a forge or an OpenID provider asked,
 # and a state-changing request from another site refused, by `Sec-Fetch-Site`
 # and `Origin`. Nobody has a password, a passkey or an access key.
-lunarlight-signin = { path = "../lunarlight/crates/lunarlight-signin", default-features = false, features = ["oauth", "problem"] }
+lunarlight-signin = { path = "../lunarlight/crates/lunarlight-signin", default-features = false, features = ["access-key", "oauth", "problem"] }
 # The same, joined to the application, with the job that sweeps what is past its
 # time.
-lunarlight-moth-auth = { path = "../lunarlight/crates/lunarlight-moth-auth", default-features = false, features = ["oauth", "problem", "schedule"] }
+lunarlight-moth-auth = { path = "../lunarlight/crates/lunarlight-moth-auth", default-features = false, features = ["access-key", "oauth", "problem", "schedule"] }
 # Where a forge is asked for a sign-in, and what an OpenID provider says of
 # itself and signs with.
 lunarlight-oauth = { path = "../lunarlight/crates/lunarlight-oauth", features = ["vendors"] }
@@ -121,6 +122,7 @@ lunarlight-settings = { path = "../lunarlight/crates/lunarlight-settings" }
 # The queue a push's run is sent to, so that no request runs it, and the
 # application's consumers of it.
 lunarlight-queue = { path = "../lunarlight/crates/lunarlight-queue" }
+lunarlight-moth-mcp = { path = "../lunarlight/crates/lunarlight-moth-mcp" }
 lunarlight-moth-queue = { path = "../lunarlight/crates/lunarlight-moth-queue" }
 # Whether a job that failed is tried again.
 lunarlight-pace = { path = "../lunarlight/crates/lunarlight-pace" }

@@ -24,6 +24,7 @@ use crate::pages;
 use crate::server::{self, Stopped, refused};
 use crate::translate::Environment;
 
+mod assistants;
 mod mail;
 
 /// How it is used.
@@ -69,8 +70,20 @@ pub(crate) fn serve(
         for why in unbuilt {
             log(&why);
         }
+        let tools = if server.config.mcp.http {
+            Some(assistants::project(root, &server, environment).await?)
+        } else {
+            None
+        };
         let app = reef_server::app(server, None).map_err(refused)?;
         let app = gate.guard(app).map_err(refused)?;
+        let app = match &tools {
+            Some(reef) => {
+                let url = environment.get(URL).unwrap_or_default();
+                assistants::on(app, reef, url)?
+            }
+            None => app,
+        };
         // Signing in is one of them, so they are answered to anybody.
         let app = reef_server::pages::on(app, pages::FILES).map_err(refused)?;
         let app = app.get("/health", || async { "ok" }).map_err(refused)?;

@@ -131,6 +131,7 @@ those every layer serves.
 | `backend = "d1"` or `"durable-object"` in `[store]` | a store on Cloudflare | serverless |
 | `backend = "sqlite"` or `"postgres"` in `[store]` | a SQLite or Postgres store | container |
 | `level = 3` in `[context]` or `[context.locale.<tag>]` | screenshots of the running app | container |
+| `http = true` in `[mcp]` | MCP over HTTP | container |
 | `backend = "workers-kv"` in `[store]` | Workers KV as a store of truth | none: it is refused |
 
 `reef doctor` checks the layer `[project] layer` names, and `--layer` another.
@@ -917,10 +918,9 @@ dir = ".reef/state"
   checks.
 - **Content files**: Markdown/MDX and email templates, segmented, through
   the same TM, engines and workflow.
-- **MCP** ([mcp](.docs/spec/mcp.md): `reef mcp`, stdio; HTTP on the container layer,
-  to come): tools to search keys, show usage and context, add a key with source
-  text, translate (off by preset), run checks, and explain a failure, each opened
-  or closed in `[mcp]`. Coding agents add strings instead of hard-coding them.
+- **MCP** ([mcp](.docs/spec/mcp.md): `reef mcp` over stdio, `reef serve` over HTTP
+  with access keys): tools that search keys, show usage, add a key with its text,
+  translate (off by preset) and check, each opened or closed in `[mcp]`.
 
 ### 4.13 CLI
 

@@ -231,7 +231,7 @@ fn is_at(trusted: &str, at: &str) -> bool {
 /// What every answer passes: the keys and the tokens this process was started
 /// with, and nothing by its looks, as a project's texts are to come back as
 /// they are.
-fn withheld(config: &Config, environment: &Environment) -> Result<Redactor, Stopped> {
+pub(crate) fn withheld(config: &Config, environment: &Environment) -> Result<Redactor, Stopped> {
     let variables = config.engines.values();
     let variables = variables.filter_map(|engine| engine.variable.as_deref());
     let keys = variables.filter_map(|name| environment.get(name));

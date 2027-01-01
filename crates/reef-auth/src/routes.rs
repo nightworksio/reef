@@ -16,6 +16,11 @@
 //! | `GET /api/invites` | the invites an admin may see |
 //! | `POST /api/invites` | an invite made, and its link, which is shown this once |
 //! | `POST /api/invites/revoke` | an invite revoked |
+//! | `GET /api/keys` | the access keys of whoever is signed in |
+//! | `POST /api/keys` | an access key made, which is shown this once |
+//! | `POST /api/keys/revoke` | an access key revoked |
+//!
+//! The routes of keys are there where `[mcp]` serves assistants over HTTP.
 //!
 //! No link signs anybody in as it is opened: it opens a page of the editor,
 //! which asks `check` and shows whom it would sign in, and its button sends
@@ -41,8 +46,10 @@ use reef_config::SignIn;
 use reef_model::Role;
 use reef_workflow::Person;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use crate::gate::{Gate, guarded};
+use crate::held::{ListedKey, WantedKey};
 use crate::invite::{Invite, Kept};
 use crate::make::{self, Gives, HOST_MAKER, Maker, Wanted};
 use crate::problem::{self, Refused};
@@ -74,6 +81,44 @@ where
         .get("/api/invites", invites)?
         .post("/api/invites", invite)?
         .post("/api/invites/revoke", revoke)?)
+}
+
+/// `app`, with the routes of the access keys people make for an assistant.
+pub(crate) fn for_assistants<C>(app: App<C>) -> Result<App<C>, Box<dyn Error>>
+where
+    C: Holds<Csrf> + Send + Sync + 'static,
+{
+    Ok(app
+        .get("/api/keys", keys)?
+        .post("/api/keys", key)?
+        .post("/api/keys/revoke", drop_key)?)
+}
+
+async fn keys(Passed(gate): Passed, session: Session) -> Result<Json<Vec<ListedKey>>, Refused> {
+    Ok(Json(gate.listed(&session).await?))
+}
+
+/// A key made in a session of the browser alone: a key makes no other.
+async fn key(
+    Passed(gate): Passed,
+    _: SameOrigin,
+    session: Session,
+    Json(wanted): Json<WantedKey>,
+) -> Result<(StatusCode, Json<Value>), Refused> {
+    let (secret, key) = gate.key(&session, wanted).await?;
+    // The one answer that holds the key itself.
+    let made = json!({ "secret": secret.expose(), "key": key });
+    Ok((StatusCode::CREATED, Json(made)))
+}
+
+async fn drop_key(
+    Passed(gate): Passed,
+    _: SameOrigin,
+    session: Session,
+    Json(named): Json<Named>,
+) -> Result<StatusCode, Refused> {
+    gate.drop_key(&session, &named.id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// The gate a request passed, which [`Gate::guard`] put beside it.
@@ -370,7 +415,7 @@ async fn invite(
     Ok((StatusCode::CREATED, Json(Made { invite, link })))
 }
 
-/// Which invite.
+/// Which invite, or which key.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Named {

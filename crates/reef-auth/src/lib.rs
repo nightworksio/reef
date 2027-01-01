@@ -26,6 +26,7 @@
 #![forbid(unsafe_code)]
 
 mod gate;
+mod held;
 mod invite;
 mod links;
 mod mail;
@@ -39,6 +40,7 @@ pub mod routes;
 mod testing;
 
 pub use gate::{Gate, Naming, Ports, Unready};
+pub use held::{Keyed, ListedKey, Use, WantedKey};
 pub use invite::{INVITE_PURPOSE, Invite, MOST_DAYS};
 pub use links::{KEY, KEY_IS, OLD_KEYS, keys, letter};
 pub use mail::{outbox, unmailed};

@@ -34,7 +34,7 @@ pub struct Engines {
     pub(crate) redactor: Redactor,
     /// The tokens they were asked for by every call: `[context.budget]`
     /// holds them together.
-    pub(crate) spent: Spent,
+    pub(crate) spent: Arc<Spent>,
     /// Held while they are asked, so that two calls never pay for one
     /// message twice.
     pub(crate) asking: Lock<()>,
@@ -48,9 +48,17 @@ impl Engines {
         Self {
             built,
             redactor,
-            spent: Spent::default(),
+            spent: Arc::default(),
             asking: Lock::new(()),
         }
+    }
+
+    /// The same, what they spend counted in `spent`, with what else the
+    /// process has them do.
+    #[must_use]
+    pub fn counting(mut self, spent: Arc<Spent>) -> Self {
+        self.spent = spent;
+        self
     }
 }
 
@@ -65,7 +73,7 @@ pub struct Reef {
     pub(crate) engines: Engines,
     /// Held from the reading of what is changed to its writing, so that two
     /// changes at once are made one after the other.
-    pub(crate) writing: Lock<()>,
+    pub(crate) writing: Arc<Lock<()>>,
 }
 
 /// It names no file, no key and no engine.
@@ -97,8 +105,16 @@ impl Reef {
             clock,
             withheld,
             engines,
-            writing: Lock::new(()),
+            writing: Arc::new(Lock::new(())),
         }
+    }
+
+    /// The same, each change made while it holds `writing`, which whatever
+    /// else of the process writes these files holds too.
+    #[must_use]
+    pub fn writing(mut self, writing: Arc<Lock<()>>) -> Self {
+        self.writing = writing;
+        self
     }
 
     /// The server of the protocol that lists the tools the project opens.

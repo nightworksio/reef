@@ -2369,11 +2369,15 @@ dependencies = [
  "lunarlight-http",
  "lunarlight-json",
  "lunarlight-named",
+ "lunarlight-problem",
  "lunarlight-rand",
  "lunarlight-said",
  "lunarlight-schema",
  "lunarlight-secret",
  "lunarlight-sse",
+ "lunarlight-typed",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -2497,6 +2501,20 @@ dependencies = [
  "lunarlight-stop-tokio",
  "lunarlight-store",
  "tokio",
+]
+
+[[package]]
+name = "lunarlight-moth-mcp"
+version = "0.0.0"
+dependencies = [
+ "http",
+ "lunarlight-http",
+ "lunarlight-mcp",
+ "lunarlight-moth",
+ "lunarlight-port",
+ "lunarlight-sse",
+ "lunarlight-typed",
+ "serde",
 ]
 
 [[package]]
@@ -3072,6 +3090,18 @@ dependencies = [
  "lunarlight-said",
  "lunarlight-secret",
  "serde_json",
+]
+
+[[package]]
+name = "lunarlight-typed"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-codegen",
+ "lunarlight-json",
+ "lunarlight-named",
+ "lunarlight-problem",
+ "lunarlight-said",
+ "lunarlight-schema",
 ]
 
 [[package]]
@@ -4148,6 +4178,7 @@ dependencies = [
  "lunarlight-mcp",
  "lunarlight-mcp-tokio",
  "lunarlight-moth",
+ "lunarlight-moth-mcp",
  "lunarlight-moth-tokio",
  "lunarlight-rand",
  "lunarlight-redact",
@@ -4286,14 +4317,19 @@ dependencies = [
 name = "reef-mcp"
 version = "0.0.0"
 dependencies = [
+ "http",
  "lunarlight-clock",
  "lunarlight-doctor",
  "lunarlight-files",
+ "lunarlight-http",
  "lunarlight-lock",
  "lunarlight-mcp",
+ "lunarlight-moth",
+ "lunarlight-moth-mcp",
  "lunarlight-redact",
  "lunarlight-secret",
  "lunarlight-testkit",
+ "lunarlight-typed",
  "reef-checks",
  "reef-config",
  "reef-context",
@@ -4357,6 +4393,7 @@ dependencies = [
  "lunarlight-files",
  "lunarlight-http",
  "lunarlight-json",
+ "lunarlight-lock",
  "lunarlight-moth",
  "lunarlight-moth-auth",
  "lunarlight-moth-queue",

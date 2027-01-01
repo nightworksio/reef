@@ -2,7 +2,8 @@
 //! and what each answers.
 //!
 //! The protocol is `lunarlight-mcp`'s, and a host's is the loop that carries
-//! its messages: `reef mcp` over a process's input and output. Here is what
+//! its messages: `reef mcp` over a process's input and output, and `reef serve`
+//! over HTTP, which mounts [`served()`] and says who calls. Here is what
 //! the two are given: [`Reef::server`], the tools a project opens, each with
 //! the schema of its arguments, and [`Reef::answer`], which calls one.
 //!
@@ -43,6 +44,7 @@ mod code;
 mod offer;
 mod reef;
 mod search;
+mod served;
 mod show;
 mod translate;
 
@@ -51,3 +53,4 @@ mod testing;
 
 pub use code::used;
 pub use reef::{Engines, Listing, Reef};
+pub use served::{Caller, served};

@@ -22,7 +22,7 @@ const NAMED: usize = 50;
 pub(crate) struct Translate {
     keys: Vec<String>,
     #[serde(default)]
-    locales: Vec<String>,
+    pub(crate) locales: Vec<String>,
 }
 
 /// That the budget is spent.

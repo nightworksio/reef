@@ -72,7 +72,12 @@ impl Answer {
     }
 
     /// The answer as the protocol writes it, every text through `withheld`.
-    pub(crate) fn outcome(mut self, withheld: &Redactor) -> Outcome {
+    pub(crate) fn outcome(self, withheld: &Redactor) -> Outcome {
+        Outcome::Tool(self.result(withheld))
+    }
+
+    /// The same, as what the tool came to.
+    pub(crate) fn result(mut self, withheld: &Redactor) -> ToolResult {
         withhold(&mut self.data, withheld);
         let mut written = self.data.to_string();
         if written.len() > MOST {
@@ -86,7 +91,7 @@ impl Answer {
         }
         let content = vec![Content::text(&self.words.0), Content::text(&written)];
         let result = ToolResult::new(content);
-        Outcome::Tool(if self.failed { result.failed() } else { result })
+        if self.failed { result.failed() } else { result }
     }
 }
 

@@ -1,4 +1,5 @@
-//! `[mcp]`: the tools `reef mcp` opens to a coding assistant.
+//! `[mcp]`: the tools Reef opens to a coding assistant, by `reef mcp` and by a
+//! deployed editor.
 
 use std::collections::BTreeMap;
 
@@ -11,6 +12,7 @@ use serde::Deserialize;
 /// translate = true
 /// add = false
 /// similar = 95
+/// http = true
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mcp {
@@ -20,6 +22,9 @@ pub struct Mcp {
     /// How alike the source text of a new key and another key's are, in
     /// percent, for `add` to name the other in its place.
     pub similar: u8,
+    /// Whether `reef serve` opens them over HTTP too, to whoever holds an
+    /// access key somebody made there.
+    pub http: bool,
 }
 
 /// `[mcp]`, as it is written.
@@ -32,6 +37,8 @@ pub(crate) struct WrittenMcp {
     add: Option<bool>,
     translate: Option<bool>,
     pub(crate) similar: Option<u8>,
+    #[serde(default)]
+    http: bool,
 }
 
 impl WrittenMcp {
@@ -48,6 +55,7 @@ impl WrittenMcp {
         Mcp {
             set: set.filter_map(|(tool, open)| Some((tool, open?))).collect(),
             similar,
+            http: self.http,
         }
     }
 }

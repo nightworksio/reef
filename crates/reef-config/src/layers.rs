@@ -47,6 +47,8 @@ pub enum Feature {
     Database,
     /// Screenshots of the running app, the context of level 3.
     Screenshots,
+    /// The tools of a coding assistant over HTTP.
+    Assistants,
     /// Workers KV as a store, which no layer serves: it cannot compare and
     /// set, so it never holds the truth.
     WorkersKv,
@@ -54,12 +56,13 @@ pub enum Feature {
 
 impl Feature {
     /// Every feature, in the order of SPEC §3's table.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Store,
         Self::SignIn,
         Self::Cloudflare,
         Self::Database,
         Self::Screenshots,
+        Self::Assistants,
         Self::WorkersKv,
     ];
 
@@ -69,7 +72,9 @@ impl Feature {
     pub const fn first(self) -> Option<Layer> {
         match self {
             Self::SignIn | Self::Cloudflare => Some(Layer::Serverless),
-            Self::Store | Self::Database | Self::Screenshots => Some(Layer::Container),
+            Self::Store | Self::Database | Self::Screenshots | Self::Assistants => {
+                Some(Layer::Container)
+            }
             Self::WorkersKv => None,
         }
     }
@@ -83,6 +88,7 @@ impl Feature {
             Self::Cloudflare => "a store on Cloudflare",
             Self::Database => "a SQLite or Postgres store",
             Self::Screenshots => "screenshots of the running app",
+            Self::Assistants => "MCP over HTTP",
             Self::WorkersKv => "Workers KV as a store of truth",
         }
     }
@@ -95,6 +101,7 @@ impl Feature {
             Self::SignIn => "`auth` in `[editor]`",
             Self::Cloudflare => "`backend = \"d1\"` or `\"durable-object\"` in `[store]`",
             Self::Database => "`backend = \"sqlite\"` or `\"postgres\"` in `[store]`",
+            Self::Assistants => "`http = true` in `[mcp]`",
             Self::Screenshots => "`level = 3` in `[context]` or `[context.locale.<tag>]`",
             Self::WorkersKv => "`backend = \"workers-kv\"` in `[store]`",
         }
@@ -118,6 +125,10 @@ impl Feature {
                 "A Worker reaches neither a SQLite file nor a Postgres server; the container \
                  keeps its state in one."
             }
+            Self::Assistants => {
+                "An assistant reaches `reef mcp` on this machine by its input and output, and a \
+                 Worker has no checkout its tools could read."
+            }
             Self::Screenshots => {
                 "Screenshots are taken by Playwright, which runs in the container."
             }
@@ -137,6 +148,7 @@ impl Feature {
                 "remove `backend` from `[store]`, so that the layer keeps its own store"
             }
             Self::Screenshots => "set the level to 2",
+            Self::Assistants => "remove `http` from `[mcp]`, and use `reef mcp`",
             Self::WorkersKv => "set `backend` in `[store]` to `d1` or `durable-object`",
         }
     }
@@ -182,6 +194,9 @@ pub fn asked(config: &Config, text: &str) -> Vec<Asked> {
     };
     if let Some(feature) = store {
         paths.push((feature, "store/backend".to_owned()));
+    }
+    if config.mcp.http {
+        paths.push((Feature::Assistants, "mcp/http".to_owned()));
     }
     let levels = &config.context.levels;
     let defaulted = config

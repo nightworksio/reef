@@ -45,7 +45,6 @@ it. Where a component lacks something then, it is asked for above.
 
 | Component | What landed | What goes in Reef |
 |---|---|---|
-| `lock` | `Keyed`, a lock for each name | `tokio::sync::Mutex` in `reef_server::Writing` |
 | `named` | `within`, the edit distance, bounded | `distance` in `reef-memory/src/score.rs` |
 | `locale` | the words of address, `Tag::addressing` | `reef-memory/src/style/markers.rs` |
 | `messageformat` | `laravel::plural_forms`, and what a text's counts cover, `Choice::coverage` | the categories in `reef-formats/src/laravel.rs`, and what `reef-checks` works out of counts |

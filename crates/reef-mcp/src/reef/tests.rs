@@ -118,7 +118,10 @@ fn a_change_waits_for_the_one_before_it() {
 #[test]
 fn a_project_shows_nothing_of_itself_where_it_is_logged() {
     let shown = format!("{:?}", reef("", &files(&[])));
-    assert_eq!(shown, "Reef { mcp: Mcp { set: {}, similar: 90 }, .. }");
+    assert_eq!(
+        shown,
+        "Reef { mcp: Mcp { set: {}, similar: 90, http: false }, .. }"
+    );
 }
 
 #[test]

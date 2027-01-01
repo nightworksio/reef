@@ -583,6 +583,90 @@ fn serve_stops_where_an_openid_provider_does_not_answer_and_invite_does_not_ask_
 }
 
 #[test]
+fn serve_opens_its_tools_to_whoever_carries_a_key_somebody_made() {
+    let directory = project("serve-mcp", "[mcp]\nhttp = true\ntranslate = true\n");
+    let with = environment(&directory);
+    let running = serving(&directory, &with);
+    let origin = format!("origin: {URL}");
+    let here = ["host: translate.example", origin.as_str()];
+    let invite = ["invite", "--name", "Eve", "--role=translator"];
+    let (code, said, err) = ran(&directory, &invite, &borrowed(&with));
+    assert_eq!((code, err.as_str()), (Some(0), ""));
+    let token = said.lines().next().unwrap().split('#').nth(1).unwrap();
+    let body = format!("{{\"token\":\"{token}\"}}");
+    let (_, head, _) = running.asked("POST /auth/invite/open", &here, &body);
+    let eve = cookie(&head);
+    let signed = [here[0], here[1], eve.as_str()];
+    let wanted = "{\"name\":\"Laptop\",\"uses\":[\"add\",\"translate\"]}";
+    let (status, _, made) = running.asked("POST /api/keys", &signed, wanted);
+    assert_eq!(status, 201, "{made}");
+    let secret = made.split("\"secret\":\"").nth(1).unwrap();
+    let secret = secret.split('"').next().unwrap();
+
+    let bearer = format!("authorization: Bearer {secret}");
+    let add = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\
+               \"name\":\"add\",\"arguments\":{\"key\":\"Close\",\"text\":\"Close\"},\"_meta\":{\
+               \"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\
+               \"io.modelcontextprotocol/clientCapabilities\":{}}}}";
+    let call = |host: &str, more: &[&str]| {
+        let mut headers = vec![
+            host,
+            "accept: application/json, text/event-stream",
+            "mcp-protocol-version: 2026-07-28",
+            "mcp-method: tools/call",
+            "mcp-name: add",
+        ];
+        headers.extend(more);
+        running.asked("POST /mcp", &headers, add)
+    };
+    let english = || fs::read_to_string(directory.join("lang/en.json")).unwrap();
+    let before = english();
+    // Nobody is let in without a key, by a session, or by another name of it.
+    assert_eq!(call(here[0], &[]).0, 401);
+    assert_eq!(call(here[0], &[eve.as_str()]).0, 401);
+    assert_eq!(call("host: evil.example", &[bearer.as_str()]).0, 421);
+    assert_eq!(english(), before);
+    let (status, _, body) = call(here[0], &[bearer.as_str()]);
+    assert_eq!(status, 200, "{body}");
+    assert!(english().contains("\"Close\": \"Close\""), "{body}");
+    // A key opens nothing of the editor.
+    let (status, _, _) = running.asked("GET /api/project", &[here[0], bearer.as_str()], "");
+    assert_eq!(status, 401);
+    assert_eq!(running.stop(), (Some(0), String::new()));
+}
+
+#[test]
+fn serve_opens_its_tools_without_an_engine_unless_translate_is_open() {
+    let directory = project("serve-mcp-closed", "[mcp]\nhttp = true\n");
+    let running = serving(&directory, &environment(&directory));
+    assert_eq!(
+        running
+            .asked("POST /mcp", &["host: translate.example"], "{}")
+            .0,
+        401
+    );
+    assert_eq!(running.stop(), (Some(0), String::new()));
+}
+
+#[test]
+fn serve_opens_no_tools_over_a_store() {
+    let directory = project("serve-mcp-store", "[mcp]\nhttp = true\n");
+    let toml = fs::read_to_string(directory.join("reef.toml")).unwrap();
+    let toml = toml.replace(
+        "locales",
+        "truth = \"store\"\nlayer = \"container\"\nlocales",
+    );
+    fs::write(directory.join("reef.toml"), toml).unwrap();
+    let with = environment(&directory);
+    let (code, _, err) = ran(&directory, &["serve"], &borrowed(&with));
+    assert_eq!(code, Some(1));
+    assert!(
+        err.contains("`http` in `[mcp]` is served where the files are the truth"),
+        "{err}"
+    );
+}
+
+#[test]
 fn serve_keeps_the_translations_in_the_store_where_that_is_the_truth() {
     let truth = PROJECT.replace(
         "locales",

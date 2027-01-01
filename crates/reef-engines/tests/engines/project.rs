@@ -389,6 +389,23 @@ fn a_key_that_is_asked_for_is_translated_where_it_is_missing_and_nowhere_else() 
     );
     let german = after(&translated, "lang/de.json");
     assert!(german.contains("\"Pay\": \"Zahlen\""), "{german}");
+
+    // One that waits for somebody is asked of no engine, in that language alone,
+    // also where it is named.
+    let at = ("lang/nl.json".to_owned(), Key::new("Pay"));
+    for messages in [[].into(), [at.clone()].into()] {
+        let asked = Asked {
+            messages,
+            except: [at.clone()].into(),
+            ..asked.clone()
+        };
+        let engines = scripted(&["Sichern", "Opslaan"]);
+        let (_, translated) = translate(&config, &project, &engines, &asked);
+        let came = came(&translated);
+        assert!(!came.iter().any(|one| one.contains("nl Pay")), "{came:?}");
+        let others = if asked.messages.is_empty() { 2 } else { 0 };
+        assert_eq!(came.len(), others, "{came:?}");
+    }
 }
 
 #[test]

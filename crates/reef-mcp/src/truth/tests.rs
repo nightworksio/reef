@@ -1,6 +1,6 @@
 //! The tools over a store, as `reef serve` hands it to them.
 
-use lunarlight_store::StoreError;
+use lunarlight_store::{Kv, Pair, Stamped, StoreError, Versionstamp};
 use lunarlight_testkit::{FakeClock, FakeFiles, FakeKv};
 use reef_engines::{Ask, Engine, Kind as Made, Proposed};
 use reef_model::{Message, Syntax};
@@ -316,6 +316,48 @@ fn a_store_that_does_not_answer_is_said_to_be_away() {
     let told = call(&reef, "search", json!({ "words": "save" }));
     assert_eq!(told.data["refused"], json!("store"), "{told:?}");
     assert!(!format!("{told:?}").contains("it is down"));
+}
+
+/// A store that answers for every record it is asked for, and lists none.
+struct Unlisted(Arc<FakeKv>);
+
+impl Kv for Unlisted {
+    fn get(
+        &self,
+        key: &[String],
+    ) -> impl Future<Output = Result<Option<Stamped>, StoreError>> + Send {
+        self.0.get(key)
+    }
+
+    fn set_if(
+        &self,
+        key: &[String],
+        value: Vec<u8>,
+        expected: Option<Versionstamp>,
+    ) -> impl Future<Output = Result<Option<Versionstamp>, StoreError>> + Send {
+        self.0.set_if(key, value, expected)
+    }
+
+    fn delete_if(
+        &self,
+        key: &[String],
+        expected: Versionstamp,
+    ) -> impl Future<Output = Result<bool, StoreError>> + Send {
+        self.0.delete_if(key, expected)
+    }
+
+    fn list(&self, _: &[String]) -> impl Future<Output = Result<Vec<Pair>, StoreError>> + Send {
+        std::future::ready(Err(StoreError::unavailable("it is down")))
+    }
+}
+
+#[test]
+fn a_conflict_that_cannot_be_looked_up_is_not_taken_for_none() {
+    let kept = Kept::new("hybrid");
+    let reef = by(&kept.text, &kept.files, Scripted::default());
+    let reef = reef.over(Arc::new(Unlisted(Arc::clone(&kept.kv))), space());
+    let told = call(&reef, "translate", json!({ "keys": ["Save the invoice"] }));
+    assert_eq!(told.data["refused"], json!("store"), "{told:?}");
 }
 
 /// An engine during whose work somebody does something else.

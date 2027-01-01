@@ -119,6 +119,19 @@ impl Reader<'_> {
             .push(Mistake::at(self.text, offset, what.into(), fix.into()));
     }
 
+    /// `[store]`, its `sync_minutes` a time a Worker's trigger comes round in.
+    fn store(&mut self, store: crate::Store) -> crate::Store {
+        let most = crate::Store::MOST_SYNC_MINUTES;
+        if !(1..=most).contains(&store.syncs_every()) {
+            self.wrong(
+                "store/sync_minutes",
+                "the files and the store cannot be brought together that often".to_owned(),
+                format!("write a number of minutes from 1 to {most}, which is a day"),
+            );
+        }
+        store
+    }
+
     /// `[mcp]`, its `similar` a percentage that says something.
     fn mcp(&mut self, written: crate::mcp::WrittenMcp) -> crate::Mcp {
         let similar = written.similar.unwrap_or(crate::Mcp::SIMILAR);
@@ -171,7 +184,7 @@ impl Reader<'_> {
             project,
             truth: file.project.truth,
             layer: file.project.layer,
-            store: file.store,
+            store: self.store(file.store),
             publish: file.publish,
             frameworks: file.scan.frameworks,
             hardcoded: file.scan.hardcoded,

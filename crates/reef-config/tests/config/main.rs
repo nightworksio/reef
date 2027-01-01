@@ -12,6 +12,7 @@ mod pseudo;
 mod screenshots;
 mod sign_in;
 mod states;
+mod store;
 mod typed;
 mod values;
 mod workflow;

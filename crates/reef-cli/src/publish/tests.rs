@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use lunarlight_http::{Headers, Method, Response};
 use lunarlight_testkit::ScriptedHttp;
 use reef_model::{Fingerprint, Key, Locale, Message, State, Syntax};
-use reef_store::{Edit, Held};
-use reef_workflow::{Change, Sheet, Standing};
+use reef_store::{Edit, Held, Sheets, StoreLedger};
+use reef_workflow::{Change, Ledger as _, Sheet, Standing};
 
 use super::*;
 

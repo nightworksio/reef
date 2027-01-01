@@ -59,14 +59,6 @@ fn what_a_worker_cannot_serve_is_refused_as_the_doctor_says_it() {
     );
     for (more, said) in [
         (
-            "truth = \"store\"\n",
-            "`store` truth is not served on Workers yet",
-        ),
-        (
-            "truth = \"hybrid\"\n",
-            "`hybrid` truth is not served on Workers yet",
-        ),
-        (
             "[store]\nbackend = \"workers-kv\"\n",
             "Workers KV cannot keep Reef's state",
         ),

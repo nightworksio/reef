@@ -71,10 +71,8 @@ impl Feature {
     #[must_use]
     pub const fn first(self) -> Option<Layer> {
         match self {
-            Self::SignIn | Self::Cloudflare => Some(Layer::Serverless),
-            Self::Store | Self::Database | Self::Screenshots | Self::Assistants => {
-                Some(Layer::Container)
-            }
+            Self::Store | Self::SignIn | Self::Cloudflare => Some(Layer::Serverless),
+            Self::Database | Self::Screenshots | Self::Assistants => Some(Layer::Container),
             Self::WorkersKv => None,
         }
     }
@@ -111,8 +109,8 @@ impl Feature {
     const fn why(self) -> &'static str {
         match self {
             Self::Store => {
-                "The CLI, the Action and a Worker keep the truth in the catalog files alone: nothing \
-                 fills a Worker's store from them or publishes it yet, as the container does."
+                "The CLI and the Action keep the truth in the catalog files alone: nothing of theirs \
+                 is there between two runs to keep it in."
             }
             Self::SignIn => {
                 "Only a deployed editor signs people in; `reef edit` on this machine has no \

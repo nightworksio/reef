@@ -14,8 +14,9 @@ only small values, as a Durable Object does, keeps it in pieces
 The editor and its API read and write the store in `store` and `hybrid` truth,
 and [server](server.md#the-truth-it-serves) says in which order.
 [`reef import`](serve.md#reef-import---config-file) puts a project's first
-messages in the store of `store` truth. A Worker serves neither yet
-([worker](worker.md)), and keeps the rest of what is below in its store.
+messages in the store of `store` truth. A Worker does by itself, as its trigger
+fires, what these commands do on the `container` layer
+([worker](worker.md#the-store-as-the-truth)).
 
 A message's comments and its history are a record each, in every truth
 mode, beside its conflict: a list a comment or an event is appended to by
@@ -36,8 +37,8 @@ from that branch is never edited, and stops it.
 
 - The store is the one `reef serve` keeps its state in, by the same variables
   (`DATABASE_URL`, `REEF_PROJECT`; [serve](serve.md)), on the `container`
-  layer. D1 and a Durable Object are reached by a Worker alone, which does not
-  serve this truth yet ([worker](worker.md)).
+  layer. D1 and a Durable Object are reached by a Worker alone, which publishes
+  by itself.
 - The repository is `GITHUB_REPOSITORY`, at `GITHUB_API_URL` where that is set,
   asked with `GITHUB_TOKEN`, which needs `contents: write` and
   `pull-requests: write`. No secret of the environment is in what it says.
@@ -103,6 +104,10 @@ the queue comes after. A message somebody edits between the two syncs may be
 shown as a conflict; it is not lost. Each write to the store is refused where
 the message changed since it was read, and a catalog that changed is left as it
 is.
+
+A Worker writes the files of every catalog as one commit, so it takes the steps in
+the same order for all of them together: the store of each, then that commit,
+then each base and queue. A commit that is not made leaves every base as it was.
 
 **A project is synced on one branch, and what a sync writes is committed
 there.** The base says what the files held after the last sync. A checkout

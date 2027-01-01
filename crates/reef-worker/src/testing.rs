@@ -40,6 +40,10 @@ struct State {
     down: bool,
     closed: bool,
     asked: Vec<String>,
+    /// Whose the token is, where the forge says.
+    login: Option<String>,
+    /// What it was asked to make beside a commit, which it refuses.
+    made: Vec<(String, Value)>,
 }
 
 /// A repository whose branch `translations` the Worker reads and writes.
@@ -79,7 +83,9 @@ impl State {
 
     /// The files of the commit `reference` names.
     fn at(&self, reference: &str) -> &Files {
-        let at = usize::from_str_radix(reference, 16).unwrap();
+        // A commit, or the branch by its name.
+        let last = self.commits.len() - 1;
+        let at = usize::from_str_radix(reference, 16).unwrap_or(last);
         &self.commits[at].1
     }
 
@@ -203,6 +209,37 @@ impl Hub {
         self.state().says = Some(says);
     }
 
+    /// Has another write `text` at `path`, or take it away for none.
+    pub(crate) fn pushes(&self, path: &str, text: Option<&str>) {
+        let mut state = self.state();
+        let content = text.unwrap_or_default().as_bytes().to_vec();
+        state.commit("A push", vec![(path.to_owned(), content)]);
+        if text.is_none() {
+            state.commits.last_mut().unwrap().1.remove(path);
+        }
+    }
+
+    /// Has the forge say that the token is `login`'s.
+    pub(crate) fn knows(&self, login: &str) {
+        self.state().login = Some(login.to_owned());
+    }
+
+    /// What it was asked to make beside a commit.
+    pub(crate) fn made(&self) -> Vec<(String, Value)> {
+        self.state().made.clone()
+    }
+
+    /// Has the forge answer again, and take commits.
+    pub(crate) fn rises(&self) {
+        let mut state = self.state();
+        (state.down, state.closed) = (false, false);
+    }
+
+    /// The requests it was asked since it was asked `before` of them.
+    pub(crate) fn since(&self, before: usize) -> Vec<String> {
+        self.state().asked.split_off(before)
+    }
+
     /// How many requests it was asked.
     pub(crate) fn asked(&self) -> usize {
         self.state().asked.len()
@@ -211,6 +248,8 @@ impl Hub {
     fn answer(&self, request: &Request) -> Response {
         let mut state = self.state();
         let url = request.url.expose().to_string();
+        // A name the egress lets through, where it is asked through one.
+        let url = url.replace("https://git.acme.dev/", "https://git.example/");
         state.asked.push(url.clone());
         if url == format!("{ISSUER}/.well-known/openid-configuration") {
             // Nobody's token goes to who signs people in.
@@ -220,7 +259,7 @@ impl Hub {
                 None => missing(),
             };
         }
-        if state.down || (state.closed && request.method == Method::Post) {
+        if state.down || (state.closed && request.method != Method::Get) {
             return said(503, &json!({ "message": "the forge is down" }));
         }
         assert_eq!(
@@ -228,12 +267,22 @@ impl Hub {
             Some(format!("token {TOKEN}")),
             "{url}"
         );
+        if url == "https://git.example/api/v1/user" {
+            return match &state.login {
+                Some(login) => said(200, &json!({ "id": 1, "login": login })),
+                None => said(403, &json!({ "message": "the token may not read it" })),
+            };
+        }
         let (path, query) = url.split_once('?').unwrap_or((&url, ""));
         let path = path.strip_prefix(REPOSITORY).unwrap();
         let path = String::from_utf8(percent::decode(path)).unwrap();
         if request.method == Method::Post {
-            assert_eq!(path, "/contents");
-            return state.write(&serde_json::from_slice(&request.body).unwrap());
+            let body = serde_json::from_slice(&request.body).unwrap();
+            if path != "/contents" {
+                state.made.push((path, body));
+                return said(403, &json!({ "message": "nobody makes one here" }));
+            }
+            return state.write(&body);
         }
         if let Some(name) = path.strip_prefix("/branches/") {
             if name != "translations" || state.commits.is_empty() {
@@ -250,6 +299,16 @@ impl Hub {
             return state.tree(tree, query.contains("recursive"));
         }
         let file = path.strip_prefix("/contents/").unwrap();
+        if request.method == Method::Put {
+            // One file of its own is the same write, in another form.
+            let mut body: Value = serde_json::from_slice(&request.body).unwrap();
+            let mut one = json!({ "path": file, "content": body["content"] });
+            if let Some(sha) = body.get("sha") {
+                one["sha"] = sha.clone();
+            }
+            body["files"] = json!([one]);
+            return state.write(&body);
+        }
         let reference = query
             .split('&')
             .find_map(|field| field.strip_prefix("ref="));

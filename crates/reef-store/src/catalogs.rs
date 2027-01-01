@@ -4,11 +4,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use lunarlight_files::{Below, Files};
+use lunarlight_files::Below;
 use reef_config::Config;
 use reef_formats::{Change, Error, File, Format, Place, format, places};
 use reef_model::{Catalog, CatalogFiles, Entry, FormatId, Key, Locale};
-use reef_workflow::Sheet;
+use reef_workflow::{Reads, Sheet};
 
 use crate::Stored;
 use crate::synced::Failure;
@@ -17,9 +17,9 @@ use crate::synced::Failure;
 const MOST: u64 = 64 << 20;
 
 /// The text of the file at `path`, or nothing where there is none.
-pub(crate) async fn text<F: Files>(files: &F, path: &str) -> Result<Option<String>, Failure> {
+pub(crate) async fn text<F: Reads>(files: &F, path: &str) -> Result<Option<String>, Failure> {
     let path = Below::new(path)?;
-    let bytes = files.read(&path, MOST).await?;
+    let bytes = files.bytes(&path, MOST).await?;
     Ok(bytes.map(String::from_utf8).transpose()?)
 }
 
@@ -102,6 +102,26 @@ pub fn catalogs<'c>(config: &'c Config, paths: &[String]) -> Vec<Family<'c>> {
     found
 }
 
+/// The path of every file a sync, an import and an export of the project
+/// `config` configures read, whose files are at `paths`, whether or not it is
+/// there: each catalog in every language, what it is read with, and the state
+/// sidecars beside them. A host whose files are far away reads them together
+/// first ([`Ahead`](reef_workflow::Ahead)).
+#[must_use]
+pub fn read_by(config: &Config, paths: &[String]) -> Vec<String> {
+    let mut read = BTreeSet::new();
+    for family in catalogs(config, paths) {
+        for file in std::iter::once(&family.source).chain(&family.translations) {
+            read.extend(file.format.beside(&file.place));
+            read.insert(file.sheet.path.clone());
+        }
+        let sheets = family.translations.iter().map(|file| &file.sheet);
+        let sidecars = sheets.filter_map(|sheet| sheet.sidecar(&config.states.dir).ok());
+        read.extend(sidecars.map(|path| path.as_str().to_owned()));
+    }
+    read.into_iter().collect()
+}
+
 impl Family<'_> {
     /// Reads from `files` what the format reads each of its files with, which
     /// is to be there before one of them is read or written.
@@ -110,7 +130,7 @@ impl Family<'_> {
     ///
     /// One of them cannot be read. One that is not there is left for the format
     /// to name.
-    pub async fn beside<F: Files>(&mut self, files: &F) -> Result<(), Unread> {
+    pub async fn beside<F: Reads>(&mut self, files: &F) -> Result<(), Unread> {
         for file in std::iter::once(&mut self.source).chain(&mut self.translations) {
             for path in file.format.beside(&file.place) {
                 let read = text(files, &path).await;

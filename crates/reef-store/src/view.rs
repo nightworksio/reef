@@ -39,12 +39,11 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use lunarlight_files::Files;
 use lunarlight_store::{Kv, RecordError};
 use reef_config::{Authority, Config};
 use reef_model::{Entry, Fingerprint, Key, Locale, Message};
 use reef_workflow::{
-    By, Change, Kept, Ledger as _, LedgerError, Sheet, Sidecar, SidecarError, Standing,
+    By, Change, Kept, Ledger as _, LedgerError, Reads, Sheet, Sidecar, SidecarError, Standing,
 };
 
 use crate::catalogs::{CatalogFile, Family, Wanted, catalogs, text};
@@ -180,13 +179,13 @@ impl<'c> View<'c> {
     /// # Errors
     ///
     /// The store is out of reach.
-    pub async fn read<F: Files, K: Kv>(
+    pub async fn read<F: Reads, K: Kv>(
         config: &'c Config,
         (files, kv, space): (&F, &K, &Space),
         paths: &[String],
         locales: &[Locale],
     ) -> Result<Self, Away> {
-        let reads = Reads {
+        let reads = Reading {
             config,
             files,
             sheets: Sheets::new(kv, space.clone()),
@@ -216,9 +215,9 @@ impl<'c> View<'c> {
 
     /// Adds a catalog and its translations to the view, and answers whether
     /// the store holds anything of it.
-    async fn family<F: Files, K: Kv>(
+    async fn family<F: Reads, K: Kv>(
         &mut self,
-        reads: &Reads<'c, '_, F, K>,
+        reads: &Reading<'c, '_, F, K>,
         mut family: Family<'c>,
     ) -> Result<bool, Failure> {
         family.beside(reads.files).await?;
@@ -402,7 +401,7 @@ impl<'c> View<'c> {
 }
 
 /// What a view is read through.
-struct Reads<'c, 'p, F, K> {
+struct Reading<'c, 'p, F, K> {
     config: &'c Config,
     files: &'p F,
     sheets: Sheets<&'p K>,

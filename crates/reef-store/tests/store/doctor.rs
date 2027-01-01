@@ -52,14 +52,15 @@ fn a_worker_serves_the_files_of_a_branch_and_no_store_yet() {
         found("files", "serverless", "backend = \"durable-object\""),
         ["ok `files` truth is kept in a Durable Object on `serverless`"]
     );
-    for backend in ["", "backend = \"durable-object\""] {
+    for (backend, kept) in [
+        ("", "D1"),
+        ("backend = \"durable-object\"", "a Durable Object"),
+    ] {
         assert_eq!(
             found("store", "serverless", backend),
-            [
-                "fail `store` truth is not served on Workers yet | A Worker alone reaches its store, and \
-             nothing there fills it from the files or publishes it. | set `truth` to `files`, or run \
-             Reef as `container`"
-            ]
+            [format!(
+                "ok `store` truth is kept in {kept} on `serverless`"
+            )]
         );
     }
 }
@@ -78,17 +79,13 @@ fn hybrid_is_served_where_there_are_files_and_a_store() {
         found("hybrid", "actions", ""),
         [
             "fail `hybrid` truth needs a store, which the `actions` layer has none of | Nothing \
-             would hold what the files are kept in step with. | run Reef as `container`, or set \
-             `truth` to `files`"
+             would hold what the files are kept in step with. | run Reef as `serverless` or \
+             `container`, or set `truth` to `files`"
         ]
     );
     assert_eq!(
         found("hybrid", "serverless", ""),
-        [
-            "fail `hybrid` truth is not served on Workers yet | A Worker alone reaches its store, and \
-             nothing there fills it from the files or publishes it. | set `truth` to `files`, or run \
-             Reef as `container`"
-        ]
+        ["ok `hybrid` truth is kept in D1 on `serverless`"]
     );
 }
 
@@ -100,9 +97,6 @@ fn workers_kv_never_holds_the_state() {
             "fail Workers KV cannot keep Reef's state | It cannot compare and set, so two \
              people's moves would overwrite each other unseen. | set `[store] backend` to `d1` or \
              `durable-object`",
-            "fail `store` truth is not served on Workers yet | A Worker alone reaches its store, and \
-             nothing there fills it from the files or publishes it. | set `truth` to `files`, or run \
-             Reef as `container`"
         ]
     );
 }
@@ -139,9 +133,26 @@ fn a_backend_runs_on_its_own_layer() {
                  backend` to `files`, or run Reef as `serverless`"
             ),
             "fail `store` truth needs a store, which the `actions` layer has none of | Nothing \
-             would hold the messages the files are exported from. | run Reef as `container`, or set \
-             `truth` to `files`"
+             would hold the messages the files are exported from. | run Reef as `serverless` or \
+             `container`, or set `truth` to `files`"
                 .to_owned(),
         ]
     );
+}
+
+#[test]
+fn a_time_only_a_worker_reads_is_warned_of_anywhere_else() {
+    let set = "sync_minutes = 30";
+    let warned = "warn nothing reads `[store] sync_minutes` | Only a Worker in `store` or \
+                  `hybrid` truth brings the files and its store together by itself. | remove it, \
+                  and run `reef sync`, `reef import` and `reef publish` where the project is \
+                  checked out";
+    for (truth, layer) in [("files", "serverless"), ("hybrid", "container")] {
+        let found = found(truth, layer, set);
+        assert!(found[0].starts_with("ok "), "{found:?}");
+        assert_eq!(found[1..], [warned]);
+    }
+    for truth in ["store", "hybrid"] {
+        assert_eq!(found(truth, "serverless", set).len(), 1);
+    }
 }

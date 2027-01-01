@@ -172,6 +172,13 @@ fn a_commit_is_called_what_a_project_publishes_by_and_is_made_below_its_director
     };
     assert!(files(Some("apps/web")).contains("root: \"apps/web\""));
     assert!(files(None).contains("root: \"\""));
+    // A store is published into the same branch, below the same directory.
+    let config = reef_config::read("reef.toml", PROJECT).unwrap();
+    for directory in [Some("apps/web"), None] {
+        let into = publisher(&config, &told(directory), hub.clone()).unwrap();
+        assert_eq!(into.base, "translations");
+        assert_eq!(into.directory.as_deref(), directory);
+    }
     let blank = branch(told(None), " ", hub.clone());
     assert!(blank.unwrap_err().contains("blank"));
 }
@@ -206,4 +213,66 @@ fn a_project_with_a_budget_is_served_and_asks_no_engine() {
     let told = [("DEEPL_KEY", "of-the-engine")];
     let Served { app, .. } = served(&told, Some(&hub), &sql, &heard).unwrap();
     assert!(app.context().engines.contains_key("unset"));
+}
+
+#[test]
+fn a_project_whose_truth_is_in_its_store_is_filled_as_the_trigger_fires() {
+    let files = [
+        ("lang/en.json", "{\"Hi\": \"Hi\"}"),
+        ("lang/nl.json", "{\"Hi\": \"Hoi\"}"),
+    ];
+    let jobs = |project: &str| {
+        let (hub, heard) = (Hub::holding(&files), Heard::default());
+        let sql = CurrentSql::new(Sqlite::in_memory().unwrap());
+        let told = [
+            ("REEF_TOML", project),
+            ("REEF_FORGE_API", "https://git.acme.dev/api/v1"),
+        ];
+        let Served { app, .. } = served(&told, Some(&hub), &sql, &heard).unwrap();
+        let jobs: Vec<String> = app.jobs().map(|(name, _)| name.to_owned()).collect();
+        let host = waited(TestHost::start(app)).unwrap();
+        for job in &jobs {
+            let due = std::time::SystemTime::UNIX_EPOCH;
+            waited(host.app().fire(job, due)).unwrap();
+        }
+        let kv = SqlKv::new(sql, STORE);
+        let space = reef_store::Space::new("default");
+        let sheet = reef_workflow::Sheet {
+            path: "lang/nl.json".to_owned(),
+            locale: "nl".parse().unwrap(),
+        };
+        let stored = waited(reef_store::Sheets::new(&kv, space).read(&sheet)).unwrap();
+        (jobs.len(), stored.messages.len())
+    };
+    assert_eq!(jobs(PROJECT), (1, 0));
+    for truth in ["store", "hybrid"] {
+        let truth = format!("layer = \"serverless\"\ntruth = \"{truth}\"\n");
+        let project = PROJECT.replace("layer = \"serverless\"\n", &truth);
+        assert_eq!(jobs(&project), (2, 1), "{truth}");
+    }
+}
+
+#[test]
+fn a_pull_request_of_a_branch_into_itself_is_refused_as_the_worker_starts() {
+    let (hub, heard) = (Hub::default(), Heard::default());
+    let sql = CurrentSql::new(Sqlite::in_memory().unwrap());
+    let started = |truth: &str, publish: &str| {
+        let truth = format!("layer = \"serverless\"\ntruth = \"{truth}\"\n");
+        let project = PROJECT.replace("layer = \"serverless\"\n", &truth);
+        let project = format!("{project}{publish}");
+        let told = [("REEF_TOML", project.as_str())];
+        served(&told, Some(&hub), &sql, &heard).map(|_| ())
+    };
+    let same = "branch = \"translations\"\n";
+    assert_eq!(
+        started("store", same).unwrap_err(),
+        "REEF_BRANCH and `[publish] branch` are both `translations`: in `store` truth REEF_BRANCH \
+         is the branch a pull request goes into, such as `main`, and `[publish] branch` the one it \
+         is made from"
+    );
+    assert_eq!(started("store", ""), Ok(()));
+    // Nothing else is made from one.
+    assert_eq!(started("hybrid", same), Ok(()));
+    let commit = format!("{same}into = \"commit\"\n");
+    assert_eq!(started("store", &commit), Ok(()));
 }

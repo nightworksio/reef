@@ -9,13 +9,13 @@ deployed by.
 
 ## What it serves
 
-A project in `files` truth, with everything the [server](server.md) answers but
-what is below. `reef doctor` names what a project's `reef.toml` asks for that is
+A project in any truth, with everything the [server](server.md) answers but
+what is below. Where the truth is in the store, it keeps that in step with the
+branch by itself ([the store as the truth](#the-store-as-the-truth)). `reef doctor` names what a project's `reef.toml` asks for that is
 not served, and a Worker that is told such a `reef.toml` does not start.
 
 | Not served | What to do |
 |---|---|
-| `store` and `hybrid` truth: a Worker alone reaches its store, and nothing there fills it from the files (`reef import`), keeps it in step with them (`reef sync`) or publishes it yet | `truth = "files"`, or the container |
 | screenshots, the context of level 3 | level 2, or the container |
 | Workers KV, which cannot compare and set | D1 or a Durable Object |
 | mail over SMTP | Postmark, Resend or Mailgun |
@@ -52,8 +52,8 @@ Reef does not make it.
   history for good**, for everybody who can read it. Whoever was invited has no
   address there, and neither has an engine: those commits are the account's. In
   every case who it was is in the sidecar and in the message's history, by id.
-- Nothing of `[publish]` but `title` and `author` is read: Reef opens no pull
-  request of the branch.
+- In `files` and `hybrid` truth nothing of `[publish]` but `title` and `author`
+  is read: Reef opens no pull request of the branch.
   Name one nobody protects, and merge it as any other.
 - What comes into the main branch reaches the translators once it is merged into
   `REEF_BRANCH`.
@@ -80,12 +80,52 @@ isolate at once, the first is answered and the others get a 500, and asking agai
 serves them. It is a fault of what Reef is built on, which is told of it
 ([LUNARLIGHT-ADDITIONS](../../LUNARLIGHT-ADDITIONS.md)).
 
+## The store as the truth
+
+Nobody but the Worker reaches its store, so what `reef sync`, `reef import` and
+`reef publish` do for the container ([the truth](truth.md)) it does by itself,
+every `sync_minutes` of `[store]`: 15 unless it is set, from 1 to 1440. Until it
+did so once, the editor says that the store holds no message yet. What a
+translator saves is in the store at once, and on the branch at the next time.
+
+**In `hybrid` truth** it is `reef sync`, over `REEF_BRANCH`.
+
+- All that the files are to hold is one commit, of up to 49 files; more are
+  committed that many at a time.
+- The commit is made only where each file still is what was read. Where one is
+  not, or the forge takes no commit, nothing counts as agreed on, and the next
+  time carries it all over again: no edit is lost on either side.
+- What both sides changed waits in the editor's conflict queue, as it does in the
+  container, and what somebody chooses is carried over at the next time.
+
+**In `store` truth** it is `reef import`, and then `reef publish`.
+
+- `REEF_BRANCH` is the branch the code is on, such as `main`. The source language
+  is taken from it, and it is the one published into: `[publish] base` is not
+  read.
+- With `into = "pull"`, the preset, the pull request is from `[publish] branch`,
+  which cannot be `REEF_BRANCH`, and the token writes pull requests too. It is
+  kept by the account the token is of, which the forge is asked for: the token
+  of a GitHub App has none, and needs `into = "commit"`.
+- With `into = "commit"` it is committed onto `REEF_BRANCH`.
+- Nothing is published where the branch holds it all already.
+- The memory is a file in every truth ([server](server.md#the-truth-it-serves)),
+  so a text that is saved is also a commit of the memory onto `REEF_BRANCH`.
+  Where that is a branch the token may not write, the text is saved and the
+  memory does not learn it, which the console says.
+
+What could not be brought over is named on the Worker's console, by its path and
+key and never by its text. At a time when neither side
+changed, an isolate that read the files before asks GitHub or Forgejo where the
+branch is, and nothing else.
+
 ## The state
 
 Sessions, invites, comments, history and the jobs that wait are in a D1 database
 bound as `REEF_DB`; or, with `backend = "durable-object"` in `[store]`, in one
-Durable Object of the namespace bound as `REEF_OBJECT`. The tables are made as
-the Worker starts. Moving from one to the other moves nothing of what they hold.
+Durable Object of the namespace bound as `REEF_OBJECT`. In `store` and
+`hybrid` truth the messages are there too. The tables are made as the Worker
+starts. Moving from one to the other moves nothing of what they hold.
 
 ## Deploying it
 
@@ -126,7 +166,9 @@ value, and every request is answered 503 until it is put right.
 
 `REEF_FORGE_TOKEN` is to reach the contents of the one repository and nothing
 else: a fine-grained token on GitHub with *Contents: read and write*, a project
-token on GitLab with `api`, a token on Forgejo with `write:repository`. It is
+token on GitLab with `api`, a token on Forgejo with `write:repository`. Where it opens the pull request of
+`store` truth, it is to write pull requests too: *Pull requests: read and write*
+on GitHub, and `read:user` beside the other on Forgejo. It is
 sent to the forge's API alone. Neither it nor any other secret above is an
 engine's under any name, and each is withheld from everything an engine is sent.
 A token that ends is renewed by hand: Reef signs in as no GitHub App yet.
@@ -143,7 +185,8 @@ swept once it is past its time.
 
 A translation again waits in the state's own table of jobs. The Worker's one cron
 trigger, `* * * * *`, has it done within a minute, and sweeps what is past its
-time. A job is done as [the server](server.md#suggestions-and-translations-again)
+time. The same trigger keeps a store that is the truth in step with the branch. A
+job is done as [the server](server.md#suggestions-and-translations-again)
 says. Nothing caps what the engines are asked for: a project with a budget has
 none asked ([what it serves](#what-it-serves)).
 
@@ -153,4 +196,5 @@ none asked ([what it serves](#what-it-serves)).
 in workerd, Cloudflare's own runtime, on this machine: somebody signs in by a
 mailed link, saves a translation, meets another's push, comments, and has a
 message translated again, over D1; and signs in over a Durable Object. GitHub, the
-mail and the engine are stood in for. It has run in no account of Cloudflare's.
+mail and the engine are stood in for. Over both it also keeps a store in step
+with its branch, in `hybrid` and in `store` truth. It has run in no account of Cloudflare's.

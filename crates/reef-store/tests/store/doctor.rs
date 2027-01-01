@@ -143,16 +143,21 @@ fn a_backend_runs_on_its_own_layer() {
 #[test]
 fn a_time_only_a_worker_reads_is_warned_of_anywhere_else() {
     let set = "sync_minutes = 30";
-    let warned = "warn nothing reads `[store] sync_minutes` | Only a Worker in `store` or \
-                  `hybrid` truth brings the files and its store together by itself. | remove it, \
+    let warned = "warn nothing reads `[store] sync_minutes` | Only a Worker reads it, \
+                  which brings its store and the files together by itself, and what is edited \
+                  into a pull request where `[publish] into` says so. | remove it, \
                   and run `reef sync`, `reef import` and `reef publish` where the project is \
                   checked out";
-    for (truth, layer) in [("files", "serverless"), ("hybrid", "container")] {
+    let commit = format!("{set}\n[publish]\ninto = \"commit\"");
+    for (truth, layer, set) in [
+        ("files", "serverless", commit.as_str()),
+        ("hybrid", "container", set),
+    ] {
         let found = found(truth, layer, set);
         assert!(found[0].starts_with("ok "), "{found:?}");
         assert_eq!(found[1..], [warned]);
     }
-    for truth in ["store", "hybrid"] {
+    for truth in ["files", "store", "hybrid"] {
         assert_eq!(found(truth, "serverless", set).len(), 1);
     }
 }

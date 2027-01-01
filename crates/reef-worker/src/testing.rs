@@ -44,6 +44,13 @@ struct State {
     login: Option<String>,
     /// What it was asked to make beside a commit, which it refuses.
     made: Vec<(String, Value)>,
+    /// The repository's default branch, where it has one, and how many commits
+    /// the branch has that it has not: no such branch where none is said.
+    default: Option<String>,
+    ahead: Option<u64>,
+    /// Its pull requests, which it opens where it may.
+    pulls: Vec<Value>,
+    opens: bool,
 }
 
 /// A repository whose branch `translations` the Worker reads and writes.
@@ -65,6 +72,20 @@ fn blob(content: &[u8]) -> String {
 
 fn said(status: u16, body: &Value) -> Response {
     response(status, &[], body.to_string())
+}
+
+/// The pull request `number` of the branch at `sha` into `base`, as the forge
+/// describes it: `open`, `closed` or `merged`.
+fn pull(number: usize, base: &str, sha: &str, stands: &str) -> Value {
+    let at = "2026-12-01T00:00:00Z";
+    json!({
+        "number": number, "title": "Translate", "body": "",
+        "html_url": format!("https://git.example/acme/app/pulls/{number}"),
+        "state": if stands == "open" { "open" } else { "closed" },
+        "merged": stands == "merged", "created_at": at,
+        "base": { "ref": base },
+        "head": { "ref": "translations", "sha": sha },
+    })
 }
 
 fn missing() -> Response {
@@ -224,6 +245,29 @@ impl Hub {
         self.state().login = Some(login.to_owned());
     }
 
+    /// Has the repository have the default branch `default`, which the branch is
+    /// `ahead` commits of.
+    pub(crate) fn bases(&self, default: Option<&str>, ahead: Option<u64>) {
+        let mut state = self.state();
+        state.default = default.map(str::to_owned);
+        state.ahead = ahead;
+    }
+
+    /// Has the forge open pull requests.
+    pub(crate) fn opens(&self) {
+        self.state().opens = true;
+    }
+
+    /// Has the last pull request stand as `stands`.
+    pub(crate) fn stands(&self, stands: &str) {
+        let mut state = self.state();
+        let last = state.pulls.pop().unwrap();
+        let text = |at: &Value| at.as_str().unwrap().to_owned();
+        let (base, sha) = (text(&last["base"]["ref"]), text(&last["head"]["sha"]));
+        let number = state.pulls.len() + 1;
+        state.pulls.push(pull(number, &base, &sha, stands));
+    }
+
     /// What it was asked to make beside a commit.
     pub(crate) fn made(&self) -> Vec<(String, Value)> {
         self.state().made.clone()
@@ -277,12 +321,34 @@ impl Hub {
         let path = path.strip_prefix(REPOSITORY).unwrap();
         let path = String::from_utf8(percent::decode(path)).unwrap();
         if request.method == Method::Post {
-            let body = serde_json::from_slice(&request.body).unwrap();
+            let body: Value = serde_json::from_slice(&request.body).unwrap();
+            if path == "/pulls" && state.opens {
+                let sha = id(state.commits.len() - 1);
+                let base = body["base"].as_str().unwrap().to_owned();
+                let pull = pull(state.pulls.len() + 1, &base, &sha, "open");
+                state.made.push((path, body));
+                state.pulls.push(pull.clone());
+                return said(201, &pull);
+            }
             if path != "/contents" {
                 state.made.push((path, body));
                 return said(403, &json!({ "message": "nobody makes one here" }));
             }
             return state.write(&body);
+        }
+        if path.is_empty() {
+            let of = json!({
+                "id": 1, "name": "app", "full_name": "acme/app",
+                "html_url": "https://git.example/acme/app", "default_branch": state.default,
+            });
+            return said(200, &of);
+        }
+        if path.starts_with("/compare/") {
+            let compared = |ahead: u64| said(200, &json!({ "total_commits": ahead }));
+            return state.ahead.map_or_else(missing, compared);
+        }
+        if path == "/pulls" {
+            return said(200, &json!(state.pulls));
         }
         if let Some(name) = path.strip_prefix("/branches/") {
             if name != "translations" || state.commits.is_empty() {

@@ -800,8 +800,8 @@ What each check reads and says:
 - **files**: the catalog files in git are the truth. The serverless and
   container layers hold drafts, reviews and the queue in the store, and turn
   accepted changes into commits, or into a PR per locale/batch (configurable),
-  through the forge API. A Worker commits each edit to the branch it is told
-  ([worker](.docs/spec/worker.md)); a PR per batch is to come.
+  through the forge API. A Worker commits each edit to the branch it is told, and
+  opens its PR ([worker](.docs/spec/worker.md)).
 - **store**: the database is the truth. Files are exported on `reef publish`
   into a PR or a direct commit, which a Worker does every `sync_minutes`, as it
   does the sync of `hybrid`.

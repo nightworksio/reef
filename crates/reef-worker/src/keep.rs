@@ -1,4 +1,6 @@
-//! What keeps the store of a project whose truth is in one in step with its
+//! What a Worker does by itself as its trigger fires.
+//!
+//! It keeps the store of a project whose truth is in one in step with its
 //! branch. A Worker alone reaches its store, so it does by itself, every so
 //! many minutes, what the container is told by `reef sync`, `reef import` and
 //! `reef publish`.
@@ -10,6 +12,9 @@
 //!
 //! In `store` truth the store takes what the files have and it has not, and what
 //! it then holds is published, as `[publish]` says, into the same branch.
+//!
+//! In `files` and `hybrid` truth the branch is what is edited, and with `into =
+//! "pull"` what it brings is in a pull request (`pull`).
 
 use std::error::Error;
 use std::sync::Arc;
@@ -57,15 +62,16 @@ pub(crate) struct Keeping<H, C> {
 pub(crate) struct Publisher<H> {
     pub(crate) http: H,
     pub(crate) repository: Repository,
-    /// The branch the files are read on, which is the one published into.
+    /// The branch the files are read on. What a store holds is published into
+    /// it, and what is edited on it goes into another by a pull request.
     pub(crate) base: String,
     /// The directory of the repository the project is in, where it is not its
     /// root.
     pub(crate) directory: Option<String>,
 }
 
-/// `app` with the job that keeps the store and the branch in step, where the
-/// truth is in the store: none in `files` truth, where there is nothing to keep.
+/// `app` with the job that keeps the store and the branch in step, and the pull
+/// request of the branch: none where there is neither.
 pub(crate) fn kept<H, C>(
     app: App<Server>,
     keeping: Keeping<H, C>,
@@ -74,7 +80,7 @@ where
     H: Http + Send + 'static,
     C: Clock + Send + 'static,
 {
-    if keeping.config.truth == Truth::Files {
+    if !keeping.config.is_kept() {
         return Ok(app);
     }
     let every = Interval::minutes(keeping.config.store.syncs_every().into())?;
@@ -90,8 +96,23 @@ where
 }
 
 impl<H: Http + Send, C: Clock> Keeping<H, C> {
-    /// Brings the branch and the store together once.
+    /// Brings the branch and the store together once, and what is on the branch
+    /// into a pull request.
     pub(crate) async fn run(&self) {
+        let publish = &self.config.publish;
+        if self.config.truth != Truth::Files {
+            self.stored().await;
+        }
+        if self.config.truth != Truth::Store
+            && publish.into == Onto::Pull
+            && let Err(why) = self.publisher.pull(publish).await
+        {
+            self.say(&format!("the branch has no pull request: {why}"));
+        }
+    }
+
+    /// Brings the branch and the store together.
+    async fn stored(&self) {
         // Why the branch could not be listed is said already.
         let Ok(paths) = self.branch.paths().await.map_err(|Unlisted| ()) else {
             return;
@@ -231,7 +252,7 @@ impl<H: Http + Send, C: Clock> Keeping<H, C> {
 }
 
 /// `why`, as the log is told it.
-fn said(why: impl std::fmt::Display) -> String {
+pub(crate) fn said(why: impl std::fmt::Display) -> String {
     why.to_string()
 }
 

@@ -111,7 +111,7 @@ that does not want a translation SaaS.
 | Layer | Runs as | Store | Adds |
 |---|---|---|---|
 | **CLI / Action** | the binary, locally or in GitHub Actions | git files | check, translate, pseudo-locale, typed keys, `reef edit` (local editor, no auth), MCP over stdio |
-| **Serverless** | Cloudflare Workers (Rust → wasm, as Herald does) | D1 or a Durable Object (+ git via the forge API) | the deployed editor, auth, review workflow; to come: drafts, a store as the truth, push webhooks that trigger a check/translate run |
+| **Serverless** | Cloudflare Workers (Rust → wasm, as Herald does) | D1 or a Durable Object (+ git via the forge API) | the deployed editor, auth, review workflow, a store as the truth; to come: drafts, push webhooks that trigger a check/translate run |
 | **Container** | a signed image, Compose/Kubernetes | SQLite on a volume or Postgres | everything above, plus screenshots (a browser), long translate runs, MCP over HTTP |
 
 Each layer serves everything the one before it does. `reef doctor --layer
@@ -126,7 +126,7 @@ those every layer serves.
 
 | Setting | Asks for | First layer |
 |---|---|---|
-| `truth = "store"` or `"hybrid"` in `[project]` | a store that holds the truth | container |
+| `truth = "store"` or `"hybrid"` in `[project]` | a store that holds the truth | serverless |
 | `auth` in `[editor]` | signing in to the deployed editor | serverless |
 | `backend = "d1"` or `"durable-object"` in `[store]` | a store on Cloudflare | serverless |
 | `backend = "sqlite"` or `"postgres"` in `[store]` | a SQLite or Postgres store | container |
@@ -803,8 +803,8 @@ What each check reads and says:
   through the forge API. A Worker commits each edit to the branch it is told
   ([worker](.docs/spec/worker.md)); a PR per batch is to come.
 - **store**: the database is the truth. Files are exported on `reef publish`
-  or on a schedule, into a PR or a direct commit. The container serves this and
-  `hybrid`; a Worker does not yet.
+  into a PR or a direct commit, which a Worker does every `sync_minutes`, as it
+  does the sync of `hybrid`.
 - **hybrid**: both are written, and `reef sync` is a per-key three-way merge,
   by `lunarlight-merge`, of the base, the file's value and the store's. A
   message merges whole, plural forms and all, with the record of where it
@@ -823,7 +823,7 @@ writes and `reef publish` commits: [the truth and its records](.docs/spec/truth.
 ```toml
 [store]
 backend = "d1"             # files | sqlite | postgres | d1 | durable-object
-
+sync_minutes = 15          # a Worker keeps store and files in step this often
 [publish]
 into = "pull"              # pull | commit
 branch = "reef/translations"

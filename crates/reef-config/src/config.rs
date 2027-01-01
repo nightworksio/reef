@@ -198,9 +198,28 @@ pub enum Layer {
 pub struct Store {
     /// The backend. Without one, the layer's preset ([`Store::backend`]).
     pub backend: Option<Backend>,
+    /// How many minutes are between two times a Worker brings a store that
+    /// holds the truth and the files together. Without it,
+    /// [`Store::SYNC_MINUTES`].
+    pub sync_minutes: Option<u16>,
 }
 
 impl Store {
+    /// The preset of `sync_minutes`: soon enough that a translator sees what was
+    /// pushed while they work, and seldom enough that a forge's limit on
+    /// requests is not met.
+    pub const SYNC_MINUTES: u16 = 15;
+
+    /// The most it may be: a day.
+    pub const MOST_SYNC_MINUTES: u16 = 1_440;
+
+    /// How many minutes are between two times a Worker brings the store and the
+    /// files together.
+    #[must_use]
+    pub fn syncs_every(&self) -> u16 {
+        self.sync_minutes.unwrap_or(Self::SYNC_MINUTES)
+    }
+
     /// The backend on `layer`: the one written, or the layer's own. That is
     /// no store at all on `actions`, D1 on `serverless` and SQLite on
     /// `container`.

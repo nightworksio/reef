@@ -56,7 +56,8 @@ const github = () => {
   const commits = [{ sha: "1".padStart(40, "0"), message: "The first", files: { "locales/en.json": ENGLISH, "locales/nl.json": DUTCH } }];
   const objects = new Map();
   const head = () => commits.at(-1);
-  const at = (reference) => commits.find(({ sha }) => sha === reference);
+  // A commit, or the branch by its name.
+  const at = (reference) => (reference === BRANCH ? head() : commits.find(({ sha }) => sha === reference));
   // As long as git's own, which nothing here holds it to.
   const sha = (content) => createHash("sha256").update(content).digest("hex").slice(0, 40);
   const named = (value) => {
@@ -336,6 +337,36 @@ const inAnObject = async (reef) => {
   console.log("worker: used in workerd over a Durable Object");
 };
 
+// Where the truth is in the store, the trigger fills it from the branch, and
+// brings what somebody saved to the branch, as one commit.
+const inStep = async (reef) => {
+  const { hub, ask, worker } = reef;
+  await signedIn(reef);
+  const empty = await ask("GET", "/api/queue?locale=nl");
+  assert.equal(empty.status, 409, JSON.stringify(empty));
+  assert.ok(JSON.stringify(empty.body).includes("by itself, every minute:"), JSON.stringify(empty.body));
+  const runtime = await worker.getWorker();
+  const fires = async () => assert.equal((await runtime.scheduled({ cron: "* * * * *", scheduledTime: new Date() })).outcome, "ok");
+  await fires();
+  assert.equal(hub.commits.length, 1, "nothing changed, and something was committed");
+  const { version } = await message(reef, "bye");
+  const saved = await ask("PUT", "/api/message", { ...place, key: "bye", texts: [{ when: "", text: "Doei" }], seen: version });
+  assert.equal(saved.status, 200, JSON.stringify(saved));
+  assert.ok(!hub.head().files["locales/nl.json"].includes("Doei"), "the store's edit is in the file before a sync");
+  const english = ENGLISH.replace("Thanks", "Thank you");
+  hub.commit("Another's", { "locales/en.json": english });
+  const before = hub.commits.length;
+  await fires();
+  assert.equal(hub.commits.length, before + 1, reef.logged.join("\n"));
+  assert.ok(hub.head().files["locales/nl.json"].includes('"bye": "Doei"'));
+  assert.ok(hub.head().files["locales/nl.json"].includes('"hello": "Hallo"'));
+  assert.equal(hub.head().files["locales/en.json"], english);
+  assert.ok(JSON.stringify(await message(reef, "thanks")).includes("Thank you"));
+  await fires();
+  assert.equal(hub.commits.length, before + 1, "in step, and something was committed");
+  console.log("worker: it keeps its store and the branch in step");
+};
+
 // A budget is held by no Worker, so no engine is asked, and the rest goes on.
 const budgeted = async (reef) => {
   const { ask, asked, hub, logged, translated, worker } = reef;
@@ -385,7 +416,12 @@ await within(await serving(project('[store]\nbackend = "durable-object"\n'), obj
 await within(await serving(project("[context.budget]\ntokens = 1000\n"), DATABASE), budgeted);
 const oidc = project(`[editor.oidc]\nclient_id = "reef-1"\nissuer = "${ISSUER}"\n`).replace('"invite"]', '"invite", "oidc"]');
 await within(await serving(oidc, DATABASE, { REEF_OIDC_SECRET: "oidc-of-the-test" }), atProvider);
-const stored = project().replace("[[catalog]]", 'truth = "store"\n[[catalog]]');
-await within(await serving(stored, DATABASE), refusing("truth is not served on Workers yet"));
+const truth = (kept, more) => project(more).replace("[[catalog]]", `truth = "${kept}"\n[[catalog]]`);
+const hybrid = '[store]\nbackend = "durable-object"\nsync_minutes = 1\n';
+await within(await serving(truth("hybrid", hybrid), object), inStep);
+const store = '[store]\nsync_minutes = 1\n[publish]\ninto = "commit"\n';
+await within(await serving(truth("store", store), DATABASE), inStep);
+const itself = `[publish]\nbranch = "${BRANCH}"\n`;
+await within(await serving(truth("store", itself), DATABASE), refusing("REEF_BRANCH and `[publish] branch` are both"));
 await within(await serving(project(), DATABASE, { REEF_FORGE_TOKEN: "" }), refusing("REEF_FORGE_TOKEN is missing"));
 console.log("worker: one that is told wrong says what");

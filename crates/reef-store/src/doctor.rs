@@ -19,10 +19,8 @@ const TITLE: &str = "Where the truth is kept";
 ///   and container layers keep drafts, reviews and the conflict queue in a
 ///   store, so they need one whatever the truth.
 /// - `store` and `hybrid` truth need a store, which `actions` has none of.
-/// - `serverless` serves `files` truth alone, over a branch of the project's
-///   repository. A Worker alone reaches its store, so what fills one from the
-///   files, keeps it in step with them and publishes it has to run there, and
-///   nothing does yet.
+/// - `sync_minutes` is a Worker's alone, which brings its store and the files
+///   together by itself. It is a warning anywhere else, as nothing reads it.
 pub fn check(file: &str, config: &Config, report: &mut Report) {
     let (truth, layer) = (config.truth, config.layer);
     let backend = config.store.backend(layer);
@@ -67,15 +65,7 @@ pub fn check(file: &str, config: &Config, report: &mut Report) {
         fail(
             format!("`{named}` truth needs a store, which the `actions` layer has none of"),
             means,
-            "run Reef as `container`, or set `truth` to `files`".to_owned(),
-        );
-    }
-    if truth != Truth::Files && layer == Layer::Serverless {
-        fail(
-            format!("`{named}` truth is not served on Workers yet"),
-            "A Worker alone reaches its store, and nothing there fills it from the files or \
-             publishes it.",
-            "set `truth` to `files`, or run Reef as `container`".to_owned(),
+            "run Reef as `serverless` or `container`, or set `truth` to `files`".to_owned(),
         );
     }
     if !failed {
@@ -84,6 +74,17 @@ pub fn check(file: &str, config: &Config, report: &mut Report) {
             backend_name(backend),
             name(layer)
         ));
+        report.push(ID, TITLE, finding.at(Location::in_file(file)));
+    }
+    let synced = truth != Truth::Files && layer == Layer::Serverless;
+    if config.store.sync_minutes.is_some() && !synced {
+        let finding = Finding::warn(
+            "nothing reads `[store] sync_minutes`",
+            "Only a Worker in `store` or `hybrid` truth brings the files and its store together by \
+             itself.",
+            "remove it, and run `reef sync`, `reef import` and `reef publish` where the project is \
+             checked out",
+        );
         report.push(ID, TITLE, finding.at(Location::in_file(file)));
     }
 }

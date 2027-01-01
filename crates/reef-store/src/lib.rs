@@ -23,8 +23,8 @@
 //!   which whatever reads and edits a project's files reads and edits instead
 //!   of them: how `store` and `hybrid` truth are served.
 //! - [`import`], a project's files put into the store of `store` truth.
-//! - [`export()`], the store's messages written into a catalog's file, and
-//!   [`publish()`], what was exported committed through a forge's API, straight
+//! - [`export()`], the store's messages written into a catalog's file,
+//!   [`Exports`], those of every catalog of a project, and [`publish()`], what was exported committed through a forge's API, straight
 //!   onto a branch or with a pull request.
 //! - [`catalogs()`], the files of a project's catalogs, each with the sheet
 //!   it holds.
@@ -44,6 +44,7 @@
 mod catalogs;
 mod doctor;
 mod export;
+mod exports;
 mod hybrid;
 mod import;
 mod ledger;
@@ -58,10 +59,11 @@ mod synced;
 mod truth;
 mod view;
 
-pub use catalogs::{CatalogFile, Family, Unread, catalogs};
+pub use catalogs::{CatalogFile, Family, Unread, catalogs, read_by};
 pub use doctor::{ID, check};
 pub use export::export;
-pub use hybrid::Hybrid;
+pub use exports::Exports;
+pub use hybrid::{Gathered, Hybrid};
 pub use import::{Imported, ImportedSheet, import};
 pub use ledger::StoreLedger;
 pub use notes::{Comment, Event, Notes};

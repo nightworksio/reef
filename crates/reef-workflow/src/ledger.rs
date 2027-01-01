@@ -11,6 +11,7 @@ use lunarlight_shown::Shown;
 use reef_model::{Catalog, Key, Locale};
 
 use crate::Standing;
+use crate::reads::Reads;
 use crate::sidecar::{Sidecar, SidecarError};
 
 /// The most bytes of a sidecar that are read: a few hundred thousand
@@ -242,19 +243,20 @@ impl<F> Sidecars<F> {
     }
 }
 
-/// A sidecar as it was read, and as changes to it make it.
+/// A file as it was read, and as changes to it make it: a sidecar, or a catalog
+/// that is written as one with its own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rewritten {
     /// Its path, from the project's root.
     pub path: Below,
     /// What it held: nothing where it was not there.
     pub before: Option<String>,
-    /// What it is to hold: no record at all where it is empty, and then the
-    /// file is to be removed.
+    /// What it is to hold: nothing at all where it is empty, as a sidecar
+    /// without a record is, and then the file is to be removed.
     pub after: String,
 }
 
-impl<F: Files> Sidecars<F> {
+impl<F: Reads> Sidecars<F> {
     /// The sidecar of `sheet` with `changes` made, and nothing written: for a
     /// caller that writes it as one with other files, or only where it still
     /// is what was read. Nothing where the changes change nothing.
@@ -267,40 +269,71 @@ impl<F: Files> Sidecars<F> {
         sheet: &Sheet,
         changes: &[Change],
     ) -> Result<Option<Rewritten>, LedgerError<FilesError>> {
-        let (path, before) = self.text(sheet).await?;
-        let text = before.as_deref().unwrap_or_default();
-        let after = {
-            let sidecar = Sidecar::parse(text).map_err(|error| unreadable(&path, error))?;
-            let stale = sidecar.kept().stale(changes);
-            if !stale.is_empty() {
-                return Err(LedgerError::Stale(stale));
-            }
-            sidecar.write(changes)
-        };
-        Ok((after != text).then_some(Rewritten {
-            path,
-            before,
-            after,
-        }))
+        rerecorded(&self.dir, &self.files, sheet, changes).await
     }
+}
 
-    /// The path of `sheet`'s sidecar, and its text, where there is one.
-    async fn text(
-        &self,
-        sheet: &Sheet,
-    ) -> Result<(Below, Option<String>), LedgerError<FilesError>> {
-        let path = sheet
-            .sidecar(&self.dir)
-            .map_err(|error| LedgerError::Outside {
-                path: sheet.path.clone(),
-                error,
-            })?;
-        let bytes = self.files.read(&path, MOST).await;
-        let bytes = bytes.map_err(LedgerError::Port)?;
-        match bytes.map(String::from_utf8).transpose() {
-            Ok(text) => Ok((path, text)),
-            Err(error) => Err(unreadable(&path, SidecarError::not_text(&error))),
+/// What the sidecar of `sheet` in `dir` keeps, read through `files`: nothing
+/// where there is none.
+///
+/// # Errors
+///
+/// As [`Ledger::read`] is refused.
+pub async fn recorded<R: Reads>(
+    dir: &str,
+    files: &R,
+    sheet: &Sheet,
+) -> Result<Kept, LedgerError<FilesError>> {
+    let (path, text) = text(dir, files, sheet).await?;
+    let text = text.unwrap_or_default();
+    let sidecar = Sidecar::parse(&text).map_err(|error| unreadable(&path, error))?;
+    Ok(sidecar.kept())
+}
+
+/// The sidecar of `sheet` in `dir` with `changes` made, read through `files`
+/// and not written, as [`Sidecars::rewritten`] says.
+///
+/// # Errors
+///
+/// As [`Ledger::write`] is refused.
+pub async fn rerecorded<R: Reads>(
+    dir: &str,
+    files: &R,
+    sheet: &Sheet,
+    changes: &[Change],
+) -> Result<Option<Rewritten>, LedgerError<FilesError>> {
+    let (path, before) = text(dir, files, sheet).await?;
+    let text = before.as_deref().unwrap_or_default();
+    let after = {
+        let sidecar = Sidecar::parse(text).map_err(|error| unreadable(&path, error))?;
+        let stale = sidecar.kept().stale(changes);
+        if !stale.is_empty() {
+            return Err(LedgerError::Stale(stale));
         }
+        sidecar.write(changes)
+    };
+    Ok((after != text).then_some(Rewritten {
+        path,
+        before,
+        after,
+    }))
+}
+
+/// The path of `sheet`'s sidecar in `dir`, and its text, where there is one.
+async fn text<R: Reads>(
+    dir: &str,
+    files: &R,
+    sheet: &Sheet,
+) -> Result<(Below, Option<String>), LedgerError<FilesError>> {
+    let path = sheet.sidecar(dir).map_err(|error| LedgerError::Outside {
+        path: sheet.path.clone(),
+        error,
+    })?;
+    let bytes = files.bytes(&path, MOST).await;
+    let bytes = bytes.map_err(LedgerError::Port)?;
+    match bytes.map(String::from_utf8).transpose() {
+        Ok(text) => Ok((path, text)),
+        Err(error) => Err(unreadable(&path, SidecarError::not_text(&error))),
     }
 }
 
@@ -316,10 +349,7 @@ impl<F: Files> Ledger for Sidecars<F> {
     type Error = FilesError;
 
     async fn read(&self, sheet: &Sheet) -> Result<Kept, LedgerError<FilesError>> {
-        let (path, text) = self.text(sheet).await?;
-        let text = text.unwrap_or_default();
-        let sidecar = Sidecar::parse(&text).map_err(|error| unreadable(&path, error))?;
-        Ok(sidecar.kept())
+        recorded(&self.dir, &self.files, sheet).await
     }
 
     async fn write(

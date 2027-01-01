@@ -70,6 +70,7 @@ mod doctor;
 mod flow;
 mod ledger;
 mod person;
+mod reads;
 mod reconcile;
 mod settle;
 mod ship;
@@ -79,8 +80,11 @@ mod table;
 
 pub use doctor::{STATES, check};
 pub use flow::{Flow, Refusal};
-pub use ledger::{Change, Kept, Ledger, LedgerError, Rewritten, Sheet, Sidecars};
+pub use ledger::{
+    Change, Kept, Ledger, LedgerError, Rewritten, Sheet, Sidecars, recorded, rerecorded,
+};
 pub use person::{Person, Roles};
+pub use reads::{Ahead, Reads};
 pub use reconcile::{Conflict, Found, Reconcile, Reconciled, fingerprints, kept_text};
 pub use settle::Choice;
 pub use ship::{ID, Shipped, ship};

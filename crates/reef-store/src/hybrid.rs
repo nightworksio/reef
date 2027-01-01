@@ -27,6 +27,17 @@
 //! first. Where it starts as a copy of its source, as a document does, the
 //! sidecar says which texts are copies, and without it they would be read as
 //! translations.
+//!
+//! # As one commit
+//!
+//! Where the files are a branch's, each write of one is a commit. There the
+//! files are gathered, and written together ([`Hybrid::gather`]): 1 and 2 are
+//! done for every sheet, then 3 and 4 by the caller, and 5 and 6 once it says
+//! that they are ([`Hybrid::agree`]). The order is the same, so a commit that is
+//! not made leaves the base as it was, and the next sync carries over again what
+//! the files have not.
+
+mod land;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -36,8 +47,10 @@ use lunarlight_shown::Shown;
 use lunarlight_store::{Change as Made, Kv, RecordError, Records};
 use reef_config::Config;
 use reef_model::{Entry, Fingerprint, Key};
-use reef_workflow::{Change, Kept, Ledger, Sheet, Sidecars, Standing};
+use reef_workflow::{Change, Kept, Ledger as _, Reads, Sheet, Sidecars, Standing, recorded};
 
+pub use self::land::Gathered;
+use self::land::{Dry, Each, Landing};
 use crate::catalogs::{CatalogFile, Family, Wanted, catalogs, text};
 use crate::merge::{Holding, Side, Unit, alike, change, merge};
 use crate::space::{Kind, Space};
@@ -150,6 +163,27 @@ struct Planned {
     said: SyncedSheet,
 }
 
+/// What ends the sync of a sheet, once both sides of it are written.
+#[derive(Debug)]
+struct Settling {
+    sheet: Sheet,
+    /// The base as it was read, and as it is to be.
+    was: Holding,
+    base: Holding,
+    conflicts: Vec<Conflict>,
+}
+
+impl Settling {
+    fn of(sheet: &Sheet, planned: &Planned) -> Self {
+        Self {
+            sheet: sheet.clone(),
+            was: planned.read.base.clone(),
+            base: planned.base.clone(),
+            conflicts: planned.said.conflicts.clone(),
+        }
+    }
+}
+
 impl Planned {
     /// What makes the store, its record and the sidecar of `sheet` hold what
     /// was `agreed`, from what was `read`, the file being written those
@@ -191,6 +225,61 @@ impl Planned {
 }
 
 impl<'s, F: Files, K: Kv> Hybrid<'s, F, K> {
+    /// Brings every catalog of the project together with the store at the
+    /// time `clock` tells, and answers what came of each. The project's files
+    /// are those at `paths`, from its root. Where `dry`, nothing is written,
+    /// and what is answered is what would be.
+    ///
+    /// A sheet that cannot be read or written is said so, and the others go
+    /// on, but for a store out of reach, which stops it.
+    pub async fn sync(&self, paths: &[String], clock: &impl Clock, dry: bool) -> Synced {
+        if dry {
+            self.every(paths, clock, &mut Dry).await
+        } else {
+            self.every(paths, clock, &mut Each).await
+        }
+    }
+
+    fn sidecars(&self) -> Sidecars<&'s F> {
+        Sidecars::new(self.config.states.dir.clone(), self.files)
+    }
+
+    /// Writes what is `planned`, in the order the module says.
+    async fn write(&self, sheet: &Sheet, planned: &Planned) -> Result<(), Failure> {
+        let read = &planned.read;
+        if planned.text.is_some() {
+            self.unchanged(sheet, read).await?;
+        }
+        self.store(sheet, planned).await?;
+        let new = read.text.is_none();
+        if new {
+            self.sidecars().write(sheet, &planned.sidecar).await?;
+        }
+        if let Some(text) = &planned.text {
+            self.unchanged(sheet, read).await?;
+            let path = Below::new(&sheet.path)?;
+            let contents = text.clone().into_bytes();
+            let written = self.files.write(&path, contents, Written::SHARED);
+            written.await?;
+        }
+        if !new && !planned.sidecar.is_empty() {
+            self.sidecars().write(sheet, &planned.sidecar).await?;
+        }
+        self.settle(&Settling::of(sheet, planned)).await
+    }
+
+    /// That the file of `sheet` is still what was `read`.
+    async fn unchanged(&self, sheet: &Sheet, read: &Read) -> Result<(), Failure> {
+        if text(self.files, &sheet.path).await? == read.text {
+            return Ok(());
+        }
+        Err(Failure::of(
+            "it changed while it was synced, and is left as it is now; sync again",
+        ))
+    }
+}
+
+impl<'s, F: Reads, K: Kv> Hybrid<'s, F, K> {
     /// The project `config` configures, whose files are reached through
     /// `files`, rooted at its root, and whose records are `space`'s in `kv`.
     pub const fn new(config: &'s Config, files: &'s F, kv: &'s K, space: Space) -> Self {
@@ -202,21 +291,53 @@ impl<'s, F: Files, K: Kv> Hybrid<'s, F, K> {
         }
     }
 
-    /// Brings every catalog of the project together with the store at the
-    /// time `clock` tells, and answers what came of each. The project's files
-    /// are those at `paths`, from its root. Where `dry`, nothing is written,
-    /// and what is answered is what would be.
-    ///
-    /// A sheet that cannot be read or written is said so, and the others go
-    /// on, but for a store out of reach, which stops it.
-    pub async fn sync(&self, paths: &[String], clock: &impl Clock, dry: bool) -> Synced {
+    /// Brings every catalog of the project together with the store, as
+    /// [`sync`](Self::sync) does, and writes no file: what the files are to
+    /// hold is answered, for a caller that writes them as one. Once they are
+    /// written, [`agree`](Self::agree) ends it. Where they are not, what was
+    /// gathered is dropped, and the next sync finds it again.
+    pub async fn gather(&self, paths: &[String], clock: &impl Clock) -> Gathered {
+        let mut gathered = Gathered::default();
+        let synced = self.every(paths, clock, &mut gathered).await;
+        gathered.synced = synced;
+        gathered
+    }
+
+    /// Ends the sync `gathered` is of, whose files are written: what both sides
+    /// hold now is what they agreed on last, and what is in conflict is put in
+    /// the queue. Answers what came of each catalog.
+    pub async fn agree(&self, gathered: Gathered) -> Synced {
+        let Gathered {
+            mut synced,
+            settling,
+            ..
+        } = gathered;
+        for one in settling {
+            if let Err(failure) = self.settle(&one).await {
+                synced.sheets.retain(|said| said.sheet != one.sheet);
+                synced.fail(&one.sheet, &failure.why);
+                if failure.away {
+                    break;
+                }
+            }
+        }
+        synced
+    }
+
+    /// Syncs every catalog, and has each land where `landing` puts it.
+    async fn every(
+        &self,
+        paths: &[String],
+        clock: &impl Clock,
+        landing: &mut impl Landing<F, K>,
+    ) -> Synced {
         let mut synced = Synced::default();
         for mut family in catalogs(self.config, paths) {
             if let Err(unread) = family.beside(self.files).await {
                 synced.fail(&family.source.sheet, &unread.to_string());
                 continue;
             }
-            let reached = self.family(&family, clock, dry, &mut synced).await;
+            let reached = self.family(&family, clock, landing, &mut synced).await;
             if reached.is_none() {
                 break;
             }
@@ -230,7 +351,7 @@ impl<'s, F: Files, K: Kv> Hybrid<'s, F, K> {
         &self,
         family: &Family<'_>,
         clock: &impl Clock,
-        dry: bool,
+        landing: &mut impl Landing<F, K>,
         synced: &mut Synced,
     ) -> Option<()> {
         let source = &family.source;
@@ -241,7 +362,7 @@ impl<'s, F: Files, K: Kv> Hybrid<'s, F, K> {
             };
             synced.fail(&sheet, "it has no place for this language beside it");
         }
-        let made = self.sheet(source, None, clock, dry).await;
+        let made = self.sheet(source, None, clock, landing).await;
         let messages = match made {
             Ok((said, messages)) => {
                 synced.sheets.push(said);
@@ -253,14 +374,14 @@ impl<'s, F: Files, K: Kv> Hybrid<'s, F, K> {
                 return (!failure.away).then_some(());
             }
         };
-        let text = self.text(&source.sheet.path).await;
+        let text = self.text(&source.sheet.path, landing).await;
         let origin = Origin {
             file: source,
             text: text.ok().flatten().unwrap_or_default(),
             messages,
         };
         for file in &family.translations {
-            match self.sheet(file, Some(&origin), clock, dry).await {
+            match self.sheet(file, Some(&origin), clock, landing).await {
                 Ok((said, _)) => synced.sheets.push(said),
                 Err(failure) => {
                     synced.fail(&file.sheet, &failure.why);
@@ -279,22 +400,25 @@ impl<'s, F: Files, K: Kv> Hybrid<'s, F, K> {
         file: &CatalogFile<'_>,
         origin: Option<&Origin<'_>>,
         clock: &impl Clock,
-        dry: bool,
+        landing: &mut impl Landing<F, K>,
     ) -> Result<(SyncedSheet, Stored), Failure> {
-        let read = self.read(file, origin).await?;
+        let read = self.read(file, origin, landing).await?;
         let planned = self.plan(file, origin, read, clock)?;
-        if !dry {
-            self.write(&file.sheet, &planned).await?;
-        }
+        landing.land(self, &file.sheet, &planned).await?;
         Ok((planned.said, planned.settled))
     }
 
-    async fn text(&self, path: &str) -> Result<Option<String>, Failure> {
-        text(self.files, path).await
-    }
-
-    fn sidecars(&self) -> Sidecars<&'s F> {
-        Sidecars::new(self.config.states.dir.clone(), self.files)
+    /// What the file at `path` holds, or is to hold where a sheet before this
+    /// one was gathered into it.
+    async fn text(
+        &self,
+        path: &str,
+        landing: &impl Landing<F, K>,
+    ) -> Result<Option<String>, Failure> {
+        match landing.pending(path) {
+            Some(pending) => Ok(Some(pending.to_owned())),
+            None => text(self.files, path).await,
+        }
     }
 
     fn sheets(&self) -> Sheets<&'s K> {
@@ -315,9 +439,10 @@ impl<'s, F: Files, K: Kv> Hybrid<'s, F, K> {
         &self,
         file: &CatalogFile<'_>,
         origin: Option<&Origin<'_>>,
+        landing: &impl Landing<F, K>,
     ) -> Result<Read, Failure> {
         let sheet = &file.sheet;
-        let text = self.text(&sheet.path).await?;
+        let text = self.text(&sheet.path, landing).await?;
         let base = self.space.sheet(Kind::Base, sheet);
         let base: Option<Holding> = Records::new(self.kv).get(&base).await?;
         let base = base.unwrap_or_default();
@@ -331,7 +456,7 @@ impl<'s, F: Files, K: Kv> Hybrid<'s, F, K> {
         // Where a message in the source language stands is nobody's to say.
         let (kept, ledger) = match origin {
             Some(_) => (
-                self.sidecars().read(sheet).await?,
+                recorded(&self.config.states.dir, self.files, sheet).await?,
                 self.ledger().read(sheet).await?,
             ),
             None => (Kept::default(), Kept::default()),
@@ -433,37 +558,31 @@ impl<'s, F: Files, K: Kv> Hybrid<'s, F, K> {
         Ok(planned)
     }
 
-    /// Writes what is `planned`, in the order the module says.
-    async fn write(&self, sheet: &Sheet, planned: &Planned) -> Result<(), Failure> {
-        let read = &planned.read;
-        if planned.text.is_some() {
-            self.unchanged(sheet, read).await?;
-        }
+    /// Has the store hold what is `planned` of it: the messages, and then
+    /// where they stand.
+    async fn store(&self, sheet: &Sheet, planned: &Planned) -> Result<(), Failure> {
         if !planned.edits.is_empty() {
             self.sheets().write(sheet, &planned.edits).await?;
         }
         if !planned.moves.is_empty() {
             self.ledger().write(sheet, &planned.moves).await?;
         }
-        let new = read.text.is_none();
-        if new {
-            self.sidecars().write(sheet, &planned.sidecar).await?;
-        }
-        if let Some(text) = &planned.text {
-            self.unchanged(sheet, read).await?;
-            let path = Below::new(&sheet.path)?;
-            let contents = text.clone().into_bytes();
-            let written = self.files.write(&path, contents, Written::SHARED);
-            written.await?;
-        }
-        if !new && !planned.sidecar.is_empty() {
-            self.sidecars().write(sheet, &planned.sidecar).await?;
-        }
-        if planned.base != read.base {
-            let seen = &read.base;
+        Ok(())
+    }
+
+    /// Ends the sync of a sheet both sides of which are written: its base, and
+    /// then its conflicts.
+    async fn settle(&self, settling: &Settling) -> Result<(), Failure> {
+        let Settling {
+            sheet,
+            was,
+            base,
+            conflicts,
+        } = settling;
+        if base != was {
             let step = |held: &mut Holding| {
-                let same = held == seen;
-                held.clone_from(&planned.base);
+                let same = held == was;
+                held.clone_from(base);
                 same
             };
             if !self.rebase(sheet, step).await? {
@@ -472,7 +591,7 @@ impl<'s, F: Files, K: Kv> Hybrid<'s, F, K> {
         }
         let queue = self.queue();
         let queued = queue.of(sheet).await?.queued;
-        for conflict in &planned.said.conflicts {
+        for conflict in conflicts {
             let now = Queued {
                 sheet: sheet.clone(),
                 conflict: conflict.clone(),
@@ -482,22 +601,12 @@ impl<'s, F: Files, K: Kv> Hybrid<'s, F, K> {
             }
         }
         for settled in queued {
-            let (key, said) = (settled.conflict.key(), &planned.said);
-            if !said.conflicts.iter().any(|one| one.key() == key) {
+            let key = settled.conflict.key();
+            if !conflicts.iter().any(|one| one.key() == key) {
                 queue.settle(&settled).await?;
             }
         }
         Ok(())
-    }
-
-    /// That the file of `sheet` is still what was `read`.
-    async fn unchanged(&self, sheet: &Sheet, read: &Read) -> Result<(), Failure> {
-        if self.text(&sheet.path).await? == read.text {
-            return Ok(());
-        }
-        Err(Failure::of(
-            "it changed while it was synced, and is left as it is now; sync again",
-        ))
     }
 
     /// Makes the base of `sheet` what `step` makes of it, where it answers

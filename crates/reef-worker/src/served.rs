@@ -17,12 +17,13 @@ use lunarlight_queue::SqlQueue;
 use lunarlight_rand::SystemRandom;
 use lunarlight_store::{CurrentKv, CurrentSql, SqlKv};
 use reef_auth::{Gate, Log, Ports};
-use reef_config::Config;
+use reef_config::{Config, Onto, Truth};
 use reef_engines::{DynEngine, Unbuilt};
 use reef_server::{Server, Store, Writing};
 
+use crate::keep::{Keeping, Publisher};
 use crate::told::{At, Settings, Told};
-use crate::{Branch, pages};
+use crate::{Branch, keep, pages};
 
 /// The jobs a request queues, kept in the Worker's database.
 pub type Jobs = SqlQueue<CurrentSql, SystemClock>;
@@ -134,11 +135,25 @@ impl Told {
         let built = built.into_iter().map(|(id, engine)| (id, boxed(engine)));
         let engines: BTreeMap<_, _> = built.collect();
 
-        let forge = network(Policy::STANDARD).map_err(stopped)?;
-        let files = Arc::new(branch(at, &self.config.publish.title, forge)?);
+        let client = || network(Policy::STANDARD).map_err(stopped);
+        let publisher = publisher(&self.config, &at, client()?)?;
+        let files = Arc::new(branch(at, &self.config.publish.title, client()?)?);
+        let checkout = Branch::new(Arc::clone(&files), self.config.clone(), Arc::clone(&log));
+        let checkout = Arc::new(checkout);
+        let store = Arc::clone(&kv) as Store;
+        let keeping = Keeping {
+            config: self.config.clone(),
+            branch: Arc::clone(&checkout),
+            files: Arc::clone(&files),
+            store: Arc::clone(&store),
+            space: space.clone(),
+            publisher,
+            clock: SystemClock,
+            log,
+        };
         let queues = reef_server::queues(&space).map_err(stopped)?;
         let server = Server {
-            checkout: Arc::new(Branch::new(Arc::clone(&files), self.config.clone(), log)),
+            checkout,
             files,
             clock: Arc::new(SystemClock),
             csrf: gate.csrf(),
@@ -151,12 +166,13 @@ impl Told {
             spent: Arc::default(),
             cache: reef_engines::InMemory::default(),
             code: None,
-            store: Some((Arc::clone(&kv) as Store, space)),
+            store: Some((store, space)),
             names: Some(Arc::new(gate.names())),
             writing: Writing::apart(),
             config: self.config,
         };
         let app = reef_server::app(server, None).map_err(stopped)?;
+        let app = keep::kept(app, keeping).map_err(stopped)?;
         let app = gate.guard(app).map_err(stopped)?;
         // Signing in is one of them, so they are answered to anybody.
         let app = reef_server::pages::on(app, pages::FILES).map_err(stopped)?;
@@ -181,6 +197,30 @@ fn unheld(config: &Config) -> Vec<Unbuilt> {
             .to_owned(),
     });
     left.collect()
+}
+
+/// What the store of a project of `config`, which is at `at`, is published
+/// through, where it holds the truth alone.
+///
+/// # Errors
+///
+/// The pull request would be of the branch into itself.
+fn publisher<H>(config: &Config, at: &At, http: H) -> Result<Publisher<H>, String> {
+    let publish = &config.publish;
+    if config.truth == Truth::Store && publish.into == Onto::Pull && publish.branch == at.branch {
+        return Err(format!(
+            "REEF_BRANCH and `[publish] branch` are both `{}`: in `store` truth REEF_BRANCH is \
+             the branch a pull request goes into, such as `main`, and `[publish] branch` the one \
+             it is made from",
+            at.branch
+        ));
+    }
+    Ok(Publisher {
+        http,
+        repository: at.repository.clone(),
+        base: at.branch.clone(),
+        directory: at.directory.as_ref().map(|path| path.as_str().to_owned()),
+    })
 }
 
 /// The files of the project at `at`, each edit committed with `message`.

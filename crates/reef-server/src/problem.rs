@@ -369,6 +369,24 @@ pub(crate) fn unfilled(fill: &str) -> Problem {
     )
 }
 
+/// That the store holds none of the project's messages yet, which this server
+/// puts there itself every so many `minutes`.
+pub(crate) fn unsynced(minutes: u16) -> Problem {
+    let every = match minutes {
+        1 => "minute".to_owned(),
+        more => format!("{more} minutes"),
+    };
+    Problem::new(
+        UNFILLED,
+        "The store holds none of the project's messages yet, so there is nothing to show.",
+        UNDONE,
+        format!(
+            "Reef puts them there by itself, every {every}: wait for that. Where it \
+             stays so, whoever runs the server reads why in its log."
+        ),
+    )
+}
+
 /// That the project keeps no picture of the digest a request names.
 pub(crate) fn unpictured() -> Problem {
     Problem::new(

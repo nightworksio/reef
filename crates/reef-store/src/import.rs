@@ -4,11 +4,10 @@
 use std::collections::BTreeSet;
 
 use lunarlight_clock::Clock;
-use lunarlight_files::Files;
 use lunarlight_store::Kv;
 use reef_config::Config;
 use reef_model::Key;
-use reef_workflow::{Change, Ledger as _, Sheet, Sidecars};
+use reef_workflow::{Change, Ledger as _, Reads, Sheet, recorded};
 
 use crate::catalogs::{CatalogFile, Family, catalogs, text};
 use crate::merge::{Holding, says_the_same};
@@ -61,7 +60,7 @@ pub struct ImportedSheet {
 /// The messages of a sheet are written before their record, so an import that
 /// was stopped between the two leaves texts that are `untracked`, and the next
 /// one writes their record.
-pub async fn import<F: Files, K: Kv>(
+pub async fn import<F: Reads, K: Kv>(
     config: &Config,
     (files, kv, space): (&F, &K, &Space),
     paths: &[String],
@@ -116,7 +115,7 @@ struct Import<'p, F, K, C> {
     clock: &'p C,
 }
 
-impl<F: Files, K: Kv, C: Clock> Import<'_, F, K, C> {
+impl<F: Reads, K: Kv, C: Clock> Import<'_, F, K, C> {
     /// Makes the store hold what the file of the source language does, and
     /// `messages` what that is.
     async fn source(
@@ -160,8 +159,7 @@ impl<F: Files, K: Kv, C: Clock> Import<'_, F, K, C> {
         let Some(text) = text(self.files, &sheet.path).await? else {
             return Ok(came);
         };
-        let sidecars = Sidecars::new(self.config.states.dir.clone(), self.files);
-        let kept = sidecars.read(sheet).await?;
+        let kept = recorded(&self.config.states.dir, self.files, sheet).await?;
         let mut entries = file.read(&text)?;
         entries.retain(|key, entry| !is_copied(&kept, key, entry));
         let table = file.files.states.clone().or_else(|| file.format.states());

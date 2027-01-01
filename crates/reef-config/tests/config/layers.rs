@@ -380,6 +380,7 @@ const EVERY_LAYER: &[&str] = &[
     "glossary",
     "editor",
     "store",
+    "store.sync_minutes",
     "publish",
     "screenshots",
     "screenshots.base_url",

@@ -36,9 +36,13 @@ lunarlight-signin.workspace = true
 lunarlight-moth.workspace = true
 # The jobs, kept in the store and done as the cron trigger fires.
 lunarlight-queue.workspace = true
+# How often the store and the branch are brought together.
+lunarlight-schedule.workspace = true
 lunarlight-secret.workspace = true
 # What the Worker is told, with all that is wrong of it said at once.
 lunarlight-settings.workspace = true
+# A path of the project, in what the log is told.
+lunarlight-shown.workspace = true
 lunarlight-store.workspace = true
 reef-auth.workspace = true
 reef-config.workspace = true
@@ -56,7 +60,8 @@ lunarlight-redact.workspace = true
 http.workspace = true
 lunarlight-encoding.workspace = true
 lunarlight-store-sqlite.workspace = true
-lunarlight-testkit = { workspace = true, features = ["egress", "http"] }
+lunarlight-testkit = { workspace = true, features = ["egress", "http", "store"] }
+reef-model.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["macros", "rt"] }
 

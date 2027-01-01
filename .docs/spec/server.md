@@ -114,7 +114,8 @@ written so together, all or none.
 
 Every route that reads a message says so where the store holds none of the
 project (409), with the command that fills it: `reef import` in `store` truth,
-`reef sync` in `hybrid` truth ([serve](serve.md)). A catalog it holds nothing
+`reef sync` in `hybrid` truth ([serve](serve.md)), or, on a Worker, that it fills
+itself and how often ([worker](worker.md#the-store-as-the-truth)). A catalog it holds nothing
 of, beside others it does, and one it cannot show, are named with why among the
 queue's `unkept`.
 

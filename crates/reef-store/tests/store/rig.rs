@@ -12,8 +12,8 @@ use reef_config::Config;
 use reef_model::{Entry, Fingerprint, Key};
 use reef_store::merge::Holding;
 use reef_store::{
-    Choice, Conflict, Edit, Held, Hybrid, Kind, Queued, Settled, Sheets, Space, StoreLedger,
-    Synced, Unchosen,
+    Choice, Conflict, Edit, Gathered, Held, Hybrid, Kind, Queued, Settled, Sheets, Space,
+    StoreLedger, Synced, Unchosen,
 };
 use reef_workflow::{Change, Ledger as _, Sheet, Sidecars, Standing};
 
@@ -142,6 +142,29 @@ impl Rig {
 
     pub(crate) fn hybrid(&self) -> Hybrid<'_, FakeFiles, Stops> {
         Hybrid::new(&self.config, &self.files, &self.kv, space())
+    }
+
+    /// What a sync gathers, with the store's side of it written.
+    pub(crate) fn gather(&self) -> Gathered {
+        answered(self.hybrid().gather(&self.files.paths(), &self.clock)).unwrap()
+    }
+
+    /// Writes the files of `gathered`, as one commit does.
+    pub(crate) fn commit(&self, gathered: &Gathered) {
+        for file in gathered.files() {
+            assert_eq!(self.text(file.path.as_str()), file.before);
+        }
+        for file in gathered.files() {
+            if file.after.is_empty() {
+                answered(self.files.remove(&file.path)).unwrap().unwrap();
+            } else {
+                self.write(file.path.as_str(), &file.after);
+            }
+        }
+    }
+
+    pub(crate) fn agree(&self, gathered: Gathered) -> Synced {
+        answered(self.hybrid().agree(gathered)).unwrap()
     }
 
     /// What a sync comes to, which writes nothing where it is `dry`.

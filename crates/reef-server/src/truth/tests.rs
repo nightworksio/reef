@@ -298,6 +298,102 @@ fn a_store_nobody_filled_yet_is_said_and_not_shown_as_an_empty_queue() {
 }
 
 #[test]
+fn a_store_a_worker_fills_by_itself_is_waited_for() {
+    for truth in ["store", "hybrid"] {
+        let mut config = of(truth, TWO);
+        config.layer = reef_config::Layer::Serverless;
+        config.store.sync_minutes = Some(7);
+        let (files, kv) = (project(&[]), Arc::new(FakeKv::default()));
+        let host = over(config.clone(), &files, Arc::clone(&kv) as Store, ana());
+        let waited = |every: &str| {
+            problem(
+                409,
+                20,
+                "The store holds no message yet",
+                "The store holds none of the project's messages yet, so there is nothing to show.",
+                UNDONE,
+                &format!(
+                    "Reef puts them there by itself, every {every}: wait for that. Where it stays so, \
+                 whoever runs the server reads why in its log."
+                ),
+            )
+        };
+        assert_eq!(get(&host, QUEUE), waited("7 minutes"));
+        config.store.sync_minutes = Some(1);
+        let host = over(config.clone(), &files, Arc::clone(&kv) as Store, ana());
+        assert_eq!(get(&host, QUEUE), waited("minute"));
+        fill(&config, &files, &kv);
+        let more = lunarlight_files::Below::new("more/en.json").unwrap();
+        let held = files.hold_file(&more, b"{\"a\": \"A\"}", lunarlight_files::Kept::SHARED);
+        held.unwrap();
+        let (status, body) = get(&host, QUEUE);
+        assert_eq!(status, StatusCode::OK);
+        let said = "the store holds no message of it; Reef puts them there by itself, as it next \
+                    reads the files";
+        assert!(body.contains(said), "{body}");
+    }
+}
+
+/// A checkout that has read `held` of `files` already, and is asked for no more.
+struct Near {
+    files: Arc<FakeFiles>,
+    held: Mutex<Vec<String>>,
+}
+
+impl crate::Checkout for Near {
+    fn paths(&self) -> impl Future<Output = Result<Vec<String>, crate::Unlisted>> + Send {
+        std::future::ready(Ok(self.files.paths()))
+    }
+
+    fn together(
+        &self,
+        paths: &[String],
+    ) -> impl Future<Output = reef_engines::project::Instead> + Send {
+        self.held.lock().unwrap().extend_from_slice(paths);
+        let held = paths.iter().map(|path| {
+            let text = text(&self.files, path);
+            (path.clone(), text.map(String::into_bytes))
+        });
+        std::future::ready(held.collect())
+    }
+
+    async fn commit(
+        &self,
+        written: &[reef_engines::project::Written],
+        _: &By,
+    ) -> Result<(), reef_engines::project::Uncommitted> {
+        reef_engines::project::commit(&self.files, written).await
+    }
+}
+
+#[test]
+fn a_store_is_shown_by_files_read_together_and_they_are_still_the_checkouts() {
+    let (files, kv) = (project(&[]), Arc::new(FakeKv::default()));
+    let config = of("store", "");
+    fill(&config, &files, &kv);
+    let mut server = server(config, &files, &Arc::new(Sent::default()));
+    let near = Arc::new(Near {
+        files: Arc::clone(&files),
+        held: Mutex::default(),
+    });
+    server.checkout = Arc::clone(&near) as _;
+    server.store = Some((Arc::clone(&kv) as Store, space()));
+    let host = host(crate::app(server, None).unwrap().before(As(ana())));
+    assert_eq!(
+        put(&host, &save(&host, "Bye", "Tot ziens")).0,
+        StatusCode::OK
+    );
+    assert_eq!(stored(&kv, "Bye").0.as_deref(), Some("Tot ziens"));
+    // The catalog is the store's, and the memory still the checkout's.
+    assert_eq!(text(&files, "lang/nl.json").unwrap(), DUTCH);
+    assert!(text(&files, MEMORY).unwrap().contains("Tot ziens"));
+    let held = near.held.lock().unwrap();
+    for path in ["lang/en.json", "lang/nl.json", MEMORY] {
+        assert!(held.contains(&path.to_owned()), "{held:?}");
+    }
+}
+
+#[test]
 fn a_project_in_a_store_is_not_served_where_there_is_none() {
     let refused = problem(
         501,

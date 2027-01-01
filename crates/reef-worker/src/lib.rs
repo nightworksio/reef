@@ -8,6 +8,8 @@
 //! - [`Branch`] is the project's files: listed at one commit, and an edit of
 //!   several of them written as one commit, only where each still is what the
 //!   edit read.
+//! - `keep` brings the branch and the store together every so many minutes,
+//!   where the truth is in the store.
 //! - [`Told::served`] is the application: `reef-server`'s handlers and
 //!   `reef-auth`'s sign-in, over whatever SQL database and client it is handed.
 //!
@@ -19,6 +21,7 @@
 #![forbid(unsafe_code)]
 
 mod branch;
+mod keep;
 mod pages;
 mod served;
 #[cfg(test)]

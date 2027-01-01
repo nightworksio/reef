@@ -17,14 +17,14 @@ use std::sync::Arc;
 
 use lunarlight_files::DynFiles;
 use lunarlight_problem::Problem;
-use reef_config::Config;
+use reef_config::{Config, Layer};
 use reef_context::Code;
 use reef_engines::project::{
     self, Asked, Edit, Edited, Edits, Instead, Plan, Project, Refused, Survey, Uncommitted, Written,
 };
 use reef_model::{Key, Locale};
 use reef_store::{Conflict, Mode, Queue, Space, Unmade, View, believed};
-use reef_workflow::{By, Person};
+use reef_workflow::{Ahead, By, Person};
 
 use crate::api::Noted;
 use crate::server::Store;
@@ -132,7 +132,12 @@ impl<'r> Reading<'r> {
         }
         let store = store(server)?;
         let (kv, space) = store;
-        let from = (&server.files, kv, space);
+        // The checkout's own, which the store's catalogs are then shown in the
+        // place of.
+        let read = project::read_by(config, &reading.paths, &[locale]);
+        reading.instead = server.checkout.together(&read).await;
+        let files = Ahead::new(&server.files, &reading.instead);
+        let from = (&files, kv, space);
         let locales = std::slice::from_ref(locale);
         let view = View::read(config, from, &reading.paths, locales).await;
         let view = view.map_err(problem::failed)?;
@@ -140,12 +145,22 @@ impl<'r> Reading<'r> {
             Mode::Hybrid => "reef sync",
             Mode::Files | Mode::Store => "reef import",
         };
+        let worker = server.config.layer == Layer::Serverless;
         if view.is_empty() {
-            return Err(problem::unfilled(fill));
+            return Err(if worker {
+                problem::unsynced(server.config.store.syncs_every())
+            } else {
+                problem::unfilled(fill)
+            });
         }
+        let filled = if worker {
+            "Reef puts them there by itself, as it next reads the files".to_owned()
+        } else {
+            format!("`{fill}` puts them there")
+        };
         let unfilled = view.unfilled().iter().map(|path| Noted {
             path: path.clone(),
-            what: format!("the store holds no message of it; `{fill}` puts them there"),
+            what: format!("the store holds no message of it; {filled}"),
         });
         let unread = view.unread().iter().map(|(path, why)| Noted {
             path: path.clone(),
@@ -153,7 +168,7 @@ impl<'r> Reading<'r> {
         });
         reading.unshown = unfilled.chain(unread).collect();
         reading.paths = view.paths().to_vec();
-        reading.instead.clone_from(view.instead());
+        reading.instead.extend(view.instead().clone());
         reading.view = Some((view, store));
         if mode == Mode::Hybrid {
             let queued = Queue::new(kv, space.clone()).all().await;
@@ -258,7 +273,7 @@ impl<'r> Reading<'r> {
         };
         let (held, others): (Vec<Written>, Vec<Written>) = written
             .into_iter()
-            .partition(|file| self.instead.contains_key(&file.path));
+            .partition(|file| view.instead().contains_key(&file.path));
         let held = held.into_iter().map(|file| (file.path, file.after));
         view.write((kv, space), &held.collect()).await?;
         let _learned = checkout.commit(&others, by).await;

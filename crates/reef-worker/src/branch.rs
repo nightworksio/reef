@@ -19,7 +19,7 @@ use reef_server::{Checkout, Unlisted};
 use reef_workflow::By;
 
 /// The most bytes of one file that are read, as a run reads one of a checkout.
-const MOST: u64 = 64 << 20;
+pub(crate) const MOST: u64 = 64 << 20;
 
 /// The most files of a branch that are listed, and how many at once: more than
 /// a repository that people work in has. Every file counts, a catalog or not.
@@ -102,7 +102,11 @@ impl<H: Http> Branch<H> {
                 }
                 _ => return Err(Refused::Changed(file.path.clone())),
             };
-            stage = stage.put(path, file.after.clone(), expect);
+            // A state sidecar left without a record is no file.
+            stage = match expect {
+                Expect::At(revision) if file.after.is_empty() => stage.remove(path, revision),
+                expect => stage.put(path, file.after.clone(), expect),
+            };
         }
         stage.commit().await?;
         Ok(())

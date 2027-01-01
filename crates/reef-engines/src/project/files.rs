@@ -39,23 +39,20 @@ pub fn read_by(config: &Config, paths: &[String], locales: &[&Locale]) -> Vec<St
         read.insert(format!("{MEMORY_DIR}/{source}-{locale}.jsonl"));
     }
     for files in &config.project.catalogs {
-        let Some(format) = reef_formats::format(files.format) else {
-            continue;
-        };
+        let format = reef_formats::format(files.format);
         let found = places(&config.project, files, paths).into_iter();
         for place in found.filter(|place| same(&place.locale, source)) {
-            read.extend(format.beside(&place));
-            for locale in locales {
-                let Some(path) = place.translated(files, locale) else {
-                    continue;
-                };
-                let sheet = Sheet {
-                    path: path.clone(),
+            read.extend(format.iter().flat_map(|format| format.beside(&place)));
+            let translated = |locale: &&Locale| {
+                Some(Sheet {
+                    path: place.translated(files, locale)?,
                     locale: (*locale).clone(),
-                };
+                })
+            };
+            for sheet in locales.iter().filter_map(translated) {
                 let record = sheet.sidecar(&config.states.dir).ok();
                 read.extend(record.map(|record| record.as_str().to_owned()));
-                read.insert(path);
+                read.insert(sheet.path);
             }
             read.insert(place.path);
         }

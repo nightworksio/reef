@@ -211,3 +211,43 @@ fn every_kind_of_record_has_a_key_of_its_own() {
         (None, None)
     );
 }
+
+/// The bytes of `key` as a store counts them.
+fn size(key: &[String]) -> usize {
+    key.iter().map(|part| part.len() + 1).sum()
+}
+
+#[test]
+fn a_key_that_fits_is_as_it_was_and_a_longer_one_by_its_digest() {
+    let space = Space::new("app");
+    let message = |path: &str, key: &str| {
+        let key = Key::new(key);
+        space.message(Kind::History, &sheet(path), &key)
+    };
+    let before = size(&message("lang/nl.json", ""));
+    let most = "k".repeat(512 - before);
+    let fits = message("lang/nl.json", &most);
+    assert_eq!((size(&fits), fits[5] == most), (512, true));
+    let longer = message("lang/nl.json", &format!("{most}k"));
+    assert!(size(&longer) <= 512 && longer[5].starts_with("sha256:"));
+    // What is before it is as it was, so that it is listed with the others.
+    assert_eq!(longer[..5], fits[..5]);
+    assert_eq!(longer, message("lang/nl.json", &format!("{most}k")));
+    assert_ne!(longer, message("lang/nl.json", &format!("{most}l")));
+    // A key that reads as the digest of another is not where that one is.
+    assert_ne!(message("lang/nl.json", &longer[5]), longer);
+
+    // A path leaves room for any message, and is the same for every one.
+    let path = format!("{}.json", "p".repeat(4000));
+    let listed = space.sheet(Kind::History, &sheet(&path));
+    for key in ["a", &"k".repeat(5000)] {
+        let at = message(&path, key);
+        assert!(size(&at) <= 512, "{}", size(&at));
+        assert_eq!(at[..5], listed);
+    }
+    let room = size(&space.sheet(Kind::History, &sheet("")));
+    let widest = "p".repeat(512 - room - 72);
+    assert_eq!(message(&widest, "a")[4], widest);
+    assert_eq!(size(&message(&widest, &"k".repeat(5000))), 512);
+    assert!(message(&format!("{widest}p"), "a")[4].starts_with("sha256:"));
+}

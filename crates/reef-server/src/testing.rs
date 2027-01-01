@@ -170,7 +170,7 @@ pub(crate) fn server(config: Config, files: &Arc<FakeFiles>, sent: &Arc<Sent>) -
         random: Arc::new(lunarlight_testkit::FakeRandom::seeded(7)),
         engines: std::collections::BTreeMap::new(),
         redactor: lunarlight_redact::Redactor::builder().build().unwrap(),
-        spent: reef_engines::Spent::default(),
+        spent: Arc::default(),
         cache: reef_engines::InMemory::default(),
         store: None,
         names: None,

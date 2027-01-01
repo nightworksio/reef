@@ -14,13 +14,13 @@ use lunarlight_clock::Clock;
 use lunarlight_crypto::{DynSigner, DynVerifier};
 use lunarlight_http::SetCookie;
 use lunarlight_moth::{Answered, App, Before, Extract, Holds, Need, Peer, Wiring};
-use lunarlight_moth_auth::{AppAuth as _, Session};
+use lunarlight_moth_auth::{AccessKey, AppAuth as _, Session};
 use lunarlight_rand::Random;
 use lunarlight_schedule::{Cron, Schedule};
 use lunarlight_secret::Secret;
 use lunarlight_signin::{
-    Callback, Csrf, Followed, LinkMail, LinkPorts, MagicLinks, Outbox, Sessions, SignInRefusal,
-    Started, Unusable,
+    AccessKeys, Callback, Csrf, Followed, LinkMail, LinkPorts, MagicLinks, Outbox, Sessions,
+    SignInRefusal, Started, Unusable,
 };
 use lunarlight_store::{CurrentKv, PageSize, RecordError};
 use lunarlight_token::{Expect, Keys, Kind, Mint, Signing, Token};
@@ -29,6 +29,7 @@ use reef_model::{Locale, Role};
 use reef_store::Space;
 use reef_workflow::Person;
 
+use crate::held::{self, Holder};
 use crate::invite::{INVITE_PURPOSE, Invite, Invites, Kept, is_invited};
 use crate::make::HOST_MAKER;
 use crate::people::{self, People};
@@ -134,6 +135,9 @@ pub struct Gate {
     people: People,
     invites: Arc<Invites<Arc<CurrentKv>>>,
     sessions: Sessions,
+    /// The access keys people make, where `[mcp]` serves assistants over HTTP.
+    keys: AccessKeys,
+    assistants: bool,
     links: MagicLinks,
     csrf: Csrf,
     doors: Vec<Arc<Door>>,
@@ -163,16 +167,19 @@ impl Gate {
         let callback = format!("{}{SIGN_IN}", ports.url);
         let (signing, keys) = (ports.signing.clone(), ports.keys.clone());
         let links = MagicLinks::new(signing, keys, &callback, ports.mail.clone())?;
+        let sessions = Sessions::new()
+            .prefix(&prefix)
+            .idle(days(config.session.idle))
+            .absolute(days(config.session.most));
         Ok(Self {
+            keys: held::keys(sessions.clone(), &prefix)?,
+            assistants: config.mcp.http,
             ways: config.auth.clone(),
             workflow: config.workflow.default.clone(),
             locales: config.project.locales.clone(),
             people: People::of(&config.people),
             invites: Arc::new(Invites::new(Arc::clone(&ports.kv), ports.space.clone())),
-            sessions: Sessions::new()
-                .prefix(&prefix)
-                .idle(days(config.session.idle))
-                .absolute(days(config.session.most)),
+            sessions,
             links: links.prefix(&prefix),
             csrf,
             doors: Vec::new(),
@@ -238,12 +245,23 @@ impl Gate {
         let hourly = Schedule::new(Cron::parse(HOURLY)?, TimeZone::UTC);
         let every = (hourly, PageSize::new(PAGE)?);
         let doors = self.doors.clone();
+        let assistants = self.assistants;
+        let app = if assistants {
+            app.access_keys(self.keys.clone(), Arc::clone(&kv), Arc::clone(&clock))
+        } else {
+            app
+        };
         let app = app
             .sweep_sign_ins(sessions.clone(), Arc::clone(&kv), Arc::clone(&clock), every)?
             .sessions(sessions, kv, clock)
             .outbox(self.ports.outbox.clone())
             .before(Admitting(Arc::new(self)));
-        routes::on(app, &doors)
+        let app = routes::on(app, &doors)?;
+        if assistants {
+            routes::for_assistants(app)
+        } else {
+            Ok(app)
+        }
     }
 
     /// What people are called, by their ids: what the host hands
@@ -289,6 +307,10 @@ impl Gate {
 
     pub(crate) fn now(&self) -> jiff::Timestamp {
         self.ports.clock.now()
+    }
+
+    pub(crate) const fn keys(&self) -> &AccessKeys {
+        &self.keys
     }
 
     pub(crate) fn invites(&self) -> &Invites<Arc<CurrentKv>> {
@@ -656,6 +678,11 @@ impl Before for Admitting {
             && let Ok(Some(person)) = self.0.person(session.subject()).await
         {
             request.extensions.insert(person);
+        }
+        if let Ok(key) = <AccessKey>::admitted(&request.extensions)
+            && let Ok(Some(person)) = self.0.person(key.subject()).await
+        {
+            request.extensions.insert(Holder(person));
         }
         Ok(())
     }

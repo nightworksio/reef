@@ -26,6 +26,7 @@ lunarlight-egress-tokio.workspace = true
 lunarlight-crypto-rustcrypto.workspace = true
 # The server `reef edit` and `reef serve` run, on a native process.
 lunarlight-moth.workspace = true
+lunarlight-moth-mcp.workspace = true
 lunarlight-moth-tokio.workspace = true
 # The mail of a sign-in link, and what the environment says of it.
 lunarlight-mailer.workspace = true

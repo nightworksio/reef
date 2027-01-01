@@ -10,7 +10,7 @@ use crate::{LEAST, config};
 
 /// A config that asks for each feature, and the setting that asks, where
 /// `reef doctor` places it.
-const ASKING: [(Feature, &str, &str); 6] = [
+const ASKING: [(Feature, &str, &str); 7] = [
     (
         Feature::Store,
         "[project]\nsource = \"en\"\nlocales = [\"nl\"]\ntruth = \"hybrid\"\n",
@@ -35,6 +35,11 @@ const ASKING: [(Feature, &str, &str); 6] = [
         Feature::Screenshots,
         "[project]\nsource = \"en\"\nlocales = [\"nl\", \"uk\"]\n[context.locale.uk]\n  level = 3\n",
         "reef.toml:5:3 `context.locale.uk.level`",
+    ),
+    (
+        Feature::Assistants,
+        "[project]\nsource = \"en\"\n[mcp]\nhttp = true\n",
+        "reef.toml:4:1 `mcp.http`",
     ),
     (
         Feature::WorkersKv,
@@ -139,7 +144,7 @@ fn a_gap_says_why_and_names_the_first_layer_that_serves_it() {
 
 #[test]
 fn a_refused_store_says_why_and_what_to_set_instead() {
-    let (_, text, _) = ASKING[5];
+    let (_, text, _) = ASKING[6];
     for layer in Layer::ALL {
         let mut report = Report::new("reef doctor");
         reef_config::served("reef.toml", text, &config(text), layer, &mut report);
@@ -344,7 +349,7 @@ fn spec_holds_the_table_of_what_each_layer_serves() {
 }
 
 /// The settings that may ask for a feature, and the feature each asks for.
-const ASKS: [(&str, Feature); 12] = [
+const ASKS: [(&str, Feature); 13] = [
     ("project.truth", Feature::Store),
     ("editor.auth", Feature::SignIn),
     ("editor.people", Feature::SignIn),
@@ -355,6 +360,7 @@ const ASKS: [(&str, Feature); 12] = [
     ("store.backend", Feature::Cloudflare),
     ("store.backend", Feature::Database),
     ("store.backend", Feature::WorkersKv),
+    ("mcp.http", Feature::Assistants),
     ("context.level", Feature::Screenshots),
     ("context.locale.<tag>.level", Feature::Screenshots),
 ];

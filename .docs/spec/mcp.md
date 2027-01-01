@@ -3,7 +3,8 @@
 `reef mcp` lets a coding assistant use Reef as a person at the command line
 does: find a key, see where it is used, add a text properly instead of writing
 it into the code, and run the checks ([SPEC §4.12](../../SPEC.md)). It speaks
-the Model Context Protocol over its input and output.
+the Model Context Protocol over its input and output. `reef serve` opens the same
+tools [over HTTP](#over-http).
 
 ## Setting it up
 
@@ -48,8 +49,7 @@ answered with `2025-11-25`. `2026-07-28` has no greeting and no session: each of
 its requests says its revision and is answered by itself, `server/discover`
 among them. A request that says none before a greeting is refused (`-32602`).
 
-It is over standard input and output alone for now. Over HTTP it is the
-container layer's (SPEC §3), and to come.
+Over HTTP it is the container layer's (SPEC §3): [below](#over-http).
 
 ## What an assistant may do
 
@@ -198,3 +198,55 @@ stranger's too: an assistant starts this command wherever it is opened.
 | Calls worked on at once | 8 |
 | The data of an answer | 64 KiB; past it the tool says to ask for less |
 | One text in an answer | 2,000 characters, with how many are left out |
+
+## Over HTTP
+
+`reef serve` opens the same tools at `/mcp`, beside the editor, so that an
+assistant works on the deployed project with no checkout of its own. It is off
+unless `reef.toml` says:
+
+```toml
+[mcp]
+http = true
+```
+
+It is served where the files are the truth. With `truth = "store"` or
+`"hybrid"`, `reef serve` refuses to start with it. No Worker serves it.
+
+### A key
+
+An assistant carries an access key that a person made, as
+`Authorization: Bearer reef_…`. There is no page for it in the editor yet: a page
+of the editor, or a tool that holds its session, asks the routes.
+
+| Route | What it does |
+|---|---|
+| `POST /api/keys` | makes a key, and answers it this once: `name`, `uses` (`add`, `translate`, beside `read`, which every key has) and `days`, 90 unless it says and at most 365 |
+| `GET /api/keys` | the keys of whoever is signed in, when each was last used, and whether it still opens anything |
+| `POST /api/keys/revoke` | revokes the one of an `id` |
+
+- It is made within ten minutes of signing in, as it outlives the session.
+- What is kept of it is its hash, so the store holds nothing that opens anything.
+- It signs nobody in to the editor: it opens `/mcp` and nothing else, and makes no
+  other key.
+- It ends with its time, as it is revoked, and as its holder signs out everywhere.
+  A plain sign-out leaves it.
+- Nobody is mailed of a key made in their name; their list shows it.
+
+### Who may do what
+
+A call may do what its key was made for, and no more than its holder may do as it
+is made. So a role taken away in `reef.toml` holds from the next call, once `reef
+serve` is started with it.
+
+| Tool | Who |
+|---|---|
+| `search`, `show`, `check` | whoever may sign in |
+| `add` | a translator of any language |
+| `translate` | a translator of each language it is for; where it names none, of their own |
+
+A tool that is refused so says `key` or `role` in `refused`.
+
+Who added a text is in no record: git, or whatever keeps the checkout, says when.
+What the tools write is held to one lock with the editor's edits, and what the
+engines spend counts in one budget with what the editor asks of them.

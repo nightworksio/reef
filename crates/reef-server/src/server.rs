@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use lunarlight_clock::Clock;
 use lunarlight_files::DynFiles;
+use lunarlight_lock::{Guard, Lock};
 use lunarlight_moth::Holds;
 use lunarlight_queue::{DynSender, Queue};
 use lunarlight_rand::Random;
@@ -19,7 +20,6 @@ use reef_engines::{DynEngine, InMemory, Spent};
 use reef_model::{Locale, Role};
 use reef_store::{Notes, Space};
 use reef_workflow::Person;
-use tokio::sync::{Mutex, MutexGuard};
 
 use crate::assist::Retranslate;
 use crate::checkout::DynCheckout;
@@ -60,7 +60,7 @@ pub struct Server {
     pub redactor: Redactor,
     /// The tokens the engines were asked for since the server started, by
     /// every request and job: `[context.budget]` holds them together.
-    pub spent: Spent,
+    pub spent: Arc<Spent>,
     /// The engines' answers, kept since the server started, so that a
     /// message asked again is not paid for again.
     pub cache: InMemory,
@@ -84,18 +84,17 @@ pub struct Server {
 /// checkout. Where the truth is the store, its compare-and-set keeps the edits
 /// of two processes apart.
 ///
-/// Tokio's lock, with its `sync` feature alone, which needs no runtime, until
-/// Lunarlight's takes its place (LUNARLIGHT-ADDITIONS): a fair, cancel-safe
-/// lock, keyed per project. It is made here
-/// alone, and taken wherever files are written: an edit, a job and a
-/// conflict settled.
+/// Lunarlight's lock: fair, safe to cancel, and with no runtime. It is made here
+/// alone, and taken wherever files are written: an edit, a job and a conflict
+/// settled, and by whatever else of the process writes them
+/// ([`shared`](Self::shared)).
 #[derive(Debug)]
-pub struct Writing(Option<Mutex<()>>);
+pub struct Writing(Option<Arc<Lock<()>>>);
 
 /// One edit at a time.
 impl Default for Writing {
     fn default() -> Self {
-        Self(Some(Mutex::default()))
+        Self(Some(Arc::new(Lock::new(()))))
     }
 }
 
@@ -114,8 +113,15 @@ impl Writing {
         Self(None)
     }
 
+    /// The lock itself, for what else of the process writes the same files:
+    /// none where no edit waits for another.
+    #[must_use]
+    pub fn shared(&self) -> Option<Arc<Lock<()>>> {
+        self.0.clone()
+    }
+
     /// Held until what is written is, where edits wait for one another.
-    pub(crate) async fn turn(&self) -> Option<MutexGuard<'_, ()>> {
+    pub(crate) async fn turn(&self) -> Option<Guard<'_, ()>> {
         match &self.0 {
             Some(one) => Some(one.lock().await),
             None => None,

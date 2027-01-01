@@ -148,7 +148,7 @@ impl Told {
             random: Arc::new(SystemRandom),
             engines,
             redactor,
-            spent: reef_engines::Spent::default(),
+            spent: Arc::default(),
             cache: reef_engines::InMemory::default(),
             code: None,
             store: Some((Arc::clone(&kv) as Store, space)),

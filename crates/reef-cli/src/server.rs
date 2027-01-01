@@ -278,7 +278,7 @@ pub(crate) async fn over(
         random: Arc::new(host.random()),
         engines: engines.built,
         redactor: engines.redactor,
-        spent: reef_engines::Spent::default(),
+        spent: Arc::default(),
         cache: reef_engines::InMemory::default(),
         code: Some(Arc::new(code)),
         store: store.map(|store| (store, space.clone())),

@@ -95,9 +95,10 @@ is an OAuth app. Its secret is in the environment, never in `reef.toml`:
   `confirms_email = true`: check first that it sends a mail to confirm each
   address. An OpenID provider may mark an address so too; offer one only where
   whoever runs it is trusted to say whose an address is.
-- **An ID token has to carry the address.** One that carries no `email` or no
-  `email_verified`, as where a provider tells them at its UserInfo endpoint
-  alone, signs nobody in.
+- **Where the address is read.** In the ID token, and where that leaves out
+  `email` or `email_verified`, at the provider's UserInfo endpoint, which is asked
+  with the access token and believed only of the same `sub`. Both are read from
+  the one or from the other, so neither verifies the other's address.
 - **What is sent where.** Each sign-in has a state and a PKCE challenge of its
   own, and at an OpenID provider a nonce. It is held to the browser that began
   it by a cookie of that provider, is finished once, and lasts ten minutes. The
@@ -110,13 +111,14 @@ is an OAuth app. Its secret is in the environment, never in `reef.toml`:
   One that does not answer, or names another issuer, stops it. Its keys are
   fetched as they are needed, and again once it changes them; its endpoints are
   read again as the server is started again.
-- A forge below a path of its host, as `https://example.com/gitlab`, is refused.
+- A GitLab or a Forgejo may be below a path of its host, as
+  `https://example.com/gitlab`. A GitHub server has a host of its own.
 
 Whoever is not signed in is sent back to the page to sign in on, which says one
-of five things: that nobody may sign in here with that account, whether its
+of six things: that nobody may sign in here with that account, whether its
 address is not verified or is nobody's here; that the provider did not sign them
-in; that the sign-in is over or another browser's; that the provider could not
-be asked; or that the editor could not. Why is on the standard error of `reef
+in; that the sign-in is over or another browser's; that too many were begun from
+where they are; that the provider could not be asked; or that the editor could not. Why is on the standard error of `reef
 serve`, without who it was, where whoever runs it can do something about it.
 
 ## What a session holds

@@ -2872,6 +2872,7 @@ dependencies = [
  "lunarlight-session",
  "lunarlight-store",
  "lunarlight-token",
+ "lunarlight-webauthn",
  "lunarlight-webhook",
 ]
 
@@ -3124,6 +3125,24 @@ dependencies = [
  "lunarlight-idna",
  "lunarlight-said",
  "lunarlight-secret",
+]
+
+[[package]]
+name = "lunarlight-webauthn"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "lunarlight-bytes",
+ "lunarlight-cbor",
+ "lunarlight-crypto",
+ "lunarlight-encoding",
+ "lunarlight-http",
+ "lunarlight-idna",
+ "lunarlight-named",
+ "lunarlight-rand",
+ "lunarlight-said",
+ "lunarlight-secret",
+ "serde_json",
 ]
 
 [[package]]
@@ -4133,6 +4152,7 @@ dependencies = [
  "lunarlight-store",
  "lunarlight-testkit",
  "lunarlight-token",
+ "lunarlight-webauthn",
  "lunarlight-webhook",
  "reef-config",
  "reef-model",

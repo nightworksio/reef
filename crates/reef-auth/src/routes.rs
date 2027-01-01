@@ -11,6 +11,8 @@
 //! | `POST /auth/link/open` | a session begun, and the link spent |
 //! | `POST /auth/invite/check` | whom an invite lets in |
 //! | `POST /auth/invite/open` | a session begun |
+//! | `POST /auth/passkey` | the challenge a passkey signs in with |
+//! | `POST /auth/passkey/open` | a session begun for whoever the passkey is of |
 //! | `POST /auth/out` | the session ended |
 //! | `POST /auth/out/everywhere` | every session of whoever is signed in ended |
 //! | `GET /api/invites` | the invites an admin may see |
@@ -19,8 +21,12 @@
 //! | `GET /api/keys` | the access keys of whoever is signed in |
 //! | `POST /api/keys` | an access key made, which is shown this once |
 //! | `POST /api/keys/revoke` | an access key revoked |
+//! | `GET /api/passkeys` | the passkeys of whoever is signed in |
+//! | `POST /api/passkeys` | the challenge a passkey is added with |
+//! | `POST /api/passkeys/keep` | the passkey the browser made, kept |
+//! | `POST /api/passkeys/remove` | a passkey taken away, and what was signed in with one ended |
 //!
-//! The routes of keys are there where `[mcp]` serves assistants over HTTP.
+//! The routes of passkeys are there where `auth` offers them, and those of keys where `[mcp]` serves assistants over HTTP.
 //!
 //! No link signs anybody in as it is opened: it opens a page of the editor,
 //! which asks `check` and shows whom it would sign in, and its button sends
@@ -34,14 +40,14 @@ use std::convert::Infallible;
 use std::error::Error;
 use std::sync::Arc;
 
-use http::header::{CACHE_CONTROL, LOCATION, SET_COOKIE};
+use http::header::{CACHE_CONTROL, CONTENT_TYPE, LOCATION, SET_COOKIE};
 use http::{HeaderMap, HeaderValue, StatusCode};
 use lunarlight_http::SetCookie;
-use lunarlight_moth::{App, Extract, Holds, Incoming, Json, Peer, Response, Wiring};
+use lunarlight_moth::{App, Body, Extract, Holds, Incoming, Json, Peer, Response, Wiring};
 use lunarlight_moth_auth::{Callback, SameOrigin, Session};
 use lunarlight_problem::Problem;
 use lunarlight_secret::Secret;
-use lunarlight_signin::{Csrf, Followed, SignInRefusal, Started};
+use lunarlight_signin::{Asked, Csrf, Followed, SignInRefusal, Started};
 use reef_config::SignIn;
 use reef_model::Role;
 use reef_workflow::Person;
@@ -52,6 +58,7 @@ use crate::gate::{Gate, guarded};
 use crate::held::{ListedKey, Opens, WantedKey};
 use crate::invite::{Invite, Kept};
 use crate::make::{self, Gives, HOST_MAKER, Maker, Wanted};
+use crate::passkey::{AddedPasskey, ListedPasskey};
 use crate::problem::{self, Refused};
 use crate::provider::{Door, Turned};
 
@@ -81,6 +88,93 @@ where
         .get("/api/invites", invites)?
         .post("/api/invites", invite)?
         .post("/api/invites/revoke", revoke)?)
+}
+
+/// `app`, with the routes of the passkeys people add and sign in with.
+pub(crate) fn for_passkeys<C>(app: App<C>) -> Result<App<C>, Box<dyn Error>>
+where
+    C: Holds<Csrf> + Send + Sync + 'static,
+{
+    Ok(app
+        .post("/auth/passkey", challenge)?
+        .post("/auth/passkey/open", open_by_passkey)?
+        .get("/api/passkeys", passkeys)?
+        .post("/api/passkeys", add_passkey)?
+        .post("/api/passkeys/keep", keep_passkey)?
+        .post("/api/passkeys/remove", remove_passkey)?)
+}
+
+/// A ceremony begun: what the browser is asked, and the cookie that names it.
+fn asked(asked: &Asked) -> Response {
+    let mut response = json_of(asked.options().as_bytes().to_vec());
+    put(&mut response, asked.cookie());
+    response
+}
+
+/// An answer of `json`, which no browser keeps.
+fn json_of(json: Vec<u8>) -> Response {
+    let mut response = Response::new(json);
+    let headers = response.headers_mut();
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+async fn challenge(Passed(gate): Passed, _: SameOrigin) -> Result<Response, Refused> {
+    Ok(asked(&gate.challenged().await?))
+}
+
+/// What the browser answered a ceremony with, as its `toJSON()` writes it.
+async fn open_by_passkey(
+    Passed(gate): Passed,
+    _: SameOrigin,
+    headers: HeaderMap,
+    Body(response): Body,
+) -> Result<Response, Refused> {
+    let (started, cleared) = gate.opened_by_passkey(&headers, &response).await?;
+    let mut response = begun(&started)?;
+    put(&mut response, &cleared);
+    Ok(response)
+}
+
+async fn passkeys(
+    Passed(gate): Passed,
+    session: Session,
+) -> Result<Json<Vec<ListedPasskey>>, Refused> {
+    Ok(Json(gate.passkeys_of(&session).await?))
+}
+
+async fn add_passkey(
+    Passed(gate): Passed,
+    _: SameOrigin,
+    session: Session,
+) -> Result<Response, Refused> {
+    Ok(asked(&gate.adding(&session).await?))
+}
+
+async fn keep_passkey(
+    Passed(gate): Passed,
+    _: SameOrigin,
+    session: Session,
+    headers: HeaderMap,
+    Json(added): Json<AddedPasskey>,
+) -> Result<Response, Refused> {
+    let (listed, cleared) = gate.added(&session, &headers, &added).await?;
+    let made = serde_json::to_vec(&listed).unwrap_or_default();
+    let mut response = json_of(made);
+    *response.status_mut() = StatusCode::CREATED;
+    put(&mut response, &cleared);
+    Ok(response)
+}
+
+async fn remove_passkey(
+    Passed(gate): Passed,
+    _: SameOrigin,
+    session: Session,
+    Json(named): Json<Named>,
+) -> Result<StatusCode, Refused> {
+    gate.remove_passkey(&session, &named.id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `app`, with the routes of the access keys people make for an assistant.
@@ -255,6 +349,8 @@ pub struct Me {
     /// What an access key of theirs may be for, where assistants are served.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keys: Option<Opens>,
+    /// Whether they may add a passkey.
+    pub passkeys: bool,
 }
 
 /// Who is signed in, asked of the session itself, so that a store that does
@@ -267,6 +363,7 @@ async fn me(Passed(gate): Passed, session: Session) -> Result<Json<Me>, Refused>
         name: names.remove(&person.id),
         invites: gate.gives_by_invite(&person),
         keys: gate.opens(&person),
+        passkeys: gate.passkeys().is_some(),
         somebody: person.into(),
     }))
 }

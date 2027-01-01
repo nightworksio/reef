@@ -13,6 +13,8 @@ pub enum SignIn {
     MagicLink,
     /// A link made for one person.
     Invite,
+    /// A passkey somebody added once they had signed in another way.
+    Passkey,
     /// GitHub.
     Github,
     /// GitLab.
@@ -33,6 +35,7 @@ impl SignIn {
         match self {
             Self::MagicLink => "magic-link",
             Self::Invite => "invite",
+            Self::Passkey => "passkey",
             Self::Github => "github",
             Self::Gitlab => "gitlab",
             Self::Forgejo => "forgejo",
@@ -41,10 +44,11 @@ impl SignIn {
     }
 
     /// Whether it signs in whom `[editor.people]` names, each by their
-    /// address: every way but an invite, which names its own person.
+    /// address: every way but an invite, which names its own person, and a
+    /// passkey, which somebody has to be signed in to add.
     #[must_use]
     pub const fn by_address(self) -> bool {
-        !matches!(self, Self::Invite)
+        !matches!(self, Self::Invite | Self::Passkey)
     }
 
     /// The environment variable that holds the secret of the application at
@@ -53,7 +57,7 @@ impl SignIn {
     #[must_use]
     pub const fn secret(self) -> Option<&'static str> {
         match self {
-            Self::MagicLink | Self::Invite => None,
+            Self::MagicLink | Self::Invite | Self::Passkey => None,
             Self::Github => Some("REEF_GITHUB_SECRET"),
             Self::Gitlab => Some("REEF_GITLAB_SECRET"),
             Self::Forgejo => Some("REEF_FORGEJO_SECRET"),

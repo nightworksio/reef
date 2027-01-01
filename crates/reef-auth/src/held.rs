@@ -199,9 +199,9 @@ impl ListedKey {
 /// A key just made: what is shown this once, and what is listed of it.
 pub(crate) type MadeKey = (Secret<String>, ListedKey);
 
-/// Where the holder of a key is told of it: nowhere, as the one mail Reef
+/// Where the holder of a key, or of a passkey, is told of it: nowhere, as the one mail Reef
 /// words is a sign-in link's. Their list shows it.
-struct Untold;
+pub(crate) struct Untold;
 
 impl Contacts for Untold {
     fn contact(&self, _: &str) -> impl Future<Output = Result<Option<Contact>, Unkept>> + Send {

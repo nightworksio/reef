@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use lunarlight_clock::SystemClock;
 use lunarlight_files_std::Directory;
 use lunarlight_rand::{Random, SystemRandom};
-use lunarlight_shots::{Host, MANIFEST};
+use lunarlight_shots::{Host, MANIFEST, applications};
 use lunarlight_shown::Shown;
 use reef_config::{Config, Screenshots};
 use reef_engines::project::{self, Pictures, Project, Taken};
@@ -42,9 +42,12 @@ type Browse = dyn Fn(&[String], &Environment) -> Browsed;
 pub(crate) fn browse(arguments: &[String], environment: &Environment) -> Browsed {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let temp = std::env::temp_dir();
+    let home = environment.get("HOME").map(OsStr::new);
+    let applications = applications(cfg!(target_os = "macos"), home);
     let host = Host {
         path: OsStr::new(environment.get("PATH").unwrap_or_default()),
         temp: &temp,
+        applications: &applications,
         variable: &|name| environment.get(name).map(str::to_owned),
     };
     let code = lunarlight_shots::run(arguments, host, &mut out, &mut err);

@@ -28,11 +28,6 @@ const TOOL: &str = "reef";
 /// icon.
 const CLASSES: [&str; 3] = ["font-mono", "material-icons", "material-symbols"];
 
-/// What a text has that is markup nobody read: what is left of a tag whose name
-/// the page writes, `<{{ $level }} class="a">`, and the page in `@verbatim`,
-/// which is another's template.
-const MARKUP: [&str; 3] = ["=\"", "</", "{{"];
-
 /// The directives of a Blade template that is a page, or a part of one, though
 /// it may have no element: a mail in Markdown has none.
 const PARTS: [&str; 3] = ["component", "extends", "section"];
@@ -271,9 +266,7 @@ impl Page<'_> {
         };
         let shown = self.facts.strings.iter();
         let shown = shown.filter(|literal| page && literal.position == Position::Output);
-        let shown = shown.map(|literal| self.output(literal));
-        let markup = |said: &Said| MARKUP.iter().any(|mark| said.text.contains(mark));
-        shown.filter(|said| !markup(said)).collect()
+        shown.map(|literal| self.output(literal)).collect()
     }
 
     /// The text of `literal`, which the page shows.

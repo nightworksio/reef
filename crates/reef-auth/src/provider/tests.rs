@@ -485,6 +485,20 @@ fn a_browser_that_did_not_begin_the_sign_in_does_not_finish_it() {
 }
 
 #[test]
+fn a_client_that_begins_sign_ins_without_end_is_held_to_a_limit() {
+    let scene = Scene::new(&offering("[\"github\"]", GITHUB), ScriptedHttp::default());
+    for _ in 0..20 {
+        scene.begin("github");
+    }
+    let more = || scene.host.ask("/auth/with/github", None, "");
+    turned(&more(), "often");
+    assert_eq!(scene.logged(), [""; 0]);
+    scene.ground.clock.advance(Duration::from_secs(6));
+    scene.begin("github");
+    turned(&more(), "often");
+}
+
+#[test]
 fn a_provider_that_refuses_or_fails_signs_nobody_in_and_the_log_says_why() {
     let scene = Scene::new(&offering("[\"github\"]", GITHUB), ScriptedHttp::default());
     let refused = |code: &str| {
@@ -644,7 +658,8 @@ fn a_sign_in_nobody_came_back_from_is_swept() {
     let app = gate.guard(app).unwrap();
     let sweep = || answered(app.fire(SWEEP_JOB, SystemTime::UNIX_EPOCH)).unwrap();
     sweep().unwrap();
-    assert_eq!(kept(), 1);
+    // The sign-in, and how many its client began.
+    assert_eq!(kept(), 2);
     ground.clock.advance(Duration::from_hours(2));
     sweep().unwrap();
     assert_eq!(kept(), 0);

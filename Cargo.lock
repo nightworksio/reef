@@ -1817,6 +1817,7 @@ dependencies = [
  "lunarlight-json",
  "lunarlight-lines",
  "lunarlight-port",
+ "lunarlight-said",
  "lunarlight-secret",
  "lunarlight-socket",
  "lunarlight-textmark",
@@ -2186,6 +2187,7 @@ dependencies = [
  "lunarlight-http",
  "lunarlight-json",
  "lunarlight-named",
+ "lunarlight-port",
  "lunarlight-secret",
  "serde",
  "serde_json",
@@ -2303,6 +2305,16 @@ name = "lunarlight-lock"
 version = "0.0.0"
 
 [[package]]
+name = "lunarlight-log"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-clock",
+ "lunarlight-json",
+ "lunarlight-shown",
+ "lunarlight-trace",
+]
+
+[[package]]
 name = "lunarlight-mail"
 version = "0.0.0"
 dependencies = [
@@ -2404,6 +2416,7 @@ dependencies = [
  "lunarlight-encoding",
  "lunarlight-http",
  "lunarlight-json",
+ "lunarlight-log",
  "lunarlight-port",
  "lunarlight-problem",
  "lunarlight-rand",
@@ -2440,6 +2453,53 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-moth-fetch-handler"
+version = "0.0.0"
+dependencies = [
+ "http",
+ "js-sys",
+ "lunarlight-clock",
+ "lunarlight-egress",
+ "lunarlight-egress-fetch",
+ "lunarlight-egress-workers",
+ "lunarlight-moth",
+ "lunarlight-port",
+ "lunarlight-redact",
+ "lunarlight-schedule",
+ "lunarlight-secret",
+ "lunarlight-store-js",
+ "send_wrapper",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "lunarlight-moth-hyper"
+version = "0.0.0"
+dependencies = [
+ "http",
+ "hyper",
+ "hyper-util",
+ "lunarlight-clock",
+ "lunarlight-egress-tokio",
+ "lunarlight-http",
+ "lunarlight-moth",
+ "lunarlight-moth-queue",
+ "lunarlight-places",
+ "lunarlight-port",
+ "lunarlight-queue",
+ "lunarlight-rand",
+ "lunarlight-redact",
+ "lunarlight-schedule",
+ "lunarlight-secret",
+ "lunarlight-socket",
+ "lunarlight-stop-tokio",
+ "lunarlight-store",
+ "tokio",
+]
+
+[[package]]
 name = "lunarlight-moth-queue"
 version = "0.0.0"
 dependencies = [
@@ -2463,9 +2523,6 @@ dependencies = [
 name = "lunarlight-moth-tokio"
 version = "0.0.0"
 dependencies = [
- "http",
- "hyper",
- "hyper-util",
  "lunarlight-clock",
  "lunarlight-egress",
  "lunarlight-egress-reqwest",
@@ -2474,18 +2531,14 @@ dependencies = [
  "lunarlight-files-std",
  "lunarlight-http",
  "lunarlight-moth",
+ "lunarlight-moth-hyper",
  "lunarlight-moth-queue",
- "lunarlight-places",
- "lunarlight-port",
  "lunarlight-queue",
  "lunarlight-rand",
  "lunarlight-redact",
  "lunarlight-said",
- "lunarlight-schedule",
  "lunarlight-secret",
  "lunarlight-settings",
- "lunarlight-socket",
- "lunarlight-stop-tokio",
  "lunarlight-store",
  "lunarlight-store-postgres",
  "lunarlight-store-sqlite",
@@ -2506,12 +2559,12 @@ dependencies = [
  "lunarlight-http",
  "lunarlight-json",
  "lunarlight-moth",
+ "lunarlight-moth-fetch-handler",
  "lunarlight-moth-queue",
  "lunarlight-moth-workflow",
  "lunarlight-port",
  "lunarlight-queue",
  "lunarlight-rand",
- "lunarlight-redact",
  "lunarlight-secret",
  "lunarlight-store",
  "lunarlight-store-d1",
@@ -2590,6 +2643,7 @@ dependencies = [
  "lunarlight-port",
  "lunarlight-problem",
  "lunarlight-rand",
+ "lunarlight-said",
  "lunarlight-secret",
 ]
 
@@ -2599,6 +2653,7 @@ version = "0.0.0"
 dependencies = [
  "lunarlight-locale",
  "lunarlight-named",
+ "lunarlight-secret",
 ]
 
 [[package]]
@@ -2820,6 +2875,7 @@ dependencies = [
  "lunarlight-bytes",
  "lunarlight-http",
  "lunarlight-port",
+ "lunarlight-said",
  "lunarlight-secret",
  "zeroize",
 ]
@@ -3013,6 +3069,7 @@ dependencies = [
  "lunarlight-http",
  "lunarlight-json",
  "lunarlight-rand",
+ "lunarlight-said",
  "lunarlight-secret",
  "serde_json",
 ]

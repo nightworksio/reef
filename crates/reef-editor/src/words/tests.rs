@@ -327,7 +327,7 @@ fn what_came_of_many_and_what_is_selected_are_counted() {
 
 #[test]
 fn whoever_a_provider_turned_away_is_told_what_to_do() {
-    let words = ["nobody", "denied", "again", "provider", "here"].map(turned);
+    let words = ["nobody", "denied", "again", "often", "provider", "here"].map(turned);
     for (at, told) in words.iter().enumerate() {
         assert!(words[..at].iter().all(|other| other != told), "{told:?}");
     }

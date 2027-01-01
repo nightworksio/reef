@@ -214,6 +214,18 @@ fn a_text_that_is_put_is_made_from_the_english_of_now() {
 }
 
 #[test]
+fn a_text_of_several_lines_stays_on_them() {
+    let over = "[kind.shut]\nmessage = \"\"\"\n.input {$n :integer}\n.match $n\n\
+                * {{dicht}}\"\"\"\nstate = \"reviewed\"\nsource = \"f0a15e8a15f44809\"\n";
+    let text = ".input {$n :integer}\n.match $n\n* {{gesloten}}";
+    let after = write(over, &[put("door.kind.shut", text, None)]).expect("it is written");
+    let wanted = over
+        .replace("dicht", "gesloten")
+        .replace("reviewed", "draft");
+    assert_eq!(after, wanted);
+}
+
+#[test]
 fn what_is_still_outdated_keeps_what_it_was_made_from() {
     assert_eq!(
         write(

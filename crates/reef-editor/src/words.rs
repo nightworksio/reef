@@ -483,6 +483,10 @@ pub fn turned(refused: &str) -> [&'static str; 2] {
             "That sign-in is over, or was begun in another browser.",
             "Sign in once more.",
         ],
+        "often" => [
+            "Too many sign-ins were begun from where you are.",
+            "Wait a minute, and sign in once more.",
+        ],
         "provider" => [
             "The provider could not be asked who you are.",
             "Try again in a moment, or sign in another way.",

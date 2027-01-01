@@ -111,7 +111,7 @@ arguments.why = { kind = "text", shown = "public" }
                 en,
                 "door.bell",
                 FaultKind::Argument,
-                "$why is a text, and says neither that it holds a name nor somebody else's words; a sentence of our own is a message"
+                "$why is a text, and says neither that it holds a name nor somebody else's words; a sentence of our own is a message, and the application's own words a phrase"
             ),
             (en, "door.bell", FaultKind::Message, "unpaired markup \"b\""),
             (

@@ -465,6 +465,12 @@ fn an_address_an_id_token_leaves_out_is_asked_of_the_provider() {
     let asked = script.sent().pop().unwrap();
     assert_eq!(asked.misdirected(), None);
 
+    // So is one whose ID token names the address and does not say that it is
+    // verified.
+    let named = json!({ "email": "ada@example.test", "email_verified": null });
+    let (told, _) = scene.openid_told(&named, 1, None, Some(&ada));
+    assert_eq!(told.location.as_deref(), Some("/"), "{:?}", scene.logged());
+
     // One whose ID token says it all is asked nothing more.
     let (told, _) = scene.openid(&json!({}), 1, None);
     assert_eq!(told.location.as_deref(), Some("/"));
@@ -474,7 +480,6 @@ fn an_address_an_id_token_leaves_out_is_asked_of_the_provider() {
 
     // Nobody is who the endpoint does not say they are, or whose address is
     // verified by the one and named by the other.
-    let eve = json!({ "email": "ada@example.test", "email_verified": null });
     for (claims, info, why) in [
         (&none, json!({ "sub": "person-1" }), "nobody"),
         (
@@ -483,7 +488,7 @@ fn an_address_an_id_token_leaves_out_is_asked_of_the_provider() {
             "nobody",
         ),
         (
-            &eve,
+            &named,
             json!({ "sub": "person-1", "email": "eve@example.test", "email_verified": true }),
             "nobody",
         ),

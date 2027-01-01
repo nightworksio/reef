@@ -2,6 +2,7 @@
 //! written through its format.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 use lunarlight_files::{Below, Files};
 use reef_config::Config;
@@ -100,6 +101,46 @@ pub fn catalogs<'c>(config: &'c Config, paths: &[String]) -> Vec<Family<'c>> {
     }
     found
 }
+
+impl Family<'_> {
+    /// Reads from `files` what the format reads each of its files with, which
+    /// is to be there before one of them is read or written.
+    ///
+    /// # Errors
+    ///
+    /// One of them cannot be read. One that is not there is left for the format
+    /// to name.
+    pub async fn beside<F: Files>(&mut self, files: &F) -> Result<(), Unread> {
+        for file in std::iter::once(&mut self.source).chain(&mut self.translations) {
+            for path in file.format.beside(&file.place) {
+                let read = text(files, &path).await;
+                let read = read.map_err(|failure| Unread {
+                    path: path.clone(),
+                    why: failure.why,
+                })?;
+                if let Some(text) = read {
+                    file.place.hold(path, text);
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A file that a catalog is read with cannot be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unread {
+    path: String,
+    why: String,
+}
+
+impl fmt::Display for Unread {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "it is read with `{}`: {}", self.path, self.why)
+    }
+}
+
+impl std::error::Error for Unread {}
 
 /// Whether two tags name the same language.
 fn same(one: &Locale, other: &Locale) -> bool {

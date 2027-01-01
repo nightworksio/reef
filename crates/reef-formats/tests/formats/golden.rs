@@ -149,11 +149,17 @@ fn hold(catalog: &CatalogFiles, root: &Path, place: &Place) {
     let format = reef_formats::format(catalog.format).expect("the format is in FORMATS");
     let text = fs::read_to_string(root.join(&place.path)).expect("it is text");
     let source = "en".parse().expect("it is a tag");
+    let mut place = place.clone();
+    for path in format.beside(&place) {
+        if let Ok(text) = fs::read_to_string(root.join(&path)) {
+            place.hold(path, text);
+        }
+    }
     let golden = Golden {
         format,
         file: File {
             files: catalog,
-            place,
+            place: &place,
             source: &source,
             text: &text,
         },

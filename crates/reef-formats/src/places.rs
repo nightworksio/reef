@@ -1,6 +1,7 @@
 //! Where a catalog's files are, and what their paths say.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use lunarlight_glob::{Capture, Glob, Options, Wildcard};
 use reef_model::{CatalogFiles, FormatId, Listing, Locale, Project, module_namespace, spelled};
@@ -20,6 +21,8 @@ pub struct Place {
     pattern: String,
     /// What the wildcards of that stand for.
     open: Vec<String>,
+    /// What the files its format reads with it hold, by their paths.
+    beside: Arc<BTreeMap<String, String>>,
 }
 
 /// The files of a `[[catalog]]` among `files`, which are named from the
@@ -112,6 +115,7 @@ impl<'s> Search<'s> {
                     pattern.replacen(LOCALE, name, 1)
                 }),
             open,
+            beside: Arc::default(),
         };
         Some((place, left))
     }
@@ -141,6 +145,22 @@ impl Place {
     #[must_use]
     pub fn open(&self) -> &[String] {
         &self.open
+    }
+
+    /// Keeps that the file at `path`, which is one of those its format reads
+    /// with it ([`Format::beside`](crate::Format::beside)), holds `text`.
+    ///
+    /// Whoever finds a place reads those files before its own is read. What
+    /// they held then goes with the place, so a translation that is written
+    /// later is still known by the source it was made from.
+    pub fn hold(&mut self, path: impl Into<String>, text: impl Into<String>) {
+        Arc::make_mut(&mut self.beside).insert(path.into(), text.into());
+    }
+
+    /// What the file at `path` holds, where it was [kept](Self::hold).
+    #[must_use]
+    pub fn held(&self, path: &str) -> Option<&str> {
+        self.beside.get(path).map(String::as_str)
     }
 
     /// The file within the directory of its language, without its extension:

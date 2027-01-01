@@ -429,6 +429,9 @@ const fn never(format: FormatId) -> Option<&'static str> {
             Some("Reef reads this kind of file, and does not write it")
         }
         FormatId::Fastlane => Some("no app shows a store listing"),
+        FormatId::Lunarlight => {
+            Some("a crate names each language it is built with, and a test language is none")
+        }
         _ => None,
     }
 }

@@ -269,6 +269,7 @@ fn icu_is_the_syntax_of_the_formats_that_have_no_other() {
         ("icu-json", Syntax::Icu),
         ("arb", Syntax::Icu),
         ("po", Syntax::Plain),
+        ("lunarlight", Syntax::Mf2),
     ] {
         let config = config(&LEAST.replace("laravel-php", format));
         assert_eq!(config.project.catalogs[0].syntax, syntax, "{format}");

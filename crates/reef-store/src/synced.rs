@@ -106,6 +106,12 @@ impl From<std::string::FromUtf8Error> for Failure {
     }
 }
 
+impl From<crate::catalogs::Unread> for Failure {
+    fn from(error: crate::catalogs::Unread) -> Self {
+        Self::of(error)
+    }
+}
+
 impl From<reef_formats::Error> for Failure {
     fn from(error: reef_formats::Error) -> Self {
         Self::of(format_args!("it cannot be read: {error}"))

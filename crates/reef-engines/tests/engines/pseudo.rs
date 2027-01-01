@@ -319,6 +319,7 @@ fn what_cannot_be_written_is_passed_over_and_named() {
          [[catalog]]\nformat = \"xcstrings\"\npath = \"App.xcstrings\"\n\
          [[catalog]]\nformat = \"strings\"\npath = \"{locale}.lproj/a.strings\"\n\
          [[catalog]]\nformat = \"fastlane\"\npath = \"fastlane/metadata/{locale}/*.txt\"\n\
+         [[catalog]]\nformat = \"lunarlight\"\npath = \"messages/{locale}.toml\"\n\
          [[catalog]]\nformat = \"laravel-json\"\npath = \"lang/{locale}.json\"\n",
     );
     let project = files(&[
@@ -345,7 +346,8 @@ fn what_cannot_be_written_is_passed_over_and_named() {
             "lang/en.json",
             "App.xcstrings",
             "{locale}.lproj/a.strings",
-            "fastlane/metadata/{locale}/*.txt"
+            "fastlane/metadata/{locale}/*.txt",
+            "messages/{locale}.toml"
         ]
     );
 }

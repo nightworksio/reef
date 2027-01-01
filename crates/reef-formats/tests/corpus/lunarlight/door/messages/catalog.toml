@@ -1,0 +1,6 @@
+# What the messages beside this file are of.
+prefix = "door"
+
+[[written]]
+language = "rust"
+file = "src/messages.rs"

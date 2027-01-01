@@ -1,14 +1,14 @@
 //! `hybrid` truth: the files and the store, brought together.
 
-use lunarlight_files::{FilesError, FilesErrorKind};
+use lunarlight_files::{FilesError, FilesErrorKind, Kept};
 use lunarlight_store::StoreError;
-use lunarlight_testkit::{Fails, answered};
+use lunarlight_testkit::{Fails, FakeClock, answered};
 use reef_model::{Fingerprint, Key, State, When};
 use reef_store::merge::Side;
-use reef_store::{Choice, Conflict, Held, Kind, Settled, SyncedSheet, Unchosen};
+use reef_store::{Choice, Conflict, Held, Kind, Settled, SyncedSheet, Unchosen, View, import};
 use reef_workflow::{By, Conflict as Standings, Ledger as _, Sheet, Standing};
 
-use crate::rig::{Rig, below, dutch, english, entry, of, put};
+use crate::rig::{Rig, below, dutch, english, entry, of, put, space};
 use crate::{held, standing};
 
 const NL: &str = "lang/nl.json";
@@ -844,4 +844,67 @@ fn a_language_without_a_place_is_said() {
                      format = \"icu-json\"\npath = \"base/*/{locale}.json\"\nsource = \"base/**/en.json\"\n";
     rig.config = reef_config::read("reef.toml", placeless).unwrap();
     assert_eq!(why(&rig), "it has no place for this language beside it");
+}
+
+#[test]
+fn a_catalog_is_synced_with_the_files_it_is_read_with() {
+    let at = |name: &str| format!("crates/door/messages/{name}");
+    let source = "[shut]\nnote = \"On the door.\"\nmessage = \"shut\"\n\n\
+        [open]\nnote = \"On the door.\"\nmessage = \"open\"\n";
+    let shut = "[shut]\nmessage = \"dicht\"\nstate = \"reviewed\"\nsource = \"2a1db49adbe0e828\"\n";
+    let path = "crates/*/messages/{locale}.toml";
+    let files = [
+        (at("en.toml"), source),
+        (at("nl.toml"), shut),
+        (at("catalog.toml"), "prefix = \"door\"\n"),
+    ];
+    let files = files.each_ref().map(|(path, text)| (path.as_str(), *text));
+    let rig = Rig::new("lunarlight", path, &files);
+    rig.settle();
+    let nl = dutch(&at("nl.toml"));
+    assert_eq!(rig.stored(&nl, "door.shut").as_deref(), Some("dicht"));
+
+    let mut open = held("open");
+    open.message.syntax = reef_model::Syntax::Mf2;
+    rig.store(&nl, "door.open", Some(open));
+    rig.settle();
+    let written = rig.text(&at("nl.toml")).unwrap();
+    assert!(
+        written.starts_with(shut) && written.ends_with("source = \"2348f99874421257\"\n"),
+        "{written}"
+    );
+
+    // Without one of them, it is said, and nothing is written.
+    let alone = Rig::new("lunarlight", path, &files[..2]);
+    let before = alone.all();
+    let said = format!("{:?}", alone.sync());
+    assert!(
+        said.contains("messages/catalog.toml`, and that is not there"),
+        "{said}"
+    );
+    assert_eq!(alone.all(), before);
+
+    // An import and a view say which one does not read, as a sync does.
+    let settings = below(&at("catalog.toml"));
+    let held = alone.files.hold_file(&settings, b"\xff", Kept::SHARED);
+    held.unwrap();
+    let paths = alone.files.paths();
+    let from = (&alone.files, &alone.kv, &space());
+    let clock = FakeClock::default();
+    let imported = answered(import(&alone.config, from, &paths, &clock)).unwrap();
+    let en = english(&at("en.toml"));
+    alone.store(&en, "door.shut", Some(crate::held("shut")));
+    let locales = [crate::locale("nl")];
+    let view = answered(View::read(&alone.config, from, &paths, &locales)).unwrap();
+    let view = view.unwrap();
+    for said in [
+        format!("{:?}", alone.sync()),
+        format!("{:?}", imported.failed),
+        format!("{:?}", view.unread()),
+    ] {
+        assert!(
+            said.contains("it is read with `crates/door/messages/catalog.toml`: it is not UTF-8"),
+            "{said}"
+        );
+    }
 }

@@ -14,6 +14,8 @@ fn the_record_is_in_reef_state_and_a_format_with_states_is_believed_first() {
     let authority = |format| states.authority(format);
     assert_eq!(authority(FormatId::Po), Authority::Both);
     assert_eq!(authority(FormatId::Xliff), Authority::Both);
+    // It says which source a translation is of, so it knows what is outdated.
+    assert_eq!(authority(FormatId::Lunarlight), Authority::File);
     assert_eq!(authority(FormatId::LaravelPhp), Authority::Sidecar);
     assert_eq!(authority(FormatId::Xcstrings), Authority::Sidecar);
 }

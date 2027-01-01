@@ -19,6 +19,7 @@ mod laravel_fuzz;
 mod laravel_json;
 mod laravel_layout;
 mod laravel_php;
+mod lunarlight;
 mod markdown;
 mod order;
 mod places;

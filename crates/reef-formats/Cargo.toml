@@ -10,6 +10,9 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+# A Lunarlight crate's own messages, and the hash of the English each
+# translation was made from.
+lunarlight-catalog.workspace = true
 # PHP's lang files, with where each key and text is.
 lunarlight-facts.workspace = true
 # Where a catalog's files are, and what each wildcard of their path took.
@@ -21,6 +24,10 @@ lunarlight-lines.workspace = true
 lunarlight-markdown.workspace = true
 # CLDR's plural categories, and PO's `Plural-Forms`.
 lunarlight-messageformat.workspace = true
+# Whether a message's argument may be shown to whoever reads it.
+lunarlight-said.workspace = true
+# A TOML file changed a value at a time, every other byte kept.
+lunarlight-toml.workspace = true
 # XLIFF, Android's resources and Apple's property lists, read with where in
 # the text each part of them is.
 lunarlight-xml.workspace = true

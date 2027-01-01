@@ -38,6 +38,7 @@ pub mod json;
 mod laravel;
 mod laravel_json;
 mod laravel_php;
+mod lunarlight;
 mod markdown;
 mod order;
 mod pieces;
@@ -82,6 +83,8 @@ pub const FORMATS: &[(FormatId, &dyn Format)] = &[
     (FormatId::Markdown, &markdown::Markdown),
     (FormatId::Email, &email::Email),
     (FormatId::Fastlane, &fastlane::Fastlane),
+    // Rust.
+    (FormatId::Lunarlight, &lunarlight::Lunarlight),
 ];
 
 /// The format that `reef.toml` calls `id`, once Reef reads it.

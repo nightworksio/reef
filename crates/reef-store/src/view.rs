@@ -216,8 +216,9 @@ impl<'c> View<'c> {
     async fn family<F: Files, K: Kv>(
         &mut self,
         reads: &Reads<'c, '_, F, K>,
-        family: Family<'c>,
+        mut family: Family<'c>,
     ) -> Result<bool, Failure> {
+        family.beside(reads.files).await?;
         let source = family.source;
         let messages = reads.sheets.read(&source.sheet).await?;
         if messages.messages.is_empty() {

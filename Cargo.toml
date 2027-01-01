@@ -31,6 +31,10 @@ reef-typed = { path = "crates/reef-typed" }
 reef-workflow = { path = "crates/reef-workflow" }
 # Engine tests replay what each API was recorded answering. Never a live API.
 lunarlight-arch = { path = "../lunarlight/crates/lunarlight-arch" }
+# The messages of a Lunarlight crate, in TOML files.
+lunarlight-said = { path = "../lunarlight/crates/lunarlight-said" }
+lunarlight-toml = { path = "../lunarlight/crates/lunarlight-toml" }
+lunarlight-catalog = { path = "../lunarlight/crates/lunarlight-catalog" }
 lunarlight-cassette = { path = "../lunarlight/crates/lunarlight-cassette" }
 lunarlight-clock = { path = "../lunarlight/crates/lunarlight-clock" }
 # Typed keys: names, literals and comments in TypeScript, PHP and Rust.

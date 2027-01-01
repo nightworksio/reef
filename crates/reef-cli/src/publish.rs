@@ -137,7 +137,8 @@ async fn exported<'c, K: Kv>(
 ) -> Result<BTreeMap<String, Vec<Exported<'c>>>, Stopped> {
     let files = Directory::new(root);
     let mut exported: BTreeMap<String, Vec<Exported<'c>>> = BTreeMap::new();
-    for family in catalogs(config, &walk::files(root, config)) {
+    for mut family in catalogs(config, &walk::files(root, config)) {
+        family.beside(&files).await.map_err(refused)?;
         let Family {
             source,
             translations,

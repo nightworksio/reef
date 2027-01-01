@@ -1,0 +1,7 @@
+[on]
+note = "The state of a lamp."
+message = "on"
+
+[off]
+note = "The state of a lamp."
+message = "off"

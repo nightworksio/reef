@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use lunarlight_files::{Below, Files};
 use reef_config::Config;
+use reef_formats::{Format, Place};
 use reef_memory::{Glossary, Memory, StyleGuide};
 use reef_model::Locale;
 
@@ -101,6 +102,27 @@ impl<'f, F: Files> Reader<'f, F> {
         self.optional(path)
             .await?
             .ok_or_else(|| "it is no longer there".to_owned())
+    }
+
+    /// `place` with what the files that `format` reads its file with hold. One
+    /// that is not there is left for the format to name.
+    ///
+    /// # Errors
+    ///
+    /// Why one of them cannot be read.
+    pub(super) async fn beside(
+        &mut self,
+        format: &dyn Format,
+        mut place: Place,
+    ) -> Result<Place, String> {
+        for path in format.beside(&place) {
+            let text = self.optional(&path).await;
+            let text = text.map_err(|what| format!("it is read with `{path}`: {what}"))?;
+            if let Some(text) = text {
+                place.hold(path, text);
+            }
+        }
+        Ok(place)
     }
 
     /// The glossary, and the style guide of each of `targets`, where the

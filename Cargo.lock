@@ -1848,6 +1848,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "lunarlight-catalog"
+version = "0.0.0"
+dependencies = [
+ "lunarlight-crypto",
+ "lunarlight-encoding",
+ "lunarlight-locale",
+ "lunarlight-messageformat",
+ "lunarlight-named",
+ "lunarlight-said",
+ "lunarlight-toml",
+]
+
+[[package]]
 name = "lunarlight-cbor"
 version = "0.0.0"
 dependencies = [
@@ -4195,12 +4208,15 @@ dependencies = [
 name = "reef-formats"
 version = "0.0.0"
 dependencies = [
+ "lunarlight-catalog",
  "lunarlight-facts",
  "lunarlight-glob",
  "lunarlight-lines",
  "lunarlight-markdown",
  "lunarlight-messageformat",
+ "lunarlight-said",
  "lunarlight-testkit",
+ "lunarlight-toml",
  "lunarlight-xml",
  "reef-model",
  "saphyr-parser",

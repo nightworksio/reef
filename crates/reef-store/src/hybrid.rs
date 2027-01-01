@@ -211,7 +211,11 @@ impl<'s, F: Files, K: Kv> Hybrid<'s, F, K> {
     /// on, but for a store out of reach, which stops it.
     pub async fn sync(&self, paths: &[String], clock: &impl Clock, dry: bool) -> Synced {
         let mut synced = Synced::default();
-        for family in catalogs(self.config, paths) {
+        for mut family in catalogs(self.config, paths) {
+            if let Err(unread) = family.beside(self.files).await {
+                synced.fail(&family.source.sheet, &unread.to_string());
+                continue;
+            }
             let reached = self.family(&family, clock, dry, &mut synced).await;
             if reached.is_none() {
                 break;

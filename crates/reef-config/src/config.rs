@@ -418,9 +418,15 @@ pub enum Authority {
 impl Authority {
     /// Who is believed when `reef.toml` does not say: both, for a format
     /// that writes states, and the record for one that writes none.
+    ///
+    /// A Lunarlight catalog also says which source each translation was made
+    /// from, so it knows by itself what is outdated. The file is believed:
+    /// were both, each source that is reworded would be a conflict.
     #[must_use]
     pub const fn preset(format: FormatId) -> Self {
-        if Self::keeps_states(format) {
+        if matches!(format, FormatId::Lunarlight) {
+            Self::File
+        } else if Self::keeps_states(format) {
             Self::Both
         } else {
             Self::Sidecar
@@ -430,7 +436,10 @@ impl Authority {
     /// Whether files of `format` write a state for each translation.
     #[must_use]
     pub const fn keeps_states(format: FormatId) -> bool {
-        matches!(format, FormatId::Po | FormatId::Xliff)
+        matches!(
+            format,
+            FormatId::Po | FormatId::Xliff | FormatId::Lunarlight
+        )
     }
 
     /// Its name in `[state.authority]`.

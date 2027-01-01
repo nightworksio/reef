@@ -189,5 +189,19 @@ mod tests {
         assert!(answered(one.turn()).unwrap().is_some());
         let apart = Writing::apart();
         assert!(answered(apart.turn()).unwrap().is_none());
+        assert!(apart.shared().is_none());
+    }
+
+    #[test]
+    fn what_else_writes_the_files_and_an_edit_wait_for_one_another() {
+        let writing = Writing::default();
+        let shared = writing.shared().unwrap();
+        let theirs = answered(shared.lock()).unwrap();
+        assert!(answered(writing.turn()).is_err());
+        drop(theirs);
+        let edit = answered(writing.turn()).unwrap();
+        assert!(edit.is_some() && shared.try_lock().is_none());
+        drop(edit);
+        assert!(shared.try_lock().is_some());
     }
 }

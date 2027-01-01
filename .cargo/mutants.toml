@@ -55,4 +55,8 @@ exclude_re = [
     # Nor does this one: a format whose files are read by themselves names no
     # file beside them, and `vec![]` is the `Vec::new()` it already answers.
     'reef-formats/src/format\.rs:\d+:\d+: replace Format::beside -> Vec<String> with vec!\[\]$',
+
+    # Nor this one: most formats find no fault, and `Ok(vec![])` is the
+    # `Ok(Vec::new())` they already answer.
+    'reef-formats/src/format\.rs:\d+:\d+: replace Format::faults -> .* with Ok\(vec!\[\]\)$',
 ]

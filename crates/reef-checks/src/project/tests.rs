@@ -4,6 +4,8 @@ use reef_model::{Message, Syntax, Variant, When};
 use super::*;
 use crate::text::tests::locale;
 
+mod library;
+
 /// A `reef.toml` with `more` after its project.
 pub(crate) fn config(more: &str) -> Config {
     let text = format!("[project]\nsource = \"en\"\nlocales = [\"nl\", \"de\"]\n{more}");

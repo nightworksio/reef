@@ -69,11 +69,8 @@ impl Library {
                 Marking::Public => "public",
                 Marking::Private => "private",
             };
-            let holds = match argument.holds() {
-                Some(Holds::Name) => Some("name"),
-                Some(Holds::Words) => Some("words"),
-                _ => None,
-            };
+            // Of a translation nothing else is asked by whose a text is.
+            let holds = (argument.holds() == Some(Holds::Words)).then_some("words");
             let mut declared = vec![
                 ("kind", worded(argument.kind().name())),
                 ("shown", worded(shown)),

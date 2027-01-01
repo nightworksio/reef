@@ -18,8 +18,6 @@ added on 2027-01-01.
 |---|---|---|---|
 | `files-forge` | Many files read at one commit in few requests: the branch's head asked once and its tree once, and each blob kept by its sha. `forge` has `read_files`, and `BranchFiles` offers none | each file is three requests, and one that is not there up to six: a save in a project of one catalog was 58 | R5.1 |
 | `moth-workers` | A build that waits, in `serve!` | what waits for nothing is polled once (`lunarlight_port::poll_once`), and an OpenID provider is refused on Workers | R5.1, R5.2 |
-| `oauth` or `signin` | What an OpenID provider answers at its `userinfo_endpoint`, held to the `sub` of the ID token (OpenID Connect Core 1.0, sections 5.3 and 5.4) | whoever comes back with an ID token without `email` and `email_verified` is signed in nowhere | R5.2 |
-| `forge` | The API of an instance below a path of its host: `api_of` takes a host alone, where `vendors::forge::Instance::at` takes `https://example.com/gitlab` | such a `url` is refused in `reef.toml` | R5.2 |
 | `forge` | An `Api` whose token is asked for anew before it ends, as a GitHub App's lasts an hour | a token somebody makes, and renews | R5.1 |
 | `forge`, `files-forge` | A commit's author: `Change` and `Stage` take a message alone | every edit is the token's account's, and who made it is in the sidecar and the history | R5.1 |
 | `store` | Several keys of a `Kv` written together, each on its versionstamp, or none, where a store can | a sync writes a sheet, its record and its base one after another, in an order the next sync can finish; an edit takes the first back where the second is refused, and reads a text whose record is of another as `untracked` (`reef-store/src/view.rs`) | R5.1 |

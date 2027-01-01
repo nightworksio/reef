@@ -11,7 +11,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-use lunarlight_forge::{Api, Forge, Token, api_of, identity_scopes};
+use lunarlight_forge::{Api, Forge, Token, api_at, identity_scopes};
 use lunarlight_http::base::host_and_port;
 use lunarlight_http::{Base, DynHttp, Http as _, Plain, SetCookie};
 use lunarlight_moth::{Peer, Response};
@@ -26,7 +26,19 @@ use crate::gate::{Ports, Unready};
 
 /// The endpoints a sign-in at an `OpenID` provider asks. No other is read, so
 /// none that is written wrong keeps anybody out.
-const ENDPOINTS: [&str; 3] = ["authorization_endpoint", "token_endpoint", "jwks_uri"];
+const ENDPOINTS: [&str; 4] = [
+    "authorization_endpoint",
+    "token_endpoint",
+    "jwks_uri",
+    USER_INFO,
+];
+
+/// Where a provider may say what its ID token leaves out.
+const USER_INFO: &str = "userinfo_endpoint";
+
+/// The claims that say whose address somebody has.
+const EMAIL: &str = "email";
+const VERIFIED: &str = "email_verified";
 
 /// How a client proves itself in Basic, as the metadata names it.
 const BASIC: &str = "client_secret_basic";
@@ -213,8 +225,7 @@ fn at_forge(
     back: &str,
 ) -> Result<(Provider, Vouches), String> {
     let forge = instance.forge();
-    let (_, authority) = parted(instance.base())?;
-    let api = api_of(forge, &authority).map_err(text)?;
+    let api = api_at(forge, instance.base()).map_err(text)?;
     let client = Client::post(id, bound(secret, &instance.token_url())?);
     let (authorize, token) = (instance.authorize_url(), instance.token_url());
     let flow = Provider::new(client, &authorize, &token, back);
@@ -260,6 +271,9 @@ async fn at_issuer(
     let mut flow = Provider::new(client, authorize, token, back)
         .scope("email")
         .openid(Rules::new(issuer, id));
+    if let Some(endpoint) = metadata.endpoint(USER_INFO) {
+        flow = flow.user_info(endpoint, &[EMAIL, VERIFIED]);
+    }
     if metadata.iss_parameter() {
         flow = flow.issuer(issuer);
     }
@@ -302,11 +316,20 @@ async fn account(
     Ok(found.email().map(str::to_owned))
 }
 
-/// The address the ID token of `signed_in` says is verified.
+/// The address the provider says is verified of whom `signed_in` is: as the ID
+/// token has it, or else as the `UserInfo` endpoint does. Both claims are one's:
+/// the address of the one is not verified by the other.
 fn claimed(signed_in: &SignedIn) -> Option<String> {
+    let verified = |claim: &dyn Fn(&str) -> Option<String>| {
+        let said = claim(VERIFIED)?;
+        claim(EMAIL).filter(|_| said == "true")
+    };
     let token = signed_in.id_token()?;
-    let verified = token.claim("email_verified")?;
-    token.claim("email").filter(|_| verified == "true")
+    if token.claim(VERIFIED).is_some() && token.claim(EMAIL).is_some() {
+        return verified(&|name| token.claim(name));
+    }
+    let told = signed_in.user_info()?;
+    verified(&|name| told.claim(name).map(str::to_owned))
 }
 
 /// Why whoever came back from a provider is not signed in.

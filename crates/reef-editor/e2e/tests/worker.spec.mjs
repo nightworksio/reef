@@ -56,7 +56,7 @@ const saves = async (page, text) => {
 
 const held = ({ hub }) => JSON.parse(hub.head().files[NL]);
 
-test("somebody signs in, and what they save is a commit @worker", async ({ page, reef }) => {
+test("somebody signs in, and what they save is a commit", async ({ page, reef }) => {
   const running = await reef(project());
   const { hub, url } = running;
   await entered(page, running);
@@ -81,7 +81,7 @@ test("somebody signs in, and what they save is a commit @worker", async ({ page,
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 });
 
-test("a store that fills itself is waited for, and then translated from @worker", async ({ page, reef }) => {
+test("a store that fills itself is waited for, and then translated from", async ({ page, reef }) => {
   const running = await reef(truthful("store", ""));
   await entered(page, running);
   await expect(page.getByText("Reef puts them there by itself, every minute")).toBeVisible();
@@ -95,7 +95,7 @@ test("a store that fills itself is waited for, and then translated from @worker"
   expect(held(running)).toEqual({ bye: "Doei", hello: "Hallo" });
 });
 
-test("a message both sides changed is settled, and the branch gets what was kept @worker", async ({ page, reef }) => {
+test("a message both sides changed is settled, and the branch gets what was kept", async ({ page, reef }) => {
   const running = await reef(truthful("hybrid", 'backend = "durable-object"\n'), OBJECT);
   const { hub, url } = running;
   await fires(running);

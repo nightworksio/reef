@@ -4,6 +4,8 @@ import { defineConfig } from "@playwright/test";
 // headless shell of Chromium, which is all CI installs.
 export default defineConfig({
   testDir: "tests",
+  // It needs a Worker that is built, and has a config of its own.
+  testIgnore: "worker.spec.mjs",
   timeout: 30_000,
   workers: process.env.CI ? 2 : 1,
   forbidOnly: Boolean(process.env.CI),

@@ -32,10 +32,10 @@ pub(crate) struct Check {
 impl Reef {
     pub(crate) async fn check(&self, asked: Check) -> Answered {
         let locales = self.languages(&asked.locales)?;
-        let paths = self.paths();
-        let mut survey = self.read(&paths, Some(locales)).await?;
+        let reading = self.reading(Some(&locales)).await?;
+        let mut survey = self.read(&reading, Some(locales)).await?;
         let keys = keys(asked.keys);
-        let mut usages = self.usages(&paths, &survey.project).await;
+        let mut usages = self.usages(&reading.paths, &survey.project).await;
         let unknown = json!(unknown(&survey, &keys));
         let project = &mut survey.project;
         if !keys.is_empty() {

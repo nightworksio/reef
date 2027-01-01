@@ -582,55 +582,75 @@ fn serve_stops_where_an_openid_provider_does_not_answer_and_invite_does_not_ask_
     assert_eq!(ran(&directory, &invite, &borrowed(&with)).0, Some(0));
 }
 
-#[test]
-fn serve_opens_its_tools_to_whoever_carries_a_key_somebody_made() {
-    let directory = project("serve-mcp", "[mcp]\nhttp = true\ntranslate = true\n");
-    let with = environment(&directory);
-    let running = serving(&directory, &with);
+/// Eve, a translator who was invited to `running` of `directory`, signed in, and
+/// the key she made for what `uses` says.
+fn keyed(
+    running: &Running,
+    directory: &Path,
+    with: &[(&'static str, String)],
+    uses: &str,
+) -> (String, String) {
     let origin = format!("origin: {URL}");
     let here = ["host: translate.example", origin.as_str()];
     let invite = ["invite", "--name", "Eve", "--role=translator"];
-    let (code, said, err) = ran(&directory, &invite, &borrowed(&with));
+    let (code, said, err) = ran(directory, &invite, &borrowed(with));
     assert_eq!((code, err.as_str()), (Some(0), ""));
     let token = said.lines().next().unwrap().split('#').nth(1).unwrap();
     let body = format!("{{\"token\":\"{token}\"}}");
     let (_, head, _) = running.asked("POST /auth/invite/open", &here, &body);
     let eve = cookie(&head);
     let signed = [here[0], here[1], eve.as_str()];
-    let wanted = "{\"name\":\"Laptop\",\"uses\":[\"add\",\"translate\"]}";
-    let (status, _, made) = running.asked("POST /api/keys", &signed, wanted);
+    let wanted = format!("{{\"name\":\"Laptop\",\"uses\":[{uses}]}}");
+    let (status, _, made) = running.asked("POST /api/keys", &signed, &wanted);
     assert_eq!(status, 201, "{made}");
     let secret = made.split("\"secret\":\"").nth(1).unwrap();
     let secret = secret.split('"').next().unwrap();
+    (eve, format!("authorization: Bearer {secret}"))
+}
 
-    let bearer = format!("authorization: Bearer {secret}");
-    let add = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\
-               \"name\":\"add\",\"arguments\":{\"key\":\"Close\",\"text\":\"Close\"},\"_meta\":{\
-               \"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\
-               \"io.modelcontextprotocol/clientCapabilities\":{}}}}";
-    let call = |host: &str, more: &[&str]| {
-        let mut headers = vec![
-            host,
-            "accept: application/json, text/event-stream",
-            "mcp-protocol-version: 2026-07-28",
-            "mcp-method: tools/call",
-            "mcp-name: add",
-        ];
-        headers.extend(more);
-        running.asked("POST /mcp", &headers, add)
-    };
+/// What the tool `name` answers `arguments`, asked with the headers `with`.
+fn called(running: &Running, name: &str, arguments: &str, with: &[&str]) -> (u16, String) {
+    let named = format!("mcp-name: {name}");
+    let mut headers = vec![
+        "accept: application/json, text/event-stream",
+        "mcp-protocol-version: 2026-07-28",
+        "mcp-method: tools/call",
+        named.as_str(),
+    ];
+    headers.extend(with);
+    let call = format!(
+        "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{{\
+         \"name\":\"{name}\",\"arguments\":{arguments},\"_meta\":{{\
+         \"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\
+         \"io.modelcontextprotocol/clientCapabilities\":{{}}}}}}}}"
+    );
+    let (status, _, body) = running.asked("POST /mcp", &headers, &call);
+    (status, body)
+}
+
+const HERE: &str = "host: translate.example";
+
+const CLOSE: &str = "{\"key\":\"Close\",\"text\":\"Close\"}";
+
+#[test]
+fn serve_opens_its_tools_to_whoever_carries_a_key_somebody_made() {
+    let directory = project("serve-mcp", "[mcp]\nhttp = true\ntranslate = true\n");
+    let with = environment(&directory);
+    let running = serving(&directory, &with);
+    let (eve, bearer) = keyed(&running, &directory, &with, "\"add\",\"translate\"");
+    let add = |with: &[&str]| called(&running, "add", CLOSE, with);
     let english = || fs::read_to_string(directory.join("lang/en.json")).unwrap();
     let before = english();
     // Nobody is let in without a key, by a session, or by another name of it.
-    assert_eq!(call(here[0], &[]).0, 401);
-    assert_eq!(call(here[0], &[eve.as_str()]).0, 401);
-    assert_eq!(call("host: evil.example", &[bearer.as_str()]).0, 421);
+    assert_eq!(add(&[HERE]).0, 401);
+    assert_eq!(add(&[HERE, eve.as_str()]).0, 401);
+    assert_eq!(add(&["host: evil.example", bearer.as_str()]).0, 421);
     assert_eq!(english(), before);
-    let (status, _, body) = call(here[0], &[bearer.as_str()]);
+    let (status, body) = add(&[HERE, bearer.as_str()]);
     assert_eq!(status, 200, "{body}");
     assert!(english().contains("\"Close\": \"Close\""), "{body}");
     // A key opens nothing of the editor.
-    let (status, _, _) = running.asked("GET /api/project", &[here[0], bearer.as_str()], "");
+    let (status, _, _) = running.asked("GET /api/project", &[HERE, bearer.as_str()], "");
     assert_eq!(status, 401);
     assert_eq!(running.stop(), (Some(0), String::new()));
 }
@@ -649,21 +669,41 @@ fn serve_opens_its_tools_without_an_engine_unless_translate_is_open() {
 }
 
 #[test]
-fn serve_opens_no_tools_over_a_store() {
-    let directory = project("serve-mcp-store", "[mcp]\nhttp = true\n");
-    let toml = fs::read_to_string(directory.join("reef.toml")).unwrap();
-    let toml = toml.replace(
-        "locales",
-        "truth = \"store\"\nlayer = \"container\"\nlocales",
-    );
-    fs::write(directory.join("reef.toml"), toml).unwrap();
-    let with = environment(&directory);
-    let (code, _, err) = ran(&directory, &["serve"], &borrowed(&with));
-    assert_eq!(code, Some(1));
-    assert!(
-        err.contains("`http` in `[mcp]` is served where the files are the truth"),
-        "{err}"
-    );
+fn serve_opens_its_tools_over_the_store_where_that_is_the_truth() {
+    for (truth, fill, uses) in [("hybrid", "sync", "\"add\""), ("store", "import", "")] {
+        let directory = project(&format!("serve-mcp-{truth}"), "[mcp]\nhttp = true\n");
+        let toml = fs::read_to_string(directory.join("reef.toml")).unwrap();
+        let kept = format!("truth = \"{truth}\"\nlayer = \"container\"\nlocales");
+        fs::write(directory.join("reef.toml"), toml.replace("locales", &kept)).unwrap();
+        let with = environment(&directory);
+        let running = serving(&directory, &with);
+        let (_, bearer) = keyed(&running, &directory, &with, uses);
+        let headers = [HERE, bearer.as_str()];
+        let search = |words: &str| {
+            let words = format!("{{\"words\":\"{words}\"}}");
+            called(&running, "search", &words, &headers).1
+        };
+        let empty = search("save");
+        assert!(empty.contains(&format!("reef {fill}")), "{empty}");
+        let filled = || {
+            let (code, said, err) = ran(&directory, &[fill], &borrowed(&with));
+            assert_eq!((code, err.as_str()), (Some(0), ""), "{said}");
+        };
+        filled();
+        let found = search("save");
+        assert!(found.contains("1 key was found."), "{found}");
+
+        let english = || fs::read_to_string(directory.join("lang/en.json")).unwrap();
+        let before = english();
+        let (_, added) = called(&running, "add", CLOSE, &headers);
+        let found = search("close");
+        let adds = truth == "hybrid";
+        assert_eq!(found.contains("1 key was found."), adds, "{added} {found}");
+        assert_eq!(english(), before);
+        filled();
+        assert_eq!(english().contains("\"Close\": \"Close\""), adds);
+        assert_eq!(running.stop(), (Some(0), String::new()));
+    }
 }
 
 #[test]

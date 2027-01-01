@@ -59,6 +59,8 @@ use crate::{Edit, Held, SheetError, Sheets, StoreLedger, Stored};
 pub struct View<'c> {
     instead: BTreeMap<String, Option<Vec<u8>>>,
     paths: Vec<String>,
+    /// The catalogs in the source language that it shows.
+    sources: Vec<CatalogFile<'c>>,
     sheets: Vec<Viewed<'c>>,
     unfilled: Vec<String>,
     unread: Vec<(String, String)>,
@@ -194,6 +196,7 @@ impl<'c> View<'c> {
         let mut view = Self {
             instead: BTreeMap::new(),
             paths: paths.to_vec(),
+            sources: Vec::new(),
             sheets: Vec::new(),
             unfilled: Vec::new(),
             unread: Vec::new(),
@@ -270,6 +273,7 @@ impl<'c> View<'c> {
         let shown = shown.map(|(path, text)| (path, text.map(String::into_bytes)));
         self.instead.extend(shown);
         self.sheets.extend(viewed);
+        self.sources.push(source);
         Ok(true)
     }
 
@@ -356,6 +360,44 @@ impl<'c> View<'c> {
             made.push((sheet, step));
         }
         Ok(())
+    }
+
+    /// Adds to the store `kv`, in `space`, each message of the source language
+    /// that `after` has and the view does not show, `after` being what the
+    /// view's file at `path` is to hold. No message that is there is touched.
+    ///
+    /// It is for `hybrid` truth, where a sync writes what was added into the
+    /// files. In `store` truth [`import`](crate::import()) takes a message of
+    /// the source language that its file does not have out of the store.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmade`]: the view shows no such catalog, the store has a message of
+    /// that key since, or it failed. Then nothing is written.
+    pub async fn add<K: Kv>(
+        &self,
+        (kv, space): (&K, &Space),
+        path: &str,
+        after: &[u8],
+    ) -> Result<(), Unmade> {
+        let mut sources = self.sources.iter();
+        let file = sources.find(|file| file.sheet.path == path);
+        let file = file.ok_or_else(|| Unmade::Stale(path.to_owned()))?;
+        let shown = self.instead.get(path).and_then(Option::as_deref);
+        let read = |text: &[u8]| file.read(&String::from_utf8_lossy(text));
+        let (before, after) = (read(shown.unwrap_or_default())?, read(after)?);
+        let new = after
+            .into_iter()
+            .filter(|(key, _)| !before.contains_key(key));
+        let edits = new.map(|(key, entry)| Edit {
+            key,
+            was: None,
+            now: Some(Held::of(&entry)),
+        });
+        let edits: Vec<Edit> = edits.collect();
+        let sheets = Sheets::new(kv, space.clone());
+        let wrote = sheets.write(&file.sheet, &edits).await;
+        wrote.map_err(|error| Refused::from(error).of(&file.sheet))
     }
 }
 

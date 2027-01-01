@@ -4,6 +4,8 @@ use std::task::{Context, Poll, Waker};
 use lunarlight_mcp::{Ask, Outcome};
 use serde_json::{Value, json};
 
+use reef_engines::project::Written;
+
 use super::*;
 use crate::testing::{all, call, files, now, reef, text};
 
@@ -70,30 +72,31 @@ fn a_file_that_changed_or_cannot_be_written_leaves_every_one_as_it_was() {
     let files = files(&[]);
     let reef = reef("", &files);
     let before = all(&files);
+    let reading = now(reef.reading(None)).unwrap();
     let written = |path: &str, before: Option<&str>| Written {
         path: path.to_owned(),
         before: before.map(|text| text.as_bytes().to_vec()),
         after: b"{}".to_vec(),
     };
     let good = written("lang/nl.json", before["lang/nl.json"].as_deref());
-    let changed = [good.clone(), written("lang/en.json", Some("{ }"))];
+    let changed = vec![good.clone(), written("lang/en.json", Some("{ }"))];
     let expected = Answer::refused(
         "changed",
-        "A file changed since it was read, so nothing was written. Call the tool again.",
+        "What it goes in changed since it was read, so nothing was written. Call the tool again.",
         json!({ "path": "lang/en.json" }),
     );
-    assert_eq!(now(reef.write(&changed)), Err(expected));
+    assert_eq!(now(reef.write(&reading, changed)), Err(expected));
     // The second goes in a directory whose place the first takes.
-    let taken = [good.clone(), written("new", None), written("new/one", None)];
+    let taken = vec![good.clone(), written("new", None), written("new/one", None)];
     let expected = Answer::refused(
         "unwritten",
         "A file could not be written, so nothing was. Tell the person whose project it is: its \
          directory may be read-only.",
         json!({ "path": "new/one" }),
     );
-    assert_eq!(now(reef.write(&taken)), Err(expected));
+    assert_eq!(now(reef.write(&reading, taken)), Err(expected));
     assert_eq!(all(&files), before);
-    assert_eq!(now(reef.write(&[good])), Ok(()));
+    assert_eq!(now(reef.write(&reading, vec![good])), Ok(()));
     assert_eq!(text(&files, "lang/nl.json").as_deref(), Some("{}"));
 }
 

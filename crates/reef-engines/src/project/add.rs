@@ -17,7 +17,7 @@ use reef_model::{Catalog, Entry, FormatId, Key, Locale, Message, Syntax, Variant
 
 use super::read::Reader;
 use super::walk::{Read, walk};
-use super::{Note, Project, Written, same};
+use super::{Instead, Note, Project, Written, same};
 use crate::validate::Problem;
 
 /// The most keys with a similar source text that are named.
@@ -108,9 +108,15 @@ enum Taking {
     Cannot(String, Vec<Problem>),
 }
 
-/// What adding `new` to `project` comes to, read at the time `clock` tells.
-pub async fn add<F: Files>(project: &Project<'_, F>, new: &New, clock: &impl Clock) -> Adding {
-    match added(project, new, clock).await {
+/// What adding `new` to `project` comes to, where each file `instead` names is
+/// as that has it, read at the time `clock` tells.
+pub async fn add<F: Files>(
+    project: &Project<'_, F>,
+    instead: &Instead,
+    new: &New,
+    clock: &impl Clock,
+) -> Adding {
+    match added(project, instead, new, clock).await {
         Ok(added) => Adding::Added(added),
         Err(why) => Adding::Refused(why),
     }
@@ -118,6 +124,7 @@ pub async fn add<F: Files>(project: &Project<'_, F>, new: &New, clock: &impl Clo
 
 async fn added<F: Files>(
     project: &Project<'_, F>,
+    instead: &Instead,
     new: &New,
     clock: &impl Clock,
 ) -> Result<Added, Unadded> {
@@ -125,7 +132,7 @@ async fn added<F: Files>(
     if blank(new.key.as_str()) || new.texts.is_empty() || new.texts.iter().any(|t| blank(&t.text)) {
         return Err(Unadded::Empty);
     }
-    let mut reader = Reader::new(project.files);
+    let mut reader = Reader::over(project.files, instead);
     let walked = walk(project, &[], &mut reader, clock).await;
     let unread = walked.notes.into_iter().map(|(note, _)| note);
     let mut unread: Vec<Note> = unread.collect();

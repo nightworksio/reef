@@ -580,3 +580,36 @@ fn a_store_that_holds_no_record_for_a_sheet_is_no_reason_to_write_one() {
     let edited = [("lang/nl.json", AFTER), (SIDECAR, says.as_str())];
     assert_eq!(write(&rig, &shown, &edited), Err(Unmade::Failed));
 }
+
+/// What the file of a catalog in English is to hold once `c` is added to it.
+const ADDED: &str = "{\n    \"a\": \"A\",\n    \"b\": \"B\",\n    \"c\": \"See\"\n}\n";
+
+#[test]
+fn a_message_of_the_source_is_added_and_no_other_is_touched() {
+    let rig = filled("{}\n");
+    let config = believed(&rig.config);
+    let view = view(&rig, &config).unwrap();
+    let add = |path: &str, after: &str| {
+        let to = (&rig.kv, &space());
+        answered(view.add(to, path, after.as_bytes())).unwrap()
+    };
+    let (en, stale) = (english("lang/en.json"), |path: &str| {
+        Err(Unmade::Stale(path.to_owned()))
+    });
+    // A text that reads otherwise than it is shown is no new one.
+    add("lang/en.json", &ADDED.replace("\"A\"", "\"Other\"")).unwrap();
+    for (key, text) in [("a", "A"), ("b", "B"), ("c", "See")] {
+        assert_eq!(rig.stored(&en, key).as_deref(), Some(text), "{key}");
+    }
+    // One that is there since is not written over.
+    let other = ADDED.replace("See", "Sea");
+    assert_eq!(add("lang/en.json", &other), stale("lang/en.json"));
+    assert_eq!(rig.stored(&en, "c").as_deref(), Some("See"));
+    for path in ["lang/nl.json", "lang/fr.json"] {
+        assert_eq!(add(path, ADDED), stale(path));
+    }
+    assert_eq!(add("lang/en.json", "{"), Err(Unmade::Failed));
+    rig.stop_after(0);
+    let more = ADDED.replace("\"c\"", "\"d\"");
+    assert_eq!(add("lang/en.json", &more), Err(Unmade::Failed));
+}

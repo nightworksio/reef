@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::Ports;
-use crate::testing::{Context, Ground, Host, PEOPLE, config, over};
+use crate::testing::{Context, Ground, Host, PEOPLE, config, hosted, over};
 
 const DAY: Duration = Duration::from_hours(24);
 
@@ -219,6 +219,15 @@ fn whoever_is_signed_in_is_told_what_a_key_of_theirs_may_be_for() {
     let open = "translate = true\nadd = false\n";
     let uses = told(open, "cy@example.test")["uses"].clone();
     assert_eq!(uses, json!(["read", "translate"]));
+    // Nor is a text added where the store alone is the truth.
+    let more = format!("{PEOPLE}[mcp]\nhttp = true\n");
+    let mut stored = config(&more);
+    stored.truth = reef_config::Truth::Store;
+    let host = hosted(Gate::new(&stored, ground.ports()).unwrap());
+    let cy = host.sign_in(&ground, "cy@example.test");
+    let uses = &host.ask("/auth/me", None, &cy).body["keys"]["uses"];
+    assert_eq!(uses, &json!(["read"]));
+    ground.clock.advance(Duration::from_mins(20));
     // Where no assistant is served, nobody has one.
     let host = ground.host(PEOPLE);
     let cy = host.sign_in(&ground, "cy@example.test");

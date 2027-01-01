@@ -3,7 +3,7 @@
 //! source since, and how long each message may be, read without the memory
 //! that only a translation asks of.
 
-use reef_engines::project::{self, Asked};
+use reef_engines::project::{self, Asked, Instead};
 use reef_model::{Fingerprint, State};
 use reef_workflow::{By, Standing};
 
@@ -324,7 +324,7 @@ fn the_source_alone_is_read_without_a_translation_or_what_stands_in_one() {
         paths: &paths,
         code: None,
     };
-    let survey = now(project::sources(&whole, &clock())).unwrap();
+    let survey = now(project::sources(&whole, &Instead::new(), &clock())).unwrap();
     let project = &survey.project;
     let sources: Vec<&str> = project.sources.iter().map(|s| s.path.as_str()).collect();
     assert_eq!(sources, ["lang/en.json"]);

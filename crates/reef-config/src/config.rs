@@ -6,7 +6,7 @@ use lunarlight_doctor::Location;
 use reef_model::{ContextLevel, FormatId, Locale, Project, Role};
 use serde::{Deserialize, Serialize};
 
-use crate::{Callee, SignIn, SignInProvider, Workflow};
+use crate::{Callee, McpTool, SignIn, SignInProvider, Workflow};
 
 /// A project's whole configuration.
 #[derive(Debug, Clone, PartialEq)]
@@ -86,6 +86,16 @@ impl Config {
             || Location::in_file(file),
             |(line, column)| Location::at_column(file, *line, *column),
         )
+    }
+
+    /// The tools an assistant is served over HTTP, in the order they are listed:
+    /// those `[mcp]` opens. Where the store alone is the truth `add` is not
+    /// one: there the source language is written with the code, and `reef
+    /// import` takes what its files do not have out of the store.
+    pub fn served_tools(&self) -> impl Iterator<Item = McpTool> {
+        let apart = self.truth == Truth::Store;
+        let open = self.mcp.open();
+        open.filter(move |tool| !apart || *tool != McpTool::Add)
     }
 
     /// Whether text written in the code is looked for: it is not where

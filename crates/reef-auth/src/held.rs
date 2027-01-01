@@ -18,7 +18,7 @@ use lunarlight_signin::{
     AccessKeys, Contact, Contacts, KeyFault, KeyPorts, Maker, NewKey, Sessions, SignInRefusal,
     Unkept,
 };
-use reef_config::{Mcp, McpTool};
+use reef_config::{Config, McpTool};
 use reef_model::Role;
 use reef_workflow::Person;
 use serde::{Deserialize, Serialize};
@@ -62,15 +62,16 @@ impl Use {
     }
 }
 
-/// What a key may be for in a project with the tools of `mcp`: reading, and
-/// whatever else one of its open tools does. None where no assistant is served.
-pub(crate) fn opened(mcp: &Mcp) -> Vec<Use> {
+/// What a key may be for in the project of `config`: reading, and whatever else
+/// one of the tools it serves does. None where no assistant is served.
+pub(crate) fn opened(config: &Config) -> Vec<Use> {
+    let serves = |tool| config.served_tools().any(|served| served == tool);
     let open = |one: &Use| match one {
         Use::Read => true,
-        Use::Add => mcp.opens(McpTool::Add),
-        Use::Translate => mcp.opens(McpTool::Translate),
+        Use::Add => serves(McpTool::Add),
+        Use::Translate => serves(McpTool::Translate),
     };
-    let uses = Use::ALL.into_iter().filter(|_| mcp.http);
+    let uses = Use::ALL.into_iter().filter(|_| config.mcp.http);
     uses.filter(open).collect()
 }
 

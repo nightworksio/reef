@@ -10,14 +10,16 @@ use lunarlight_lock::Lock;
 use lunarlight_mcp::{Ask, Error, Outcome, Server};
 use lunarlight_redact::Redactor;
 use reef_config::{Config, McpTool};
-use reef_engines::project::{Asked, Project, Survey, Uncommitted, Unread, Written, commit};
-use reef_engines::{DynEngine, Spent, project};
+use reef_engines::project::{Survey, Unread};
+use reef_engines::{DynEngine, Spent};
 use reef_model::{Key, Locale};
+use reef_store::Space;
 use serde::de::DeserializeOwned;
 use serde_json::json;
 
 use crate::answer::{Answer, Answered, short};
 use crate::offer;
+use crate::truth::Store;
 
 /// The paths of every file of the project, from its root, as its host lists
 /// them now.
@@ -66,7 +68,9 @@ impl Engines {
 pub struct Reef {
     pub(crate) config: Config,
     pub(crate) files: Port,
-    listing: Listing,
+    pub(crate) listing: Listing,
+    /// Where its texts are kept, where its truth is no file.
+    pub(crate) stored: Option<(Store, Space)>,
     pub(crate) clock: Arc<dyn Clock + Send>,
     /// What every answer passes: the keys and tokens the process holds.
     pub(crate) withheld: Redactor,
@@ -102,6 +106,7 @@ impl Reef {
             config,
             files,
             listing,
+            stored: None,
             clock,
             withheld,
             engines,
@@ -152,42 +157,6 @@ impl Reef {
         }
     }
 
-    /// The paths of the project's files now.
-    pub(crate) fn paths(&self) -> Vec<String> {
-        (self.listing)()
-    }
-
-    /// The project over the files at `paths`.
-    pub(crate) fn project<'p>(&'p self, paths: &'p [String]) -> Project<'p, Port> {
-        Project {
-            config: &self.config,
-            files: &self.files,
-            paths,
-            code: None,
-        }
-    }
-
-    /// The project's texts, with its translations into `locales`, or in the
-    /// source language alone where that is none.
-    pub(crate) async fn read(
-        &self,
-        paths: &[String],
-        locales: Option<Vec<Locale>>,
-    ) -> Result<Survey, Answer> {
-        let project = self.project(paths);
-        let read = match locales {
-            Some(locales) => {
-                let asked = Asked {
-                    locales,
-                    ..Asked::default()
-                };
-                project::survey(&project, &asked, &self.clock).await
-            }
-            None => project::sources(&project, &self.clock).await,
-        };
-        read.map_err(|why| unread(&why))
-    }
-
     /// The languages `tags` name, as `reef.toml` spells them: none for none,
     /// which is every language.
     pub(crate) fn languages(&self, tags: &[String]) -> Result<Vec<Locale>, Answer> {
@@ -206,25 +175,6 @@ impl Reef {
                 json!({ "languages": every, "source": self.config.project.source.to_string() }),
             )
         })
-    }
-
-    /// Writes `written`, all of it or none. Whoever calls it holds
-    /// [`writing`](Self::writing).
-    pub(crate) async fn write(&self, written: &[Written]) -> Result<(), Answer> {
-        match commit(&self.files, written).await {
-            Ok(()) => Ok(()),
-            Err(Uncommitted::Changed(path)) => Err(Answer::refused(
-                "changed",
-                "A file changed since it was read, so nothing was written. Call the tool again.",
-                json!({ "path": path }),
-            )),
-            Err(Uncommitted::Unwritten { path, .. }) => Err(Answer::refused(
-                "unwritten",
-                "A file could not be written, so nothing was. Tell the person whose project it \
-                 is: its directory may be read-only.",
-                json!({ "path": path }),
-            )),
-        }
     }
 }
 

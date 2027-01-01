@@ -61,7 +61,7 @@ fn adding(catalogs: &str, of: &[(&str, &str)], new: &New) -> Adding {
         code: None,
     };
     let clock = FakeClock::at("2026-12-27T10:00:00Z".parse().unwrap());
-    answered(add(&project, new, &clock)).unwrap()
+    answered(add(&project, &Instead::new(), new, &clock)).unwrap()
 }
 
 /// The catalog as it is to be, and whether the description is in it.

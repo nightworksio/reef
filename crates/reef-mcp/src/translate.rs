@@ -46,7 +46,7 @@ impl Reef {
                 json!({}),
             ));
         }
-        let asked = Asked {
+        let mut asked = Asked {
             locales: self.languages(&asked.locales)?,
             keys,
             ..Asked::default()
@@ -58,25 +58,30 @@ impl Reef {
         if budget.is_some_and(|most| self.engines.spent.tokens() >= most) {
             return Err(spent());
         }
-        let paths = self.paths();
-        let sources = self.read(&paths, None).await?;
+        let reading = self.reading(Some(&asked.locales)).await?;
+        asked.except.clone_from(&reading.apart);
+        let sources = self.read(&reading, None).await?;
         let unknown = json!(unknown(&sources, &asked.keys));
         let code = if asked.wants_code(&self.config) {
-            Some(self.context(&paths).await)
+            Some(self.context(&reading.paths).await)
         } else {
             None
         };
         let project = Project {
             code: code.as_ref().map(|code| code as &(dyn Code + Sync)),
-            ..self.project(&paths)
+            ..self.project(&reading)
         };
-        let plan = project::plan(&project, &asked, &self.engines.redactor, &self.clock).await;
+        let (instead, redactor) = (&reading.instead, &self.engines.redactor);
+        let plan = project::plan_over(&project, instead, &asked, redactor, &self.clock).await;
         let plan = plan.map_err(|why| unread(&why))?;
-        let passed = plan.notes().iter();
-        let passed = notes(passed.map(|note| (note.path.as_str(), note.what.as_str())));
+        let passed = reading.unshown.iter().chain(&reading.waiting);
+        let passed = passed.map(|note| (note.path.as_str(), note.what.as_str()));
+        let noted = plan.notes().iter();
+        let noted = noted.map(|note| (note.path.as_str(), note.what.as_str()));
+        let passed = notes(passed.chain(noted));
         let translated = self.asked(plan).await?;
         let _writing = self.writing.lock().await;
-        self.write(&translated.files).await?;
+        self.write(&reading, translated.files).await?;
         Ok(reported(&translated.messages, &unknown, &passed))
     }
 

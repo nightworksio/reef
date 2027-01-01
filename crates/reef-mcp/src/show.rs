@@ -12,6 +12,7 @@ use crate::Reef;
 use crate::answer::{Answer, Answered, Found, Words, found, notes, texts};
 use crate::code::places;
 use crate::reef::unread;
+use crate::truth::Reading;
 
 /// The most languages the glossary's terms and the memory's matches are told
 /// for.
@@ -20,7 +21,8 @@ const TOLD: usize = 5;
 /// The most catalogs that have the key, of which each is shown.
 const CATALOGS: usize = 5;
 
-/// Where a key that two branches moved apart stands.
+/// Where a key stands that two branches moved apart, or that the files and the
+/// store each changed.
 const CONFLICT: &str = "conflict";
 
 /// What `show` is asked.
@@ -40,8 +42,8 @@ type Told = BTreeMap<(String, String), (Value, Value)>;
 impl Reef {
     pub(crate) async fn show(&self, asked: Show) -> Answered {
         let locales = self.languages(&asked.locales)?;
-        let paths = self.paths();
-        let survey = self.read(&paths, Some(locales.clone())).await?;
+        let reading = self.reading(Some(&locales)).await?;
+        let survey = self.read(&reading, Some(locales.clone())).await?;
         let key = Key::new(asked.key);
         let sources = survey.project.sources.iter().enumerate();
         let catalog = asked.catalog.as_ref();
@@ -69,7 +71,7 @@ impl Reef {
             locales.len()
         };
         let told = if every <= TOLD {
-            self.told(&paths, &survey, &key).await?
+            self.told(&reading, &survey, &key).await?
         } else {
             Told::new()
         };
@@ -78,11 +80,11 @@ impl Reef {
                 "catalog": source.path,
                 "source": texts(entry),
                 "description": entry.description.as_deref().map(crate::answer::short),
-                "translations": self.translations(&survey, (*at, source, entry), &told),
+                "translations": self.translations((&reading, &survey), (*at, source, entry), &told),
             })
         });
         let shown: Vec<Value> = shown.collect();
-        let (index, _) = self.scanned(&paths).await;
+        let (index, _) = self.scanned(&reading.paths).await;
         let (named, uses) = places(&index, &key);
         let mut words =
             Words::new("The key, where each of its translations stands, and").and(if uses == 0 {
@@ -102,12 +104,12 @@ impl Reef {
         Ok(Answer::new(words, data))
     }
 
-    /// Each translation of a message as `survey` read it, with what is `told`
+    /// Each translation of a message as `survey` read it of `reading`, with what is `told`
     /// of it: the message's entry in its source, which is the survey's at
     /// this place.
     fn translations(
         &self,
-        survey: &Survey,
+        (reading, survey): (&Reading<'_>, &Survey),
         (at, source, entry): (usize, &Source, &Entry),
         told: &Told,
     ) -> Vec<Value> {
@@ -119,8 +121,10 @@ impl Reef {
             .map(|(target, (standings, conflicts))| {
                 let mut entries = target.catalog.entries.iter();
                 let has = entries.find(|has| has.key == entry.key);
+                let waits = (target.path.clone(), entry.key.clone());
+                let waits = reading.apart.contains(&waits);
                 let standing = standings.as_ref().map(|standings| {
-                    if conflicts.iter().any(|one| *one.key() == entry.key) {
+                    if waits || conflicts.iter().any(|one| *one.key() == entry.key) {
                         return CONFLICT;
                     }
                     standings
@@ -166,7 +170,12 @@ impl Reef {
 
     /// What the glossary and the memory have for `key` in each language of
     /// `survey`, as an engine is told it, and no engine asked.
-    async fn told(&self, paths: &[String], survey: &Survey, key: &Key) -> Result<Told, Answer> {
+    async fn told(
+        &self,
+        reading: &Reading<'_>,
+        survey: &Survey,
+        key: &Key,
+    ) -> Result<Told, Answer> {
         let targets = survey.project.targets.iter();
         let asked = Asked {
             engine: Some("human".to_owned()),
@@ -180,9 +189,10 @@ impl Reef {
         let config = asked.narrow(&self.config).unwrap_or(self.config.clone());
         let project = Project {
             config: &config,
-            ..self.project(paths)
+            ..self.project(reading)
         };
-        let plan = project::plan(&project, &asked, &self.withheld, &self.clock).await;
+        let (instead, withheld) = (&reading.instead, &self.withheld);
+        let plan = project::plan_over(&project, instead, &asked, withheld, &self.clock).await;
         let plan = plan.map_err(|why| unread(&why))?;
         let told = plan.asking().zip(plan.jobs()).map(|(asking, job)| {
             let shown = job.shown().unwrap_or(job.message());

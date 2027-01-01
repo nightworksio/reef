@@ -95,6 +95,10 @@ pub struct Asked {
     /// translation: unlike [`messages`](Self::messages), what is translated
     /// already stays as it is. Without any, every key is.
     pub keys: BTreeSet<Key>,
+    /// The messages nothing is asked of, whatever else this says, by the path of
+    /// their catalog in the language and their key: those that wait for somebody
+    /// to choose between the files and the store.
+    pub except: BTreeSet<(String, Key)>,
 }
 
 impl Asked {
@@ -527,7 +531,7 @@ pub async fn survey_over<F: Files>(
     surveyed(project, instead, &asked.targets(project.config), clock).await
 }
 
-/// What [`survey`] reads of `project` in its source language alone: its
+/// What [`survey_over`] reads of `project` in its source language alone: its
 /// catalogs, its glossary, and no translation.
 ///
 /// # Errors
@@ -535,9 +539,10 @@ pub async fn survey_over<F: Files>(
 /// The glossary that cannot be read.
 pub async fn sources<F: Files>(
     project: &Project<'_, F>,
+    instead: &Instead,
     clock: &impl Clock,
 ) -> Result<Survey, Unread> {
-    surveyed(project, &Instead::new(), &[], clock).await
+    surveyed(project, instead, &[], clock).await
 }
 
 async fn surveyed<F: Files>(
@@ -697,8 +702,12 @@ fn plan_into<F>(
         }
         let existing = opened.translated.entries.iter().find(|has| has.key == *key);
         let standing = reconciled.standings.get(key);
+        let at = (opened.path.clone(), key.clone());
+        if context.asked.except.contains(&at) {
+            continue;
+        }
         let messages = &context.asked.messages;
-        let named = messages.contains(&(opened.path.clone(), key.clone()));
+        let named = messages.contains(&at);
         if !messages.is_empty() && !named {
             continue;
         }

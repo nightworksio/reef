@@ -49,7 +49,8 @@ impl From<Holder> for Caller {
     }
 }
 
-/// The project `server` serves from `root`, as the tools work on it: written
+/// The project `server` serves from `root`, as the tools work on it, where the
+/// editor reads and writes it: written
 /// under the same lock as the editor's edits, and asking its engines within the
 /// same budget.
 pub(super) async fn project(
@@ -58,12 +59,6 @@ pub(super) async fn project(
     environment: &Environment,
 ) -> Result<Arc<Reef>, Stopped> {
     let config = server.config.clone();
-    if config.truth != Truth::Files {
-        return Err(refused(
-            "`http` in `[mcp]` is served where the files are the truth, and no other way yet: \
-             remove it, or set `truth = \"files\"` in `[project]`",
-        ));
-    }
     let withheld = mcp::withheld(&config, environment)?;
     let engines = if config.mcp.opens(McpTool::Translate) {
         // Which of them cannot be asked was said as the editor's were set up.
@@ -74,6 +69,9 @@ pub(super) async fn project(
     };
     let engines = engines.counting(Arc::clone(&server.spent));
     let listed = (PathBuf::from(root), config.clone());
+    // In `files` truth the store holds no text, only what was said of one.
+    let stored = server.store.clone();
+    let stored = stored.filter(|_| config.truth != Truth::Files);
     let reef = Reef::new(
         config,
         (
@@ -84,6 +82,9 @@ pub(super) async fn project(
         withheld,
         engines,
     );
+    let reef = stored
+        .into_iter()
+        .fold(reef, |reef, (kv, space)| reef.over(kv, space));
     let shared = server.writing.shared().into_iter();
     Ok(Arc::new(shared.fold(reef, Reef::writing)))
 }

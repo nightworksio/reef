@@ -25,6 +25,8 @@ lunarlight-moth.workspace = true
 lunarlight-moth-mcp.workspace = true
 # Everything an engine is sent passes it first, and so does every answer.
 lunarlight-redact.workspace = true
+# What keeps the texts where no file is their truth.
+lunarlight-store.workspace = true
 lunarlight-typed.workspace = true
 reef-checks.workspace = true
 reef-config.workspace = true
@@ -34,6 +36,8 @@ reef-engines.workspace = true
 reef-model.workspace = true
 # Where the code uses a key.
 reef-scan.workspace = true
+# The store shown as the files of the project, and written through them.
+reef-store.workspace = true
 reef-workflow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -41,7 +45,7 @@ serde_json.workspace = true
 [dev-dependencies]
 http.workspace = true
 lunarlight-secret.workspace = true
-lunarlight-testkit = { workspace = true, features = ["clock", "files"] }
+lunarlight-testkit = { workspace = true, features = ["clock", "files", "store"] }
 
 [lints]
 workspace = true

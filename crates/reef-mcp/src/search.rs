@@ -51,7 +51,8 @@ impl Reef {
             Some(tag) => Some(self.languages(&[tag])?),
             None => None,
         };
-        let survey = self.read(&self.paths(), locales).await?;
+        let reading = self.reading(locales.as_deref()).await?;
+        let survey = self.read(&reading, locales).await?;
         let words = asked.words.to_lowercase();
         let mut found = matched(&survey, &words);
         found.sort_by_key(|(near, _)| *near);

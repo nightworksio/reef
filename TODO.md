@@ -153,7 +153,7 @@ something, change it there first. Don't write a private copy.
       (constants + PHPStan stub), Rust, written with `lunarlight-codegen`.
 - [x] **R6.2** `reef mcp` over stdio, on `lunarlight-mcp`:
       [mcp](.docs/spec/mcp.md), and over HTTP in `reef serve` for whoever holds an
-      access key, in `files` truth. To come: `store` and `hybrid` truth.
+      access key, in every truth.
 - [ ] **R6.3** `reef doctor --layer` with the capability table of SPEC §3;
       the GitHub Action (check, and optionally translate into a PR). Built:
       the doctor, the table and the Action. The Action's `check` runs

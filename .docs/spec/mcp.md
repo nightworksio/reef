@@ -210,8 +210,25 @@ unless `reef.toml` says:
 http = true
 ```
 
-It is served where the files are the truth. With `truth = "store"` or
-`"hybrid"`, `reef serve` refuses to start with it. No Worker serves it.
+The tools read and write what the editor does ([truth](truth.md)). No Worker
+serves them.
+
+| `truth` | What they work on | `add` |
+|---|---|---|
+| `"files"` | the catalogs and the sidecars of the checkout | writes the file |
+| `"hybrid"` | the store | adds to the store, and the next `reef sync` writes it into the file |
+| `"store"` | the store | is not there |
+
+- In `store` truth the source language is written with the code: `reef import`
+  takes a key its files do not have out of the store, so one added there would be
+  lost. It is added to its catalog in the checkout, with the code that asks for
+  it, and `reef import` puts it in the store.
+- In `hybrid` truth a message the files and the store each changed is in
+  `conflict`, and no engine is asked for it until somebody chose.
+- The code, the glossary, the style guides and the memory are the checkout's in
+  each.
+- A store that holds nothing yet answers `unfilled`, with the command that fills
+  it. A catalog it does not show is named in `unread`.
 
 ### A key
 
@@ -244,7 +261,7 @@ serve` is started with it.
 | Tool | Who |
 |---|---|
 | `search`, `show`, `check` | whoever may sign in |
-| `add` | a translator of any language |
+| `add` | a translator of any language, but in `store` truth nobody |
 | `translate` | a translator of each language it is for; where it names none, of their own |
 
 A tool that is refused so says `key` or `role` in `refused`.

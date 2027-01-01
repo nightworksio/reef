@@ -22,7 +22,8 @@
 //!
 //! - No argument is a path. A catalog is named, and one the project does not
 //!   have is refused; every file read or written is one its `reef.toml`
-//!   leads to, through the [`Files`](lunarlight_files::Files) port.
+//!   leads to, through the [`Files`](lunarlight_files::Files) port, or the
+//!   store's record of one ([`Reef::over`]).
 //! - Nothing that is there is changed or removed. `add` refuses a key a
 //!   catalog has, and `translate` asks only for what is missing.
 //! - Every answer is two blocks. The first is Reef's own words, which hold
@@ -47,6 +48,7 @@ mod search;
 mod served;
 mod show;
 mod translate;
+mod truth;
 
 #[cfg(test)]
 mod testing;
@@ -54,3 +56,4 @@ mod testing;
 pub use code::used;
 pub use reef::{Engines, Listing, Reef};
 pub use served::{Caller, served};
+pub use truth::Store;

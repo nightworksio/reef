@@ -9,6 +9,9 @@
 //! | `search`, `show`, `check` | whoever may sign in |
 //! | `add` | whoever translates a language, whichever it is |
 //! | `translate` | whoever translates each language it is asked for |
+//!
+//! In `store` truth `add` is not among them: see
+//! [`Config::served_tools`](reef_config::Config::served_tools).
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -73,7 +76,7 @@ where
 {
     let server = Mcp::new(offer::info(), offer::limits(), listening);
     let server = server.instructions(offer::INSTRUCTIONS);
-    reef.config.mcp.open().try_fold(server, |server, tool| {
+    reef.config.served_tools().try_fold(server, |server, tool| {
         let about = offer::about(tool);
         let reef = Arc::clone(reef);
         match tool {

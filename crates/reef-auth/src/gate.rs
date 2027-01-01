@@ -174,7 +174,7 @@ impl Gate {
             .absolute(days(config.session.most));
         Ok(Self {
             keys: held::keys(sessions.clone(), &prefix)?,
-            opened: held::opened(&config.mcp),
+            opened: held::opened(config),
             ways: config.auth.clone(),
             workflow: config.workflow.default.clone(),
             locales: config.project.locales.clone(),

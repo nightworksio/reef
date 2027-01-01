@@ -25,6 +25,20 @@ fn an_assistant_reads_and_adds_and_translates_only_where_the_project_says() {
 }
 
 #[test]
+fn a_text_is_added_over_http_unless_the_store_alone_is_the_truth() {
+    let served = |truth: &str| {
+        let truth = format!("truth = \"{truth}\"\nlayer = \"container\"\nlocales");
+        let config = config(&LEAST.replacen("locales", &truth, 1));
+        let served = config.served_tools().map(McpTool::name);
+        served.collect::<Vec<_>>()
+    };
+    let every = ["search", "show", "check", "add"];
+    assert_eq!(served("files"), every);
+    assert_eq!(served("hybrid"), every);
+    assert_eq!(served("store"), ["search", "show", "check"]);
+}
+
+#[test]
 fn a_tool_is_known_by_the_name_reef_toml_writes() {
     for tool in McpTool::ALL {
         assert_eq!(McpTool::named(tool.name()), Some(tool));

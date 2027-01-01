@@ -58,13 +58,14 @@ impl Reef {
             meant: asked.meant,
         };
         let _writing = self.writing.lock().await;
-        let paths = self.paths();
-        let adding = project::add(&self.project(&paths), &new, &self.clock).await;
+        let reading = self.reading(None).await?;
+        let project = self.project(&reading);
+        let adding = project::add(&project, &reading.instead, &new, &self.clock).await;
         let added = match adding {
             Adding::Added(added) => added,
             Adding::Refused(why) => return Err(refused(why)),
         };
-        self.write(std::slice::from_ref(&added.file)).await?;
+        self.insert(&reading, &added.file).await?;
         Ok(self.added(&new, &added, described))
     }
 
@@ -77,6 +78,9 @@ impl Reef {
         if described && !added.described {
             words =
                 words.and("The catalog's format has no place for a description, so none is kept.");
+        }
+        if self.stored.is_some() {
+            words = words.and("It is in the project's store: `reef sync` writes it into the file.");
         }
         let locales = &self.config.project.locales;
         if !locales.is_empty() {

@@ -52,9 +52,9 @@ Reef does not make it.
   history for good**, for everybody who can read it. Whoever was invited has no
   address there, and neither has an engine: those commits are the account's. In
   every case who it was is in the sidecar and in the message's history, by id.
-- In `files` and `hybrid` truth nothing of `[publish]` but `title` and `author`
-  is read: Reef opens no pull request of the branch.
-  Name one nobody protects, and merge it as any other.
+- Name one nobody protects. With `into = "pull"` in `[publish]`, the preset, what
+  is edited is brought to the main branch by a pull request
+  ([below](#the-pull-request)). With `into = "commit"` Reef opens none.
 - What comes into the main branch reaches the translators once it is merged into
   `REEF_BRANCH`.
 - Each commit is a push, and runs what the repository runs on one.
@@ -63,6 +63,26 @@ Reef does not make it.
   what was seen before is `stale`.
 - On GitLab the branch has a directory `.guard` with one file, by which two
   commits at once are told apart.
+
+### The pull request
+
+In `files` and `hybrid` truth, and with `into = "pull"`, the Worker opens a pull
+request from `REEF_BRANCH` into `[publish] base`, or into the repository's
+default branch, called what `title` says. It looks every `sync_minutes` of
+`[store]`: 15 unless it is set.
+
+- One that is open holds each later edit by itself, so there is one at a time,
+  and nothing Reef wrote in it is written again. One that somebody else opened
+  from the branch does as well.
+- Once it was merged or closed, the next edit is brought by a new one: a branch
+  still at the commit it ended at brings nothing new, however it was merged.
+- Merge it with a merge commit. Squashed or rebased, its commits are in no other
+  branch, so the next pull request lists them again, and may conflict with what
+  the main branch changed since.
+- Where `REEF_BRANCH` is the branch it would go into, there is none.
+- The token writes pull requests as well
+  ([the token](#deploying-it)). One that may not is named on the console, each
+  time, and everything else goes on.
 
 **What it asks the forge.** A page is read at one commit: the branch is asked
 where it is, for its tree, and for all the files the page needs together. On
@@ -166,10 +186,10 @@ value, and every request is answered 503 until it is put right.
 
 `REEF_FORGE_TOKEN` is to reach the contents of the one repository and nothing
 else: a fine-grained token on GitHub with *Contents: read and write*, a project
-token on GitLab with `api`, a token on Forgejo with `write:repository`. Where it opens the pull request of
-`store` truth, it is to write pull requests too: *Pull requests: read and write*
-on GitHub, and `read:user` beside the other on Forgejo. It is
-sent to the forge's API alone. Neither it nor any other secret above is an
+token on GitLab with `api`, a token on Forgejo with `write:repository`. With
+`into = "pull"`, the preset, it opens pull requests too: on GitHub that takes
+*Pull requests: read and write* besides, and on Forgejo `read:user` in `store`
+truth, where it is asked whose it is. It is sent to the forge's API alone. Neither it nor any other secret above is an
 engine's under any name, and each is withheld from everything an engine is sent.
 A token that ends is renewed by hand: Reef signs in as no GitHub App yet.
 
@@ -185,7 +205,8 @@ swept once it is past its time.
 
 A translation again waits in the state's own table of jobs. The Worker's one cron
 trigger, `* * * * *`, has it done within a minute, and sweeps what is past its
-time. The same trigger keeps a store that is the truth in step with the branch. A
+time. The same trigger keeps a store that is the truth in step with the branch, and
+opens the branch's pull request. A
 job is done as [the server](server.md#suggestions-and-translations-again)
 says. Nothing caps what the engines are asked for: a project with a budget has
 none asked ([what it serves](#what-it-serves)).

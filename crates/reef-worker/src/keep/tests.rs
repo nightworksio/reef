@@ -73,7 +73,8 @@ impl Rig {
     }
 
     fn hybrid() -> Self {
-        Self::of("hybrid", "", None, &[(EN, ENGLISH), (NL, DUTCH)])
+        let files = [(EN, ENGLISH), (NL, DUTCH)];
+        Self::of("hybrid", "[publish]\ninto = \"commit\"\n", None, &files)
     }
 
     /// One in `store` truth, committed straight onto its branch.
@@ -226,12 +227,35 @@ fn what_is_not_synced_is_said_and_by_no_text_of_it() {
 }
 
 #[test]
+fn what_is_edited_on_the_branch_is_brought_by_a_pull_request() {
+    for truth in ["files", "hybrid"] {
+        let rig = Rig::of(truth, "", None, &[(EN, ENGLISH), (NL, DUTCH)]);
+        rig.hub.bases(Some("main"), Some(1));
+        rig.run();
+        let said = rig.said();
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(
+            said[0].starts_with("the branch has no pull request: "),
+            "{said:?}"
+        );
+        rig.hub.opens();
+        rig.run();
+        rig.run();
+        // The second finds it open.
+        assert_eq!(rig.hub.made().len(), 2);
+        assert_eq!(rig.said().len(), 1);
+        // In `files` truth there is no store to fill.
+        assert_eq!(rig.stored(NL, "a").is_some(), truth == "hybrid");
+    }
+}
+
+#[test]
 fn a_sync_of_many_files_is_committed_some_at_a_time() {
     let names: Vec<String> = (0..60).map(|at| format!("lang/en/{at:02}.json")).collect();
     let files: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), "{}")).collect();
     let mut rig = Rig::of("hybrid", "", None, &files);
     let text = "[project]\nsource = \"en\"\nlocales = [\"nl\"]\ntruth = \"hybrid\"\n\
-                layer = \"serverless\"\n[[catalog]]\nformat = \"laravel-json\"\n\
+                layer = \"serverless\"\n[publish]\ninto = \"commit\"\n[[catalog]]\nformat = \"laravel-json\"\n\
                 path = \"lang/{locale}/*.json\"\n";
     rig.keeping.config = reef_config::read("reef.toml", text).unwrap();
     for name in &names {

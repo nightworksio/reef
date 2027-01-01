@@ -55,6 +55,7 @@ ${more}`;
 const github = () => {
   const commits = [{ sha: "1".padStart(40, "0"), message: "The first", files: { "locales/en.json": ENGLISH, "locales/nl.json": DUTCH } }];
   const objects = new Map();
+  const pulls = [];
   const head = () => commits.at(-1);
   // A commit, or the branch by its name.
   const at = (reference) => (reference === BRANCH ? head() : commits.find(({ sha }) => sha === reference));
@@ -106,6 +107,17 @@ const github = () => {
       return entries.length > 0 ? { sha: "t", tree: entries, truncated: false } : undefined;
     },
     "GET git/commits": (reference) => ({ sha: reference, tree: { sha: `tree-${reference}` } }),
+    "GET ": () => ({ id: 1, name: "app", full_name: "acme/app", html_url: "https://github.com/acme/app", default_branch: "main" }),
+    "GET compare": () => ({ ahead_by: commits.length - 1, behind_by: 0 }),
+    "GET pulls": () => pulls,
+    "POST pulls": (_, __, { title, body, head: name, base }) => {
+      assert.deepEqual([name, base], [BRANCH, "main"]);
+      const number = pulls.length + 1;
+      const html_url = `https://github.com/acme/app/pull/${number}`;
+      const from = { ref: name, sha: head().sha, repo: { full_name: "acme/app" } };
+      pulls.push({ number, title, body, html_url, state: "open", created_at: "2026-12-01T00:00:00Z", base: { ref: base }, head: from });
+      return pulls.at(-1);
+    },
     "GET contents": (path, query) => {
       const content = at(query.get("ref")).files[path];
       if (content === undefined) return undefined;
@@ -127,7 +139,7 @@ const github = () => {
     const kind = parts.splice(0, parts[0] === "git" ? 2 : 1).join("/");
     return routes[`${method} ${kind}`]?.(parts.join("/"), query, body);
   };
-  return { commits, commit, head, answer, graphql };
+  return { commits, commit, head, pulls, answer, graphql };
 };
 
 // What the Worker is served with: `state` its bindings, and `vars` beside those
@@ -339,7 +351,7 @@ const inAnObject = async (reef) => {
 
 // Where the truth is in the store, the trigger fills it from the branch, and
 // brings what somebody saved to the branch, as one commit.
-const inStep = async (reef) => {
+const inStep = (pulls) => async (reef) => {
   const { hub, ask, worker } = reef;
   await signedIn(reef);
   const empty = await ask("GET", "/api/queue?locale=nl");
@@ -364,6 +376,9 @@ const inStep = async (reef) => {
   assert.ok(JSON.stringify(await message(reef, "thanks")).includes("Thank you"));
   await fires();
   assert.equal(hub.commits.length, before + 1, "in step, and something was committed");
+  // What is edited on the branch is in one pull request; a store is published
+  // into the branch itself here.
+  assert.equal(hub.pulls.length, pulls, reef.logged.join("\n"));
   console.log("worker: it keeps its store and the branch in step");
 };
 
@@ -418,9 +433,9 @@ const oidc = project(`[editor.oidc]\nclient_id = "reef-1"\nissuer = "${ISSUER}"\
 await within(await serving(oidc, DATABASE, { REEF_OIDC_SECRET: "oidc-of-the-test" }), atProvider);
 const truth = (kept, more) => project(more).replace("[[catalog]]", `truth = "${kept}"\n[[catalog]]`);
 const hybrid = '[store]\nbackend = "durable-object"\nsync_minutes = 1\n';
-await within(await serving(truth("hybrid", hybrid), object), inStep);
+await within(await serving(truth("hybrid", hybrid), object), inStep(1));
 const store = '[store]\nsync_minutes = 1\n[publish]\ninto = "commit"\n';
-await within(await serving(truth("store", store), DATABASE), inStep);
+await within(await serving(truth("store", store), DATABASE), inStep(0));
 const itself = `[publish]\nbranch = "${BRANCH}"\n`;
 await within(await serving(truth("store", itself), DATABASE), refusing("REEF_BRANCH and `[publish] branch` are both"));
 await within(await serving(project(), DATABASE, { REEF_FORGE_TOKEN: "" }), refusing("REEF_FORGE_TOKEN is missing"));

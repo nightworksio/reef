@@ -244,7 +244,9 @@ fn a_project_whose_truth_is_in_its_store_is_filled_as_the_trigger_fires() {
         let stored = waited(reef_store::Sheets::new(&kv, space).read(&sheet)).unwrap();
         (jobs.len(), stored.messages.len())
     };
-    assert_eq!(jobs(PROJECT), (1, 0));
+    // The sign-ins are swept by one job, and the other keeps a pull request.
+    assert_eq!(jobs(PROJECT), (2, 0));
+    assert_eq!(jobs(&format!("{PROJECT}into = \"commit\"\n")), (1, 0));
     for truth in ["store", "hybrid"] {
         let truth = format!("layer = \"serverless\"\ntruth = \"{truth}\"\n");
         let project = PROJECT.replace("layer = \"serverless\"\n", &truth);

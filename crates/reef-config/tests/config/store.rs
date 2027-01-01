@@ -24,3 +24,19 @@ fn a_worker_syncs_as_often_as_it_is_told_within_a_day() {
         }
     }
 }
+
+#[test]
+fn a_worker_has_something_to_keep_unless_it_only_commits_to_its_branch() {
+    for (truth, into, kept) in [
+        ("files", "pull", true),
+        ("files", "commit", false),
+        ("store", "commit", true),
+        ("hybrid", "commit", true),
+        ("store", "pull", true),
+    ] {
+        let text = format!(
+            "[project]\nsource = \"en\"\ntruth = \"{truth}\"\n[publish]\ninto = \"{into}\"\n"
+        );
+        assert_eq!(config(&text).is_kept(), kept, "{truth} {into}");
+    }
+}

@@ -98,6 +98,14 @@ impl Config {
         open.filter(move |tool| !apart || *tool != McpTool::Add)
     }
 
+    /// Whether a Worker does something by itself every so many minutes: it keeps
+    /// a store that is the truth in step with its branch, and a pull request of
+    /// what is edited on the branch.
+    #[must_use]
+    pub fn is_kept(&self) -> bool {
+        self.truth != Truth::Files || self.publish.into == Onto::Pull
+    }
+
     /// Whether text written in the code is looked for: it is not where
     /// `[scan] hardcoded` or `[checks] hardcoded` turns it off.
     #[must_use]
@@ -199,7 +207,8 @@ pub struct Store {
     /// The backend. Without one, the layer's preset ([`Store::backend`]).
     pub backend: Option<Backend>,
     /// How many minutes are between two times a Worker brings a store that
-    /// holds the truth and the files together. Without it,
+    /// holds the truth and the files together, and has what is edited on its
+    /// branch in a pull request. Without it,
     /// [`Store::SYNC_MINUTES`].
     pub sync_minutes: Option<u16>,
 }
@@ -213,8 +222,7 @@ impl Store {
     /// The most it may be: a day.
     pub const MOST_SYNC_MINUTES: u16 = 1_440;
 
-    /// How many minutes are between two times a Worker brings the store and the
-    /// files together.
+    /// How many minutes are between two times a Worker does that.
     #[must_use]
     pub fn syncs_every(&self) -> u16 {
         self.sync_minutes.unwrap_or(Self::SYNC_MINUTES)

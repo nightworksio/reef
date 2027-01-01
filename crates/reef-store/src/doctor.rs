@@ -76,12 +76,12 @@ pub fn check(file: &str, config: &Config, report: &mut Report) {
         ));
         report.push(ID, TITLE, finding.at(Location::in_file(file)));
     }
-    let synced = truth != Truth::Files && layer == Layer::Serverless;
+    let synced = config.is_kept() && layer == Layer::Serverless;
     if config.store.sync_minutes.is_some() && !synced {
         let finding = Finding::warn(
             "nothing reads `[store] sync_minutes`",
-            "Only a Worker in `store` or `hybrid` truth brings the files and its store together by \
-             itself.",
+            "Only a Worker reads it, which brings its store and the files together by itself, and \
+             what is edited into a pull request where `[publish] into` says so.",
             "remove it, and run `reef sync`, `reef import` and `reef publish` where the project is \
              checked out",
         );

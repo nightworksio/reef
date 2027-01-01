@@ -84,9 +84,8 @@ something, change it there first. Don't write a private copy.
       messages on `lunarlight-merge`, with property tests; the conflict queue;
       commits and PRs via `lunarlight-forge`.
       `reef sync` keeps `hybrid` truth and `reef publish` exports `store`
-      truth, both on the container layer; `files` truth on Workers is Reef's
-      Worker's (R5.1), `store` and `hybrid` are to come there, and a message in
-      conflict is chosen through the API (R5.1).
+      truth, both on the container layer; a Worker does both by itself (R5.1),
+      and a message in conflict is chosen through the API (R5.1).
 
 ## R5 — Server, auth, editor (agents: `reef-server`, `reef-editor`)
 
@@ -106,12 +105,12 @@ something, change it there first. Don't write a private copy.
       in D1 or a Durable Object, every way to sign in, the editor's pages and the
       job of a translation again; `just worker` builds it and uses it in workerd.
       Where the store is the truth it imports, syncs and publishes by itself,
-      every `sync_minutes`, a sync's files written as one commit.
+      every `sync_minutes`, a sync's files written as one commit. What is edited
+      on its branch it brings to the main one by a pull request.
       Waits on Lunarlight: several requests at a Worker that is starting, of which
       the first alone is answered; and a text and its record written together. To
       come: the three sides in the editor's pages (R5.3); a budget a Worker can hold its engines to, without which one that has a
-      budget asks none; a pull request of a Worker's branch; the push's run and
-      its check run.
+      budget asks none; the push's run and its check run.
 - [ ] **R5.2** `reef-auth`: magic link, invite links, GitHub/GitLab/Forgejo,
       OIDC; roles per locale; configurable list. See first what
       `lunarlight-moth-auth`, `-oauth` and `-session` have of it.

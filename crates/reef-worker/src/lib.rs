@@ -9,7 +9,8 @@
 //!   several of them written as one commit, only where each still is what the
 //!   edit read.
 //! - `keep` brings the branch and the store together every so many minutes,
-//!   where the truth is in the store.
+//!   where the truth is in the store, and has what was edited on the branch
+//!   brought by a pull request (`pull`).
 //! - [`Told::served`] is the application: `reef-server`'s handlers and
 //!   `reef-auth`'s sign-in, over whatever SQL database and client it is handed.
 //!
@@ -23,6 +24,7 @@
 mod branch;
 mod keep;
 mod pages;
+mod pull;
 mod served;
 #[cfg(test)]
 mod testing;

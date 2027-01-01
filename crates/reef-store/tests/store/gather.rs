@@ -170,7 +170,8 @@ fn what_cannot_be_ended_is_said_and_found_again() {
         "another sync came between; sync again".to_owned(),
     )];
     assert_eq!(synced.failed, why);
-    assert_eq!(synced.sheets.len(), 1);
+    let ended = synced.sheets.iter().map(|one| one.sheet.clone());
+    assert_eq!(ended.collect::<Vec<_>>(), [english("lang/en.json")]);
     rig.settle();
     // The store is away, which ends it for every catalog after.
     let rig = moved();

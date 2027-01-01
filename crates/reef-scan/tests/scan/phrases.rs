@@ -244,14 +244,14 @@ fn code_and_what_is_said_not_to_be_translated_are_passed_over() {
                 <style>{{ 'In a style' }}</style> <!-- Not this {{ 'nor this' }} --> {{-- Nor that --}}\n\
                 <span translate=\"no\">Acme <b>and</b> Sons</span> <span class=\"a font-mono\">Some code</span>\n\
                 <i class=\"material-icons\">Shopping cart</i> <span translate=\"yes\">Told here</span>\n\
-                @verbatim <p>Not this</p> @endverbatim @verbatim Not {{ this }} @endverbatim\n";
-    assert_eq!(told(VIEW, view), ["5 Told here"]);
+                @verbatim <p class=\"a\">Told too</p> <code>Not this</code> @endverbatim\n";
+    assert_eq!(told(VIEW, view), ["5 Told here", "6 Told too"]);
     // One that closes itself, or that has no end, takes no other text along.
     let view = "<x-code /><code/>Told here <br translate=\"no\"> <b>and here</b> <code>Not this";
     assert_eq!(told(VIEW, view), ["1 Told here", "1 and here"]);
     // The page ends in a tag.
     assert_eq!(told(VIEW, "Told here <code>Not this <b"), ["1 Told here"]);
-    // What is left of a tag whose name is written by the page is no text.
+    // A tag whose name is written by the page is a tag.
     let view = "<b>Told here</b><{{ $level }} class=\"Some class\">{{ $title }}</{{ $level }}>";
     assert_eq!(told(VIEW, view), ["1 Told here"]);
 }
@@ -297,7 +297,7 @@ fn a_directive_leaves_a_line_an_element_or_a_file_alone() {
                 return back()\n      ->with('status', 'Nor this');\n  }\n  function c() {\n    // reef-ignore\n    \
                 back()\n      ->with('status', 'Nor that');\n    back()\n      ->with('status', 'Told here');\n  }\n}\n";
     assert_eq!(told("app/A.php", code), ["17 Told here"]);
-    let page = "const a = <p>\n  {/* reef-ignore-next-line */}\n  <b\n    title=\"Not this\">Nor this</b>\n  Told here\n</p>;\n";
+    let page = "const a = <p>\n  {/* reef-ignore */}\n  <b\n    title=\"Not this\">Nor this</b>\n  Told here\n</p>;\n";
     assert_eq!(told("src/a.tsx", page), ["5 Told here"]);
 }
 

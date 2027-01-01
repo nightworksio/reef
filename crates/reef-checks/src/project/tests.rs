@@ -4,6 +4,8 @@ use reef_model::{Message, Syntax, Variant, When};
 use super::*;
 use crate::text::tests::locale;
 
+mod library;
+
 /// A `reef.toml` with `more` after its project.
 pub(crate) fn config(more: &str) -> Config {
     let text = format!("[project]\nsource = \"en\"\nlocales = [\"nl\", \"de\"]\n{more}");
@@ -95,6 +97,8 @@ pub(crate) fn project() -> Project {
             path: "lang/en/app.php".to_owned(),
             format: FormatId::LaravelPhp,
             kept: Vec::new(),
+            faults: Vec::new(),
+            libraries: BTreeMap::new(),
             catalog: english,
         }],
         targets: vec![
@@ -336,6 +340,8 @@ fn a_source_text_that_does_not_read_fails_the_syntax_in_its_own_language() {
             path: "messages/en.json".to_owned(),
             format: FormatId::IcuJson,
             kept: Vec::new(),
+            faults: Vec::new(),
+            libraries: BTreeMap::new(),
             catalog: english,
         }],
         // A target whose source is not there is passed over.
@@ -460,6 +466,8 @@ fn a_wrong_condition_does_not_hide_behind_missing() {
             path: "lang/en.json".to_owned(),
             format: FormatId::LaravelJson,
             kept: Vec::new(),
+            faults: Vec::new(),
+            libraries: BTreeMap::new(),
             catalog: english,
         }],
         targets: vec![Target {
@@ -573,6 +581,8 @@ fn a_language_that_splits_its_counts_otherwise_passes_the_gate() {
             path: "lang/en/auth.php".to_owned(),
             format: FormatId::LaravelPhp,
             kept: Vec::new(),
+            faults: Vec::new(),
+            libraries: BTreeMap::new(),
             catalog: catalog(
                 "lang/en/auth.php",
                 "en",
@@ -691,6 +701,8 @@ fn a_translation_is_held_to_what_the_code_passes_where_it_is_known() {
             format: FormatId::LaravelPhp,
             catalog: of("en", "Took :nm"),
             kept: Vec::new(),
+            faults: Vec::new(),
+            libraries: BTreeMap::new(),
         }],
         targets: vec![Target {
             source: 0,

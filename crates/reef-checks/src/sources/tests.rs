@@ -150,6 +150,8 @@ fn the_gate_fails_for_a_catalog_and_holds_a_file_to_orphans() {
             format: reef_model::FormatId::LaravelPhp,
             catalog: crate::project::tests::catalog("lang/en/app.php", "en", Vec::new()),
             kept: Vec::new(),
+            faults: Vec::new(),
+            libraries: BTreeMap::new(),
         }],
         unsourced: Unsourced {
             catalogs: vec![Sourceless {

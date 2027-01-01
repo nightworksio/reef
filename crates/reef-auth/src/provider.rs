@@ -14,7 +14,7 @@ use std::sync::Arc;
 use lunarlight_forge::{Api, Forge, Token, api_of, identity_scopes};
 use lunarlight_http::base::host_and_port;
 use lunarlight_http::{Base, DynHttp, Http as _, Plain, SetCookie};
-use lunarlight_moth::Response;
+use lunarlight_moth::{Peer, Response};
 use lunarlight_oauth::vendors::forge::Instance;
 use lunarlight_oauth::{Client, Metadata, ProviderKeys, WellKnown};
 use lunarlight_secret::Secret;
@@ -134,12 +134,21 @@ impl Door {
         format!("{}/back", self.path())
     }
 
-    /// A sign-in begun: the answer that sends the browser to the provider.
-    pub(crate) async fn begin(&self, ports: &Ports) -> Result<Response, SignInRefusal> {
+    /// A sign-in begun from `peer`, which is held to a limit of them: the answer
+    /// that sends the browser to the provider.
+    pub(crate) async fn begin(
+        &self,
+        ports: &Ports,
+        peer: Option<Peer>,
+    ) -> Result<Response, SignInRefusal> {
         let Ports {
             kv, random, clock, ..
         } = ports;
-        let begun = self.flow.begin(&**kv, &**random, &**clock).await?;
+        let client = peer.map(Peer::subject);
+        let begun = self
+            .flow
+            .begin(&**kv, &**random, &**clock, client.as_deref());
+        let begun = begun.await?;
         begun.response()
     }
 
@@ -332,6 +341,7 @@ impl Turned {
                 | SignInRefusal::State
                 | SignInRefusal::Callback { .. },
             ) => "/sign-in?refused=again",
+            Self::Refused(SignInRefusal::Throttled { .. }) => "/sign-in?refused=often",
             Self::Refused(
                 SignInRefusal::Store { .. }
                 | SignInRefusal::Unrandom
@@ -356,7 +366,8 @@ impl Turned {
                 SignInRefusal::NoFlow
                 | SignInRefusal::FlowExpired
                 | SignInRefusal::State
-                | SignInRefusal::Callback { .. },
+                | SignInRefusal::Callback { .. }
+                | SignInRefusal::Throttled { .. },
             ) => None,
             Self::Refused(refusal) => {
                 let cause = refusal.cause().map(|cause| format!(" ({cause})"));

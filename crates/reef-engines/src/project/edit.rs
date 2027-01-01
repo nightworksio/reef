@@ -17,7 +17,7 @@ use lunarlight_clock::{Clock, Timestamp};
 use lunarlight_files::Files;
 use reef_checks::{Guides, Original, Said};
 use reef_config::Config;
-use reef_formats::{File, Limit};
+use reef_formats::{File, Library, Limit};
 use reef_memory::Origin;
 use reef_model::{
     Entry, Fingerprint, FormatId, Key, Locale, Message, Role, State, Syntax, Variant,
@@ -371,6 +371,9 @@ pub struct Judged<'m> {
     pub standing: &'m Standing,
     /// How long its translation may be, where its place says.
     pub limit: Option<Limit>,
+    /// What the library that shows it holds its translation to, where its
+    /// format has one.
+    pub library: Option<&'m Library>,
     /// What the glossary and the style guide of its language ask.
     pub guides: Guides<'m>,
 }
@@ -417,7 +420,10 @@ impl Judging<'_> {
             Vec::new()
         } else {
             let source = &message.source.message;
-            let original = Original::of(source, message.format, locale, message.limit);
+            let original = Original {
+                library: message.library.cloned(),
+                ..Original::of(source, message.format, locale, message.limit)
+            };
             reef_checks::message(&original, &texts, message.guides, self.config)
         };
         if problems.iter().any(Problem::blocks) {
@@ -488,12 +494,14 @@ impl Judging<'_> {
             text: &pair.opened.text,
         };
         let limit = read.format.limit(&file, key);
+        let libraries = read.libraries(&self.config.project.source);
         let message = Judged {
             source: entry,
             format: read.files.format,
             existing,
             standing: &standing,
             limit,
+            library: libraries.get(key),
             guides,
         };
         let verdict = self.judge(edit, &message)?;

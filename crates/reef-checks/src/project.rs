@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use lunarlight_doctor::Report;
 use reef_config::{Check, Config, Severity};
-use reef_formats::Limit;
+use reef_formats::{Faulty, Library, Limit};
 use reef_memory::{Glossary, StyleGuide};
 use reef_model::{Catalog, Entry, FormatId, Key, Locale};
 
@@ -20,7 +20,7 @@ use crate::problem::Problem;
 use crate::report::{Asked, Found, Said as Saying, reported};
 use crate::rules::{Guides, guided};
 use crate::sources::Unsourced;
-use crate::text::validate_written;
+use crate::text::{checked, validate_written};
 
 /// A catalog in the source language.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,6 +35,23 @@ pub struct Source {
     /// keeps as it is, as texts PHP joins. The app shows it, so code that asks
     /// for one asks for what is there.
     pub kept: Vec<Key>,
+    /// What the library that shows its messages finds wrong with them.
+    pub faults: Vec<Faulty>,
+    /// What that library holds a translation of each message to.
+    pub libraries: BTreeMap<Key, Library>,
+}
+
+impl Source {
+    /// Its message `entry`, as its translation in `target` is held to it.
+    #[must_use]
+    pub fn original(&self, entry: &Entry, target: &Target) -> Original {
+        let limit = target.limits.get(&entry.key).copied();
+        let into = &target.catalog.locale;
+        Original {
+            library: self.libraries.get(&entry.key).cloned(),
+            ..Original::of(&entry.message, self.format, into, limit)
+        }
+    }
 }
 
 /// The catalog of one language a catalog of the source language is
@@ -170,6 +187,7 @@ pub fn check(project: &Project, config: &Config, usages: &Usages) -> Report {
     let severity = |check: Check, locale: &Locale| config.checks.severity(check, locale);
     for catalog in &project.sources {
         syntax(catalog, config, &mut found);
+        faults(catalog, config, &mut found);
         if let (Usages::Scanned(used), wanted) = (usages, severity(Check::Unused, source)) {
             let unused = keys(&catalog.catalog).filter(|entry| !used.keys.contains(&entry.key));
             let unused: Vec<Key> = unused.map(|entry| entry.key.clone()).collect();
@@ -393,6 +411,25 @@ fn syntax(of: &Source, config: &Config, found: &mut Vec<Found>) {
     }
 }
 
+/// Each message of a catalog in the source language that the library that
+/// shows it finds fault with.
+fn faults(of: &Source, config: &Config, found: &mut Vec<Found>) {
+    let source = &config.project.source;
+    for faulty in &of.faults {
+        let check = checked(faulty.fault.kind);
+        let severity = config.checks.severity(check, source);
+        if severity != Severity::Off {
+            let problem = Problem {
+                check,
+                severity,
+                when: String::new(),
+                what: faulty.fault.what.clone(),
+            };
+            texts(found, &faulty.path, source, &faulty.key, problem);
+        }
+    }
+}
+
 /// A finding of `problem`, in the text of `key` in `path`.
 fn texts(found: &mut Vec<Found>, path: &str, locale: &Locale, key: &Key, problem: Problem) {
     found.push(Found {
@@ -458,12 +495,11 @@ fn held(
         let Some(translation) = translated.get(&entry.key) else {
             continue;
         };
-        let limit = target.limits.get(&entry.key).copied();
         let names = used.and_then(|used| used.passed.get(&entry.key));
         let original = Original {
             passed: names.cloned().unwrap_or_default(),
             handed: names.is_none() && used.is_some_and(|used| used.handed.contains(&entry.key)),
-            ..Original::of(&entry.message, of.format, locale, limit)
+            ..of.original(entry, target)
         };
         for problem in message(&original, &said(translation), guides, config) {
             texts(found, path, locale, &entry.key, problem);

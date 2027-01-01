@@ -55,7 +55,7 @@ where
 {
     for door in doors {
         let (out, back) = (Arc::clone(door), Arc::clone(door));
-        let leave = move |gate: Passed| leave_for(Arc::clone(&out), gate);
+        let leave = move |gate: Passed, peer: Option<Peer>| leave_for(Arc::clone(&out), gate, peer);
         let come = move |gate: Passed, callback: Callback, headers: HeaderMap| {
             come_back(Arc::clone(&back), gate, callback, headers)
         };
@@ -125,8 +125,8 @@ async fn ways(Passed(gate): Passed) -> Json<Ways> {
 }
 
 /// The browser sent to the provider of `door`, or told why it is not.
-async fn leave_for(door: Arc<Door>, Passed(gate): Passed) -> Response {
-    let begun = door.begin(gate.ports()).await;
+async fn leave_for(door: Arc<Door>, Passed(gate): Passed, peer: Option<Peer>) -> Response {
+    let begun = door.begin(gate.ports(), peer).await;
     begun.unwrap_or_else(|refused| turned(&door, &refused.into()))
 }
 

@@ -601,12 +601,17 @@ async fn surveyed<F: Files>(
                 source,
                 text: &read.text,
             };
+            // The file was read, so it reads.
             let kept = read.format.kept(&file).unwrap_or_default();
+            let faults = read.format.faults(&file).unwrap_or_default();
+            let libraries = read.libraries(source);
             reef_checks::Source {
                 kept: kept.into_iter().filter_map(|kept| kept.key).collect(),
                 path: read.place.path,
                 format: read.files.format,
                 catalog: read.source,
+                faults,
+                libraries,
             }
         })
         .collect();
@@ -673,6 +678,7 @@ fn plan_into<F>(
     let target = plan.targets.len();
     plan.targets
         .push(Target::of(read, &locale, &opened, &sidecar));
+    let mut libraries = read.libraries(&config.project.source);
     let mut seen = BTreeSet::new();
     for entry in &read.source.entries {
         let key = &entry.key;
@@ -718,13 +724,14 @@ fn plan_into<F>(
             translations: Some(&opened.translated),
             max_length: limit.map(|limit| u32::try_from(limit.most).unwrap_or(u32::MAX)),
         };
-        plan.jobs.push(prepared(
+        let job = prepared(
             &subject,
             &context.material,
             &context.asks,
             config,
             context.redactor,
-        ));
+        );
+        plan.jobs.push(job.shown_by(libraries.remove(key)));
         plan.pending.push(Pending {
             target,
             entry: entry.clone(),

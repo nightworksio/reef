@@ -211,7 +211,9 @@ sends `open` from its button. So a mail scanner that follows a link spends
 none, and nobody works in another's account without having seen whose it is.
 
 Every `POST` is refused from a page of another site (403). An address and a
-client are each held to a limit of the links they ask for (429). A link is
+client are each held to a limit of the links they ask for (429), and a client to
+one of the sign-ins it begins at a provider: 20 at once, and then one each 6
+seconds. A link is
 mailed once `POST /auth/link` was answered, so how long that takes does not say
 whether anybody was mailed.
 

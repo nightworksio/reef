@@ -59,7 +59,6 @@ And, as it is not certain or cannot be read yet:
 - a text kept in a variable, a constant, a property or a list first, as
   Filament's `$navigationLabel`, and one a function of its own answers;
 - Alpine's `:title="'Close'"` and `x-text` on an element, which are a script;
-- HTML in `@verbatim`, and a tag whose name the page writes, `<{{ $tag }}>`;
 - a Blade template with no element, which may be a script or a list for a
   machine, unless it extends, fills or uses a layout or a component;
 - Rust, but for the calls a project names.
@@ -81,7 +80,7 @@ A comment that starts with `reef-ignore`, in any language:
 |---|---|
 | `reef-ignore` on a line of its own | the next line, and the whole of the element, the call, the statement or the function that starts there |
 | `reef-ignore` after code | that line |
-| `reef-ignore-next-line` | as the first, wherever it stands. JSX needs this one: `{/* reef-ignore-next-line */}` |
+| `reef-ignore-next-line` | as the first, wherever it stands. |
 | `reef-disable` … `reef-enable` | the lines between them |
 | `reef-ignore-file` | the file |
 

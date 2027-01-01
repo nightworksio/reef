@@ -17,7 +17,7 @@
 use reef_checks::{Guides, Original, Said, conditions};
 use reef_config::Checks;
 use reef_context::{Clean, Payload, PlaceholderKind};
-use reef_formats::Limit;
+use reef_formats::{Library, Limit};
 use reef_model::Variant;
 
 use crate::proposal::Proposal;
@@ -147,7 +147,22 @@ pub fn validate(
     guides: Guides<'_>,
     checks: &Checks,
 ) -> Vec<Problem> {
-    let original = original(payload);
+    validate_by(payload, None, texts, guides, checks)
+}
+
+/// The same, and by what the `library` that shows the message asks of it,
+/// where its format has one.
+pub(crate) fn validate_by(
+    payload: &Payload,
+    library: Option<&Library>,
+    texts: &[Said],
+    guides: Guides<'_>,
+    checks: &Checks,
+) -> Vec<Problem> {
+    let original = Original {
+        library: library.cloned(),
+        ..original(payload)
+    };
     let mut problems = reef_checks::validate(&original, texts, checks);
     problems.extend(reef_checks::guided(&original, texts, guides, checks));
     problems
@@ -189,5 +204,6 @@ fn original(payload: &Payload) -> Original {
         // An engine answers each form it is asked for.
         one_for_all: false,
         limit,
+        library: None,
     }
 }

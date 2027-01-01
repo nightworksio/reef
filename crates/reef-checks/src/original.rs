@@ -2,7 +2,7 @@
 
 use lunarlight_messageformat as mf;
 use lunarlight_messageformat::placeholder::Style;
-use reef_formats::Limit;
+use reef_formats::{Library, Limit};
 use reef_memory::SlotKind;
 use reef_model::{FormatId, Locale, Message, Syntax, When};
 use serde::{Deserialize, Serialize};
@@ -64,6 +64,9 @@ pub struct Original {
     pub one_for_all: bool,
     /// How long a translation may be, where its place says.
     pub limit: Option<Limit>,
+    /// What the library that shows it holds a translation to, where its format
+    /// has one that asks for more than its syntax does.
+    pub library: Option<Library>,
 }
 
 impl Original {
@@ -130,6 +133,7 @@ impl Original {
                         | FormatId::VueI18n
                 ),
             limit,
+            library: None,
         }
     }
 

@@ -39,7 +39,7 @@ use lunarlight_messageformat::placeholder::{
 };
 use lunarlight_secret::REDACTED;
 use reef_config::{Check, Checks, Severity};
-use reef_formats::{Counted, Limit};
+use reef_formats::{Counted, FaultKind, Limit};
 use reef_memory::{Abstracted, Slot, SlotKind};
 use reef_model::{Syntax, When};
 
@@ -430,9 +430,19 @@ impl Found<'_> {
         if let Ok(source) = mf::Message::parse(source, syntax) {
             findings.extend(message.compare(&source));
         }
+        let original = self.original;
         for finding in findings {
+            // Its library holds an argument to what the message declares it as,
+            // which the source may write more plainly than another language can.
+            if original.library.is_some() && finding.kind == mf::FindingKind::OtherArgumentKind {
+                continue;
+            }
             let (check, said) = described(finding.kind);
             self.add(check, when, format!("{said}: `{}`", finding.name));
+        }
+        let library = original.library.iter();
+        for fault in library.flat_map(|library| library.faults(&original.into, text)) {
+            self.add(checked(fault.kind), when, fault.what);
         }
     }
 }
@@ -493,6 +503,14 @@ fn described(kind: mf::FindingKind) -> (Check, &'static str) {
     listed.map_or((Check::Syntax, kind.name()), |(_, check, said)| {
         (*check, *said)
     })
+}
+
+/// The check a fault of `kind` fails.
+pub(crate) const fn checked(kind: FaultKind) -> Check {
+    match kind {
+        FaultKind::Argument => Check::Placeholders,
+        FaultKind::Message => Check::Syntax,
+    }
 }
 
 /// Each kind of finding, the check it fails, and what it says.

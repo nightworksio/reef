@@ -8,6 +8,8 @@ use reef_model::{
 
 use crate::golden;
 
+mod library;
+
 const DIRECTORY: &str = "crates/door/messages";
 
 fn catalog(path: &str) -> CatalogFiles {
@@ -209,6 +211,18 @@ fn a_text_that_is_put_is_made_from_the_english_of_now() {
         ),
         Ok(DUTCH.replace("852a5b1bc700f8c3", "c87a6959acb30269"))
     );
+}
+
+#[test]
+fn a_text_of_several_lines_stays_on_them() {
+    let over = "[kind.shut]\nmessage = \"\"\"\n.input {$n :integer}\n.match $n\n\
+                * {{dicht}}\"\"\"\nstate = \"reviewed\"\nsource = \"f0a15e8a15f44809\"\n";
+    let text = ".input {$n :integer}\n.match $n\n* {{gesloten}}";
+    let after = write(over, &[put("door.kind.shut", text, None)]).expect("it is written");
+    let wanted = over
+        .replace("dicht", "gesloten")
+        .replace("reviewed", "draft");
+    assert_eq!(after, wanted);
 }
 
 #[test]

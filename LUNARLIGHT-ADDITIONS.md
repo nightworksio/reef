@@ -9,7 +9,8 @@ A row goes once Reef uses what it asks for: git keeps what was asked before.
 
 ## Asked for on 2026-12-30
 
-All of it is being built for Lunarlight 0.1.0.
+All of it is being built for Lunarlight 0.1.0, but the row of `catalog`, which was
+added on 2027-01-01.
 
 ### An open package of Reef waits for it
 
@@ -27,7 +28,6 @@ All of it is being built for Lunarlight 0.1.0.
 
 | Component | What | Until then |
 |---|---|---|
-| `signin` | A sign-in begun at a provider held to a limit for each client, as `MagicLinks::ask` holds a link | each is removed within three hours, by `sweep_sign_ins` |
 | `oauth` | An OpenID provider's metadata kept and read again as it is due, as `ProviderKeys` keeps its keys | read once as `reef serve` starts, which stops where the provider does not answer |
 | `forge` | The login of the account a token is of, without its addresses, for a job's token too | `reef publish` takes `--account`, and `github-actions[bot]` in the Action |
 | `forge` | `move_branch` by force only from the commit the caller names | `reef translate` never moves a branch by force: one whose pull request was squashed has to be removed first |
@@ -36,9 +36,7 @@ All of it is being built for Lunarlight 0.1.0.
 | `messageformat` | `Pseudo::write` and `Pseudo::laravel` take ranges to keep, as `Pseudo::keeping` does | `reef-context/src/pseudo.rs` puts a character of the private use area in the place of each, and each counts for the length that is added |
 | `moth-workers` | Why a build failed, on the console, for an application whose errors hold no value | `reef-worker` writes the line itself |
 | `moth-workers` | `serve!` in a crate that does not name `wasm-bindgen`. It may do so already: nobody tried | `reef-worker` names it |
-| `shots` | A browser found where macOS keeps one, in `/Applications` | `reef screenshots --binary` |
-| `facts` | A comment of JSX alone on its line: the `{` before it counts as code, so `reef-ignore` there covers its own line | `reef-ignore-next-line` |
-| `facts` | The HTML in `@verbatim`, and a tag whose name an echo writes, `<{{ $level }} class="a">` | a text with a closing tag, `{{` or `="` in it is passed over |
+| `catalog` | One translation checked against its `Entry`, in a language, without the files of a catalog | `reef-formats/src/lunarlight/library.rs` writes a catalog of the one message and has it read, for each text |
 | `dom` | The focus on what is drawn next, once it is there, and the address bar replaced | `reef-editor/src/page/browser.rs` |
 
 Not decided, and so not being built: whether `dom` keeps a value in the

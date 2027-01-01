@@ -4,8 +4,8 @@
   "description": "The editor in a browser, against the binary that serves it",
   "type": "module",
   "scripts": {
-    "test": "playwright test --grep-invert \"@shots|@worker\"",
-    "worker": "playwright test --grep @worker",
+    "test": "playwright test --grep-invert @shots",
+    "worker": "playwright test --config worker.config.mjs",
     "shots": "playwright test --grep @shots"
   },
   "devDependencies": {

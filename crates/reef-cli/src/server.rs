@@ -16,9 +16,10 @@ use lunarlight_shown::Shown;
 use lunarlight_signin::Csrf;
 use reef_config::{Config, SignIn};
 use reef_engines::DynEngine;
-use reef_engines::project::{self, Uncommitted, Written};
+use reef_engines::project::{self, Instead, Uncommitted, Written};
 use reef_server::{Checkout, Server, Store, Unlisted, Writing, queues};
 use reef_store::{Mode, Space};
+use reef_workflow::By;
 
 use crate::translate::{self, Environment, mistakes};
 use crate::walk;
@@ -228,7 +229,12 @@ impl Checkout for Disk {
         ready(Ok(walk::files(&self.root, &self.config)))
     }
 
-    async fn commit(&self, written: &[Written]) -> Result<(), Uncommitted> {
+    /// None: a file of the disk is at hand.
+    fn together(&self, _: &[String]) -> impl Future<Output = Instead> + Send {
+        ready(Instead::new())
+    }
+
+    async fn commit(&self, written: &[Written], _: &By) -> Result<(), Uncommitted> {
         project::commit(&self.files, written).await
     }
 }

@@ -19,6 +19,7 @@ const built = join(template, "build");
 
 const NAME = "reef";
 const SITE = "https://translate.example";
+const ISSUER = "https://id.example";
 // 32 characters, the fewest what signs a link has.
 const LONG = "0123456789abcdef".repeat(2);
 const TOKEN = "github_pat_of_the_test";
@@ -157,6 +158,12 @@ const serving = async (toml, state, vars = {}) => {
       translated.push(sent);
       return Response.json({ translations: body.text.map(() => ({ detected_source_language: "EN", text: "Bedankt" })) });
     }
+    if (request.url === `${ISSUER}/.well-known/openid-configuration`) {
+      // As long as a provider may take, so that the Worker has to wait for it.
+      await sleep(200);
+      const at = { authorization_endpoint: `${ISSUER}/authorize`, token_endpoint: `${ISSUER}/token`, jwks_uri: `${ISSUER}/keys` };
+      return Response.json({ issuer: ISSUER, ...at, response_types_supported: ["code"] });
+    }
     return Response.json({ message: "nobody is here" }, { status: 599 });
   };
   const read = (path) => readFileSync(join(built, path), "utf8");
@@ -247,7 +254,7 @@ const message = async ({ ask }, key) => (await ask("GET", `/api/message?locale=n
 const place = { locale: "nl", path: "locales/nl.json" };
 
 // What everything the Worker wrote and answered must not hold.
-const kept = [TOKEN, "postmark-of-the-test", "deepl-of-the-test", LONG];
+const kept = [TOKEN, "postmark-of-the-test", "deepl-of-the-test", "oidc-of-the-test", LONG];
 
 const used = async (reef) => {
   const { hub, asked, translated, logged, worker, ask } = reef;
@@ -349,6 +356,21 @@ const budgeted = async (reef) => {
   console.log("worker: with a budget it asks no engine, and saves");
 };
 
+// Whoever signs in at an OpenID provider is sent where it says, which the Worker
+// asks it once, before it answers anybody. Two who come at once are not tried:
+// of those a Worker that is starting answers the first alone
+// (LUNARLIGHT-ADDITIONS.md).
+const atProvider = async ({ asked, worker }) => {
+  const begin = () => worker.dispatchFetch(`${SITE}/auth/with/oidc`, { redirect: "manual" });
+  for (const answer of [await begin(), await begin()]) {
+    const to = new URL(answer.headers.get("location"));
+    assert.equal(`${to.origin}${to.pathname}`, `${ISSUER}/authorize`);
+    assert.equal(to.searchParams.get("client_id"), "reef-1");
+  }
+  assert.deepEqual(asked, ["GET id.example/.well-known/openid-configuration"]);
+  console.log("worker: it waits for an OpenID provider, and sends people there");
+};
+
 // A Worker that cannot serve what it is told says so on its console, by the
 // names of its settings, and answers nothing else.
 const refusing = (why) => async (reef) => {
@@ -361,6 +383,8 @@ await within(await serving(project(), DATABASE), used);
 const object = { REEF_OBJECT: { type: "durable-object", worker: NAME, exportName: "Held" } };
 await within(await serving(project('[store]\nbackend = "durable-object"\n'), object), inAnObject);
 await within(await serving(project("[context.budget]\ntokens = 1000\n"), DATABASE), budgeted);
+const oidc = project(`[editor.oidc]\nclient_id = "reef-1"\nissuer = "${ISSUER}"\n`).replace('"invite"]', '"invite", "oidc"]');
+await within(await serving(oidc, DATABASE, { REEF_OIDC_SECRET: "oidc-of-the-test" }), atProvider);
 const stored = project().replace("[[catalog]]", 'truth = "store"\n[[catalog]]');
 await within(await serving(stored, DATABASE), refusing("truth is not served on Workers yet"));
 await within(await serving(project(), DATABASE, { REEF_FORGE_TOKEN: "" }), refusing("REEF_FORGE_TOKEN is missing"));

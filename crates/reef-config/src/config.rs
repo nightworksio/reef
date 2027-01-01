@@ -234,6 +234,9 @@ pub struct Publish {
     pub base: Option<String>,
     /// The commit's message, and the pull request's title.
     pub title: String,
+    /// Whom the commit of an edit names as its author, where the editor commits
+    /// each.
+    pub author: Author,
 }
 
 impl Default for Publish {
@@ -244,8 +247,20 @@ impl Default for Publish {
             branch: "reef/translations".to_owned(),
             base: None,
             title: "Update the translations".to_owned(),
+            author: Author::Account,
         }
     }
+}
+
+/// Whom the commit of an edit names as its author.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Author {
+    /// The account the commit is made with, which says no more than that.
+    Account,
+    /// Whoever made the edit, by the name and the address `[editor.people]`
+    /// gives them, which the repository's history then keeps.
+    Person,
 }
 
 /// Where `reef publish` commits.

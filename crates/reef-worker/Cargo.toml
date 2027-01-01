@@ -34,8 +34,6 @@ lunarlight-http.workspace = true
 lunarlight-mailer.workspace = true
 lunarlight-signin.workspace = true
 lunarlight-moth.workspace = true
-# What answers at once, run where nothing waits.
-lunarlight-port.workspace = true
 # The jobs, kept in the store and done as the cron trigger fires.
 lunarlight-queue.workspace = true
 lunarlight-secret.workspace = true
@@ -47,13 +45,12 @@ reef-config.workspace = true
 reef-engines.workspace = true
 reef-server.workspace = true
 reef-store.workspace = true
+reef-workflow.workspace = true
 
 # What speaks to the Worker's runtime: no native build compiles any of it.
 [target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
 lunarlight-moth-workers.workspace = true
 lunarlight-redact.workspace = true
-# `serve!` writes a class that names it (LUNARLIGHT-ADDITIONS.md).
-wasm-bindgen.workspace = true
 
 [dev-dependencies]
 http.workspace = true

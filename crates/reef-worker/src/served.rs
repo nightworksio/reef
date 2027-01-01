@@ -4,7 +4,6 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
-use std::task::Poll;
 use std::time::Duration;
 
 use lunarlight_clock::{Clock, SystemClock, Timer};
@@ -14,7 +13,6 @@ use lunarlight_files_forge::BranchFiles;
 use lunarlight_http::Http;
 use lunarlight_mailer::Ways;
 use lunarlight_moth::App;
-use lunarlight_port::poll_once;
 use lunarlight_queue::SqlQueue;
 use lunarlight_rand::SystemRandom;
 use lunarlight_store::{CurrentKv, CurrentSql, SqlKv};
@@ -56,15 +54,6 @@ pub fn outward(policy: Policy) -> Policy {
     }
 }
 
-/// What `work` comes to, which waits for nothing: a runtime builds an
-/// application in a call that cannot wait.
-fn at_once<T>(work: impl Future<Output = Result<T, String>>) -> Result<T, String> {
-    match poll_once(work) {
-        Poll::Ready(done) => done,
-        Poll::Pending => Err("the Worker waited for something as it was built".to_owned()),
-    }
-}
-
 /// `why`, as what stops the Worker.
 fn stopped(why: impl fmt::Display) -> String {
     why.to_string()
@@ -76,27 +65,15 @@ impl Told {
     /// policy each is held to. `log` is told what does not work, an engine that
     /// is served without among it.
     ///
-    /// Nothing is asked of any of them here: the database's tables are made as
-    /// the application starts.
+    /// None of them is asked anything here but the `OpenID` provider people sign
+    /// in at, where there is one: what it says of itself. The database's tables
+    /// are made as the application starts.
     ///
     /// # Errors
     ///
-    /// A setting that is missing or wrong, by its name and never by its value.
-    pub fn served<H, R, E>(
-        self,
-        sql: CurrentSql,
-        network: impl Fn(Policy) -> Result<Egress<H, R>, E>,
-        log: Log,
-    ) -> Result<Served, String>
-    where
-        H: Http + Send + 'static,
-        R: Resolver + Timer + Clock + Send + 'static,
-        E: fmt::Display,
-    {
-        at_once(self.made(sql, network, log))
-    }
-
-    async fn made<H, R, E>(
+    /// A setting that is missing or wrong, by its name and never by its value,
+    /// and a provider that does not say how it is signed in at.
+    pub async fn served<H, R, E>(
         self,
         sql: CurrentSql,
         network: impl Fn(Policy) -> Result<Egress<H, R>, E>,

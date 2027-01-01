@@ -110,7 +110,9 @@ is an OAuth app. Its secret is in the environment, never in `reef.toml`:
 - **An OpenID provider is asked what it says of itself as the server starts.**
   One that does not answer, or names another issuer, stops it. Its keys are
   fetched as they are needed, and again once it changes them; its endpoints are
-  read again as the server is started again.
+  read again as the server is started again. A Worker asks as each isolate
+  starts, and one that is not answered tries again at the next request: while the
+  provider is out of reach, a new isolate serves nobody.
 - A GitLab or a Forgejo may be below a path of its host, as
   `https://example.com/gitlab`. A GitHub server has a host of its own.
 

@@ -30,12 +30,13 @@ fn say(level: Level, what: &str) {
     Console.write(&host_line(redactor.as_ref(), level, &line));
 }
 
-fn build(env: &Env) -> Result<Worker<Server>, Box<dyn Error>> {
+async fn build(env: &Env) -> Result<Worker<Server>, Box<dyn Error>> {
     // The host says that it was not built, and not why.
-    made(env).inspect_err(|why| say(Level::Error, &why.to_string()))
+    let made = made(env).await;
+    made.inspect_err(|why| say(Level::Error, &why.to_string()))
 }
 
-fn made(env: &Env) -> Result<Worker<Server>, Box<dyn Error>> {
+async fn made(env: &Env) -> Result<Worker<Server>, Box<dyn Error>> {
     let told = Told::read(&|name| env.var(name).ok())?;
     let sql = match told.kept() {
         Kept::Database => CurrentSql::new(env.d1(DATABASE)?),
@@ -43,7 +44,7 @@ fn made(env: &Env) -> Result<Worker<Server>, Box<dyn Error>> {
     };
     let network = |policy| http(outward(policy));
     let log = Arc::new(|what: &str| say(Level::Warning, what));
-    let Served { app, jobs } = told.served(sql, network, log)?;
+    let Served { app, jobs } = told.served(sql, network, log).await?;
     Ok(Worker::new(app.log(Console)).polling(jobs, ROUNDS))
 }
 

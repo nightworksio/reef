@@ -128,7 +128,6 @@ those every layer serves.
 |---|---|---|
 | `truth = "store"` or `"hybrid"` in `[project]` | a store that holds the truth | container |
 | `auth` in `[editor]` | signing in to the deployed editor | serverless |
-| `[editor.oidc]` | signing in at an OpenID provider | container |
 | `backend = "d1"` or `"durable-object"` in `[store]` | a store on Cloudflare | serverless |
 | `backend = "sqlite"` or `"postgres"` in `[store]` | a SQLite or Postgres store | container |
 | `level = 3` in `[context]` or `[context.locale.<tag>]` | screenshots of the running app | container |
@@ -829,6 +828,7 @@ into = "pull"              # pull | commit
 branch = "reef/translations"
 base = "main"              # the repository's default branch unless set
 title = "Update the translations"
+author = "account"         # account | person: whom a Worker's commit of an edit names
 ```
 
 Where each translation stands (its state, the fingerprint of the source it

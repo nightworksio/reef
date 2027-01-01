@@ -16,7 +16,6 @@ not served, and a Worker that is told such a `reef.toml` does not start.
 | Not served | What to do |
 |---|---|
 | `store` and `hybrid` truth: a Worker alone reaches its store, and nothing there fills it from the files (`reef import`), keeps it in step with them (`reef sync`) or publishes it yet | `truth = "files"`, or the container |
-| signing in at an OpenID provider, which has to be asked what it says of itself before anybody signs in | another way in `auth`, or the container |
 | screenshots, the context of level 3 | level 2, or the container |
 | Workers KV, which cannot compare and set | D1 or a Durable Object |
 | mail over SMTP | Postmark, Resend or Mailgun |
@@ -47,10 +46,14 @@ Reef does not make it.
   written over. One of other files is no conflict, and the edit follows it.
 - Workers run in many places at once and share no lock, and need none: the
   forge refuses the second of two commits, whoever made them.
-- A commit's author is the account `REEF_FORGE_TOKEN` is of, and never the
-  person who edited. Who that was is in the sidecar and in the message's history,
-  by the id `reef.toml` gives them.
-- Nothing else of `[publish]` is read: Reef opens no pull request of the branch.
+- A commit's author is the account `REEF_FORGE_TOKEN` is of. With
+  `author = "person"` in `[publish]` it is whoever made the edit, by their name
+  and address in `[editor.people]`: **the address is then in the repository's
+  history for good**, for everybody who can read it. Whoever was invited has no
+  address there, and neither has an engine: those commits are the account's. In
+  every case who it was is in the sidecar and in the message's history, by id.
+- Nothing of `[publish]` but `title` and `author` is read: Reef opens no pull
+  request of the branch.
   Name one nobody protects, and merge it as any other.
 - What comes into the main branch reaches the translators once it is merged into
   `REEF_BRANCH`.
@@ -61,17 +64,21 @@ Reef does not make it.
 - On GitLab the branch has a directory `.guard` with one file, by which two
   commits at once are told apart.
 
-**It asks the forge a great deal, one request after another.** Each file read is
-three requests, and one that is not there up to six. In the test, of one catalog
-in one language, the queue is 21 requests and a save is 58, and each further
-catalog adds some nine to a page. So:
+**What it asks the forge.** A page is read at one commit: the branch is asked
+where it is, for its tree, and for all the files the page needs together. On
+GitHub that is one request for a hundred files, and on GitLab and Forgejo one
+for each. A file that is not there costs none, and on GitHub and Forgejo one
+that did not change is not read again by the same isolate. So:
 
-- a Worker on Cloudflare's free plan, which may ask 50 things for each request it
-  answers, saves nothing: the paid plan is needed;
-- a page of a project of many catalogs takes as long as those requests do, and
-  a forge limits what one token may ask in an hour. Such a project is served
-  better by the container, until a branch is read in few requests
-  ([LUNARLIGHT-ADDITIONS](../../LUNARLIGHT-ADDITIONS.md)).
+- a page of a project of many catalogs takes about as long as one of a few on
+  GitHub, and on the others grows with the files of the language that is shown;
+- a forge limits what one token may ask in an hour, and Cloudflare what a Worker
+  may for each request it answers.
+
+**A Worker that is starting answers one request.** Of several that reach a new
+isolate at once, the first is answered and the others get a 500, and asking again
+serves them. It is a fault of what Reef is built on, which is told of it
+([LUNARLIGHT-ADDITIONS](../../LUNARLIGHT-ADDITIONS.md)).
 
 ## The state
 

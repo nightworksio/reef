@@ -37,7 +37,7 @@ use reef_checks::Said;
 use reef_config::Severity;
 use reef_engines::project::{self, Edit, Edited, Refused, Survey, Wanted};
 use reef_model::{Key, Locale, Role, State};
-use reef_workflow::{Person, Standing};
+use reef_workflow::{By, Person, Standing};
 use serde::{Deserialize, Serialize};
 
 use crate::truth::{self, Reading, Unwritten};
@@ -530,7 +530,10 @@ async fn edited(
     let _writing = server.writing.turn().await;
     let reading = Reading::read(server, &config, locale).await?;
     let made = reading.edit(person, &edits).await?;
-    match reading.write(made.files).await {
+    match reading
+        .write(made.files, &By::Person(person.id.clone()))
+        .await
+    {
         Ok(()) => {
             notes::edits(server, person, &edits, &made.edits).await;
             Ok(made.edits)

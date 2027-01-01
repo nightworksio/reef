@@ -29,8 +29,8 @@ use reef_engines::project::{Survey, Uncommitted, Written};
 use reef_model::{Fingerprint, Locale, Role};
 use reef_store::{Mode, StoreLedger};
 use reef_workflow::{
-    Change, Choice, Conflict, Flow, Ledger as _, LedgerError, Person, Sheet, Sidecars, Standing,
-    kept_text,
+    By, Change, Choice, Conflict, Flow, Ledger as _, LedgerError, Person, Sheet, Sidecars,
+    Standing, kept_text,
 };
 use serde::{Deserialize, Serialize};
 
@@ -296,7 +296,7 @@ pub(crate) async fn settle(
         path: asked.path,
         locale,
     };
-    record(&server, &sheet, change).await?;
+    record(&server, &sheet, change, &By::Person(person.id.clone())).await?;
     if hybrid {
         contest::left(&server, &sheet, &key).await?;
     }
@@ -307,14 +307,14 @@ pub(crate) async fn settle(
     }))
 }
 
-/// Writes `change` into the record of `sheet`, which the conflicts of where a
+/// Writes `change`, which `by` made, into the record of `sheet`, which the conflicts of where a
 /// translation stands are in: the store's, or its sidecar.
 ///
 /// # Errors
 ///
 /// The record of the key moved since it was read, or could not be read or
 /// written. Nothing is written over.
-async fn record(server: &Server, sheet: &Sheet, change: Change) -> Result<(), Problem> {
+async fn record(server: &Server, sheet: &Sheet, change: Change, by: &By) -> Result<(), Problem> {
     let key = change.key.clone();
     let changes = [change];
     let written = if Mode::of(server.config.truth) == Mode::Store {
@@ -323,7 +323,7 @@ async fn record(server: &Server, sheet: &Sheet, change: Change) -> Result<(), Pr
         let written = ledger.write(sheet, &changes).await;
         written.map_err(Unrecorded::from)
     } else {
-        committed(server, sheet, &changes).await
+        committed(server, sheet, &changes, by).await
     };
     written.map_err(|why| match why {
         Unrecorded::Moved => problem::resettled(key.as_str()),
@@ -333,7 +333,12 @@ async fn record(server: &Server, sheet: &Sheet, change: Change) -> Result<(), Pr
 
 /// Writes `changes` into the sidecar of `sheet`, as the files of an edit are
 /// written.
-async fn committed(server: &Server, sheet: &Sheet, changes: &[Change]) -> Result<(), Unrecorded> {
+async fn committed(
+    server: &Server,
+    sheet: &Sheet,
+    changes: &[Change],
+    by: &By,
+) -> Result<(), Unrecorded> {
     let sidecars = Sidecars::new(server.config.states.dir.clone(), &server.files);
     let rewritten = sidecars.rewritten(sheet, changes).await?;
     let written = rewritten.into_iter().map(|file| Written {
@@ -342,7 +347,7 @@ async fn committed(server: &Server, sheet: &Sheet, changes: &[Change]) -> Result
         after: file.after.into_bytes(),
     });
     let written: Vec<Written> = written.collect();
-    Ok(server.checkout.commit(&written).await?)
+    Ok(server.checkout.commit(&written, by).await?)
 }
 
 /// Why a record was not written.

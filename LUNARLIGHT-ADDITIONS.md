@@ -16,11 +16,9 @@ added on 2027-01-01.
 
 | Component | What | Until then | For |
 |---|---|---|---|
-| `files-forge` | Many files read at one commit in few requests: the branch's head asked once and its tree once, and each blob kept by its sha. `forge` has `read_files`, and `BranchFiles` offers none | each file is three requests, and one that is not there up to six: a save in a project of one catalog was 58 | R5.1 |
-| `moth-workers` | A build that waits, in `serve!` | what waits for nothing is polled once (`lunarlight_port::poll_once`), and an OpenID provider is refused on Workers | R5.1, R5.2 |
 | `forge` | An `Api` whose token is asked for anew before it ends, as a GitHub App's lasts an hour | a token somebody makes, and renews | R5.1 |
-| `forge`, `files-forge` | A commit's author: `Change` and `Stage` take a message alone | every edit is the token's account's, and who made it is in the sidecar and the history | R5.1 |
 | `store` | Several keys of a `Kv` written together, each on its versionstamp, or none, where a store can | a sync writes a sheet, its record and its base one after another, in an order the next sync can finish; an edit takes the first back where the second is refused, and reads a text whose record is of another as `untracked` (`reef-store/src/view.rs`) | R5.1 |
+| `moth-workers` | Several requests that reach a Worker as it starts, each answered: those that wait for the first one's start are cancelled by the runtime as hung, seen in workerd on 2027-01-01 | the first is answered and the others get a 500; one asked again after it is served | R5.1 |
 
 ### Nothing waits for it
 
@@ -33,7 +31,6 @@ added on 2027-01-01.
 | `files` | A walk that passes over the directories it is told to, as `node_modules` and `vendor` | `reef-cli/src/walk.rs`, with `std::fs` |
 | `messageformat` | `Pseudo::write` and `Pseudo::laravel` take ranges to keep, as `Pseudo::keeping` does | `reef-context/src/pseudo.rs` puts a character of the private use area in the place of each, and each counts for the length that is added |
 | `moth-workers` | Why a build failed, on the console, for an application whose errors hold no value | `reef-worker` writes the line itself |
-| `moth-workers` | `serve!` in a crate that does not name `wasm-bindgen`. It may do so already: nobody tried | `reef-worker` names it |
 | `catalog` | One translation checked against its `Entry`, in a language, without the files of a catalog | `reef-formats/src/lunarlight/library.rs` writes a catalog of the one message and has it read, for each text |
 | `dom` | The focus on what is drawn next, once it is there, and the address bar replaced | `reef-editor/src/page/browser.rs` |
 

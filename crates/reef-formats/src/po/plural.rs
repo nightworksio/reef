@@ -79,8 +79,12 @@ impl Plurals {
                     None => Err(()),
                 }
             }
-            [When::Is { what, value }] if what == FORM && self.named.is_none() => {
-                value.parse().map(Some).map_err(|_| ())
+            // A message may have more forms than the header says the file has,
+            // and each of those is read by its number too.
+            [When::Is { what, value }] if what == FORM => {
+                let form: usize = value.parse().map_err(|_| ())?;
+                let named = self.named.as_ref().and_then(|named| named.get(form));
+                named.map_or(Ok(Some(form)), |_| Err(()))
             }
             _ => Err(()),
         }
@@ -182,6 +186,9 @@ mod tests {
         }
         let english = plurals(unknown, "en");
         assert_eq!(english.form(&[form(1)]), Err(()));
+        // One more than the header says there are.
+        assert_eq!(english.when(2), form(2));
+        assert_eq!(english.form(&[form(2)]), Ok(Some(2)));
         let wrong = When::Is {
             what: FORM.to_owned(),
             value: "x".to_owned(),

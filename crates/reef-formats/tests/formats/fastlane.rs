@@ -84,6 +84,14 @@ fn a_field_keeps_its_line_ends_and_its_mark() {
         written("\u{feff}App\r\n", "Toep").expect("it is written"),
         "\u{feff}Toep\r\n"
     );
+    // Two tools each put one there: neither is of the text.
+    let twice = "\u{feff}\u{feff}App\n";
+    assert_eq!(read(IOS, path, twice), pair("name", "App"));
+    assert_eq!(
+        written(twice, "Toep").expect("it is written"),
+        "\u{feff}\u{feff}Toep\n"
+    );
+    assert_eq!(read(IOS, path, "\u{feff}\u{feff}"), vec![]);
     assert_eq!(written("App", "Toep").expect("it is written"), "Toep");
     assert_eq!(written("", "Toep").expect("it is written"), "Toep\n");
     for new in ["Toep\n", "\u{feff}Toep"] {

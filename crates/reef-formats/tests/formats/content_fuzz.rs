@@ -2,8 +2,8 @@
 //! ones: a reader never panics, what it reads is written back as it was, and
 //! a new text is written so that it reads back as itself, or refused.
 //!
-//! The rounds are few, so the suite stays quick. Build with
-//! `REEF_FUZZ_ROUNDS=100000` (and another `REEF_FUZZ_SEED`) to run longer.
+//! The rounds are few, so the suite stays quick. `just fuzz` runs for as long as
+//! it is told, by other rounds and seeds (`REEF_FUZZ_ROUNDS`, `REEF_FUZZ_SEED`).
 
 use std::collections::BTreeMap;
 
@@ -11,6 +11,7 @@ use reef_formats::{Change, Format};
 use reef_model::{CatalogFiles, FormatId};
 
 use crate::content;
+use crate::scramble::told;
 
 /// What is put into a Markdown document: what its syntax is made of.
 const MARKDOWN: [&str; 44] = [
@@ -92,14 +93,12 @@ impl Random {
     }
 }
 
-fn rounds() -> usize {
-    option_env!("REEF_FUZZ_ROUNDS").map_or(150, |rounds| rounds.parse().expect("a number"))
+fn rounds() -> u64 {
+    told("REEF_FUZZ_ROUNDS", 150)
 }
 
 fn seed() -> u64 {
-    option_env!("REEF_FUZZ_SEED").map_or(0x5eed_5eed_5eed_5eed, |seed| {
-        seed.parse().expect("a number")
-    })
+    told("REEF_FUZZ_SEED", 0x5eed_5eed_5eed_5eed)
 }
 
 /// `text` with up to four pieces cut out, put in or written twice.

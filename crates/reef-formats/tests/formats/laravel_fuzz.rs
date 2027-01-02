@@ -1,11 +1,13 @@
 //! Laravel's files, damaged at random many times over: a reader never ends the
 //! process, and what it reads it writes back as it was.
 //!
-//! The rounds are few, so the suite stays quick. Set `REEF_FUZZ_ROUNDS` (and
-//! `REEF_FUZZ_SEED`) when the tests are built to run longer.
+//! The rounds are few, so the suite stays quick. `just fuzz` runs for as long as
+//! it is told, by other rounds and seeds (`REEF_FUZZ_ROUNDS`, `REEF_FUZZ_SEED`).
 
 use reef_formats::{Change, File, places};
 use reef_model::{CatalogFiles, FormatId, Project, Syntax};
+
+use crate::scramble::told;
 
 /// What is put into a file: what PHP, JSON and Laravel's texts are made of.
 const PIECES: [&str; 36] = [
@@ -59,14 +61,12 @@ impl Random {
     }
 }
 
-fn rounds() -> usize {
-    option_env!("REEF_FUZZ_ROUNDS").map_or(200, |rounds| rounds.parse().expect("a number"))
+fn rounds() -> u64 {
+    told("REEF_FUZZ_ROUNDS", 200)
 }
 
 fn seed() -> u64 {
-    option_env!("REEF_FUZZ_SEED").map_or(0x1a7a_7e1a_7a7e_1a7a, |seed| {
-        seed.parse().expect("a number")
-    })
+    told("REEF_FUZZ_SEED", 0x1a7a_7e1a_7a7e_1a7a)
 }
 
 /// `text` with up to four pieces cut out, put in or written twice.

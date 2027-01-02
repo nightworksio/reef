@@ -1,11 +1,13 @@
 //! Damaged files, many of them, made from real ones: a reader never panics,
 //! and what it reads is written back as it was.
 //!
-//! The rounds are few, so the suite stays quick. Build with
-//! `REEF_FUZZ_ROUNDS=100000` (and another `REEF_FUZZ_SEED`) to run longer.
+//! The rounds are few, so the suite stays quick. `just fuzz` runs for as long as
+//! it is told, by other rounds and seeds (`REEF_FUZZ_ROUNDS`, `REEF_FUZZ_SEED`).
 
 use reef_formats::{Change, File, places};
 use reef_model::{CatalogFiles, FormatId, Locale, Project, Syntax};
+
+use crate::scramble::told;
 
 /// What is put into a file: what each format's syntax is made of.
 const PIECES: [&str; 40] = [
@@ -64,14 +66,12 @@ impl Random {
     }
 }
 
-fn rounds() -> usize {
-    option_env!("REEF_FUZZ_ROUNDS").map_or(150, |rounds| rounds.parse().expect("a number"))
+fn rounds() -> u64 {
+    told("REEF_FUZZ_ROUNDS", 150)
 }
 
 fn seed() -> u64 {
-    option_env!("REEF_FUZZ_SEED").map_or(0x5eed_5eed_5eed_5eed, |seed| {
-        seed.parse().expect("a number")
-    })
+    told("REEF_FUZZ_SEED", 0x5eed_5eed_5eed_5eed)
 }
 
 /// `text` with up to four pieces cut out, put in or written twice.

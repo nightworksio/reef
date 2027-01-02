@@ -8,13 +8,14 @@ use lunarlight_testkit::mutate::Mutator;
 use reef_formats::{Change, Error, File, places};
 use reef_model::{CatalogFiles, FormatId, Project, Syntax};
 
-/// How many damaged copies each file gives.
+/// How many damaged copies each file gives, unless `REEF_FUZZ_ROUNDS` says.
 const ROUNDS: u64 = 48;
 
 /// Files longer than this say no more, and take longer.
 const LONGEST: usize = 48 * 1024;
 
-/// The seed of the copies, so that every run tries the same ones.
+/// The seed of the copies, so that every run tries the same ones, unless
+/// `REEF_FUZZ_SEED` is another.
 const SEED: u64 = 0x9e37_79b9_7f4a_7c15;
 
 /// One test for each, so that they run side by side.
@@ -50,9 +51,22 @@ fn a_scrambled_file_is_read_or_refused_6() {
     part(5);
 }
 
+/// The number the environment has as `name`, or `otherwise`: how long and where
+/// from every fuzz test here runs, as `just fuzz` says.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test is told how long to run, and nothing secret"
+)]
+pub(crate) fn told(name: &str, otherwise: u64) -> u64 {
+    std::env::var(name).map_or(otherwise, |number| number.parse().expect("a number"))
+}
+
 /// Scrambles the files of each format that is this part's.
 fn part(part: usize) {
-    let mutator = Mutator::new(SEED).rounds(ROUNDS).longest(LONGEST).text();
+    let mutator = Mutator::new(told("REEF_FUZZ_SEED", SEED))
+        .rounds(told("REEF_FUZZ_ROUNDS", ROUNDS))
+        .longest(LONGEST)
+        .text();
     for (format, _) in reef_formats::FORMATS.iter().skip(part).step_by(PARTS) {
         let name = serde_json::to_value(format).expect("a format has a name");
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -65,6 +79,20 @@ fn part(part: usize) {
             kept(*format, text)
         });
         assert!(kept.is_ok(), "{format:?}: {}", kept.expect_err("it failed"));
+    }
+}
+
+/// The first line in which `written` is another than `text`: a whole file is more
+/// than anybody reads.
+fn apart(text: &str, written: &str) -> String {
+    let (mut before, mut after) = (text.split('\n'), written.split('\n'));
+    let mut line = 1;
+    loop {
+        match (before.next(), after.next()) {
+            (was, is) if was != is => return format!("line {line} was {was:?} and is {is:?}"),
+            (None, _) => return "they are the same".to_owned(),
+            _ => line += 1,
+        }
     }
 }
 
@@ -111,7 +139,11 @@ fn kept(format: FormatId, text: &str) -> Result<(), String> {
             Err(Error::ReadOnly) => return Ok(()),
             Err(error) => return Err(format!("it was read, but not written: {error}")),
             Ok(written) if written != text => {
-                return Err(format!("{text:?} was written as {written:?}"));
+                return Err(format!(
+                    "{} changes: {}",
+                    changes.len(),
+                    apart(text, &written)
+                ));
             }
             Ok(_) => {}
         }

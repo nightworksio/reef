@@ -415,9 +415,12 @@ impl<'f> Write<'f> {
             .count()
     }
 
-    /// Writes `texts` into the `msgstr`s of `unit`, adding those it lacks.
+    /// Writes `texts` into the `msgstr`s of `unit`, adding those it lacks: up to
+    /// the last that says something, as one that is not there is as empty.
     fn strs(&mut self, unit: &Unit, texts: &[String]) {
-        for (form, text) in texts.iter().enumerate() {
+        let said = texts.iter().rposition(|text| !text.is_empty());
+        let last = said.map_or(0, |form| form + 1).max(unit.strs.len());
+        for (form, text) in texts.iter().take(last).enumerate() {
             if let Some(str) = unit.strs.get(form) {
                 self.string(str, text);
             } else {

@@ -585,3 +585,14 @@ fn a_host_that_names_no_client_holds_nobody_to_the_limit() {
         assert!(answered(gate.challenged(None)).unwrap().is_ok());
     }
 }
+
+#[test]
+fn a_gate_that_offers_no_passkeys_begins_no_sign_in_by_one() {
+    let config = crate::testing::config(PEOPLE);
+    let gate = Gate::new(&config, Ground::new().ports()).unwrap();
+    let refused = answered(gate.challenged(None)).unwrap().unwrap_err();
+    let Refused::Problem(problem) = refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(problem, problem::unoffered("passkey"));
+}

@@ -164,7 +164,8 @@ impl Reader<'_> {
         let first = file.engine.first().map(|engine| engine.id.clone());
         let engines = self.engines(file.engine);
         let budget = file.context.budget.as_ref().map(|budget| Budget {
-            per_run: budget.tokens,
+            tokens: budget.tokens,
+            per: budget.per,
         });
         let context = self.context(file.context, &engines);
         let workflow = self.workflow(file.workflow);

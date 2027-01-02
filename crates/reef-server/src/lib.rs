@@ -58,6 +58,7 @@ pub mod problem;
 mod queues;
 mod server;
 pub mod settle;
+pub mod tally;
 #[cfg(test)]
 mod testing;
 mod truth;

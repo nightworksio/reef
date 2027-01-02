@@ -39,7 +39,7 @@
 
 use std::collections::BTreeMap;
 use std::slice;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use lunarlight_redact::Redactor;
 use reef_checks::{Guides, written};
@@ -54,6 +54,7 @@ use crate::error::EngineError;
 use crate::human::Human;
 use crate::port::{Ask, Engine, Kind, Proposed};
 use crate::proposal::{Attempt, Proposal, Said};
+use crate::spent::{Reserved, Spent};
 use crate::validate::{Problem, Translation, translation, validate_by};
 
 /// The id a translation from the memory goes by.
@@ -302,23 +303,6 @@ impl<'j> Progress<'j> {
     }
 }
 
-/// The tokens spent, counted across the runs that share it: a server's
-/// requests, which a budget holds together as it holds one run.
-#[derive(Debug, Default)]
-pub struct Spent(Mutex<u64>);
-
-impl Spent {
-    /// The tokens spent so far.
-    #[must_use]
-    pub fn tokens(&self) -> u64 {
-        *self.held()
-    }
-
-    fn held(&self) -> std::sync::MutexGuard<'_, u64> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
 /// What a run counts what it spends in: its own count, or one it shares.
 #[derive(Debug)]
 enum Counted<'r> {
@@ -363,7 +347,7 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
             human,
             cache,
             checks: &config.checks,
-            budget: config.budget.map(|budget| budget.per_run),
+            budget: config.budget.map(|budget| budget.tokens),
             spent: Counted::Own(Spent::default()),
         }
     }
@@ -492,8 +476,8 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
         // What is asked, by its key, and every job it is asked for: two that
         // would be asked the same are asked once.
         let mut sent: Vec<(String, Vec<usize>)> = Vec::new();
-        let mut reserved = 0;
-        for (index, (job, state)) in at.iter_mut().enumerate() {
+        let mut costs = Vec::new();
+        for (index, (job, state)) in at.iter().enumerate() {
             let ask = asking(job, state, kind);
             let key = cache::key(ask.payload, id, &version, ask.draft);
             if let Some((_, members)) = sent.iter_mut().find(|(asked, _)| *asked == key) {
@@ -503,16 +487,30 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
             }
             let cached = self.cache.get(&key).await;
             if cached.is_none() {
-                let cost = ask.cost();
-                if self.afford(cost) {
-                    reserved += cost;
-                    sent.push((key, vec![index]));
-                } else {
-                    state.outcome = Some(Outcome::Stopped);
-                }
+                costs.push(ask.cost());
+                sent.push((key, vec![index]));
             }
             answers.push(cached.map(Ok));
         }
+        let counted = self.spent.spent();
+        let Reserved { may, over } = counted.afford(&costs, self.budget).await;
+        let mut may = may.into_iter();
+        let mut reserved = 0_u64;
+        let mut costs = costs.into_iter();
+        sent.retain(|(_, members)| {
+            let afforded = may.next() == Some(true);
+            let cost = costs.next().unwrap_or_default();
+            if afforded {
+                reserved = reserved.saturating_add(cost);
+                return true;
+            }
+            for index in members {
+                if let Some((_, state)) = at.get_mut(*index) {
+                    state.outcome = Some(Outcome::Stopped);
+                }
+            }
+            false
+        });
         let asks: Vec<Ask<'_>> = sent
             .iter()
             .filter_map(|(_, members)| at.get(*members.first()?))
@@ -524,7 +522,10 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
             engine.propose(&asks).await
         };
         drop(asks);
-        self.settle_budget(reserved, proposed.spent);
+        if !sent.is_empty() {
+            let came = (reserved, proposed.spent);
+            counted.settle(&over, came, self.budget).await;
+        }
         let mut proposed = proposed.answers.into_iter();
         for (key, members) in sent {
             // An engine that leaves one out is passed over for it, as for any
@@ -550,22 +551,6 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
                 None => {}
             }
         }
-    }
-
-    /// Whether `cost` more tokens may be spent, which they then are.
-    fn afford(&self, cost: u64) -> bool {
-        let mut spent = self.spent.spent().held();
-        if self.budget.is_some_and(|most| *spent + cost > most) {
-            return false;
-        }
-        *spent += cost;
-        true
-    }
-
-    /// Counts what was `reserved` as what it came to, `spent`.
-    fn settle_budget(&self, reserved: u64, spent: u64) {
-        let mut total = self.spent.spent().held();
-        *total = total.saturating_sub(reserved).saturating_add(spent);
     }
 
     /// Holds what an engine of `kind` proposed to the checks. A language

@@ -2,6 +2,7 @@
 //! problem document with its code.
 
 use lunarlight_problem::Problem;
+use reef_config::Per;
 
 lunarlight_problem::codes! {
     index: "https://github.com/nightworksio/reef/blob/main/.docs/spec/server.md",
@@ -53,7 +54,7 @@ lunarlight_problem::codes! {
     SPENT = "REEF-SERVER-11" {
         status: 429,
         title: "The engines' budget is spent",
-        docs: "The server holds every request that asks the engines to `[context.budget] tokens`, counted since it started."
+        docs: "The server holds every request that asks the engines to `[context.budget] tokens`, counted since it started, or over the day or the month its `per` says."
     },
     STORELESS = "REEF-SERVER-12" {
         status: 501,
@@ -245,13 +246,27 @@ pub(crate) fn unnamed() -> Problem {
     )
 }
 
-/// That the server's budget for the engines is spent.
-pub(crate) fn spent() -> Problem {
+/// That the budget for the engines is spent, which is counted over `per`.
+pub(crate) fn spent(per: Per) -> Problem {
+    let (over, todo) = match per {
+        Per::Run => (
+            "since the server started",
+            "have an admin raise `tokens` in `[context.budget]` and start the server again",
+        ),
+        Per::Day => (
+            "today",
+            "go on tomorrow, or have an admin raise `tokens` in `[context.budget]`",
+        ),
+        Per::Month => (
+            "this month",
+            "go on next month, or have an admin raise `tokens` in `[context.budget]`",
+        ),
+    };
     Problem::new(
         SPENT,
-        "The tokens of `[context.budget]` are spent, counted over every request since the server started.",
+        format!("The tokens of `[context.budget]` are spent, counted over every request {over}."),
         "No engine is asked.",
-        "Translate it yourself, or have an admin raise `tokens` in `[context.budget]` and start the server again.",
+        format!("Translate it yourself, or {todo}."),
     )
 }
 

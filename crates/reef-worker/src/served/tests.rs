@@ -192,23 +192,30 @@ fn a_policy_is_kept_as_far_as_a_worker_can() {
 }
 
 #[test]
-fn a_project_with_a_budget_is_served_and_asks_no_engine() {
+fn a_budget_of_a_run_is_served_and_asks_no_engine() {
     let (hub, heard) = (Hub::default(), Heard::default());
     let sql = CurrentSql::new(Sqlite::in_memory().unwrap());
-    let budgeted = format!("{PROJECT}[context.budget]\ntokens = 1000\n");
-    let told = [
-        ("REEF_TOML", budgeted.as_str()),
-        ("DEEPL_KEY", "of-the-engine"),
-    ];
+    let budgeted =
+        |per: &str| format!("{PROJECT}[context.budget]\ntokens = 1000\nper = \"{per}\"\n");
+    let run = budgeted("run");
+    let told = [("REEF_TOML", run.as_str()), ("DEEPL_KEY", "of-the-engine")];
     let Served { app, .. } = served(&told, Some(&hub), &sql, &heard).unwrap();
     assert!(app.context().engines.is_empty());
     assert_eq!(
         heard.said(),
         [
-            "the engine `unset` cannot be asked: a Worker cannot hold it to `[context.budget]`; \
-             take the budget out and cap the key at its service, or run Reef as `container`"
+            "the engine `unset` cannot be asked: a Worker has no run to hold it to \
+             `[context.budget]` by; set `per = \"month\"` or `per = \"day\"` there"
         ]
     );
+    // One of a month is counted in the store, so the engine is asked.
+    let month = budgeted("month");
+    let told = [
+        ("REEF_TOML", month.as_str()),
+        ("DEEPL_KEY", "of-the-engine"),
+    ];
+    let Served { app, .. } = served(&told, Some(&hub), &sql, &heard).unwrap();
+    assert!(app.context().engines.contains_key("unset"));
     // Without one, the same engine is asked.
     let told = [("DEEPL_KEY", "of-the-engine")];
     let Served { app, .. } = served(&told, Some(&hub), &sql, &heard).unwrap();

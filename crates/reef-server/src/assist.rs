@@ -24,7 +24,7 @@ use lunarlight_moth_auth::SameOrigin;
 use lunarlight_pace::Failure;
 use lunarlight_problem::Problem;
 use lunarlight_queue::{Message, MessageId, Received, Unfit};
-use reef_config::{Config, Proposer};
+use reef_config::{Config, Per, Proposer};
 use reef_context::{Place, Remembered, Term};
 use reef_engines::project::{Asked, Picture, Pictures, Plan};
 use reef_engines::{Done, Human, Job, Outcome, Run};
@@ -154,7 +154,7 @@ pub(crate) async fn suggest(
     Json(asked): Json<Suggest>,
 ) -> Result<Json<Suggestion>, Problem> {
     let locale = language(&server, &asked.locale)?;
-    spending(&server, &person, &locale)?;
+    spending(&server, &person, &locale).await?;
     let wanted = Asked {
         locales: vec![locale.clone()],
         engine: asked.engine,
@@ -168,19 +168,23 @@ pub(crate) async fn suggest(
     let human = Human::default();
     let run = Run::new(&server.engines, &human, &server.cache, &config).counting(&server.spent);
     let done = run.translate(std::slice::from_ref(job)).await;
-    suggestion(done.into_iter().next()).map(Json)
+    let per = config.budget.map(|budget| budget.per).unwrap_or_default();
+    suggestion(done.into_iter().next(), per).map(Json)
 }
 
 /// That `person` may have the engines asked for `locale`: they hold a role
 /// there that includes a translator's, and the server's budget is not
 /// spent. Every route that spends on the engines asks it first.
-fn spending(server: &Server, person: &Person, locale: &Locale) -> Result<(), Problem> {
+async fn spending(server: &Server, person: &Person, locale: &Locale) -> Result<(), Problem> {
     if !server.holds(person, locale, Role::TRANSLATOR) {
         return Err(problem::unpermitted(locale));
     }
-    let budget = server.config.budget.map(|budget| budget.per_run);
-    if budget.is_some_and(|most| server.spent.tokens() >= most) {
-        return Err(problem::spent());
+    let Some(budget) = server.config.budget else {
+        return Ok(());
+    };
+    let reached = server.spent.reached(budget.tokens).await;
+    if reached.map_err(|_| problem::unstored())? {
+        return Err(problem::spent(budget.per));
     }
     Ok(())
 }
@@ -188,7 +192,7 @@ fn spending(server: &Server, person: &Person, locale: &Locale) -> Result<(), Pro
 /// What came of a message as a suggestion: none where the budget ran out
 /// before an engine was asked. A route that asks a person after an engine
 /// that proposed nothing still says why it did not.
-fn suggestion(done: Option<Done>) -> Result<Suggestion, Problem> {
+fn suggestion(done: Option<Done>, per: Per) -> Result<Suggestion, Problem> {
     let Some(Done { outcome, errors }) = done else {
         return Ok(Suggestion::Unasked);
     };
@@ -219,7 +223,7 @@ fn suggestion(done: Option<Done>) -> Result<Suggestion, Problem> {
             problems: Vec::new(),
             silent,
         },
-        Outcome::Stopped => return Err(problem::spent()),
+        Outcome::Stopped => return Err(problem::spent(per)),
     })
 }
 
@@ -334,7 +338,7 @@ pub(crate) async fn again(
     Json(asked): Json<Again>,
 ) -> Result<(StatusCode, Json<Queued>), Problem> {
     let locale = language(&server, &asked.locale)?;
-    spending(&server, &person, &locale)?;
+    spending(&server, &person, &locale).await?;
     if asked.messages.is_empty() {
         return Err(problem::unnamed());
     }

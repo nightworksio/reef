@@ -1,6 +1,7 @@
 //! `translate`: the project's engines asked for what is missing, as
 //! `reef translate` asks them.
 
+use reef_config::Per;
 use reef_context::Code;
 use reef_engines::project::{
     self, Answers, Asked, Came, Plan, Project, Reported, Translated, apply,
@@ -25,12 +26,31 @@ pub(crate) struct Translate {
     pub(crate) locales: Vec<String>,
 }
 
-/// That the budget is spent.
-fn spent() -> Answer {
+/// That the budget is spent, which is counted over `per`.
+fn spent(per: Per) -> Answer {
+    let said = match per {
+        Per::Run => {
+            "Nothing was asked: the engines were asked for as much as the project's budget lets one \
+             run of `reef mcp` ask. A person may raise it in `[context.budget]`, or translate the \
+             rest."
+        }
+        Per::Day => {
+            "Nothing was asked: today's budget for the project's engines is spent. Ask again \
+             tomorrow. A person may raise it in `[context.budget]`, or translate the rest."
+        }
+        Per::Month => {
+            "Nothing was asked: this month's budget for the project's engines is spent. A person \
+             may raise it in `[context.budget]`, or translate the rest."
+        }
+    };
+    Answer::refused("spent", said, json!({}))
+}
+
+/// That nobody knows what is left of it.
+fn uncounted() -> Answer {
     Answer::refused(
-        "spent",
-        "Nothing was asked: the engines were asked for as much as the project's budget lets one \
-         run of `reef mcp` ask. A person may raise it in `[context.budget]`, or translate the rest.",
+        "uncounted",
+        "Nothing was asked: the store did not say what is left of the project's budget. Ask again.",
         json!({}),
     )
 }
@@ -54,9 +74,11 @@ impl Reef {
         // One call asks at a time: what the first is paid for, the second
         // finds translated or kept.
         let _asking = self.engines.asking.lock().await;
-        let budget = self.config.budget.map(|budget| budget.per_run);
-        if budget.is_some_and(|most| self.engines.spent.tokens() >= most) {
-            return Err(spent());
+        if let Some(budget) = self.config.budget {
+            let reached = self.engines.spent.reached(budget.tokens).await;
+            if reached.map_err(|_| uncounted())? {
+                return Err(spent(budget.per));
+            }
         }
         let reading = self.reading(Some(&asked.locales)).await?;
         asked.except.clone_from(&reading.apart);

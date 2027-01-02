@@ -2,7 +2,7 @@
 
 use reef_config::{
     Budget, Call, Callee, Check, ContextPreset, Engine, EngineContext, Framework, GlossaryUse,
-    Hardcoded, IgnorePreset, Layer, Limits, LoneWords, PerRequest, Proposer, Provider, Scan,
+    Hardcoded, IgnorePreset, Layer, Limits, LoneWords, Per, PerRequest, Proposer, Provider, Scan,
     Service, Settings, Severity, Shows, SignIn, Truth,
 };
 use reef_model::{CatalogFiles, ContextLevel, FormatId, Role, State, Syntax};
@@ -110,7 +110,13 @@ fn the_example_of_the_spec_is_a_config() {
             },
         }
     );
-    assert_eq!(config.budget, Some(Budget { per_run: 400_000 }));
+    assert_eq!(
+        config.budget,
+        Some(Budget {
+            tokens: 400_000,
+            per: Per::Run,
+        })
+    );
     let service = Service::Llm {
         provider: Provider::Anthropic,
         model: "claude-sonnet-5-5".to_owned(),
@@ -818,4 +824,20 @@ fn a_config_says_where_each_catalog_is_written() {
     assert_eq!(at(0), "app/reef.toml:6:1");
     assert_eq!(at(1), "app/reef.toml:8:1");
     assert_eq!(at(2), "app/reef.toml");
+}
+
+#[test]
+fn a_budget_is_of_a_run_unless_it_says_otherwise() {
+    let per = |written: &str| {
+        let text = format!("[project]\nsource = \"en\"\n[context.budget]\ntokens = 9\n{written}");
+        reef_config::read("reef.toml", &text)
+            .unwrap()
+            .budget
+            .unwrap()
+            .per
+    };
+    assert_eq!(per(""), Per::Run);
+    assert_eq!(per("per = \"run\"\n"), Per::Run);
+    assert_eq!(per("per = \"day\"\n"), Per::Day);
+    assert_eq!(per("per = \"month\"\n"), Per::Month);
 }

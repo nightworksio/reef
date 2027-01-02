@@ -8,6 +8,7 @@ use std::future::ready;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use lunarlight_clock::Clock;
 use lunarlight_files::DynFiles;
 use lunarlight_http::percent::decode;
 use lunarlight_moth_tokio::Host;
@@ -263,6 +264,8 @@ pub(crate) async fn over(
     let code = translate::scan(root, &config, &walk::files(root, &config));
     let files: Arc<dyn DynFiles + Send> = Arc::new(host.files(root));
     let queues = queues(space).map_err(refused)?;
+    let store = store.map(|store| (store, space.clone()));
+    let clock: Arc<dyn Clock + Send> = Arc::new(host.clock());
     let server = Server {
         checkout: Arc::new(Disk {
             root: root.to_owned(),
@@ -270,7 +273,8 @@ pub(crate) async fn over(
             files: Arc::clone(&files),
         }),
         files,
-        clock: Arc::new(host.clock()),
+        spent: Arc::new(reef_server::tally::spent(&config, store.as_ref(), &clock)),
+        clock,
         csrf,
         pushes: queues.pushes,
         retranslations: queues.retranslations,
@@ -278,10 +282,9 @@ pub(crate) async fn over(
         random: Arc::new(host.random()),
         engines: engines.built,
         redactor: engines.redactor,
-        spent: Arc::default(),
         cache: reef_engines::InMemory::default(),
         code: Some(Arc::new(code)),
-        store: store.map(|store| (store, space.clone())),
+        store,
         names: None,
         writing: Writing::default(),
         config,

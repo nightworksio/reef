@@ -146,11 +146,26 @@ that includes one, has them asked: a suggestion, or a translation again
 (403 otherwise, and no engine is asked). Every request and job of a server
 counts what it spends in one place, held to `[context.budget] tokens` as
 `reef translate` holds one run: once it is spent, each asks nothing and is
-refused (429), the request whose engine call would pass it too. The count
-starts at nothing when the server starts, and nothing else resets it; a
-project without a budget is held to none. The engines' answers are kept
-for as long, so a message asked again is answered from what was kept, and
+refused (429), the request whose engine call would pass it too. A project
+without a budget is held to none. The engines' answers are kept while the
+server runs, so a message asked again is answered from what was kept, and
 costs nothing.
+
+`per` says over what the tokens are counted:
+
+| `per` | Counted | Held on |
+|---|---|---|
+| `"run"`, the preset | from the start of a command or a server to its end | every layer but a Worker, which has no run |
+| `"day"`, `"month"` | in the store, over a day or a month of UTC, by every process that serves the project | a Worker, and `reef serve` |
+
+- What a call is estimated to cost is taken from the count before the engine is
+  asked, and set right once it answered. Two that ask at once count on what the
+  other left. Where a process ends between the two, the estimate stays counted.
+- A store that does not say what is left has no engine asked (503): a budget that
+  opens where its store is down is none.
+- What a command spends, as `reef translate` and `reef mcp` do, and `reef edit`
+  without a store, is in no store: each run is held to the tokens by itself.
+  `reef doctor` says so on the actions layer.
 
 What an engine answers for a message whose translation the workflow does not
 let an engine replace, as one somebody approved, is dropped, and it is paid for
@@ -362,8 +377,8 @@ No message named: a translation again names each message it is of (400).
 ### REEF-SERVER-11
 
 The engines' budget is spent: the tokens of `[context.budget]`, counted
-over every request and job since the server started, are spent, and no
-engine is asked (429).
+over every request and job since the server started, or of the day or the
+month its `per` says, are spent, and no engine is asked (429).
 
 ### REEF-SERVER-12
 

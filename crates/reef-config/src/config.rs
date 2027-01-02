@@ -645,11 +645,26 @@ pub struct Call {
     pub values: Option<usize>,
 }
 
-/// What one run may cost, in tokens. It stops cleanly when that is spent.
+/// What the engines may cost, in tokens. A run stops cleanly when that is spent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Budget {
     /// The most tokens.
-    pub per_run: u64,
+    pub tokens: u64,
+    /// Over what they are counted.
+    pub per: Per,
+}
+
+/// What a budget's tokens are counted over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Per {
+    /// One run of a command, and a server from its start to its end.
+    #[default]
+    Run,
+    /// A day of UTC, by every process that shares a store.
+    Day,
+    /// A month of UTC, by the same.
+    Month,
 }
 
 /// Something that proposes translations.

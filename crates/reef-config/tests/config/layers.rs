@@ -101,19 +101,39 @@ fn a_feature_is_unserved_before_its_first_layer_and_served_from_it_on() {
 }
 
 #[test]
-fn a_budget_is_held_on_every_layer_but_a_worker() {
-    let text = "[project]\nsource = \"en\"\n[context]\nbudget = { tokens = 9, per = \"run\" }\n";
-    for layer in [Layer::Actions, Layer::Container] {
-        assert_eq!(found(text, layer), everything(layer));
+fn a_budget_is_one_the_layer_can_count() {
+    let text = |per: &str| {
+        format!(
+            "[project]\nsource = \"en\"\n[context]\nbudget = {{ tokens = 9, per = \"{per}\" }}\n"
+        )
+    };
+    for (layer, per) in [
+        (Layer::Actions, "run"),
+        (Layer::Serverless, "day"),
+        (Layer::Serverless, "month"),
+        (Layer::Container, "run"),
+        (Layer::Container, "day"),
+        (Layer::Container, "month"),
+    ] {
+        assert_eq!(found(&text(per), layer), everything(layer));
     }
-    // It is no failure, as a Worker that has one serves everything else.
+    // It is no failure, as a layer that counts none serves everything else.
     assert_eq!(
-        found(text, Layer::Serverless),
+        found(&text("run"), Layer::Serverless),
         [
-            "warn reef.toml:4:1 `context.budget` is a budget no Worker can hold, so a Worker asks \
-          no engine"
+            "warn reef.toml:4:1 `context.budget` is one of a run, and a Worker has none, so a \
+             Worker asks no engine"
         ]
     );
+    for per in ["day", "month"] {
+        assert_eq!(
+            found(&text(per), Layer::Actions),
+            [
+                "warn reef.toml:4:1 `context.budget` is one of several runs, and each run on the \
+                 actions layer counts its own"
+            ]
+        );
+    }
 }
 
 #[test]

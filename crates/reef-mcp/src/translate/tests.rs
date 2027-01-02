@@ -5,7 +5,7 @@ use std::task::{Context, Waker};
 
 use lunarlight_mcp::Ask;
 use lunarlight_testkit::FakeFiles;
-use reef_engines::{EngineError, Spent, Tally, Uncounted};
+use reef_engines::{EngineError, Reserved, Spent, Tally, Uncounted};
 use serde_json::json;
 
 use super::Translate;
@@ -185,11 +185,16 @@ impl Tally for Gone {
         &self,
         _: &[u64],
         _: u64,
-    ) -> impl Future<Output = Result<Vec<bool>, Uncounted>> + Send {
+    ) -> impl Future<Output = Result<Reserved, Uncounted>> + Send {
         ready(Err(Uncounted))
     }
 
-    fn settle(&self, _: u64, _: u64) -> impl Future<Output = Result<(), Uncounted>> + Send {
+    fn settle(
+        &self,
+        _: &str,
+        _: u64,
+        _: u64,
+    ) -> impl Future<Output = Result<(), Uncounted>> + Send {
         ready(Err(Uncounted))
     }
 }

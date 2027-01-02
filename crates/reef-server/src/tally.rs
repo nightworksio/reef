@@ -9,7 +9,7 @@ use std::sync::Arc;
 use lunarlight_clock::Clock;
 use lunarlight_store::{Change, Record, RecordError, Records, Unfit};
 use reef_config::{Config, Per};
-use reef_engines::{Spent, Tally, Uncounted, affordable};
+use reef_engines::{Reserved, Spent, Tally, Uncounted, affordable};
 use reef_store::{Kind, Space};
 use serde::{Deserialize, Serialize};
 
@@ -71,12 +71,16 @@ impl Record for Counted {
 }
 
 impl Stored {
-    /// Where what is spent now is counted. A day is one of UTC, wherever the
-    /// server is.
-    fn now(&self) -> Vec<String> {
+    /// The day or the month it is, which is one of UTC, wherever the server is.
+    fn now(&self) -> String {
         let now = self.clock.now().to_string();
+        now.chars().take(self.dated).collect()
+    }
+
+    /// Where what is spent `over` a day or a month is counted.
+    fn over(&self, over: &str) -> Vec<String> {
         let mut at = self.at.clone();
-        at.push(now.chars().take(self.dated).collect());
+        at.push(over.to_owned());
         at
     }
 }
@@ -88,11 +92,16 @@ fn uncounted(_: RecordError) -> Uncounted {
 
 impl Tally for Stored {
     async fn total(&self) -> Result<u64, Uncounted> {
-        let held: Option<Counted> = self.records.get(&self.now()).await.map_err(uncounted)?;
+        let held: Option<Counted> = self
+            .records
+            .get(&self.over(&self.now()))
+            .await
+            .map_err(uncounted)?;
         Ok(held.unwrap_or_default().tokens)
     }
 
-    async fn reserve(&self, costs: &[u64], most: u64) -> Result<Vec<bool>, Uncounted> {
+    async fn reserve(&self, costs: &[u64], most: u64) -> Result<Reserved, Uncounted> {
+        let over = self.now();
         let mut taken = Vec::new();
         let step = |held: Option<Counted>| {
             let tokens = held.unwrap_or_default().tokens;
@@ -104,12 +113,12 @@ impl Tally for Stored {
                 Change::Keep(Counted { tokens: total })
             }
         };
-        let made = self.records.update(&self.now(), step).await;
+        let made = self.records.update(&self.over(&over), step).await;
         made.map_err(uncounted)?;
-        Ok(taken)
+        Ok(Reserved { may: taken, over })
     }
 
-    async fn settle(&self, reserved: u64, spent: u64) -> Result<(), Uncounted> {
+    async fn settle(&self, over: &str, reserved: u64, spent: u64) -> Result<(), Uncounted> {
         if reserved == spent {
             return Ok(());
         }
@@ -118,7 +127,7 @@ impl Tally for Stored {
             let tokens = tokens.saturating_sub(reserved).saturating_add(spent);
             Change::Keep(Counted { tokens })
         };
-        let made = self.records.update(&self.now(), step).await;
+        let made = self.records.update(&self.over(over), step).await;
         made.map(|_| ()).map_err(uncounted)
     }
 }

@@ -16,6 +16,16 @@ impl fmt::Display for Uncounted {
 
 impl Error for Uncounted {}
 
+/// What a [`Tally`] reserved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reserved {
+    /// Which of the costs asked for may be spent, in their order.
+    pub may: Vec<bool>,
+    /// What it was counted over, such as `2027-01`, which a day or a month may be
+    /// past by the time it is settled.
+    pub over: String,
+}
+
 lunarlight_port::port! {
     /// A count that several processes share, as one in a store is.
     pub trait Tally: Sync {
@@ -25,10 +35,11 @@ lunarlight_port::port! {
         /// Which of `costs` are still within `most`, each of those counted from
         /// here on, in one step: of two that reserve at once, the second counts
         /// on what the first left. See [`affordable`].
-        fn reserve(&self, costs: &[u64], most: u64) -> impl Future<Output = Result<Vec<bool>, Uncounted>> + Send => reserve_boxed;
+        fn reserve(&self, costs: &[u64], most: u64) -> impl Future<Output = Result<Reserved, Uncounted>> + Send => reserve_boxed;
 
-        /// What was `reserved` counted as what it came to, `spent`.
-        fn settle(&self, reserved: u64, spent: u64) -> impl Future<Output = Result<(), Uncounted>> + Send => settle_boxed;
+        /// What was `reserved` counted as what it came to, `spent`, where it was
+        /// counted: `over` is what [`reserve`](Self::reserve) said.
+        fn settle(&self, over: &str, reserved: u64, spent: u64) -> impl Future<Output = Result<(), Uncounted>> + Send => settle_boxed;
     }
     /// [`Tally`] as a trait object, which a host chooses as it runs.
     pub trait DynTally;
@@ -104,31 +115,45 @@ impl Spent {
     /// Which of `costs` may be spent within `budget`, where there is one. They
     /// then are. Where that could not be counted none may: a budget that opens
     /// where its store is down is none.
-    pub(crate) async fn afford(&self, costs: &[u64], budget: Option<u64>) -> Vec<bool> {
-        let (Some(kept), Some(most)) = (&self.kept, budget) else {
+    pub(crate) async fn afford(&self, costs: &[u64], budget: Option<u64>) -> Reserved {
+        // Where every answer was kept there is nothing to count.
+        let kept = self.kept.as_ref().filter(|_| !costs.is_empty());
+        let (Some(kept), Some(most)) = (kept, budget) else {
             let mut here = self.here();
             let (may, total) = affordable(costs, *here, budget.unwrap_or(u64::MAX));
             *here = total;
-            return may;
+            return Reserved {
+                may,
+                over: String::new(),
+            };
         };
-        let may = kept.reserve_boxed(costs, most).await;
-        let may = may.unwrap_or_else(|_| vec![false; costs.len()]);
-        let taken = costs.iter().zip(&may).filter(|(_, may)| **may);
+        let reserved = kept.reserve_boxed(costs, most).await;
+        let reserved = reserved.unwrap_or_else(|_| Reserved {
+            may: vec![false; costs.len()],
+            over: String::new(),
+        });
+        let taken = costs.iter().zip(&reserved.may).filter(|(_, may)| **may);
         let taken: u64 = taken.map(|(cost, _)| *cost).sum();
         let mut here = self.here();
         *here = here.saturating_add(taken);
-        may
+        reserved
     }
 
-    /// Counts what was `reserved` as what it came to, `spent`. Where a store does
-    /// not take it, what was reserved stays counted there.
-    pub(crate) async fn settle(&self, reserved: u64, spent: u64, budget: Option<u64>) {
+    /// Counts what was `reserved` as what it came to, `spent`, `over` what it was
+    /// reserved in. Where a store does not take it, what was reserved stays
+    /// counted there.
+    pub(crate) async fn settle(
+        &self,
+        over: &str,
+        (reserved, spent): (u64, u64),
+        budget: Option<u64>,
+    ) {
         {
             let mut here = self.here();
             *here = here.saturating_sub(reserved).saturating_add(spent);
         }
         if let (Some(kept), Some(_)) = (&self.kept, budget) {
-            let _ = kept.settle_boxed(reserved, spent).await;
+            let _ = kept.settle_boxed(over, reserved, spent).await;
         }
     }
 }

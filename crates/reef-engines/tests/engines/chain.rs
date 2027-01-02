@@ -6,8 +6,8 @@ use std::future::ready;
 use std::sync::Arc;
 
 use reef_engines::{
-    Done, Human, InMemory, Job, MEMORY, Outcome, Run, Said, Spent, Tally, Uncounted, affordable,
-    prepare,
+    Done, Human, InMemory, Job, MEMORY, Outcome, Reserved, Run, Said, Spent, Tally, Uncounted,
+    affordable, prepare,
 };
 
 use super::*;
@@ -830,21 +830,24 @@ impl Tally for Shared {
         &self,
         costs: &[u64],
         most: u64,
-    ) -> impl Future<Output = Result<Vec<bool>, Uncounted>> + Send {
+    ) -> impl Future<Output = Result<Reserved, Uncounted>> + Send {
         if self.away {
             return ready(Err(Uncounted));
         }
         let mut tokens = self.tokens.lock().unwrap();
         let (may, total) = affordable(costs, *tokens, most);
         *tokens = total;
-        ready(Ok(may))
+        let over = "now".to_owned();
+        ready(Ok(Reserved { may, over }))
     }
 
     fn settle(
         &self,
+        over: &str,
         reserved: u64,
         spent: u64,
     ) -> impl Future<Output = Result<(), Uncounted>> + Send {
+        assert_eq!(over, "now");
         let mut tokens = self.tokens.lock().unwrap();
         *tokens = *tokens - reserved + spent;
         ready(Ok(()))

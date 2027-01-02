@@ -54,7 +54,7 @@ use crate::error::EngineError;
 use crate::human::Human;
 use crate::port::{Ask, Engine, Kind, Proposed};
 use crate::proposal::{Attempt, Proposal, Said};
-use crate::spent::Spent;
+use crate::spent::{Reserved, Spent};
 use crate::validate::{Problem, Translation, translation, validate_by};
 
 /// The id a translation from the memory goes by.
@@ -493,12 +493,7 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
             answers.push(cached.map(Ok));
         }
         let counted = self.spent.spent();
-        // Every answer may be one that was kept, which costs nothing to count.
-        let may = if costs.is_empty() {
-            Vec::new()
-        } else {
-            counted.afford(&costs, self.budget).await
-        };
+        let Reserved { may, over } = counted.afford(&costs, self.budget).await;
         let mut may = may.into_iter();
         let mut reserved = 0_u64;
         let mut costs = costs.into_iter();
@@ -528,7 +523,8 @@ impl<'r, E: Engine, K: Cache> Run<'r, E, K> {
         };
         drop(asks);
         if !sent.is_empty() {
-            counted.settle(reserved, proposed.spent, self.budget).await;
+            let came = (reserved, proposed.spent);
+            counted.settle(&over, came, self.budget).await;
         }
         let mut proposed = proposed.answers.into_iter();
         for (key, members) in sent {

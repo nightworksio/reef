@@ -60,5 +60,5 @@ pub use llm::{INSTRUCTIONS, Llm, schema};
 pub use mt::Mt;
 pub use port::{Ask, DynEngine, Engine, Kind, Proposed};
 pub use proposal::{Attempt, Proposal, Said};
-pub use spent::{DynTally, Spent, Tally, Uncounted, affordable};
+pub use spent::{DynTally, Reserved, Spent, Tally, Uncounted, affordable};
 pub use validate::{Problem, Translation, accept, validate};

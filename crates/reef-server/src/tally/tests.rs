@@ -60,31 +60,45 @@ fn what_several_processes_spend_in_a_month_is_one_count() {
     let (one, other) = (ground.counting(Per::Month), ground.counting(Per::Month));
     assert_eq!(now(one.total()), Ok(0));
     assert_eq!(
-        now(one.reserve(&[60, 50, 40], 100)),
-        Ok(vec![true, false, true])
+        now(one.reserve(&[60, 50, 40], 100)).unwrap().may,
+        [true, false, true]
     );
     assert_eq!(now(other.total()), Ok(100));
-    assert_eq!(now(other.reserve(&[1], 100)), Ok(vec![false]));
+    assert_eq!(now(other.reserve(&[1], 100)).unwrap().may, [false]);
     // It came to less than it was estimated at, which leaves some again.
-    assert_eq!(now(one.settle(100, 30)), Ok(()));
-    assert_eq!(now(other.reserve(&[70], 100)), Ok(vec![true]));
-    assert_eq!(now(other.settle(70, 90)), Ok(()));
+    assert_eq!(now(one.settle("2027-01", 100, 30)), Ok(()));
+    assert_eq!(now(other.reserve(&[70], 100)).unwrap().may, [true]);
+    assert_eq!(now(other.settle("2027-01", 70, 90)), Ok(()));
     assert_eq!(now(one.total()), Ok(120));
     assert_eq!(ground.kept(), ["2027-01 120"]);
     // The next month begins with nothing spent.
     ground.clock.advance(Duration::from_hours(1));
     assert_eq!(now(one.total()), Ok(0));
-    assert_eq!(now(one.reserve(&[5], 100)), Ok(vec![true]));
+    assert_eq!(now(one.reserve(&[5], 100)).unwrap().may, [true]);
     assert_eq!(ground.kept(), ["2027-01 120", "2027-02 5"]);
+}
+
+#[test]
+fn what_was_reserved_is_settled_in_the_month_it_was_reserved_in() {
+    let ground = Ground::new();
+    let (one, other) = (ground.counting(Per::Month), ground.counting(Per::Month));
+    let reserved = now(one.reserve(&[60], 100)).unwrap();
+    assert_eq!(reserved.over, "2027-01");
+    // The month is over as the engine answers, and another has begun the next.
+    ground.clock.advance(Duration::from_hours(1));
+    assert_eq!(now(other.reserve(&[90], 100)).unwrap().may, [true]);
+    assert_eq!(now(one.settle(&reserved.over, 60, 10)), Ok(()));
+    assert_eq!(ground.kept(), ["2027-01 10", "2027-02 90"]);
+    assert_eq!(now(one.reserve(&[20], 100)).unwrap().may, [false]);
 }
 
 #[test]
 fn a_day_is_counted_by_itself() {
     let ground = Ground::new();
     let day = ground.counting(Per::Day);
-    assert_eq!(now(day.reserve(&[5], 10)), Ok(vec![true]));
+    assert_eq!(now(day.reserve(&[5], 10)).unwrap().may, [true]);
     ground.clock.advance(Duration::from_hours(1));
-    assert_eq!(now(day.reserve(&[6], 10)), Ok(vec![true]));
+    assert_eq!(now(day.reserve(&[6], 10)).unwrap().may, [true]);
     assert_eq!(ground.kept(), ["2027-01-31 5", "2027-02-01 6"]);
 }
 
@@ -92,8 +106,8 @@ fn a_day_is_counted_by_itself() {
 fn nothing_is_written_where_nothing_changes() {
     let ground = Ground::new();
     let month = ground.counting(Per::Month);
-    assert_eq!(now(month.reserve(&[11], 10)), Ok(vec![false]));
-    assert_eq!(now(month.settle(7, 7)), Ok(()));
+    assert_eq!(now(month.reserve(&[11], 10)).unwrap().may, [false]);
+    assert_eq!(now(month.settle("2027-01", 7, 7)), Ok(()));
     assert_eq!(ground.kept(), [""; 0]);
 }
 
@@ -107,7 +121,7 @@ fn a_count_that_is_not_known_lets_nothing_through() {
     fail();
     assert_eq!(now(month.reserve(&[1], 10)), Err(Uncounted));
     fail();
-    assert_eq!(now(month.settle(1, 2)), Err(Uncounted));
+    assert_eq!(now(month.settle("2027-01", 1, 2)), Err(Uncounted));
     assert!(Counted::from_bytes(b"{").is_err());
 }
 

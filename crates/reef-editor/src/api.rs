@@ -504,6 +504,12 @@ impl Ways {
         })
     }
 
+    /// Whether a passkey somebody added signs them in.
+    #[must_use]
+    pub fn passkeys(&self) -> bool {
+        self.ways.iter().any(|way| way == "passkey")
+    }
+
     /// Whether an invite signs somebody in.
     #[must_use]
     pub fn invited(&self) -> bool {
@@ -535,6 +541,9 @@ pub struct Somebody {
     /// What an access key of theirs may be for, where they may make one.
     #[serde(default)]
     pub keys: Option<Opens>,
+    /// Whether they may add a passkey.
+    #[serde(default)]
+    pub passkeys: bool,
 }
 
 /// What an answer holds that nothing prints.

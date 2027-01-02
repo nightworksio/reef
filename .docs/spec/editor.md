@@ -131,6 +131,21 @@ and with `reef edit` that `reef mcp` needs none.
   used, and whether it works. One that works no more stays until it is revoked or
   cleared away.
 
+## Passkeys
+
+Where the project offers them ([sign-in](sign-in.md#passkeys)), whoever is signed in
+adds and removes their own here, and the sign-in page has a button for them.
+Elsewhere the page says so.
+
+- A name is asked for first, and judged by the server before the browser is asked
+  for anything, or a device would show one that nothing keeps.
+- What the browser makes and answers is handed on as it is. Where it does not
+  answer, the page says what there is to do: it was stopped or took too long, the
+  device has one already, or the browser has none.
+- Why a passkey signs nobody in the server tells no one. The page says what to do
+  instead: to sign in another way, and add one.
+- Removing asks once, and says what it ends.
+
 ## Who did something
 
 A comment, the history, a conflict's choices and who is signed in say a name:

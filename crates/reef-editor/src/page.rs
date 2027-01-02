@@ -12,6 +12,7 @@ mod conflict;
 mod frame;
 mod invites;
 mod message;
+mod passkeys;
 mod queue;
 mod sign;
 

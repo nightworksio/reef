@@ -249,6 +249,7 @@ An assistant carries an access key that a person made, as
 - It signs nobody in to the editor: it opens `/mcp` and nothing else, and makes no
   other key.
 - It ends with its time, as it is revoked, and as its holder signs out everywhere.
+  One made by somebody a passkey signed in ends as they remove a passkey.
   A plain sign-out leaves it.
 - Nobody is mailed of a key made in their name; their list shows it.
 

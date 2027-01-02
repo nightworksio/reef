@@ -190,6 +190,17 @@ fn refusal(reason: Why) -> Refused {
     SignInRefusal::Passkey { reason }.into()
 }
 
+/// What a passkey is called by `name`, where it may be.
+fn named(name: &str) -> Result<&str, Refused> {
+    let name = name.trim();
+    let fits = (1..=LONGEST).contains(&name.chars().count());
+    if fits && !name.chars().any(char::is_control) {
+        Ok(name)
+    } else {
+        Err(problem::nameless().into())
+    }
+}
+
 /// What `kept`, whose id is `id`, is listed as.
 fn listed(id: String, kept: &Kept) -> ListedPasskey {
     let synced = record(kept).is_ok_and(|record| record.backup_state());
@@ -299,9 +310,11 @@ impl Gate {
     }
 
     /// A passkey begun for whoever is signed in to `session`, on nothing that
-    /// holds one of theirs already.
-    pub(crate) async fn adding(&self, session: &Session) -> Result<Asked, Refused> {
+    /// holds one of theirs already. What it is to be called is judged here, as a
+    /// browser has made one by the time it is kept.
+    pub(crate) async fn adding(&self, session: &Session, name: &str) -> Result<Asked, Refused> {
         let offered = self.offering()?;
+        named(name)?;
         let (person, own) = self.holder(session).await?;
         let theirs = offered.of(&own).await?;
         if theirs.len() >= MOST {
@@ -334,10 +347,7 @@ impl Gate {
         added: &AddedPasskey,
     ) -> Result<(ListedPasskey, SetCookie), Refused> {
         let offered = self.offering()?;
-        let name = added.name.trim();
-        if name.is_empty() || name.chars().count() > LONGEST || name.chars().any(char::is_control) {
-            return Err(problem::nameless().into());
-        }
+        let name = named(&added.name)?;
         let (_, own) = self.holder(session).await?;
         let ports = self.ports();
         let registering = PasskeyPorts {
@@ -375,7 +385,8 @@ impl Gate {
     }
 
     /// The passkey `id` of whoever is signed in to `session` taken away, and
-    /// every session a passkey of theirs began ended. One that is somebody
+    /// every session a passkey of theirs began ended, with the access keys made in
+    /// it. One that is somebody
     /// else's is answered as one there is not.
     ///
     /// The sessions are ended before it is taken away, so that whoever asks again

@@ -148,12 +148,20 @@ async fn passkeys(
     Ok(Json(gate.passkeys_of(&session).await?))
 }
 
+/// What a passkey is to be called.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Called {
+    name: String,
+}
+
 async fn add_passkey(
     Passed(gate): Passed,
     _: SameOrigin,
     session: Session,
+    Json(called): Json<Called>,
 ) -> Result<Response, Refused> {
-    Ok(asked(&gate.adding(&session).await?))
+    Ok(asked(&gate.adding(&session, &called.name).await?))
 }
 
 async fn keep_passkey(

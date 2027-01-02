@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use lunarlight_crypto::{
@@ -78,8 +79,8 @@ impl Device {
         let Material::Ed25519(point) = public.material() else {
             panic!("it is no such key");
         };
-        // {1: 1, 3: -8, -1: 6, -2: the point}, as COSE has an Ed25519 key.
-        let cose = [
+        // {1: 1, 3: -8, -1: 6, -2: the point}, as an authenticator writes one.
+        let held = [
             &[0xa4, 0x01, 0x01, 0x03, 0x27, 0x20, 0x06, 0x21][..],
             &bytes(point),
         ]
@@ -90,7 +91,7 @@ impl Device {
             &[0; 16],
             &length,
             &self.credential,
-            &cose,
+            &held,
         ]
         .concat();
         let attested = [
@@ -135,7 +136,7 @@ impl Device {
 
 /// `device`'s passkey added as `name` by whoever `cookie` is of.
 fn adds(host: &Host, device: &Device, name: &str, cookie: &str) -> Told {
-    let begun = host.ask("/api/passkeys", Some(json!({})), cookie);
+    let begun = host.ask("/api/passkeys", Some(json!({ "name": "Key" })), cookie);
     assert_eq!(begun.status, 200, "{}", begun.body);
     let both = format!("{cookie}; {}", begun.cookie.unwrap());
     let made = json!({ "name": name, "response": device.makes(&begun.body) });
@@ -236,14 +237,14 @@ fn a_passkey_is_added_soon_after_a_sign_in_and_by_nobody_else() {
         let asked = match path {
             "/api/passkeys/keep" => json!({ "name": "a", "response": {} }),
             "/api/passkeys/remove" => json!({ "id": "a" }),
-            _ => json!({}),
+            _ => json!({ "name": "a" }),
         };
         assert_eq!(host.ask(path, Some(asked), "").status, 401, "{path}");
     }
     assert_eq!(host.ask("/api/passkeys", None, "").status, 401);
     let ada = host.sign_in(&ground, "ada@example.test");
     let device = Device::new(1);
-    let begun = host.ask("/api/passkeys", Some(json!({})), &ada);
+    let begun = host.ask("/api/passkeys", Some(json!({ "name": "Key" })), &ada);
     // What the browser is told of her is what the editor shows, and a handle
     // that names nobody.
     assert_eq!(begun.body["user"]["name"], "ada");
@@ -253,9 +254,14 @@ fn a_passkey_is_added_soon_after_a_sign_in_and_by_nobody_else() {
     assert!(!handle.contains("ada"), "{handle}");
 
     for name in ["", "  ", &"x".repeat(101), "a\nb"] {
+        // Said before the browser makes one that nothing keeps.
+        let told = host.ask("/api/passkeys", Some(json!({ "name": name })), &ada);
+        assert_eq!(told.refused(), (422, "REEF-AUTH-10"), "{name:?}");
         let told = adds(&host, &device, name, &ada);
         assert_eq!(told.refused(), (422, "REEF-AUTH-10"), "{name:?}");
     }
+    let longest = "é".repeat(100);
+    assert_eq!(adds(&host, &Device::new(9), &longest, &ada).status, 201);
     // Somebody else, signed in to the same browser meanwhile, is not added it.
     let bo = host.sign_in(&ground, "bo@example.test");
     let both = format!("{bo}; {}", begun.cookie.unwrap());
@@ -267,7 +273,7 @@ fn a_passkey_is_added_soon_after_a_sign_in_and_by_nobody_else() {
     assert_eq!(listed(&host, &bo), json!([]));
 
     ground.clock.advance(Duration::from_mins(11));
-    let late = host.ask("/api/passkeys", Some(json!({})), &ada);
+    let late = host.ask("/api/passkeys", Some(json!({ "name": "Key" })), &ada);
     assert_eq!(late.refused(), (401, "REEF-AUTH-7"));
 }
 
@@ -313,6 +319,35 @@ fn a_passkey_taken_away_ends_what_passkeys_began() {
 }
 
 #[test]
+fn a_key_made_where_a_passkey_signed_in_ends_as_one_is_taken_away() {
+    let ground = Ground::new();
+    let host = ground.host(&format!("{}[mcp]\nhttp = true\n", people(MANY)));
+    let ada = host.sign_in(&ground, "ada@example.test");
+    let device = Device::new(1);
+    let added = adds(&host, &device, "Key", &ada);
+    let session = enters(&host, &device).cookie.unwrap();
+    for (name, cookie) in [("by link", &ada), ("by passkey", &session)] {
+        let wanted = json!({ "name": name, "uses": [] });
+        assert_eq!(host.ask("/api/keys", Some(wanted), cookie).status, 201);
+    }
+    let standing = || {
+        let keys = host.ask("/api/keys", None, &ada).body;
+        let keys = keys.as_array().unwrap().clone();
+        let standing = keys.iter().filter(|key| key["stands"] == true);
+        let names = standing.map(|key| key["name"].as_str().unwrap().to_owned());
+        names.collect::<BTreeSet<_>>()
+    };
+    let both = ["by link", "by passkey"].map(str::to_owned);
+    assert_eq!(standing(), BTreeSet::from(both));
+    let named = json!({ "id": added.body["id"] });
+    assert_eq!(
+        host.ask("/api/passkeys/remove", Some(named), &ada).status,
+        204
+    );
+    assert_eq!(standing(), BTreeSet::from(["by link".to_owned()]));
+}
+
+#[test]
 fn a_passkey_opens_no_more_than_its_person_does_now() {
     let ground = Ground::new();
     let (ada_s, di_s) = (Device::new(1), Device::new(2));
@@ -324,7 +359,7 @@ fn a_passkey_opens_no_more_than_its_person_does_now() {
     let (id, token) = host.invite(wanted, &ada);
     let eve = host.ask("/auth/invite/open", Some(json!({ "token": token })), "");
     let eve = eve.cookie.unwrap();
-    let begun = host.ask("/api/passkeys", Some(json!({})), &eve);
+    let begun = host.ask("/api/passkeys", Some(json!({ "name": "Key" })), &eve);
     assert_eq!(begun.body["user"]["displayName"], "Eve");
     assert_eq!(adds(&host, &di_s, "Key", &eve).status, 201);
     let session = enters(&host, &di_s).cookie.unwrap();
@@ -363,7 +398,7 @@ fn one_person_has_so_many_passkeys_and_no_more() {
     for seed in 1..=20 {
         assert_eq!(adds(&host, &Device::new(seed), "Key", &ada).status, 201);
     }
-    let more = host.ask("/api/passkeys", Some(json!({})), &ada);
+    let more = host.ask("/api/passkeys", Some(json!({ "name": "Key" })), &ada);
     assert_eq!(more.refused(), (422, "REEF-AUTH-10"));
 }
 
@@ -378,7 +413,7 @@ fn several_begun_at_once_are_no_way_past_it() {
     let begun = [20, 21].map(|seed| {
         (
             Device::new(seed),
-            host.ask("/api/passkeys", Some(json!({})), &ada),
+            host.ask("/api/passkeys", Some(json!({ "name": "Key" })), &ada),
         )
     });
     let kept = begun.map(|(device, begun)| {

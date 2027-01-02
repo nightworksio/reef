@@ -4,6 +4,7 @@
 import {
   PEOPLE,
   Project,
+  device,
   edit,
   engine,
   entered,
@@ -109,6 +110,27 @@ for (const colorScheme of ["light", "dark"]) {
       await shot(page, "keys-narrow");
       await page.getByRole("button", { name: "Revoke the key Laptop" }).click();
       await shot(page, "keys-revoke");
+    });
+
+    test("the passkeys", async ({ page, serving }) => {
+      await device(page);
+      const auth = '\n[editor]\nauth = ["magic-link", "github", "invite", "passkey"]\n';
+      const github = '[editor.github]\nclient_id = "reef"\n[editor.people.ada]\nemail = "ada@example.test"\n';
+      const mail = await mailbox();
+      const secrets = { ...mailing(mail), REEF_GITHUB_SECRET: "a-secret-of-the-tests" };
+      const running = await serving(serve(new Project().configure(auth + github), secrets));
+      await page.goto(`${running.url}/sign-in`);
+      await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
+      await shot(page, "sign-in-ways");
+      await entered(page, running, "--role=translator");
+      await page.getByRole("link", { name: "Passkeys" }).click();
+      await page.getByLabel("Name").fill("Laptop");
+      await page.getByRole("button", { name: "Add a passkey" }).click();
+      await expect(page.locator(".grant")).toHaveCount(1);
+      await shot(page, "passkeys");
+      await page.setViewportSize({ width: 390, height: 800 });
+      await shot(page, "passkeys-narrow");
+      mail.close();
     });
 
     test("what is beside a message", async ({ page, serving }) => {

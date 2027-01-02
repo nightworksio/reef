@@ -42,6 +42,10 @@ whoever signed in beside each request, where the server's handlers read them.
   it, in any browser, until then or until it is revoked, so it is sent to that
   person alone.
 
+- **`passkey`**: whoever signed in another way adds one, and signs in with it
+  from then on ([below](#passkeys)). It is offered beside another way and never
+  alone, as nobody could add the first.
+
 - **`github`, `gitlab`, `forgejo` and `oidc`**: whoever `reef.toml` names signs
   in at a provider, which says who they are.
 
@@ -180,6 +184,43 @@ and at most. It is worked out by the rules an invite is made by, and is left
 out for whoever may make none, and where the project offers no `invite`. It
 promises nothing: `POST /api/invites` decides.
 
+## Passkeys
+
+```toml
+[editor]
+auth = ["magic-link", "invite", "passkey"]
+```
+
+Whoever is signed in adds a passkey on the editor's page "Passkeys", and is asked
+there for what unlocks their device. From then on the sign-in page signs them in
+by it, and asks for no name: the passkey says whose it is.
+
+- It opens what its person may do, and no more. Who they are and what they hold is
+  looked up at each request, as of any session, so one of somebody `reef.toml`
+  names no more, or whose invite was revoked or is past its time, signs nobody in.
+- It is added within ten minutes of signing in, as an access key is made: whoever
+  took over a session would stay by a passkey of theirs.
+- Its holder alone sees it: what they call it, when it was added and last used, and
+  whether it is on their other devices. One person has 20 at most.
+- Removing one signs its person out wherever a passkey signed them in: a session
+  does not say which of theirs began it, and one is removed as the device that
+  holds it is lost. An access key made in such a session ends with it. Their other
+  sessions and keys stay.
+- Without `passkey` in `auth`, none signs in and what one began has ended. Those
+  that were added are kept, and work again once it is back.
+- The device has to verify who is there. It is made for the address of the editor
+  (`REEF_URL`), so an editor that moves to another host is one to add them for
+  again, and an address that is a number has none: a host offers them at a name,
+  or at `localhost`, and says so as it starts otherwise.
+- The store keeps the public half of it and no secret: what is in a store signs
+  nobody in. What the browser is told of its person is the name the editor shows,
+  and a handle that says nothing of them.
+- A client begins 20 sign-ins at once and one more every six seconds, as at a
+  provider.
+
+Nobody is told by mail that a passkey was added to what is theirs, as nobody is of
+an access key.
+
 ## What people are called
 
 Whom an invite let in is called what the invite calls them, beside the id Reef
@@ -196,17 +237,23 @@ invite, revoked or not. Whoever `reef.toml` names is called by their id.
 | `GET /auth/ways` | anybody | `ways`, in the order they are offered, and `providers`: what each that is a provider's is called |
 | `GET /auth/with/<way>` | anybody | the browser sent to the provider, where the project offers it |
 | `GET /auth/with/<way>/back` | the browser that began it | the browser sent to the messages with the session's cookie, or to `/sign-in?refused=…` |
-| `GET /auth/me` | whoever is signed in | `id`, `roles`, and `locales` with the roles held in each; `name` for whom an invite let in, `invites` for whoever may make one, and `keys` where [assistants are served](mcp.md#over-http) |
+| `GET /auth/me` | whoever is signed in | `id`, `roles`, and `locales` with the roles held in each; `name` for whom an invite let in, `invites` for whoever may make one, `keys` where [assistants are served](mcp.md#over-http), and `passkeys` where they may add one |
 | `POST /auth/link` | anybody | takes `email`; 202, whoever the address is of |
 | `POST /auth/link/check` | who holds the link | takes `token`; whom it signs in, with nothing spent |
 | `POST /auth/link/open` | who holds the link | takes `token`; the session's cookie, once |
 | `POST /auth/invite/check` | who holds the link | takes `token`; `name`, `roles`, `locales` and `until` |
 | `POST /auth/invite/open` | who holds the link | takes `token`; the session's cookie |
+| `POST /auth/passkey` | anybody | what the browser asks a passkey, for `parseRequestOptionsFromJSON()` |
+| `POST /auth/passkey/open` | the browser that began it | takes what the passkey answered, as its `toJSON()` writes it; the session's cookie, once |
 | `POST /auth/out` | whoever is signed in | the session ended |
 | `POST /auth/out/everywhere` | whoever is signed in | every session of theirs ended |
 | `GET /api/invites` | whoever is signed in | the invites they may see, the latest first |
 | `POST /api/invites` | an admin | takes `name`, `roles`, `locales` and `days`; `invite`, and its `link` |
 | `POST /api/invites/revoke` | an admin | takes `id`; the invite as it is then |
+| `GET /api/passkeys` | whoever is signed in | their passkeys, the latest first |
+| `POST /api/passkeys` | whoever signed in within ten minutes | takes `name`; what the browser makes a passkey by, for `parseCreationOptionsFromJSON()` |
+| `POST /api/passkeys/keep` | the browser that began it | takes `name` and `response`, which the browser answered; the passkey as it is listed |
+| `POST /api/passkeys/remove` | whoever it is of | takes `id`; it is gone, and what a passkey of theirs began has ended |
 
 A mailed link opens the editor's `/sign-in?token=…`, and an invite its
 `/invite#…`, whose token a browser sends to no server. Neither page signs

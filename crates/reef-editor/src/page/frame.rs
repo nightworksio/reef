@@ -11,7 +11,7 @@ use reef_editor::queue::Narrowed;
 use reef_editor::route::Route;
 use reef_editor::words;
 
-use super::{Page, access, ask, browser, invites, message, queue, sign};
+use super::{Page, access, ask, browser, invites, message, passkeys, queue, sign};
 
 /// The question asked before drafts are discarded with a session.
 const LEAVING: &str = "leaving";
@@ -116,6 +116,9 @@ fn within(page: Page, who: &Who) -> AnyView {
     if matches!(*page.route.read(), Route::Keys) {
         return access::keys(who);
     }
+    if matches!(*page.route.read(), Route::Passkeys) {
+        return passkeys::passkeys(who);
+    }
     let project = match page.project.get() {
         None => return waiting().into_any(),
         Some(Err(trouble)) => return troubled(&trouble).into_any(),
@@ -135,7 +138,8 @@ fn within(page: Page, who: &Who) -> AnyView {
         | Route::SignIn { .. }
         | Route::Followed { .. }
         | Route::Invites
-        | Route::Keys => home(page, &project),
+        | Route::Keys
+        | Route::Passkeys => home(page, &project),
     }
 }
 
@@ -195,6 +199,7 @@ fn bar(page: Page, who: Who) -> impl IntoView {
                     view! {
                         {somebody.invites.is_some().then(|| way(page, Route::Invites, "Invites"))}
                         {somebody.keys.is_some().then(|| way(page, Route::Keys, "Access keys"))}
+                        {somebody.passkeys.then(|| way(page, Route::Passkeys, "Passkeys"))}
                         {leaving(page, called)}
                     }
                         .into_any()

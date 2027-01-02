@@ -14,6 +14,8 @@
 //!   until when. Its link signs them in as often as they follow it, until its
 //!   time is up or an admin revokes it.
 //!
+//! - A passkey is added by whoever signed in another way, and signs the same
+//!   person in from then on.
 //! - [`Gate::reach`] sets up the providers people sign in at: a forge, or an
 //!   `OpenID` provider. Whoever comes back from one is found by the address it
 //!   says is verified, among those `[editor.people]` names, and by nothing
@@ -31,6 +33,7 @@ mod invite;
 mod links;
 mod mail;
 mod make;
+mod passkey;
 mod people;
 pub mod problem;
 mod provider;
@@ -45,6 +48,7 @@ pub use invite::{INVITE_PURPOSE, Invite, MOST_DAYS};
 pub use links::{KEY, KEY_IS, OLD_KEYS, keys, letter};
 pub use mail::{outbox, unmailed};
 pub use make::{Gives, Wanted};
+pub use passkey::{AddedPasskey, ListedPasskey};
 pub use problem::Refused;
 pub use provider::{Log, Reach};
 pub use reaches::reaches;

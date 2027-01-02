@@ -1,4 +1,4 @@
-//! Signing in: a provider chosen or a link asked for, and the page a link opens, which signs
+//! Signing in: a passkey used, a provider chosen or a link asked for, and the page a link opens, which signs
 //! nobody in before they saw whom and said so.
 
 use leptos::ev::SubmitEvent;
@@ -10,7 +10,7 @@ use reef_editor::route::Route;
 use reef_editor::words;
 
 use super::frame::{troubled, waiting};
-use super::{Came, Page, ask, browser};
+use super::{Came, Page, ask, browser, passkeys};
 
 /// The page to sign in on.
 pub fn sign(page: Page) -> impl IntoView {
@@ -90,6 +90,7 @@ fn asked() -> impl IntoView {
             Some(Err(trouble)) => troubled(&trouble).into_any(),
             Some(Ok(ways)) => {
                 view! {
+                    {ways.passkeys().then(passkeys::sign_in)}
                     {provided(&ways)}
                     {ways.mailed().then(mailed)}
                     {ways

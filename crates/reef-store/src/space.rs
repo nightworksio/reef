@@ -25,6 +25,8 @@ pub enum Kind {
     /// What the engines were asked for in a day or a month, which `reef-server`
     /// counts.
     Spent,
+    /// A passkey somebody signs in with, which `reef-auth` keeps.
+    Passkey,
 }
 
 impl Kind {
@@ -39,6 +41,7 @@ impl Kind {
             Self::History => "history",
             Self::Invite => "invite",
             Self::Spent => "spent",
+            Self::Passkey => "passkey",
         }
     }
 }

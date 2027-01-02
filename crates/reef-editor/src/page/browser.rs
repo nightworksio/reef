@@ -3,14 +3,17 @@
 
 use std::panic::Location;
 
-use js_sys::{Array, Date, Function, Object, Reflect};
+use js_sys::{Array, Date, Function, JSON, Object, Promise, Reflect};
 use leptos::prelude::{
     LocalStorage, SetValue as _, StoredValue, WithValue as _, document, request_animation_frame,
     window,
 };
 use lunarlight_parts::{Dialog, Plan};
+use reef_editor::passkeys::Declined;
 use reef_editor::route::Route;
+use serde_json::Value;
 use wasm_bindgen::{JsCast as _, JsValue};
+use wasm_bindgen_futures::JsFuture;
 use web_sys::{Element, HtmlDialogElement, HtmlElement, HtmlSelectElement, Storage};
 
 /// The page the address bar names.
@@ -248,4 +251,40 @@ fn called(tag: &str) -> Result<Option<String>, JsValue> {
     let of: Function = Reflect::get(&names, &"of".into())?.dyn_into()?;
     let called = of.call1(&names, &tag.into())?;
     Ok(called.as_string())
+}
+
+/// The passkey the browser makes as the server's `options` ask, as it answers it.
+pub async fn make_passkey(options: &Value) -> Result<Value, Declined> {
+    credential(options, "parseCreationOptionsFromJSON", "create").await
+}
+
+/// What a passkey of whoever is asked answers the server's `options` with.
+pub async fn use_passkey(options: &Value) -> Result<Value, Declined> {
+    credential(options, "parseRequestOptionsFromJSON", "get").await
+}
+
+/// What the browser answers `options` with, read by its function `parse` and
+/// handed to what it calls `asks`. A browser that has no passkeys, or not at this
+/// address, has one of these not.
+async fn credential(options: &Value, parse: &str, asks: &str) -> Result<Value, Declined> {
+    let answered = credentialed(options, parse, asks).await.map_err(|error| {
+        let name = Reflect::get(&error, &"name".into()).ok();
+        let name = name.and_then(|name| name.as_string());
+        Declined::named(&name.unwrap_or_default())
+    })?;
+    serde_json::from_str(&answered).map_err(|_| Declined::Unable)
+}
+
+async fn credentialed(options: &Value, parse: &str, asks: &str) -> Result<String, JsValue> {
+    let kind = Reflect::get(&js_sys::global(), &"PublicKeyCredential".into())?;
+    let parse: Function = Reflect::get(&kind, &parse.into())?.dyn_into()?;
+    let options = parse.call1(&kind, &JSON::parse(&options.to_string())?)?;
+    let wanted = Object::new();
+    Reflect::set(&wanted, &"publicKey".into(), &options)?;
+    let held = Reflect::get(&window().navigator(), &"credentials".into())?;
+    let asks: Function = Reflect::get(&held, &asks.into())?.dyn_into()?;
+    let asked: Promise = asks.call1(&held, &wanted)?.dyn_into()?;
+    let answered = JsFuture::from(asked).await?;
+    // It writes itself as the server reads it: by its own `toJSON()`.
+    Ok(JSON::stringify(&answered)?.into())
 }

@@ -104,7 +104,7 @@ lunarlight-client = { path = "../lunarlight/crates/lunarlight-client" }
 # The editor's sign-in: sessions, links, a forge or an OpenID provider asked,
 # and a state-changing request from another site refused, by `Sec-Fetch-Site`
 # and `Origin`. Nobody has a password, a passkey or an access key.
-lunarlight-signin = { path = "../lunarlight/crates/lunarlight-signin", default-features = false, features = ["access-key", "oauth", "problem"] }
+lunarlight-signin = { path = "../lunarlight/crates/lunarlight-signin", default-features = false, features = ["passkey", "access-key", "oauth", "problem"] }
 # The same, joined to the application, with the job that sweeps what is past its
 # time.
 lunarlight-moth-auth = { path = "../lunarlight/crates/lunarlight-moth-auth", default-features = false, features = ["access-key", "oauth", "problem", "schedule"] }
@@ -134,6 +134,7 @@ lunarlight-moth-workers = { path = "../lunarlight/crates/lunarlight-moth-workers
 # Whether a text in code is prose, or a path, a class or another token.
 lunarlight-prose = { path = "../lunarlight/crates/lunarlight-prose" }
 # A forge's delivery checked before its handler runs.
+lunarlight-webauthn = { path = "../lunarlight/crates/lunarlight-webauthn" }
 lunarlight-webhook = { path = "../lunarlight/crates/lunarlight-webhook" }
 # The server's errors, each a problem document with its code.
 lunarlight-problem = { path = "../lunarlight/crates/lunarlight-problem" }

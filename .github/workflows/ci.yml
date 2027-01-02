@@ -116,6 +116,13 @@ jobs:
       - run: npm ci --ignore-scripts
         working-directory: reef/deploy/worker/tests
       - run: .github/scripts/worker.sh
+      # The same module, used by a browser: the editor it has embedded.
+      - run: npm ci --ignore-scripts
+        working-directory: reef/crates/reef-editor/e2e
+      - run: node_modules/.bin/playwright install --with-deps --only-shell chromium
+        working-directory: reef/crates/reef-editor/e2e
+      - run: npm run worker
+        working-directory: reef/crates/reef-editor/e2e
 
   # The image, built as a release builds it, and run as deploy/compose runs it.
   image:

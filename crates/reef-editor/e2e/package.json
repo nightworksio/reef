@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "playwright test --grep-invert @shots",
+    "worker": "playwright test --config worker.config.mjs",
     "shots": "playwright test --grep @shots"
   },
   "devDependencies": {

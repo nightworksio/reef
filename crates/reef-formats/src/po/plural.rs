@@ -194,6 +194,11 @@ mod tests {
             value: "x".to_owned(),
         };
         assert_eq!(plurals(unknown, "tlh").form(&[wrong]), Err(()));
+        let other = When::Is {
+            what: "gender".to_owned(),
+            value: "1".to_owned(),
+        };
+        assert_eq!(plurals(unknown, "tlh").form(&[other]), Err(()));
         assert_eq!(named(&plurals("Language: nl", "nl")), ["one", "other"]);
     }
 

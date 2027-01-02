@@ -8,6 +8,8 @@ use lunarlight_testkit::mutate::Mutator;
 use reef_formats::{Change, Error, File, places};
 use reef_model::{CatalogFiles, FormatId, Project, Syntax};
 
+use crate::damage::told;
+
 /// How many damaged copies each file gives, unless `REEF_FUZZ_ROUNDS` says.
 const ROUNDS: u64 = 48;
 
@@ -49,16 +51,6 @@ fn a_scrambled_file_is_read_or_refused_5() {
 #[test]
 fn a_scrambled_file_is_read_or_refused_6() {
     part(5);
-}
-
-/// The number the environment has as `name`, or `otherwise`: how long and where
-/// from every fuzz test here runs, as `just fuzz` says.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test is told how long to run, and nothing secret"
-)]
-pub(crate) fn told(name: &str, otherwise: u64) -> u64 {
-    std::env::var(name).map_or(otherwise, |number| number.parse().expect("a number"))
 }
 
 /// Scrambles the files of each format that is this part's.

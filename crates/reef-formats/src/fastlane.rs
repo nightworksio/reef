@@ -68,6 +68,16 @@ fn is_address(key: &str) -> bool {
     key.ends_with("_url") || key == "video" || key == "apple_tv_privacy_policy"
 }
 
+/// The byte order mark a file begins with, and what is after it. Tools that each
+/// put one before what they were given leave several, and none of them is text.
+fn marked(text: &str) -> (&str, &str) {
+    let rest = text.trim_start_matches('\u{feff}');
+    (
+        text.get(..text.len() - rest.len()).unwrap_or_default(),
+        rest,
+    )
+}
+
 /// The text of a file, and the line ends after it.
 fn split(text: &str) -> (&str, &str) {
     let message = text.trim_end_matches(['\n', '\r']);
@@ -77,7 +87,8 @@ fn split(text: &str) -> (&str, &str) {
 impl Format for Fastlane {
     fn read(&self, file: &File<'_>) -> Result<Vec<Catalog>, Error> {
         let key = key(file);
-        let (message, _) = split(file.text.strip_prefix('\u{feff}').unwrap_or(file.text));
+        let (_, text) = marked(file.text);
+        let (message, _) = split(text);
         let entry = (!message.is_empty() && !is_address(&key)).then(|| Entry {
             key: Key::new(key),
             message: Message::new(file.files.syntax, message),
@@ -99,12 +110,8 @@ impl Format for Fastlane {
 
     fn write_in(&self, file: &File<'_>, changes: &[Change], _: Order<'_>) -> Result<String, Error> {
         let name = key(file);
-        let bom = if file.text.starts_with('\u{feff}') {
-            "\u{feff}"
-        } else {
-            ""
-        };
-        let mut text = file.text.get(bom.len()..).unwrap_or_default().to_owned();
+        let (bom, text) = marked(file.text);
+        let mut text = text.to_owned();
         for change in changes {
             let (locale, key) = match change {
                 Change::Put { locale, entry } => (locale, &entry.key),

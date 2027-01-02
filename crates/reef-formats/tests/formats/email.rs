@@ -143,6 +143,24 @@ fn mjml_is_written_as_the_template_was() {
 }
 
 #[test]
+fn of_several_titles_the_last_is_the_templates() {
+    let head = |last: &str| {
+        format!(
+            "<mjml><mj-head><mj-title>A</mj-title><mj-preview>B</mj-preview>\
+             <mj-title>C</mj-title><mj-preview>{last}</mj-preview></mj-head></mjml>"
+        )
+    };
+    let path = "emails/{locale}/a.mjml";
+    assert_eq!(
+        read(path, &head("D")),
+        pairs(&[("title", "C"), ("preheader", "D")])
+    );
+    let written = put(path, &head("D"), &[("preheader", "E")]).expect("it is written");
+    assert_eq!(written, head("E"));
+    assert_eq!(read(path, &head("")), pairs(&[("title", "C")]));
+}
+
+#[test]
 fn what_mjml_cannot_hold_is_refused() {
     // In a text, between its words and after a placeholder, and in an `alt`.
     for (key, text) in [

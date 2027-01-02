@@ -1,8 +1,8 @@
 //! Templates of Blade and Vue, made at random many times over: a scan never
 //! ends the process, and every place it names is in the text.
 //!
-//! The rounds are few, so the suite stays quick. Set `REEF_FUZZ_ROUNDS` (and
-//! `REEF_FUZZ_SEED`) when the tests are built to run longer.
+//! The rounds are few, so the suite stays quick. `just fuzz` runs for as long as
+//! it is told, by other rounds and seeds (`REEF_FUZZ_ROUNDS`, `REEF_FUZZ_SEED`).
 
 use reef_config::{Framework, Hardcoded, Scan};
 use reef_scan::Settings;
@@ -74,10 +74,12 @@ impl Random {
 
 #[test]
 fn a_template_made_at_random_is_read_without_harm() {
-    let rounds = option_env!("REEF_FUZZ_ROUNDS")
+    let rounds = std::env::var("REEF_FUZZ_ROUNDS")
+        .ok()
         .and_then(|rounds| rounds.parse().ok())
         .unwrap_or(300);
-    let seed = option_env!("REEF_FUZZ_SEED")
+    let seed = std::env::var("REEF_FUZZ_SEED")
+        .ok()
         .and_then(|seed| seed.parse().ok())
         .unwrap_or(0x5eed);
     let mut random = Random(seed);

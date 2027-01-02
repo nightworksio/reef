@@ -364,6 +364,46 @@ fn a_plural_form_the_file_has_no_msgstr_for_is_refused_or_left() {
 }
 
 #[test]
+fn a_form_more_than_the_header_says_is_written_where_it_was_read() {
+    // The header lost its rule, and the message kept its three forms.
+    let file = "msgid \"\"\nmsgstr \"\"\n\"Language: fr\\n\"\n\n\
+                msgid \"file\"\nmsgid_plural \"files\"\nmsgstr[0] \"fichier\"\n\
+                msgstr[1] \"de fichiers\"\nmsgstr[2] \"fichiers\"\n";
+    let mut entry = read_as("fr", file)[0].clone();
+    let put = |entry: &Entry| Change::Put {
+        locale: locale("fr"),
+        entry: entry.clone(),
+    };
+    assert_eq!(write_as("fr", file, &[put(&entry)]).as_deref(), Ok(file));
+    entry.message.variants[2].text = "dossiers".to_owned();
+    let written = write_as("fr", file, &[put(&entry)]).expect("it is written");
+    assert_eq!(written, file.replace("\"fichiers\"", "\"dossiers\""));
+}
+
+#[test]
+fn a_form_the_file_lacks_is_added_once_there_is_something_to_say() {
+    let lacking = DUTCH.replace("msgstr[1] \"bestanden\"\n", "");
+    assert_ne!(lacking, DUTCH);
+    let put = |texts: &[(&str, &str)]| put(&approved(plural("file", texts)));
+    assert_eq!(write(&lacking, &[put(&[("one", "bestand")])]), lacking);
+    let both = [("one", "bestand"), ("other", "bestanden")];
+    assert_eq!(write(&lacking, &[put(&both)]), DUTCH);
+    // One before it is written empty, or the forms would be told wrong.
+    let russian = "msgid \"\"\nmsgstr \"\"\n\"Plural-Forms: nplurals=3; plural=(n%10==1 && \
+                   n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\\n\"\n\n\
+                   msgid \"file\"\nmsgid_plural \"files\"\nmsgstr[0] \"файл\"\n";
+    let change = Change::Put {
+        locale: locale("ru"),
+        entry: plural("file", &[("one", "файл"), ("many", "файлов")]),
+    };
+    let written = write_as("ru", russian, &[change]).expect("it is written");
+    assert_eq!(
+        written,
+        format!("{russian}msgstr[1] \"\"\nmsgstr[2] \"файлов\"\n")
+    );
+}
+
+#[test]
 fn a_message_keeps_to_having_plural_forms_or_not() {
     assert_eq!(
         refused(DUTCH, put(&plural("Hello", &[("one", "a")]))),

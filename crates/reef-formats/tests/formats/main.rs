@@ -7,6 +7,7 @@ mod apple;
 mod arb;
 mod content;
 mod content_fuzz;
+mod damage;
 mod email;
 mod fastlane;
 mod fuzz;

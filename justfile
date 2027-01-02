@@ -129,6 +129,13 @@ scan DIRECTORY CONFIG="":
     echo "scan: ${REEF_SCAN}"
     cargo nextest run -p reef-scan --release --locked --run-ignored only --no-fail-fast --success-output final a_whole_project
 
+# Not part of `ci`, which runs the same tests with few rounds and one seed.
+
+# Every reader and scanner over damaged files for MINUTES, each run by another
+# seed, until one fails.
+fuzz MINUTES="60" *ROUNDS:
+    .github/scripts/fuzz.sh {{MINUTES}} {{ROUNDS}}
+
 # Not part of `ci`: it takes longer than everything else together.
 
 # Every mutant of the workspace, or of one crate, noticed by a test. The copy

@@ -2,8 +2,8 @@
 //! ones: a reader never panics, what it reads is written back as it was, and
 //! a new text is written so that it reads back as itself, or refused.
 //!
-//! The rounds are few, so the suite stays quick. Build with
-//! `REEF_FUZZ_ROUNDS=100000` (and another `REEF_FUZZ_SEED`) to run longer.
+//! The rounds are few, so the suite stays quick. `just fuzz` runs for as long as
+//! it is told, by other rounds and seeds (`REEF_FUZZ_ROUNDS`, `REEF_FUZZ_SEED`).
 
 use std::collections::BTreeMap;
 
@@ -11,6 +11,7 @@ use reef_formats::{Change, Format};
 use reef_model::{CatalogFiles, FormatId};
 
 use crate::content;
+use crate::damage::{Random, damage, rounds};
 
 /// What is put into a Markdown document: what its syntax is made of.
 const MARKDOWN: [&str; 44] = [
@@ -75,61 +76,6 @@ const EMAIL: [&str; 34] = [
 /// What is put into a field of a listing.
 const LISTING: [&str; 6] = ["\n", "\r\n", "\u{feff}", " ", "é", "https://"];
 
-/// A small, fixed source of numbers, so that a failure is found again.
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, bound: usize) -> usize {
-        // xorshift64
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        usize::try_from(self.0 % bound.max(1) as u64).expect("it fits")
-    }
-
-    fn piece<'p>(&mut self, pieces: &[&'p str]) -> &'p str {
-        pieces[self.below(pieces.len())]
-    }
-}
-
-fn rounds() -> usize {
-    option_env!("REEF_FUZZ_ROUNDS").map_or(150, |rounds| rounds.parse().expect("a number"))
-}
-
-fn seed() -> u64 {
-    option_env!("REEF_FUZZ_SEED").map_or(0x5eed_5eed_5eed_5eed, |seed| {
-        seed.parse().expect("a number")
-    })
-}
-
-/// `text` with up to four pieces cut out, put in or written twice.
-fn damage(text: &str, pieces: &[&str], random: &mut Random) -> String {
-    let mut text = text.to_owned();
-    for _ in 0..=random.below(4) {
-        let starts: Vec<usize> = text
-            .char_indices()
-            .map(|(at, _)| at)
-            .chain([text.len()])
-            .collect();
-        let at = starts[random.below(starts.len())];
-        let end = starts
-            .iter()
-            .copied()
-            .filter(|end| *end >= at)
-            .nth(random.below(64))
-            .unwrap_or(text.len());
-        match random.below(3) {
-            0 => text.replace_range(at..end, ""),
-            1 => text.insert_str(at, random.piece(pieces)),
-            _ => {
-                let twice = text[at..end].to_owned();
-                text.insert_str(at, &twice);
-            }
-        }
-    }
-    text
-}
-
 /// The messages of `text`, by key.
 fn messages(
     format: &dyn Format,
@@ -156,9 +102,9 @@ fn messages(
 fn fuzz(files: &CatalogFiles, path: &str, seeds: &[&str], pieces: &[&str]) {
     let format = reef_formats::format(files.format).expect("it is a format");
     let locale = content::language(files, path);
-    let mut random = Random(seed());
+    let mut random = Random::from(0x5eed_5eed_5eed_5eed);
     for seed in seeds {
-        for _ in 0..rounds() {
+        for _ in 0..rounds(150) {
             let text = damage(seed, pieces, &mut random);
             let written = content::write(files, path, &text, &[]);
             let Some(read) = messages(format, files, path, &text) else {

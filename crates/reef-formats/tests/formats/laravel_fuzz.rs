@@ -1,11 +1,13 @@
 //! Laravel's files, damaged at random many times over: a reader never ends the
 //! process, and what it reads it writes back as it was.
 //!
-//! The rounds are few, so the suite stays quick. Set `REEF_FUZZ_ROUNDS` (and
-//! `REEF_FUZZ_SEED`) when the tests are built to run longer.
+//! The rounds are few, so the suite stays quick. `just fuzz` runs for as long as
+//! it is told, by other rounds and seeds (`REEF_FUZZ_ROUNDS`, `REEF_FUZZ_SEED`).
 
 use reef_formats::{Change, File, places};
 use reef_model::{CatalogFiles, FormatId, Project, Syntax};
+
+use crate::damage::{Random, damage, rounds};
 
 /// What is put into a file: what PHP, JSON and Laravel's texts are made of.
 const PIECES: [&str; 36] = [
@@ -47,56 +49,6 @@ const PIECES: [&str; 36] = [
     "é",
 ];
 
-/// A small, fixed source of numbers, so that a failure is found again.
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, bound: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        usize::try_from(self.0 % u64::try_from(bound.max(1)).expect("it fits")).expect("it fits")
-    }
-}
-
-fn rounds() -> usize {
-    option_env!("REEF_FUZZ_ROUNDS").map_or(200, |rounds| rounds.parse().expect("a number"))
-}
-
-fn seed() -> u64 {
-    option_env!("REEF_FUZZ_SEED").map_or(0x1a7a_7e1a_7a7e_1a7a, |seed| {
-        seed.parse().expect("a number")
-    })
-}
-
-/// `text` with up to four pieces cut out, put in or written twice.
-fn damage(text: &str, random: &mut Random) -> String {
-    let mut text = text.to_owned();
-    for _ in 0..=random.below(4) {
-        let starts: Vec<usize> = text
-            .char_indices()
-            .map(|(at, _)| at)
-            .chain([text.len()])
-            .collect();
-        let at = starts[random.below(starts.len())];
-        let end = starts
-            .iter()
-            .copied()
-            .filter(|end| *end >= at)
-            .nth(random.below(64))
-            .unwrap_or(text.len());
-        match random.below(3) {
-            0 => text.replace_range(at..end, ""),
-            1 => text.insert_str(at, PIECES[random.below(PIECES.len())]),
-            _ => {
-                let twice = text[at..end].to_owned();
-                text.insert_str(at, &twice);
-            }
-        }
-    }
-    text
-}
-
 fn fuzz(format: FormatId, path: &str, pattern: &str, seeds: &[&str]) {
     let catalog = CatalogFiles {
         format,
@@ -115,10 +67,10 @@ fn fuzz(format: FormatId, path: &str, pattern: &str, seeds: &[&str]) {
         roots: vec![],
     };
     let places = places(&project, &catalog, &[path.to_owned()]);
-    let mut random = Random(seed());
+    let mut random = Random::from(0x1a7a_7e1a_7a7e_1a7a);
     for seed in seeds {
-        for _ in 0..rounds() {
-            let text = damage(seed, &mut random);
+        for _ in 0..rounds(200) {
+            let text = damage(seed, &PIECES, &mut random);
             let file = File {
                 files: &catalog,
                 place: &places[0],

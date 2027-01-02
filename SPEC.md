@@ -447,7 +447,7 @@ language for it leaves out, and names. It never overwrites a `reef.toml`.
     blocks, imports and exports, definitions, VitePress/Docusaurus container
     lines (`::: tip`, but for their title) and `<<<` includes are kept.
   - **email**: MJML (`lunarlight-xml`), with `title` (`mj-title`),
-    `preheader` (`mj-preview`), each block of `mj-text`, `mj-button` and the
+    `preheader` (`mj-preview`; of several, the last), each block of `mj-text`, `mj-button` and the
     like, and each `mj-image` `alt`; and plain text, with `Subject:` and
     `Preheader:` lines and a message per paragraph. `{{ }}`, `{!! !!}`,
     `{% %}`, `{# #}`, `<% %>`, `*| |*` and Blade's `@directive (…)` are
@@ -468,8 +468,8 @@ language for it leaves out, and names. It never overwrites a `reef.toml`.
   with a list of changes made. All are made or none is. What a file holds that
   is no message, such as PHP that is worked out when it runs, it names, for a
   check to report.
-- Every reader is fuzzed: damaged real files are read or refused, never end
-  the process, and what is read is written back the same.
+- Every reader is fuzzed (`just fuzz`): damaged real files are read or refused,
+  never end the process, and what is read is written back the same.
 
 ### 4.4 Scan
 

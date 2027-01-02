@@ -1,11 +1,13 @@
 //! Damaged files, many of them, made from real ones: a reader never panics,
 //! and what it reads is written back as it was.
 //!
-//! The rounds are few, so the suite stays quick. Build with
-//! `REEF_FUZZ_ROUNDS=100000` (and another `REEF_FUZZ_SEED`) to run longer.
+//! The rounds are few, so the suite stays quick. `just fuzz` runs for as long as
+//! it is told, by other rounds and seeds (`REEF_FUZZ_ROUNDS`, `REEF_FUZZ_SEED`).
 
 use reef_formats::{Change, File, places};
 use reef_model::{CatalogFiles, FormatId, Locale, Project, Syntax};
+
+use crate::damage::{Random, damage, rounds};
 
 /// What is put into a file: what each format's syntax is made of.
 const PIECES: [&str; 40] = [
@@ -51,57 +53,6 @@ const PIECES: [&str; 40] = [
     "<note>",
 ];
 
-/// A small, fixed source of numbers, so that a failure is found again.
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, bound: usize) -> usize {
-        // xorshift64
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        usize::try_from(self.0 % bound.max(1) as u64).expect("it fits")
-    }
-}
-
-fn rounds() -> usize {
-    option_env!("REEF_FUZZ_ROUNDS").map_or(150, |rounds| rounds.parse().expect("a number"))
-}
-
-fn seed() -> u64 {
-    option_env!("REEF_FUZZ_SEED").map_or(0x5eed_5eed_5eed_5eed, |seed| {
-        seed.parse().expect("a number")
-    })
-}
-
-/// `text` with up to four pieces cut out, put in or written twice.
-fn damage(text: &str, random: &mut Random) -> String {
-    let mut text = text.to_owned();
-    for _ in 0..=random.below(4) {
-        let starts: Vec<usize> = text
-            .char_indices()
-            .map(|(at, _)| at)
-            .chain([text.len()])
-            .collect();
-        let at = starts[random.below(starts.len())];
-        let end = starts
-            .iter()
-            .copied()
-            .filter(|end| *end >= at)
-            .nth(random.below(64))
-            .unwrap_or(text.len());
-        match random.below(3) {
-            0 => text.replace_range(at..end, ""),
-            1 => text.insert_str(at, PIECES[random.below(PIECES.len())]),
-            _ => {
-                let twice = text[at..end].to_owned();
-                text.insert_str(at, &twice);
-            }
-        }
-    }
-    text
-}
-
 fn fuzz(format: FormatId, path: &str, pattern: &str, seeds: &[&str]) {
     let format_id = format;
     let format = reef_formats::format(format).expect("it is a format");
@@ -121,10 +72,10 @@ fn fuzz(format: FormatId, path: &str, pattern: &str, seeds: &[&str]) {
         namespace: None,
     };
     let places = places(&project, &catalog, &[path.to_owned()]);
-    let mut random = Random(seed());
+    let mut random = Random::from(0x5eed_5eed_5eed_5eed);
     for seed in seeds {
-        for _ in 0..rounds() {
-            let text = damage(seed, &mut random);
+        for _ in 0..rounds(150) {
+            let text = damage(seed, &PIECES, &mut random);
             let file = File {
                 files: &catalog,
                 place: &places[0],

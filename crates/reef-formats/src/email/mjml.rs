@@ -100,8 +100,8 @@ impl Reader<'_> {
     fn element(&mut self, element: &Element<'_>) {
         let name = element.local();
         match name {
-            "mj-title" => self.text(element, "title".to_owned()),
-            "mj-preview" => self.text(element, "preheader".to_owned()),
+            "mj-title" => self.head(element, "title"),
+            "mj-preview" => self.head(element, "preheader"),
             "mj-image" => {
                 if let Some(alt) = element.attribute("alt") {
                     self.number += 1;
@@ -117,6 +117,13 @@ impl Reader<'_> {
             _ if SKIPPED.contains(&name) => {}
             _ => element.children().for_each(|child| self.element(child)),
         }
+    }
+
+    /// The text of `element` in the template's head, which has one of it: of
+    /// several MJML takes the last, also where that says nothing.
+    fn head(&mut self, element: &Element<'_>, key: &str) {
+        self.segments.retain(|segment| segment.key != key);
+        self.text(element, key.to_owned());
     }
 
     /// The text of `element`, or of each block in it.

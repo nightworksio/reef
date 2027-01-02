@@ -108,9 +108,9 @@ something, change it there first. Don't write a private copy.
       every `sync_minutes`, a sync's files written as one commit. What is edited
       on its branch it brings to the main one by a pull request.
       Waits on Lunarlight: several requests at a Worker that is starting, of which
-      the first alone is answered; and a text and its record written together. To
-      come: a budget a Worker can hold its engines to, without which one that has a
-      budget asks none; the push's run and its check run.
+      the first alone is answered; and a text and its record written together.
+      A budget of a day or a month is counted in the store, by which a Worker holds
+      its engines to one. To come: the push's run and its check run.
 - [ ] **R5.2** `reef-auth`: magic link, invite links, GitHub/GitLab/Forgejo,
       OIDC; roles per locale; configurable list. See first what
       `lunarlight-moth-auth`, `-oauth` and `-session` have of it.

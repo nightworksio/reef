@@ -10,6 +10,7 @@ use serde::de::{self, DeserializeOwned, IntoDeserializer, MapAccess, SeqAccess, 
 use serde::{Deserialize, Deserializer};
 
 use crate::Callee;
+use crate::Per;
 use crate::SignIn;
 use crate::config::{
     Authority, Check, ContextPreset, Framework, Hardcoded, IgnorePreset, Layer, Severity, Truth,
@@ -179,15 +180,8 @@ pub(crate) struct Request {
 #[serde(deny_unknown_fields)]
 pub(crate) struct Budget {
     pub(crate) tokens: u64,
-    /// `run` is the only one there is, and it may be left out.
-    #[serde(rename = "per")]
-    pub(crate) _per: Option<Per>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub(crate) enum Per {
-    Run,
+    #[serde(default)]
+    pub(crate) per: Per,
 }
 
 #[derive(Deserialize)]

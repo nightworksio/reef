@@ -6,17 +6,20 @@ use http::{Method, StatusCode};
 use lunarlight_moth::{App, TestHost};
 use lunarlight_moth_queue::AppQueues;
 use lunarlight_queue::{Delivery, MessageId, QueueName, Verdict};
+use lunarlight_store::StoreError;
 use lunarlight_testkit::{FakeFiles, FakeKv, answered};
+use reef_config::Per;
 use reef_context::Scanned;
 use reef_engines::{Ask, Engine, EngineError, Kind, Proposal, Proposed, Said};
 use reef_model::{Key, Usage};
+use reef_store::Space;
 use reef_workflow::Person;
 
-use crate::Server;
 use crate::testing::{
     As, DUTCH, ENGLISH, Sent, UNDONE, ask, config, files, files as files_of, host, meddled, person,
     problem, server, text, unwritable,
 };
+use crate::{Server, Store, problem};
 
 /// An engine that answers each ask with the next of its answers, and with
 /// an error once there are none, each call costing what it says.
@@ -291,7 +294,10 @@ fn a_suggestion_is_held_to_the_checks_and_written_nowhere() {
 
 #[test]
 fn a_message_the_budget_kept_from_every_engine_was_asked_of_none() {
-    assert_eq!(super::suggestion(None), Ok(super::Suggestion::Unasked));
+    assert_eq!(
+        super::suggestion(None, Per::Run),
+        Ok(super::Suggestion::Unasked)
+    );
 }
 
 #[test]
@@ -600,6 +606,43 @@ fn every_request_is_held_to_one_budget_and_a_kept_answer_is_not_paid_again() {
     let again = r#"{"locale":"nl","messages":[{"path":"lang/nl.json","key":"Hello"}]}"#;
     assert_eq!(post(&host, "/api/translate", again), spent_problem());
     assert_eq!(asked.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_months_budget_is_held_by_every_server_of_the_project() {
+    let bye = r#"{"locale":"nl","path":"lang/nl.json","key":"Bye"}"#;
+    let budget = "[context.budget]\ntokens = 150\nper = \"month\"\n";
+    let (files, kv) = (project(), Arc::new(FakeKv::default()));
+    let server = |answers| {
+        let (mut server, asked) = costing(&files, budget, answers, 200, &Arc::new(Sent::default()));
+        let store = (Arc::clone(&kv) as Store, Space::new("app"));
+        let spent = crate::tally::spent(&server.config, Some(&store), &server.clock);
+        server.spent = Arc::new(spent);
+        (hosted(server, person("ana", &["translator"])), asked)
+    };
+    let (first, _) = server(&["Doei"]);
+    assert_eq!(post(&first, "/api/message/suggest", bye).0, StatusCode::OK);
+    // Another, which asked for nothing itself, asks for nothing more.
+    let (second, asked) = server(&["Doei"]);
+    let (status, said) = post(&second, "/api/message/suggest", bye);
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert!(
+        said.contains("counted over every request this month"),
+        "{said}"
+    );
+    kv.fail_next(StoreError::unavailable("no answer"));
+    assert_eq!(
+        post(&second, "/api/message/suggest", bye).0,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
+    for (per, over, until) in [
+        (Per::Day, "every request today.", "go on tomorrow"),
+        (Per::Month, "every request this month.", "go on next month"),
+    ] {
+        let said = format!("{:?}", problem::spent(per));
+        assert!(said.contains(over) && said.contains(until), "{said}");
+    }
 }
 
 /// A project of two languages in one file, `Bye` in the memory in Dutch

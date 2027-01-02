@@ -22,6 +22,9 @@ pub enum Kind {
     History,
     /// An invite to the editor, which `reef-auth` keeps.
     Invite,
+    /// What the engines were asked for in a day or a month, which `reef-server`
+    /// counts.
+    Spent,
 }
 
 impl Kind {
@@ -35,6 +38,7 @@ impl Kind {
             Self::Comment => "comment",
             Self::History => "history",
             Self::Invite => "invite",
+            Self::Spent => "spent",
         }
     }
 }

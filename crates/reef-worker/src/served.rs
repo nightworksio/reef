@@ -17,8 +17,8 @@ use lunarlight_queue::SqlQueue;
 use lunarlight_rand::SystemRandom;
 use lunarlight_store::{CurrentKv, CurrentSql, SqlKv};
 use reef_auth::{Gate, Log, Ports};
-use reef_config::{Config, Onto, Truth};
-use reef_engines::{DynEngine, Unbuilt};
+use reef_config::{Config, Onto, Per, Truth};
+use reef_engines::{DynEngine, Engine, Unbuilt};
 use reef_server::{Server, Store, Writing};
 
 use crate::keep::{Keeping, Publisher};
@@ -123,7 +123,11 @@ impl Told {
         let secrets = reef_engines::given(&self.config, &|name| self.get(name), &own)?;
         let redactor = reef_engines::redactor(&self.config, &secrets, own);
         let redactor = redactor.await.map_err(stopped)?;
-        let (built, unbuilt) = if self.config.budget.is_some() {
+        let (built, unbuilt) = if self
+            .config
+            .budget
+            .is_some_and(|budget| budget.per == Per::Run)
+        {
             (BTreeMap::new(), unheld(&self.config))
         } else {
             reef_engines::build(&self.config, &secrets, &network).await
@@ -131,9 +135,6 @@ impl Told {
         for why in unbuilt {
             log(&why.to_string());
         }
-        let boxed = |engine| Box::new(engine) as Box<dyn DynEngine + Send>;
-        let built = built.into_iter().map(|(id, engine)| (id, boxed(engine)));
-        let engines: BTreeMap<_, _> = built.collect();
 
         let client = || network(Policy::STANDARD).map_err(stopped);
         let publisher = publisher(&self.config, &at, client()?)?;
@@ -152,21 +153,24 @@ impl Told {
             log,
         };
         let queues = reef_server::queues(&space).map_err(stopped)?;
+        let clock: Arc<dyn Clock + Send> = Arc::new(SystemClock);
+        let store = Some((store, space));
+        let spent = reef_server::tally::spent(&self.config, store.as_ref(), &clock);
         let server = Server {
             checkout,
             files,
-            clock: Arc::new(SystemClock),
+            clock,
             csrf: gate.csrf(),
             pushes: queues.pushes,
             retranslations: queues.retranslations,
             sender: Arc::clone(&jobs) as _,
             random: Arc::new(SystemRandom),
-            engines,
+            engines: chosen(built),
             redactor,
-            spent: Arc::default(),
+            spent: Arc::new(spent),
             cache: reef_engines::InMemory::default(),
             code: None,
-            store: Some((store, space)),
+            store,
             names: Some(Arc::new(gate.names())),
             writing: Writing::apart(),
             config: self.config,
@@ -185,15 +189,25 @@ impl Told {
     }
 }
 
-/// Every engine of `config`, left out as nothing here holds it to
-/// `[context.budget]`. Cloudflare runs a Worker in many isolates and drops each
+/// The engines that were `built`, each by its id, as a server holds them.
+fn chosen<E: Engine + Send + 'static>(built: BTreeMap<String, E>) -> Engines {
+    let boxed = |engine| Box::new(engine) as Box<dyn DynEngine + Send>;
+    let built = built.into_iter().map(|(id, engine)| (id, boxed(engine)));
+    built.collect()
+}
+
+/// What a server holds its engines as.
+type Engines = BTreeMap<String, Box<dyn DynEngine + Send>>;
+
+/// Every engine of `config`, left out as nothing here holds it to a
+/// `[context.budget]` of a run. Cloudflare runs a Worker in many isolates and drops each
 /// as it likes, so what one counts is no count of what the Worker spent, and a
 /// budget would look like a cap and be none.
 fn unheld(config: &Config) -> Vec<Unbuilt> {
     let left = config.engines.keys().map(|engine| Unbuilt {
         engine: engine.clone(),
-        why: "a Worker cannot hold it to `[context.budget]`; take the budget out and cap the key \
-              at its service, or run Reef as `container`"
+        why: "a Worker has no run to hold it to `[context.budget]` by; set `per = \"month\"` or \
+              `per = \"day\"` there"
             .to_owned(),
     });
     left.collect()

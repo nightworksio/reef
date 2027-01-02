@@ -136,9 +136,9 @@ those every layer serves.
 
 `reef doctor` checks the layer `[project] layer` names, and `--layer` another.
 Each gap is a failure at the line of its setting, with the first layer that
-serves it and what to set instead. A `budget` in `[context]` is held on every
-layer but `serverless`, where it is a warning: a Worker that has one asks no
-engine. Workers KV is refused on every layer: it
+serves it and what to set instead. A `budget` in `[context]` that a layer
+cannot count is a warning: one `per` run on a Worker, which then asks no
+engine, and one `per` day or month on `actions`. Workers KV is refused on every layer: it
 cannot compare and set, so it never holds the truth. `--format` writes the report as `text`,
 `json`, `github` (annotations), `markdown` or `sarif`, all by
 `lunarlight-doctor`, and the exit code is 1 when anything failed.
@@ -247,7 +247,7 @@ dynamic = ["errors.*"]     # keys the code builds, which count as used
 [context]
 level = 2                  # 0 none · 1 glossary+TM · 2 + code usage · 3 + screenshots
 preset = "standard"        # lean | standard | rich: how much one request carries
-budget = { tokens = 400_000, per = "run" }
+budget = { tokens = 400_000, per = "run" } # or "day", "month"
   [context.locale.uk]
   level = 3
   [context.engine.deepl]   # the most this engine is told, and what a request carries

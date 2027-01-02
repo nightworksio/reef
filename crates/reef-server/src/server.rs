@@ -58,8 +58,9 @@ pub struct Server {
     /// What everything sent to an engine passes first: the rules that ship,
     /// and every key the host holds.
     pub redactor: Redactor,
-    /// The tokens the engines were asked for since the server started, by
-    /// every request and job: `[context.budget]` holds them together.
+    /// The tokens the engines were asked for, by every request and job:
+    /// `[context.budget]` holds them together, over what its `per` says
+    /// ([`tally::spent`](crate::tally::spent)).
     pub spent: Arc<Spent>,
     /// The engines' answers, kept since the server started, so that a
     /// message asked again is not paid for again.

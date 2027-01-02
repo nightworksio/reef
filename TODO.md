@@ -108,9 +108,9 @@ something, change it there first. Don't write a private copy.
       every `sync_minutes`, a sync's files written as one commit. What is edited
       on its branch it brings to the main one by a pull request.
       Waits on Lunarlight: several requests at a Worker that is starting, of which
-      the first alone is answered; and a text and its record written together. To
-      come: a budget a Worker can hold its engines to, without which one that has a
-      budget asks none; the push's run and its check run.
+      the first alone is answered; and a text and its record written together.
+      A budget of a day or a month is counted in the store, by which a Worker holds
+      its engines to one. To come: the push's run and its check run.
 - [x] **R5.2** `reef-auth`: magic link, invite links, GitHub/GitLab/Forgejo,
       OIDC; roles per locale; configurable list. See first what
       `lunarlight-moth-auth`, `-oauth` and `-session` have of it.
@@ -154,7 +154,7 @@ something, change it there first. Don't write a private copy.
 - [x] **R6.2** `reef mcp` over stdio, on `lunarlight-mcp`:
       [mcp](.docs/spec/mcp.md), and over HTTP in `reef serve` for whoever holds an
       access key, in every truth.
-- [ ] **R6.3** `reef doctor --layer` with the capability table of SPEC §3;
+- [x] **R6.3** `reef doctor --layer` with the capability table of SPEC §3;
       the GitHub Action (check, and optionally translate into a PR). Built:
       the doctor, the table and the Action. The Action's `check` runs
       `reef check` (R2.3) with its `locales`, and its `translate` runs

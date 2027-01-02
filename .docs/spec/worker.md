@@ -19,12 +19,14 @@ not served, and a Worker that is told such a `reef.toml` does not start.
 | screenshots, the context of level 3 | level 2, or the container |
 | Workers KV, which cannot compare and set | D1 or a Durable Object |
 | mail over SMTP | Postmark, Resend or Mailgun |
-| the engines of a project with a `[context.budget]` | take the budget out and cap the key at the engine's own service, or the container |
+| the engines of a project whose `[context.budget]` is `per = "run"`, as one is that does not say | `per = "month"` or `per = "day"` |
 
 The last two stop no Worker. `reef doctor` warns of a budget, and does not name
-the mail, which is no setting of `reef.toml`. **With a budget, a Worker asks no engine at all.**
+the mail, which is no setting of `reef.toml`. **With a budget of a run, a Worker asks no engine at all.**
 Cloudflare runs it in many isolates and drops each as it likes, so a count of
-what was spent would be one isolate's, and no cap. Each engine is named on the
+what was spent would be one isolate's, and no cap. One of a day or a month is
+counted in the Worker's store by every isolate ([server](server.md#suggestions-and-translations-again)).
+Where it is of a run, each engine is named on the
 console as one that cannot be asked, a suggestion says that it is not set up,
 and a translation again leaves the text as it is. What the memory has word for
 word is still proposed, and reading, editing and reviewing go on.
@@ -208,8 +210,7 @@ trigger, `* * * * *`, has it done within a minute, and sweeps what is past its
 time. The same trigger keeps a store that is the truth in step with the branch, and
 opens the branch's pull request. A
 job is done as [the server](server.md#suggestions-and-translations-again)
-says. Nothing caps what the engines are asked for: a project with a budget has
-none asked ([what it serves](#what-it-serves)).
+says, and held to the same budget as what the editor asks.
 
 ## How it is tested
 

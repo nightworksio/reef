@@ -10,7 +10,7 @@ use lunarlight_doctor::{Finding, Location, Report};
 use reef_model::ContextLevel;
 
 use crate::read::place;
-use crate::{Backend, Config, Layer, Truth};
+use crate::{Backend, Config, Layer, Per, Truth};
 
 impl Layer {
     /// Every layer, each serving everything the one before it does.
@@ -228,12 +228,33 @@ pub fn asked(config: &Config, text: &str) -> Vec<Asked> {
     asked
 }
 
+/// That `layer` does not count a budget over `per`, where it does not.
+fn uncounted(layer: Layer, per: Per) -> Option<Finding> {
+    match (layer, per) {
+        (Layer::Serverless, Per::Run) => Some(Finding::warn(
+            "`context.budget` is one of a run, and a Worker has none, so a Worker asks no engine",
+            "Cloudflare runs a Worker in many isolates and drops each as it likes, so what one \
+             counts is no count of what was spent.",
+            "set `per = \"month\"` or `per = \"day\"`, which a Worker counts in its store",
+        )),
+        (Layer::Actions, Per::Day | Per::Month) => Some(Finding::warn(
+            "`context.budget` is one of several runs, and each run on the actions layer counts \
+             its own",
+            "Nothing is kept from one run to the next there, so each may spend all of it.",
+            "set `per = \"run\"` with what one run may spend, or cap the key at the engine's own \
+             service",
+        )),
+        _ => None,
+    }
+}
+
 /// Adds to `report` each feature that `config`, read from `text` in the file
 /// named `file`, asks for and that `layer` cannot serve, at the setting that
 /// asks for it and with the first layer that serves it.
 ///
-/// A `[context.budget]` on a Worker is a warning: the layers on either side hold
-/// one, and a Worker that has one serves all but the engines.
+/// A `[context.budget]` that a layer cannot count is a warning. A Worker has no
+/// run to count one by, and serves all but the engines; and nothing on the
+/// actions layer counts one run with the next.
 pub fn served(file: &str, text: &str, config: &Config, layer: Layer, report: &mut Report) {
     let mut add = |finding| report.push("layer", "The layer", finding);
     let name = layer.name();
@@ -272,17 +293,12 @@ pub fn served(file: &str, text: &str, config: &Config, layer: Layer, report: &mu
         );
         add(finding.at(Location::at_column(file, asked.line, asked.column)));
     }
-    if layer == Layer::Serverless
+    if let Some(finding) = config
+        .budget
+        .and_then(|budget| uncounted(layer, budget.per))
         && let Some((line, column)) = place(text, "context/budget")
     {
         unserved = unserved.saturating_add(1);
-        let finding = Finding::warn(
-            "`context.budget` is a budget no Worker can hold, so a Worker asks no engine",
-            "Cloudflare runs a Worker in many isolates and drops each as it likes, so what one \
-             counts is no count of what was spent.",
-            "take the budget out and cap the key at the engine's own service, or run Reef on the \
-             container layer",
-        );
         add(finding.at(Location::at_column(file, line, column)));
     }
     if unserved == 0 {

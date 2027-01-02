@@ -1,10 +1,11 @@
+use std::future::ready;
 use std::pin::pin;
 use std::sync::Arc;
 use std::task::{Context, Waker};
 
 use lunarlight_mcp::Ask;
 use lunarlight_testkit::FakeFiles;
-use reef_engines::EngineError;
+use reef_engines::{EngineError, Reserved, Spent, Tally, Uncounted};
 use serde_json::json;
 
 use super::Translate;
@@ -170,6 +171,48 @@ fn the_budget_holds_every_call_together() {
         (told.failed, &told.data),
         (true, &json!({ "refused": "spent" }))
     );
+}
+
+/// A count others share, of which nothing is left, or nobody knows.
+struct Gone(bool);
+
+impl Tally for Gone {
+    fn total(&self) -> impl Future<Output = Result<u64, Uncounted>> + Send {
+        ready(if self.0 { Ok(u64::MAX) } else { Err(Uncounted) })
+    }
+
+    fn reserve(
+        &self,
+        _: &[u64],
+        _: u64,
+    ) -> impl Future<Output = Result<Reserved, Uncounted>> + Send {
+        ready(Err(Uncounted))
+    }
+
+    fn settle(
+        &self,
+        _: &str,
+        _: u64,
+        _: u64,
+    ) -> impl Future<Output = Result<(), Uncounted>> + Send {
+        ready(Err(Uncounted))
+    }
+}
+
+#[test]
+fn a_budget_others_share_is_said_over_what_it_is_counted() {
+    for (per, known, refused, words) in [
+        ("day", true, "spent", "Ask again tomorrow."),
+        ("month", true, "spent", "this month's budget"),
+        ("month", false, "uncounted", "did not say what is left"),
+    ] {
+        let budget = format!("[context.budget]\ntokens = 9\nper = \"{per}\"\n");
+        let mut reef = open(&budget, &files(&[]), vec![]);
+        reef.engines.spent = Arc::new(Spent::kept(Gone(known)));
+        let told = call(&reef, "translate", json!({ "keys": ["Save"] }));
+        assert_eq!(told.data, json!({ "refused": refused }));
+        assert!(format!("{told:?}").contains(words), "{told:?}");
+    }
 }
 
 #[test]

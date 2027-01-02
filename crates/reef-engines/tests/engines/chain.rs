@@ -2,8 +2,13 @@
 //! wrong, review by the next, fallback, people, the cache and the budget.
 
 use std::collections::VecDeque;
+use std::future::ready;
+use std::sync::Arc;
 
-use reef_engines::{Done, Human, InMemory, Job, MEMORY, Outcome, Run, Said, prepare};
+use reef_engines::{
+    Done, Human, InMemory, Job, MEMORY, Outcome, Reserved, Run, Said, Spent, Tally, Uncounted,
+    affordable, prepare,
+};
 
 use super::*;
 
@@ -797,11 +802,7 @@ fn runs_that_count_in_one_place_are_held_to_one_budget() {
         Ok(proposal("claude", PAY_OK)),
     ];
     let engines = BTreeMap::from([("claude".to_owned(), Scripted::new(Kind::Llm, answers))]);
-    let (human, cache, spent) = (
-        Human::default(),
-        InMemory::default(),
-        reef_engines::Spent::default(),
-    );
+    let (human, cache, spent) = (Human::default(), InMemory::default(), Spent::default());
     let first = Run::new(&engines, &human, &cache, &config).counting(&spent);
     let done = now(first.translate(&jobs(&config, &["invoices.pay"], None)));
     assert_eq!(translated(&done[0]).0, "claude");
@@ -811,4 +812,90 @@ fn runs_that_count_in_one_place_are_held_to_one_budget() {
     let done = now(next.translate(&jobs(&config, &["invoices.count"], None)));
     assert_eq!(done[0].outcome, Outcome::Stopped);
     assert_eq!(spent.tokens(), 10);
+}
+
+/// A count other processes share, which takes nothing where it is `away`.
+#[derive(Clone, Default)]
+struct Shared {
+    tokens: Arc<Mutex<u64>>,
+    away: bool,
+}
+
+impl Tally for Shared {
+    fn total(&self) -> impl Future<Output = Result<u64, Uncounted>> + Send {
+        ready(Ok(*self.tokens.lock().unwrap()))
+    }
+
+    fn reserve(
+        &self,
+        costs: &[u64],
+        most: u64,
+    ) -> impl Future<Output = Result<Reserved, Uncounted>> + Send {
+        if self.away {
+            return ready(Err(Uncounted));
+        }
+        let mut tokens = self.tokens.lock().unwrap();
+        let (may, total) = affordable(costs, *tokens, most);
+        *tokens = total;
+        let over = "now".to_owned();
+        ready(Ok(Reserved { may, over }))
+    }
+
+    fn settle(
+        &self,
+        over: &str,
+        reserved: u64,
+        spent: u64,
+    ) -> impl Future<Output = Result<(), Uncounted>> + Send {
+        assert_eq!(over, "now");
+        let mut tokens = self.tokens.lock().unwrap();
+        *tokens = *tokens - reserved + spent;
+        ready(Ok(()))
+    }
+}
+
+#[test]
+fn a_budget_others_share_is_counted_where_they_count_it() {
+    let run = |shared: &Shared, budget: &str| {
+        let config = config(&format!("[route]\nnl = \"claude\"\n{budget}"));
+        let answers = vec![Ok(proposal("claude", PAY_OK))];
+        let engines = BTreeMap::from([("claude".to_owned(), Scripted::new(Kind::Llm, answers))]);
+        let (human, cache) = (Human::default(), InMemory::default());
+        let spent = Spent::kept(shared.clone());
+        let run = Run::new(&engines, &human, &cache, &config).counting(&spent);
+        let done = now(run.translate(&jobs(&config, &["invoices.pay"], None)));
+        let (tokens, reached) = (run.spent(), now(spent.reached(10)));
+        assert!(format!("{spent:?}").contains(&format!("here: {tokens}")));
+        (done[0].outcome == Outcome::Stopped, tokens, reached)
+    };
+    let budget = "[context.budget]\ntokens = 120\nper = \"month\"\n";
+    let shared = Shared::default();
+    assert_eq!(run(&shared, budget), (false, 10, Ok(true)));
+    assert_eq!(*shared.tokens.lock().unwrap(), 10);
+    // What others spent leaves nothing for this one.
+    *shared.tokens.lock().unwrap() = 115;
+    assert_eq!(run(&shared, budget), (true, 0, Ok(true)));
+    assert_eq!(*shared.tokens.lock().unwrap(), 115);
+    // Without a budget nothing is counted there.
+    assert_eq!(run(&shared, ""), (false, 10, Ok(true)));
+    assert_eq!(*shared.tokens.lock().unwrap(), 115);
+    // Where nobody knows what is left, nothing is spent.
+    let away = Shared {
+        away: true,
+        ..Shared::default()
+    };
+    assert_eq!(run(&away, budget), (true, 0, Ok(false)));
+    assert_eq!(
+        Uncounted.to_string(),
+        "what the engines spent could not be counted"
+    );
+}
+
+#[test]
+fn each_cost_is_afforded_in_its_turn() {
+    assert_eq!(
+        affordable(&[60, 50, 40], 0, 100),
+        (vec![true, false, true], 100)
+    );
+    assert_eq!(affordable(&[], 7, 5), (vec![], 7));
 }

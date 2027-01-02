@@ -63,10 +63,20 @@ impl People {
     }
 }
 
-/// The subject of the sessions of whoever `subject` is that were begun at the
-/// provider of `way`: their own, with the way after it. So the sessions of a
+/// The ways whose sessions have a subject that names them: each provider's, and
+/// a passkey's.
+const MARKED: [SignIn; 5] = [
+    SignIn::Github,
+    SignIn::Gitlab,
+    SignIn::Forgejo,
+    SignIn::Oidc,
+    SignIn::Passkey,
+];
+
+/// The subject of the sessions of whoever `subject` is that were begun by
+/// `way`, a provider's or a passkey's: their own, with the way after it. So the sessions of a
 /// way that is no longer offered are told from the rest.
-fn begun_at(subject: &str, way: SignIn) -> String {
+pub(crate) fn begun_at(subject: &str, way: SignIn) -> String {
     format!("{subject}.{}", way.name())
 }
 
@@ -76,7 +86,7 @@ pub(crate) fn begun(subject: &str) -> (&str, SignIn) {
         let before = subject.strip_suffix(way.name())?.strip_suffix('.')?;
         Some((before, way))
     };
-    let provided = SignIn::PROVIDED.into_iter().find_map(at);
+    let provided = MARKED.into_iter().find_map(at);
     provided.unwrap_or((subject, SignIn::MagicLink))
 }
 
@@ -84,7 +94,7 @@ pub(crate) fn begun(subject: &str) -> (&str, SignIn) {
 /// each was begun.
 pub(crate) fn every(subject: &str) -> Vec<String> {
     let (own, _) = begun(subject);
-    let provided = SignIn::PROVIDED.map(|way| begun_at(own, way));
+    let provided = MARKED.map(|way| begun_at(own, way));
     [own.to_owned()].into_iter().chain(provided).collect()
 }
 

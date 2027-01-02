@@ -23,6 +23,8 @@
 //! - [`sides`]: what each side of a conflict changed.
 //! - [`invites`]: what an admin may give by an invite, a form as it is filled
 //!   in, and who has no page of invites.
+//! - [`passkeys`]: the passkeys somebody signs in with, and what a browser that
+//!   has none is said to lack.
 //! - [`access`]: what an access key for an assistant may be for, a form as it is
 //!   filled in, and who has no page of keys.
 //! - [`words`]: how a state, a condition and a role are said to somebody who
@@ -43,6 +45,7 @@ pub mod draft;
 pub mod invites;
 pub mod kept;
 pub mod keys;
+pub mod passkeys;
 pub mod picked;
 pub mod queue;
 pub mod route;

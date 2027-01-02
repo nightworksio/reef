@@ -111,7 +111,7 @@ something, change it there first. Don't write a private copy.
       the first alone is answered; and a text and its record written together. To
       come: a budget a Worker can hold its engines to, without which one that has a
       budget asks none; the push's run and its check run.
-- [ ] **R5.2** `reef-auth`: magic link, invite links, GitHub/GitLab/Forgejo,
+- [x] **R5.2** `reef-auth`: magic link, invite links, GitHub/GitLab/Forgejo,
       OIDC; roles per locale; configurable list. See first what
       `lunarlight-moth-auth`, `-oauth` and `-session` have of it.
       Built: magic links for the people `reef.toml` names, invites an admin
@@ -119,7 +119,8 @@ something, change it there first. Don't write a private copy.
       long as `[editor]` says, and signing in with GitHub, GitLab, Forgejo and
       an OpenID provider by the address each says is verified, in its ID token or
       at its UserInfo endpoint, also where a forge is below a path of its host.
-      To come: passkeys as an option.
+      Passkeys, which whoever signed in another way adds and removes on a page of
+      their own.
 - [x] **R5.3** `reef-editor` (Leptos CSR): queue, string view, plural
       editor, live checks, suggestions, TM/glossary, code usage, screenshot,
       comments, history, conflict queue, bulk actions. Embedded in binary and

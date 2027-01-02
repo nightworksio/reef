@@ -259,6 +259,26 @@ export async function entered(page, running, ...options) {
   await expect(page).toHaveURL(`${running.url}/queue/nl`);
 }
 
+// A device of `page`'s browser that holds passkeys, and knows whoever is there.
+export async function device(page) {
+  const chrome = await page.context().newCDPSession(page);
+  await chrome.send("WebAuthn.enable");
+  const { authenticatorId } = await chrome.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  return {
+    passkeys: async () => (await chrome.send("WebAuthn.getCredentials", { authenticatorId })).credentials.length,
+    knows: (isUserVerified) => chrome.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified }),
+  };
+}
+
 // The people reef.toml names: Ada runs every language, Bo the Dutch, and Cy
 // translates it.
 export const PEOPLE = `

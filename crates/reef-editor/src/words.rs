@@ -7,6 +7,7 @@ use crate::access::{Key, Keyless};
 use crate::api::{Act, Choice, Event, Found, Project, Side, Somebody, Which};
 use crate::draft::Draft;
 use crate::invites::{Barred, Invite};
+use crate::passkeys::{Passkey, Without};
 use crate::picked::Sum;
 use crate::queue::CONFLICT;
 use crate::sides::Mark;
@@ -511,6 +512,43 @@ pub const fn keyless(why: Keyless) -> [&'static str; 2] {
         Keyless::Unserved => [
             "This project lets no assistant in over the network.",
             "Whoever looks after it can set `http = true` under `[mcp]` in `reef.toml`.",
+        ],
+    }
+}
+
+/// Where `passkey` is.
+#[must_use]
+pub const fn synced(passkey: &Passkey) -> &'static str {
+    if passkey.synced {
+        "On your other devices too, where they share a password manager."
+    } else {
+        "On one device alone."
+    }
+}
+
+/// That the passkey called `name` is added.
+#[must_use]
+pub fn passkeyed(name: &str) -> String {
+    format!("The passkey {name} is added. You can sign in with it from now on.")
+}
+
+/// What came of removing the passkey called `name`.
+#[must_use]
+pub fn unpasskeyed(name: &str) -> String {
+    format!("The passkey {name} is removed. It signs nobody in from now on.")
+}
+
+/// Why somebody has no page of passkeys, and what to do.
+#[must_use]
+pub const fn passkeyless(why: Without) -> [&'static str; 2] {
+    match why {
+        Without::Here => [
+            "There are no passkeys here: Reef serves this machine alone, and nobody signs in.",
+            "An editor that others reach has them, where its project offers them.",
+        ],
+        Without::Unoffered => [
+            "This project signs nobody in by a passkey.",
+            "Whoever looks after it can add `\"passkey\"` to `auth` under `[editor]` in `reef.toml`.",
         ],
     }
 }

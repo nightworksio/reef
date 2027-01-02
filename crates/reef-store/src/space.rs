@@ -22,6 +22,8 @@ pub enum Kind {
     History,
     /// An invite to the editor, which `reef-auth` keeps.
     Invite,
+    /// A passkey somebody signs in with, which `reef-auth` keeps.
+    Passkey,
 }
 
 impl Kind {
@@ -35,6 +37,7 @@ impl Kind {
             Self::Comment => "comment",
             Self::History => "history",
             Self::Invite => "invite",
+            Self::Passkey => "passkey",
         }
     }
 }

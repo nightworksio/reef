@@ -32,6 +32,7 @@ use reef_workflow::Person;
 use crate::held::{self, Holder, Use};
 use crate::invite::{INVITE_PURPOSE, Invite, Invites, Kept, is_invited};
 use crate::make::HOST_MAKER;
+use crate::passkey::Passkeyed;
 use crate::people::{self, People};
 use crate::provider::{Door, Log, Reach, Turned};
 use crate::routes;
@@ -140,6 +141,8 @@ pub struct Gate {
     /// What one may be for: nothing where no assistant is served.
     opened: Vec<Use>,
     links: MagicLinks,
+    /// The passkeys people add, where `auth` offers them.
+    passkeys: Option<Passkeyed>,
     csrf: Csrf,
     doors: Vec<Arc<Door>>,
     ports: Ports,
@@ -181,6 +184,11 @@ impl Gate {
             people: People::of(&config.people),
             invites: Arc::new(Invites::new(Arc::clone(&ports.kv), ports.space.clone())),
             sessions,
+            passkeys: config
+                .auth
+                .contains(&SignIn::Passkey)
+                .then(|| Passkeyed::new(&ports, &prefix))
+                .transpose()?,
             links: links.prefix(&prefix),
             csrf,
             doors: Vec::new(),
@@ -247,6 +255,7 @@ impl Gate {
         let every = (hourly, PageSize::new(PAGE)?);
         let doors = self.doors.clone();
         let assistants = !self.opened.is_empty();
+        let passkeys = self.passkeys.is_some();
         let app = if assistants {
             app.access_keys(self.keys.clone(), Arc::clone(&kv), Arc::clone(&clock))
         } else {
@@ -258,6 +267,11 @@ impl Gate {
             .outbox(self.ports.outbox.clone())
             .before(Admitting(Arc::new(self)));
         let app = routes::on(app, &doors)?;
+        let app = if passkeys {
+            routes::for_passkeys(app)?
+        } else {
+            app
+        };
         if assistants {
             routes::for_assistants(app)
         } else {
@@ -316,6 +330,15 @@ impl Gate {
 
     pub(crate) fn opened(&self) -> &[Use] {
         &self.opened
+    }
+
+    /// The passkeys people add, where `auth` offers them.
+    pub(crate) const fn passkeys(&self) -> Option<&Passkeyed> {
+        self.passkeys.as_ref()
+    }
+
+    pub(crate) const fn sessions(&self) -> &Sessions {
+        &self.sessions
     }
 
     pub(crate) fn invites(&self) -> &Invites<Arc<CurrentKv>> {
@@ -396,15 +419,18 @@ impl Gate {
     /// Whoever `subject` is now: none where `reef.toml` names them no more,
     /// their invite stands no more, or their way in is no longer offered.
     pub(crate) async fn person(&self, subject: &str) -> Result<Option<Person>, RecordError> {
-        if !is_invited(subject) {
-            let (own, way) = people::begun(subject);
-            let offered = self.offers(way);
-            return Ok(self.people.signed_in(own).filter(|_| offered).cloned());
-        }
-        if !self.offers(SignIn::Invite) {
+        let (own, way) = people::begun(subject);
+        let invited = is_invited(own);
+        // Whoever was invited and signs in by a passkey is let in by both.
+        let by_invite = !invited || self.offers(SignIn::Invite);
+        let by_way = self.offers(way) || (invited && way == SignIn::MagicLink);
+        if !(by_invite && by_way) {
             return Ok(None);
         }
-        let kept = self.invites.get(subject).await?;
+        if !invited {
+            return Ok(self.people.signed_in(own).cloned());
+        }
+        let kept = self.invites.get(own).await?;
         let stands = kept.filter(|kept| self.stands(kept));
         Ok(stands.map(|kept| kept.invite.person()))
     }

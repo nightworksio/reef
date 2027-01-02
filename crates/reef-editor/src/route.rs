@@ -30,6 +30,8 @@ pub enum Route {
     Invites,
     /// The access keys somebody makes for an assistant.
     Keys,
+    /// The passkeys somebody signs in with.
+    Passkeys,
     /// The messages of a language.
     Queue {
         /// The language.
@@ -86,6 +88,7 @@ impl Route {
             },
             ("invites", None) => Self::Invites,
             ("keys", None) => Self::Keys,
+            ("passkeys", None) => Self::Passkeys,
             ("queue", Some(locale)) => Self::Queue {
                 locale,
                 narrowed: narrowed(),
@@ -116,6 +119,7 @@ impl Route {
             } => "/invite".to_owned(),
             Self::Invites => "/invites".to_owned(),
             Self::Keys => "/keys".to_owned(),
+            Self::Passkeys => "/passkeys".to_owned(),
             Self::Queue { locale, narrowed } => {
                 queried(&format!("/queue/{}", escaped(locale)), &[], narrowed)
             }

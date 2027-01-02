@@ -50,7 +50,17 @@ lunarlight_problem::codes! {
     STALE = "REEF-AUTH-7" {
         status: 401,
         title: "Signed in too long ago",
-        docs: "An access key outlives the session it is made in, so it is made within ten minutes of signing in."
+        docs: "An access key and a passkey outlive the session they are made in, so each is made within ten minutes of signing in."
+    },
+    UNKNOWN_PASSKEY = "REEF-AUTH-9" {
+        status: 404,
+        title: "No such passkey",
+        docs: "A request names a passkey whoever is signed in has added."
+    },
+    NAMELESS = "REEF-AUTH-10" {
+        status: 422,
+        title: "Not a passkey to add",
+        docs: "A passkey has a name of 1 to 100 characters, and one person has at most 20."
     },
     KEYLESS = "REEF-AUTH-8" {
         status: 422,
@@ -119,9 +129,39 @@ pub(crate) fn unknown() -> Problem {
 pub(crate) fn stale() -> Problem {
     Problem::new(
         STALE,
-        "You signed in too long ago to make a key, which lasts longer than your session.",
+        "You signed in too long ago to make what opens the editor longer than your session does.",
         UNDONE,
-        "Sign in again, and make it within ten minutes.",
+        "Sign in again, and do it within ten minutes.",
+    )
+}
+
+/// That whoever asks has no such passkey.
+pub(crate) fn unknown_passkey() -> Problem {
+    Problem::new(
+        UNKNOWN_PASSKEY,
+        "You have no such passkey.",
+        UNDONE,
+        "Name one of the passkeys your list shows.",
+    )
+}
+
+/// That a passkey has no name to tell it by, or its holder as many as they may.
+pub(crate) fn nameless() -> Problem {
+    Problem::new(
+        NAMELESS,
+        "The passkey has no name you would know it by, or a longer one than it may have.",
+        UNDONE,
+        "Call it after what holds it, such as your laptop, in a few words.",
+    )
+}
+
+/// That whoever asks has as many passkeys as one person may.
+pub(crate) fn too_many() -> Problem {
+    Problem::new(
+        NAMELESS,
+        "You have as many passkeys as one person may.",
+        UNDONE,
+        "Remove one you no longer use, and add this one then.",
     )
 }
 

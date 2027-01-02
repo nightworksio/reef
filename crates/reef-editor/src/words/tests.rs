@@ -80,6 +80,7 @@ fn the_roles_of_somebody_are_said_where_they_hold_them() {
         until: None,
         invites: None,
         keys: None,
+        passkeys: false,
     };
     assert_eq!(roles(&eve), ["no role in any language"]);
     eve.roles = vec!["reviewer".to_owned()];
@@ -373,4 +374,21 @@ fn whoever_a_provider_turned_away_is_told_what_to_do() {
         assert!(words[..at].iter().all(|other| other != told), "{told:?}");
     }
     assert_eq!(turned("anything else"), turned("here"));
+}
+
+#[test]
+fn a_passkey_is_said_by_its_name_and_where_it_is() {
+    let passkey = |synced| Passkey {
+        id: "a".to_owned(),
+        name: "Key".to_owned(),
+        added: 0,
+        used: None,
+        synced,
+    };
+    assert!(synced(&passkey(true)).contains("other devices"));
+    assert!(synced(&passkey(false)).contains("one device"));
+    assert!(passkeyed("Key").starts_with("The passkey Key is added."));
+    assert!(unpasskeyed("Key").starts_with("The passkey Key is removed."));
+    assert!(passkeyless(Without::Here)[0].contains("nobody signs in"));
+    assert!(passkeyless(Without::Unoffered)[1].contains("`auth`"));
 }

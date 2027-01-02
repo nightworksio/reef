@@ -50,6 +50,8 @@ lunarlight-signin.workspace = true
 lunarlight-store.workspace = true
 # An invite's link, signed for that purpose alone.
 lunarlight-token.workspace = true
+# A passkey, as its record is kept, and who the editor is to a browser.
+lunarlight-webauthn.workspace = true
 # What an OpenID provider's ID token has to say.
 lunarlight-webhook = { workspace = true, features = ["id-token"] }
 # Who may sign in, and how.

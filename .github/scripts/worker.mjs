@@ -160,7 +160,7 @@ const inStep = (pulls) => async (reef) => {
   console.log("worker: it keeps its store and the branch in step");
 };
 
-// A budget is held by no Worker, so no engine is asked, and the rest goes on.
+// A budget of a run is held by no Worker, so no engine is asked, and the rest goes on.
 const budgeted = async (reef) => {
   const { ask, asked, hub, logged, translated, worker } = reef;
   await signedIn(reef);
@@ -173,11 +173,23 @@ const budgeted = async (reef) => {
   assert.equal(translated.length, 0);
   assert.ok(!asked.some((one) => one.includes("deepl")), asked.join("\n"));
   assert.equal(hub.commits.length, 1);
-  await eventually("why no engine is asked", () => logged.join("\n").includes("cannot hold it to `[context.budget]`"));
+  await eventually("why no engine is asked", () => logged.join("\n").includes("has no run to hold it to `[context.budget]` by"));
   const { version } = await message(reef, "bye");
   const saved = await ask("PUT", "/api/message", { ...place, key: "bye", texts: [{ when: "", text: "Doei" }], seen: version });
   assert.equal(saved.status, 200, JSON.stringify(saved));
-  console.log("worker: with a budget it asks no engine, and saves");
+  console.log("worker: with a budget of a run it asks no engine, and saves");
+};
+
+// One of a month is counted in the Worker's store: the engine is asked within it,
+// and not past it.
+const counted = (enough) => async (reef) => {
+  const { ask, translated } = reef;
+  await signedIn(reef);
+  const suggested = await ask("POST", "/api/message/suggest", { ...place, key: "thanks" });
+  assert.equal(suggested.status, enough ? 200 : 429, JSON.stringify(suggested));
+  assert.equal(translated.length, enough ? 1 : 0);
+  if (!enough) assert.ok(JSON.stringify(suggested.body).includes("this month"), JSON.stringify(suggested.body));
+  console.log(`worker: a month's budget ${enough ? "has the engine asked" : "that is spent asks it nothing"}`);
 };
 
 // Whoever signs in at an OpenID provider is sent where it says, which the Worker
@@ -206,6 +218,10 @@ const refusing = (why) => async (reef) => {
 await within(await serving(project(), DATABASE), used);
 await within(await serving(project('[store]\nbackend = "durable-object"\n'), OBJECT), inAnObject);
 await within(await serving(project("[context.budget]\ntokens = 1000\n"), DATABASE), budgeted);
+for (const [tokens, enough] of [[1000, true], [1, false]]) {
+  const budget = `[context.budget]\ntokens = ${tokens}\nper = "month"\n`;
+  await within(await serving(project(budget), DATABASE), counted(enough));
+}
 const oidc = project(`[editor.oidc]\nclient_id = "reef-1"\nissuer = "${ISSUER}"\n`).replace('"invite"]', '"invite", "oidc"]');
 await within(await serving(oidc, DATABASE, { REEF_OIDC_SECRET: "oidc-of-the-test" }), atProvider);
 const truth = (kept, more) => project(more).replace("[[catalog]]", `truth = "${kept}"\n[[catalog]]`);

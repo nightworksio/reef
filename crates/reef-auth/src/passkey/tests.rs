@@ -9,7 +9,7 @@ use lunarlight_crypto_rustcrypto::RustCrypto;
 use lunarlight_rand::Undrawn;
 use lunarlight_secret::Secret;
 use lunarlight_store::{Current, Kv, Pair, Stamped, StoreError, Versionstamp};
-use lunarlight_testkit::FakeKv;
+use lunarlight_testkit::{FakeKv, answered};
 use serde_json::{Value, json};
 
 use super::*;
@@ -555,4 +555,33 @@ fn an_editor_at_no_domain_has_no_passkeys() {
     assert_eq!(refused, SignInRefusal::Setting { what: PARTY });
     ports.url = "http://localhost:8080".to_owned();
     assert!(Passkeyed::new(&ports, "reef").is_ok());
+}
+
+#[test]
+fn what_a_passkey_signed_in_with_is_kept_unless_it_changed_since() {
+    let kept = |record: &str, used| Kept {
+        subject: "ada".to_owned(),
+        name: "Key".to_owned(),
+        added: Timestamp::UNIX_EPOCH,
+        used,
+        record: record.to_owned(),
+    };
+    let now: Timestamp = crate::testing::NOW.parse().unwrap();
+    let before = kept("5", None);
+    assert_eq!(
+        used(Some(before.clone()), "5", "6", now),
+        Change::Keep(kept("6", Some(now)))
+    );
+    assert_eq!(used(Some(kept("7", None)), "5", "6", now), Change::Leave);
+    assert_eq!(used(None, "5", "6", now), Change::Leave);
+}
+
+#[test]
+fn a_host_that_names_no_client_holds_nobody_to_the_limit() {
+    let ground = Ground::new();
+    let config = crate::testing::config(&people(MANY));
+    let gate = Gate::new(&config, ground.ports()).unwrap();
+    for _ in 0..25 {
+        assert!(answered(gate.challenged(None)).unwrap().is_ok());
+    }
 }

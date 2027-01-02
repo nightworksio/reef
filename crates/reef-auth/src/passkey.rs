@@ -213,6 +213,21 @@ fn listed(id: String, kept: &Kept) -> ListedPasskey {
     }
 }
 
+/// What a passkey becomes as it signed somebody in at `now`: its record as it is
+/// `fresh`, where it still is what it `was` as the answer was checked. One that
+/// signed in once more meanwhile keeps what that left, or its counter would go
+/// back, and one taken away stays away.
+fn used(kept: Option<Kept>, was: &str, fresh: &str, now: Timestamp) -> Change<Kept> {
+    match kept {
+        Some(kept) if kept.record == was => Change::Keep(Kept {
+            record: fresh.to_owned(),
+            used: Some(now),
+            ..kept
+        }),
+        _ => Change::Leave,
+    }
+}
+
 impl Gate {
     fn offering(&self) -> Result<&Passkeyed, Refused> {
         let unoffered = || problem::unoffered(SignIn::Passkey.name()).into();
@@ -284,14 +299,7 @@ impl Gate {
         person.ok_or_else(problem::nobody)?;
         let (proven, cleared) = (signed.proven().clone(), signed.cleared().clone());
         let (now, fresh) = (clock.now(), signed.into_record().to_json());
-        let step = |kept: Option<Kept>| match kept {
-            Some(kept) if kept.record == held.record => Change::Keep(Kept {
-                record: fresh.clone(),
-                used: Some(now),
-                ..kept
-            }),
-            _ => Change::Leave,
-        };
+        let step = |kept| used(kept, &held.record, &fresh, now);
         offered.records.update(&at, step).await?;
         let sessions = self.sessions();
         let started = sessions.start(&**kv, &**random, &**clock, headers, &proven);

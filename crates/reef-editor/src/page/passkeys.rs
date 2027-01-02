@@ -7,7 +7,7 @@ use leptos::task::spawn_local;
 use lunarlight_client::Newest;
 use lunarlight_parts::{Dialog, Name, Plan};
 use reef_editor::api::{Request, Trouble, Who};
-use reef_editor::passkeys::{Passkey, Without, unadded, unopened};
+use reef_editor::passkeys::{Declined, Passkey, Without, unadded, unopened};
 use reef_editor::words;
 
 use super::frame::{troubled, waiting, when};
@@ -83,7 +83,7 @@ pub fn passkeys(who: &Who) -> AnyView {
 async fn made(name: &str) -> Result<Passkey, Trouble> {
     let asked = ask::ask(&Request::add_passkey(name)).await?;
     let made = browser::make_passkey(&asked.read()?).await;
-    let made = made.map_err(|why| why.trouble())?;
+    let made = made.map_err(Declined::trouble)?;
     let kept = ask::ask(&Request::keep_passkey(name, &made)).await?;
     kept.read()
 }
@@ -311,7 +311,7 @@ fn question(keeping: Keeping) -> impl IntoView {
 async fn opened() -> Result<(), Trouble> {
     let asked = ask::ask(&Request::passkey()).await?;
     let answered = browser::use_passkey(&asked.read()?).await;
-    let answered = answered.map_err(|why| why.trouble())?;
+    let answered = answered.map_err(Declined::trouble)?;
     let opened = ask::ask(&Request::open_passkey(&answered)).await?;
     opened.done().map_err(unopened)
 }
